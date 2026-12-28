@@ -182,11 +182,13 @@ dependencies = [
 
 [[package]]
 name = "letters"
-version = "0.2.1"
+version = "0.5.0"
 dependencies = [
+ "mail-builder",
  "mail-parser",
  "rune",
  "rune-kit",
+ "rune-notify",
  "rusqlite",
  "rustls",
  "serde",
@@ -209,6 +211,16 @@ dependencies = [
  "cc",
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "mail-builder"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "956dd27aa9e2b5b77e8805bef47f9c54e72cd2927bc75cdf6b504665238f3a37"
+dependencies = [
+ "encodify",
+ "web-time",
 ]
 
 [[package]]
@@ -672,6 +684,19 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=22b484a2f18bfcabee83166f44f3e084381db019#22b484a2f18bfcabee83166f44f3e084381db019"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=22b484a2f18bfcabee83166f44f3e084381db019#22b484a2f18bfcabee83166f44f3e084381db019"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1314,6 +1339,16 @@ name = "web-sys"
 version = "0.3.108"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c9d4be7b2cd23cc3846041f92aad9858065ac34a8c384770c82e5f6a5a2f937"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "web-time"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",

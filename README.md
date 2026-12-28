@@ -1,21 +1,40 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.2.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.5.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
-- Setup that works out who runs an address and shows where to get its app password. It can take the
-  addresses, not the passwords, from Spark.
-- Conversations from your inboxes, kept on your Mac so they open at once and work offline.
-- Everyone with mail in your inbox, most first. Pick one and archive the lot.
-- **Always Archive** for a sender, per account, so their new mail skips the inbox while Letters is open.
-  Right-click the account to stop.
-- Undo for every archive. Letters has no way to delete mail or send it.
-- Messages show as plain text, so tracking pictures never load.
-- An MCP server, so Claude can list, read, archive and put back mail.
+- **People first:** mail from people on top, then newsletters and alerts with each sender on one line.
+- **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
+- **Rules** that archive by sender, by words, or after some days, for one account.
+- **Snooze** a conversation until a time. It stays in the inbox on your other devices.
+- **Unsubscribe** from lists that offer it, and archive what they sent.
+- **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
+- **Search** your inbox at once, or all your mail on Gmail and iCloud.
+- New mail as it arrives, with notifications for the senders you choose.
+- **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
+- An MCP server, so Claude can read, archive, snooze and leave drafts.
+- Messages show as plain text, so tracking pictures never load. Nothing deletes mail.
 
-Replying, writing, pictures and folders other than the inbox aren't here yet. The arrow button opens a
-conversation in Gmail for those, or iCloud Mail's inbox, since iCloud has no link to one conversation.
+Not here yet: attachments in what you send, forwarding, and pictures.
+
+## What sends mail
+
+Only you do. Send, the three answers to an invitation, and unsubscribing from a list that only takes mail
+each send one message, after 10 seconds in which Z or Undo stops it. If Letters closes before then, the
+message goes back to Drafts. Agents can leave drafts and have no way to send them. If the connection drops as
+a message is handed over, Letters says it may have gone and doesn't try again by itself.
+
+## The brief
+
+It gives the last four days of your inbox to the Claude Code on this Mac, with every tool turned off, so all
+that can come back is text. It counts toward your Claude usage, and only runs when you ask or turn on the
+morning one.
+
+## While it's closed
+
+Rules can go on working with Letters closed. Turn it on under Rules. macOS then runs Letters for a moment
+every 5 minutes, through `~/Library/LaunchAgents/app.letters.background.plist`.
 
 Built the way [Tables](https://github.com/taylorotwell/tables) is, in Rust with
 [Rune](https://github.com/anomalyco/rune). No code is copied from Tables, which has no licence file.
@@ -51,8 +70,12 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Key | Does |
 | --- | --- |
 | J, K or arrows | Next, previous conversation |
+| C | New message |
+| R, A | Reply, reply all |
+| Command-Return | Send |
 | E or Delete | Archive |
-| Z | Undo archive |
+| S | Snooze |
+| Z | Call back a message, or undo an archive |
 | U | Mark as unread |
 | O | Open on the web |
 | / | Search |
@@ -74,5 +97,10 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/store.rs` | The SQLite database |
 | `src/app.rs` | State, and everything you can do |
 | `src/setup.rs`, `src/welcome.rs` | Adding an account |
-| `src/ui.rs`, `src/theme.rs` | The window |
+| `src/tidy.rs`, `src/rules.rs` | Rules, snoozing and unsubscribing |
+| `src/compose.rs`, `src/smtp.rs` | Writing and sending |
+| `src/event.rs` | Invitations |
+| `src/background.rs` | The run while Letters is closed |
+| `src/brief.rs` | The brief |
+| `src/ui.rs`, `src/pages.rs`, `src/theme.rs` | The window |
 | `src/agent.rs`, `src/mcp.rs` | What agents can do, and how they connect |

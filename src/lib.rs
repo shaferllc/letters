@@ -4,18 +4,27 @@
 
 mod agent;
 mod app;
+mod background;
+mod brief;
+mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
+mod event;
 mod imap;
 mod mcp;
 mod message;
+mod pages;
 mod provider;
+mod rules;
 mod setup;
+mod smtp;
 mod store;
 mod sync;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod tidy;
+mod tls;
 mod ui;
 mod welcome;
 
@@ -56,13 +65,24 @@ fn menus() -> Vec<MenuItem<App>> {
         }};
     }
     vec![
+        item!("Mailbox", "New Message", "write", "cmd+n"),
         item!("Mailbox", "Check for Mail", "check", "cmd+r"),
         item!("Mailbox", "Search", "search", "cmd+f"),
+        item!("Mailbox", "Search All Your Mail", "everywhere", "cmd+shift+f"),
         item!("Mailbox", "All Mail", "inbox", "cmd+0"),
+        item!("Mailbox", "People First, On or Off", "people", ""),
+        MenuItem::separator().menu("Mailbox"),
+        item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
+        item!("Mailbox", "Rules", "rules", ""),
+        item!("Mailbox", "Brief", "brief", "cmd+b"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Add Account…", "add-account", "cmd+shift+n"),
+        item!("Conversation", "Reply", "reply", "cmd+shift+r"),
+        item!("Conversation", "Reply All", "reply-all", ""),
+        item!("Conversation", "Send", "send", "cmd+enter"),
+        MenuItem::separator().menu("Conversation"),
         item!("Conversation", "Archive", "archive", "cmd+e"),
         item!("Conversation", "Undo Archive", "undo-archive", "cmd+shift+z"),
         item!("Conversation", "Mark as Unread", "unread", "cmd+u"),
@@ -76,6 +96,17 @@ pub fn start() {
     let handle = app.handle();
     let app = app.on_ready(move |_| {
         mcp::listen(handle.clone());
+        let clicked = handle.clone();
+        rune_notify::on_click(move |c| {
+            let thread = c.get("thread").and_then(|t| t.parse().ok());
+            clicked.update(move |app, tx| {
+                if let Some(t) = thread {
+                    app.choose(None, tx);
+                    app.show(t, tx);
+                }
+            });
+            clicked.activate("");
+        });
         let me = handle.clone();
         handle.update(move |app, _| app.ready(me));
     });
@@ -84,6 +115,11 @@ pub fn start() {
     } else {
         app.run();
     }
+}
+
+/// Does what the rules say while the app is closed.
+pub fn tend() {
+    background::tend();
 }
 
 /// Serves Letters to a local agent over standard input and output.

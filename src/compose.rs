@@ -1,0 +1,552 @@
+//! Writing and sending. A message waits ten seconds before it goes, so it can be called back.
+//! Agents can put drafts here. Only the Send button and the answers to an invitation send.
+
+use std::process::Command;
+
+use mail_builder::MessageBuilder;
+use mail_builder::mime::MimePart;
+use rune::{TextEdit, Tx};
+use serde::{Deserialize, Serialize};
+
+use crate::app::{App, Letter, Page, Undo, now, plural};
+use crate::event::Answer;
+use crate::provider::{Kind, domain, id, is_address};
+use crate::smtp;
+use crate::sync::Job;
+
+/// How long a message waits before it goes, in seconds.
+pub const WAIT: i64 = 10;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Draft {
+    #[serde(skip)]
+    pub id: i64,
+    /// The account it goes from.
+    pub from: String,
+    pub to: String,
+    pub cc: String,
+    pub subject: String,
+    pub body: String,
+    /// The message it answers, as it will be repeated underneath.
+    pub quoted: String,
+    /// The Message-ID it answers, and the ones before that.
+    pub answers: String,
+    pub references: Vec<String>,
+    /// A calendar file, when it answers an invitation, and that invitation's id.
+    pub calendar: String,
+    pub event: String,
+    /// What went wrong last time.
+    pub trouble: String,
+}
+
+/// The draft on screen.
+pub struct Writing {
+    pub draft: Draft,
+    pub name: TextEdit,
+    pub to: TextEdit,
+    pub cc: TextEdit,
+    pub subject: TextEdit,
+    pub body: TextEdit,
+    pub trouble: Option<String>,
+}
+
+impl Writing {
+    pub fn new(draft: Draft, name: String) -> Self {
+        Self {
+            name: TextEdit::new(name),
+            to: TextEdit::new(draft.to.clone()),
+            cc: TextEdit::new(draft.cc.clone()),
+            subject: TextEdit::new(draft.subject.clone()),
+            body: TextEdit::new(draft.body.clone()),
+            trouble: (!draft.trouble.is_empty()).then(|| draft.trouble.clone()),
+            draft,
+        }
+    }
+
+    /// The draft as typed so far.
+    fn typed(&self) -> Draft {
+        Draft {
+            to: self.to.text.to_string(),
+            cc: self.cc.text.to_string(),
+            subject: self.subject.text.to_string(),
+            body: self.body.text.to_string(),
+            ..self.draft.clone()
+        }
+    }
+}
+
+/// People in a To or Cc line, or what's wrong with it. Takes `Name <address>` and bare addresses.
+pub fn people(line: &str) -> Result<Vec<(String, String)>, String> {
+    let (mut parts, mut quoted, mut from) = (Vec::new(), false, 0);
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' | ';' if !quoted => {
+                parts.push(&line[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&line[from..]);
+    let mut out: Vec<(String, String)> = Vec::new();
+    for p in parts.into_iter().map(str::trim).filter(|p| !p.is_empty()) {
+        let (name, address) = match p.rsplit_once('<') {
+            Some((n, a)) => (n.trim().trim_matches('"').to_string(), a.trim_end_matches('>').trim()),
+            None => (String::new(), p),
+        };
+        if !is_address(address) || !address.is_ascii() {
+            return Err(format!("“{p}” isn’t an email address."));
+        }
+        let address = address.to_lowercase();
+        if out.iter().all(|(_, a)| *a != address) {
+            out.push((name, address));
+        }
+    }
+    Ok(out)
+}
+
+/// The name on this Mac's account.
+fn owner() -> String {
+    if cfg!(test) {
+        return "Tom Shafer".into();
+    }
+    let said = Command::new("/usr/bin/id").arg("-F").output().ok();
+    said.and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default().trim().into()
+}
+
+fn mime(d: &Draft, name: &str, message_id: &str, now: i64) -> Result<(Vec<String>, Vec<u8>), String> {
+    let (to, cc) = (people(&d.to)?, people(&d.cc)?);
+    let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
+    let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = if d.quoted.is_empty() { d.body.clone() } else { format!("{}\n\n{}", d.body.trim_end(), d.quoted) };
+    let mut m = MessageBuilder::new()
+        .from((one_line(name), d.from.clone()))
+        .to(to)
+        .subject(one_line(&d.subject))
+        .date(now)
+        .message_id(message_id.to_string());
+    if !cc.is_empty() {
+        m = m.cc(cc);
+    }
+    if !d.answers.is_empty() {
+        m = m.in_reply_to(d.answers.clone());
+        let mut ids = d.references.clone();
+        ids.push(d.answers.clone());
+        m = m.references(ids);
+    }
+    m = if d.calendar.is_empty() {
+        m.text_body(text)
+    } else {
+        m.body(MimePart::new(
+            "multipart/alternative",
+            vec![
+                MimePart::new("text/plain; charset=utf-8", text),
+                MimePart::new("text/calendar; charset=utf-8; method=REPLY", d.calendar.clone()),
+            ],
+        ))
+    };
+    m.write_to_vec().map(|raw| (all, raw)).map_err(|e| e.to_string())
+}
+
+impl App {
+    /// The name mail from an account carries.
+    pub fn my_name(&self, account: &str) -> String {
+        self.store.setting(&format!("name {account}")).unwrap_or_else(owner)
+    }
+
+    fn start_writing(&mut self, mut draft: Draft, focus: &'static str, tx: &mut Tx) {
+        self.save_writing();
+        if draft.id == 0 {
+            draft.id = self.store.add_draft(&draft).unwrap_or_default();
+        }
+        let name = self.my_name(&draft.from);
+        self.contacts = self.store.contacts().unwrap_or_default();
+        self.writing = Some(Writing::new(draft, name));
+        self.page = Page::Write;
+        self.drafts = self.store.drafts().unwrap_or_default();
+        tx.focus(focus, false);
+    }
+
+    pub fn write_new(&mut self, tx: &mut Tx) {
+        let from = self.only.clone().or_else(|| self.accounts.first().map(|a| a.email.clone()));
+        if let Some(from) = from {
+            self.start_writing(Draft { from, ..Draft::default() }, "to", tx);
+        }
+    }
+
+    /// A draft that answers a message.
+    pub fn answer(&self, l: &Letter, all: bool, body: &str) -> Draft {
+        let mine = |a: &str| self.is_mine(&l.mail.account, a);
+        let e = &l.extra;
+        let sender = if e.reply_to.is_empty() { &l.mail.address } else { &e.reply_to };
+        // Answering one's own message goes on to the people it was sent to.
+        let own = mine(&l.mail.address);
+        let mut to: Vec<&String> = if own { e.to.iter().collect() } else { vec![sender] };
+        let mut cc: Vec<&String> = Vec::new();
+        if all {
+            to.extend(e.to.iter().filter(|a| !mine(a)));
+            cc.extend(e.cc.iter().filter(|a| !mine(a)));
+        }
+        // No one gets it twice.
+        let mut seen: Vec<String> = Vec::new();
+        let mut once = |list: Vec<&String>| -> String {
+            let new: Vec<String> = list.into_iter().filter(|a| {
+                let first = !seen.contains(a);
+                if first {
+                    seen.push((*a).clone());
+                }
+                first
+            }).cloned().collect();
+            new.join(", ")
+        };
+        let (to, cc) = (once(to), once(cc));
+        let subject = &l.mail.subject;
+        let again = subject.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("re:"));
+        let quoted: String = l.body.lines().map(|line| format!("> {line}\n")).collect();
+        let mut references = e.references.clone();
+        references.retain(|r| *r != e.message_id);
+        Draft {
+            from: l.mail.account.clone(),
+            to,
+            cc,
+            subject: if again { subject.clone() } else { format!("Re: {subject}") },
+            body: body.into(),
+            quoted: format!("On {}, {} wrote:\n{quoted}", crate::ui::moment(l.mail.received), l.mail.name),
+            answers: e.message_id.clone(),
+            references,
+            ..Draft::default()
+        }
+    }
+
+    pub fn reply(&mut self, all: bool, tx: &mut Tx) {
+        if let Some(l) = self.letters.last() {
+            let draft = self.answer(l, all, "");
+            self.start_writing(draft, "body", tx);
+        }
+    }
+
+    pub fn edit_draft(&mut self, id: i64, tx: &mut Tx) {
+        self.save_writing();
+        let found = self.store.drafts().unwrap_or_default().into_iter().find(|d| d.id == id);
+        if let Some(d) = found {
+            self.start_writing(d, "body", tx);
+        }
+    }
+
+    pub fn write_from(&mut self, account: &str) {
+        let name = self.my_name(account);
+        if let Some(w) = &mut self.writing {
+            w.draft.from = account.into();
+            w.name = TextEdit::new(name);
+        }
+    }
+
+    /// Keeps what has been typed.
+    pub fn save_writing(&mut self) {
+        let Some(w) = &mut self.writing else { return };
+        let typed = w.typed();
+        if typed != w.draft || typed.trouble != w.trouble.clone().unwrap_or_default() {
+            w.draft = typed;
+            w.draft.trouble = w.trouble.clone().unwrap_or_default();
+            self.store.set_draft(&w.draft, None).ok();
+        }
+    }
+
+    /// Leaves the draft for later, unless there's nothing in it.
+    pub fn stop_writing(&mut self, tx: &mut Tx) {
+        self.save_writing();
+        let Some(w) = self.writing.take() else { return };
+        let d = &w.draft;
+        let blank = d.body.trim().is_empty() && (!d.answers.is_empty() || (d.to.is_empty() && d.subject.is_empty()));
+        if blank {
+            self.store.drop_draft(d.id).ok();
+        } else {
+            self.say("Saved in Drafts");
+        }
+        self.done_writing(tx);
+    }
+
+    fn done_writing(&mut self, tx: &mut Tx) {
+        self.writing = None;
+        self.drafts = self.store.drafts().unwrap_or_default();
+        self.page = Page::Read;
+        tx.blur();
+    }
+
+    pub fn discard(&mut self, id: i64, tx: &mut Tx) {
+        self.store.drop_draft(id).ok();
+        if self.writing.as_ref().is_some_and(|w| w.draft.id == id) {
+            self.done_writing(tx);
+        }
+        self.drafts = self.store.drafts().unwrap_or_default();
+        self.say("Draft thrown away");
+    }
+
+    /// Up to four people whose name or address starts like the last one being typed.
+    pub fn suggested(&self) -> Vec<(String, String)> {
+        let Some(w) = &self.writing else { return Vec::new() };
+        let last = w.to.text.rsplit(',').next().unwrap_or_default().trim().to_lowercase();
+        if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| *a == last) {
+            return Vec::new();
+        }
+        (self.contacts.iter())
+            .filter(|(n, a)| a.starts_with(&last) || n.to_lowercase().split(' ').any(|w| w.starts_with(&last)))
+            .take(4)
+            .cloned()
+            .collect()
+    }
+
+    pub fn take_suggestion(&mut self, address: &str, tx: &mut Tx) {
+        if let Some(w) = &mut self.writing {
+            let before = w.to.text.rsplit_once(',').map(|(b, _)| format!("{b}, ")).unwrap_or_default();
+            w.to = TextEdit::new(format!("{before}{address}"));
+            tx.focus("subject", false);
+        }
+    }
+
+    /// The Send button.
+    pub fn send(&mut self, tx: &mut Tx) {
+        self.save_writing();
+        let Some(w) = &mut self.writing else { return };
+        let checked = people(&w.draft.to).and_then(|to| {
+            people(&w.draft.cc)?;
+            if to.is_empty() { Err("Add who it’s to.".into()) } else { Ok(()) }
+        });
+        if let Err(why) = checked {
+            w.trouble = Some(why);
+            return tx.focus("to", false);
+        }
+        if w.draft.subject.trim().is_empty() && w.trouble.as_deref() != Some(NO_SUBJECT) {
+            w.trouble = Some(NO_SUBJECT.into());
+            return tx.focus("subject", false);
+        }
+        w.draft.trouble.clear();
+        let (draft, name) = (w.draft.clone(), w.name.text.trim().to_string());
+        self.store.set_setting(&format!("name {}", draft.from), &name).ok();
+        let first = people(&draft.to).ok().and_then(|p| p.first().map(|(_, a)| a.clone())).unwrap_or_default();
+        self.done_writing(tx);
+        self.queue(draft, &format!("Sending to {first}…"));
+    }
+
+    /// Sends a message in ten seconds, unless it's called back.
+    fn queue(&mut self, mut draft: Draft, what: &str) {
+        if draft.id == 0 {
+            draft.id = self.store.add_draft(&draft).unwrap_or_default();
+        }
+        let due = now() + WAIT;
+        if draft.id == 0 || self.store.set_draft(&draft, Some(due)).is_err() {
+            return self.say("Letters couldn’t save that, so it wasn’t sent");
+        }
+        self.outbox.push((draft.id, due));
+        self.drafts = self.store.drafts().unwrap_or_default();
+        self.say_with(what, Undo::Send);
+    }
+
+    /// Calls back the last message that hasn't gone yet, and opens it.
+    pub fn unsend(&mut self, tx: &mut Tx) -> bool {
+        let Some((id, _)) = self.outbox.pop() else { return false };
+        let Some(d) = self.store.draft(id) else { return false };
+        self.notice = None;
+        if d.calendar.is_empty() {
+            self.store.set_draft(&d, None).ok();
+            self.edit_draft(id, tx);
+        } else {
+            self.store.set_setting(&format!("answer {}", d.event), "").ok();
+            self.store.drop_draft(id).ok();
+            self.drafts = self.store.drafts().unwrap_or_default();
+            self.say("Answer called back");
+        }
+        true
+    }
+
+    /// Sends what has waited long enough. Returns when to look again.
+    pub fn post(&mut self, now: i64) -> Option<i64> {
+        let ready: Vec<i64> = self.outbox.iter().filter(|(_, due)| *due <= now).map(|(id, _)| *id).collect();
+        self.outbox.retain(|(_, due)| *due > now);
+        for id in ready {
+            let Some(d) = self.store.draft(id) else { continue };
+            self.store.set_draft(&d, Some(0)).ok();
+            match self.sealed(&d, now) {
+                Ok((kind, user, password, letter)) => {
+                    if let Some(handle) = self.handle.clone() {
+                        std::thread::spawn(move || {
+                            let done = smtp::send(kind, &user, &password, &letter);
+                            handle.update(move |app, _| app.posted(id, done, letter.raw));
+                        });
+                    }
+                }
+                Err(why) => self.posted(id, Err(smtp::Error::Failed(why)), Vec::new()),
+            }
+        }
+        self.outbox.iter().map(|(_, due)| *due).min()
+    }
+
+    /// A draft made ready to send, with what signing in to send takes.
+    pub fn sealed(&self, d: &Draft, now: i64) -> Result<(Kind, String, String, smtp::Letter), String> {
+        let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
+        let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
+        let n = id(&d.from, &format!("{} {:?} {}", d.id, std::time::SystemTime::now(), d.body));
+        let (to, raw) = mime(d, &self.my_name(&d.from), &format!("{n:x}.{now}@{}", domain(&d.from)), now)?;
+        Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.from.clone(), to, raw }))
+    }
+
+    pub fn posted(&mut self, id: i64, done: Result<(), smtp::Error>, raw: Vec<u8>) {
+        let Some(mut d) = self.store.draft(id) else { return };
+        match done {
+            Ok(()) => {
+                self.store.drop_draft(id).ok();
+                // Gmail puts what it sends in Sent by itself. iCloud leaves that to the app.
+                let a = self.accounts.iter().find(|a| a.email == d.from);
+                if let Some(a) = a.filter(|a| a.kind == Kind::Apple) {
+                    a.tell(Job::Keep(raw));
+                }
+                self.say("Sent");
+            }
+            Err(e) => {
+                let why = match e {
+                    smtp::Error::Failed(why) => why,
+                    smtp::Error::Unsure => "The connection dropped at the last moment, so this may have been sent. Check your Sent folder before sending it again.".into(),
+                };
+                if !d.event.is_empty() {
+                    self.store.set_setting(&format!("answer {}", d.event), "").ok();
+                }
+                d.trouble = why.clone();
+                self.store.set_draft(&d, None).ok();
+                self.say(&format!("Not sent, and kept in Drafts. {why}"));
+            }
+        }
+        self.drafts = self.store.drafts().unwrap_or_default();
+    }
+
+    /// Messages Letters closed on before they went become drafts again. None is sent unseen.
+    pub fn recover_outbox(&mut self) {
+        let n = self.store.recover_drafts().unwrap_or_default();
+        self.drafts = self.store.drafts().unwrap_or_default();
+        if n > 0 {
+            self.say(&format!("{} didn’t finish sending. See Drafts", plural(n, "message")));
+        }
+    }
+
+    // Invitations
+
+    /// What this person last answered to an invitation.
+    pub fn answered(&self, uid: &str) -> Option<String> {
+        self.store.setting(&format!("answer {uid}")).filter(|a| !a.is_empty())
+    }
+
+    /// Answers the invitation in the open conversation, by mail to its organizer.
+    pub fn answer_event(&mut self, answer: Answer) {
+        let Some((l, e)) = self.letters.last().and_then(|l| Some((l, l.extra.event.as_ref()?))) else { return };
+        if !e.asks() || !is_address(&e.organizer) {
+            return;
+        }
+        let account = l.mail.account.clone();
+        // The invitation may be to another of this account's addresses.
+        let who = e.guests.iter().map(|g| &g.address).find(|a| self.is_mine(&account, a)).unwrap_or(&account).clone();
+        let name = self.my_name(&account);
+        let draft = Draft {
+            to: e.organizer.clone(),
+            subject: format!("{}: {}", answer.word(), e.title),
+            body: format!("{name} has answered “{}”: {}.", e.title, answer.word().to_lowercase()),
+            answers: l.extra.message_id.clone(),
+            calendar: e.answer(&who, &name, answer, now()),
+            event: e.uid.clone(),
+            from: account,
+            ..Draft::default()
+        };
+        let organizer = e.organizer.clone();
+        self.store.set_setting(&format!("answer {}", e.uid), answer.word()).ok();
+        self.queue(draft, &format!("Telling {organizer}: {}…", answer.word().to_lowercase()));
+    }
+
+    /// Hands an invitation to this Mac's calendar app, which asks before adding it.
+    pub fn open_event(&mut self) {
+        let Some(e) = self.letters.last().and_then(|l| l.extra.event.as_ref()) else { return };
+        let Some(dir) = crate::app::folder() else { return };
+        let file = dir.join("invitation.ics");
+        let opened = std::fs::write(&file, &e.file).is_ok() && Command::new("/usr/bin/open").arg(&file).spawn().is_ok();
+        if !opened {
+            self.say("Your calendar app didn’t open");
+        }
+    }
+
+    /// Unsubscribes from a list that only takes mail.
+    pub fn unsubscribe_by_mail(&mut self, account: &str, way: &str) {
+        let (to, rest) = way.split_once('?').unwrap_or((way, ""));
+        let field = |name: &str| {
+            let v = rest.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| k.eq_ignore_ascii_case(name));
+            v.map(|(_, v)| decode(v)).unwrap_or_default()
+        };
+        let to = decode(to);
+        if !is_address(&to) {
+            return self.say("This list doesn’t give a way to unsubscribe that Letters can use");
+        }
+        let subject = field("subject");
+        let draft = Draft {
+            from: account.into(),
+            subject: if subject.is_empty() { "unsubscribe".into() } else { subject },
+            body: field("body"),
+            to: to.clone(),
+            ..Draft::default()
+        };
+        self.queue(draft, &format!("Asking {to} to unsubscribe you…"));
+    }
+}
+
+pub const NO_SUBJECT: &str = "There’s no subject. Press Send again to send it without one.";
+
+/// Undoes the percent signs in a link.
+fn decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (b[i], hex) {
+            (b'%', Some(c)) => {
+                out.push(c);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn people_and_links_read_right() {
+        let p = people("\"Shafer, Tom\" <Tom@a.test>, dana@b.test; tom@a.test,").unwrap();
+        assert_eq!(p, [("Shafer, Tom".into(), "tom@a.test".into()), (String::new(), "dana@b.test".into())]);
+        assert!(people("dana").is_err() && people("a@b.test\r\nBcc: x@y.test").is_err());
+        assert_eq!(decode("stop%20it%zz"), "stop it%zz");
+    }
+
+    #[test]
+    fn a_message_is_built_so_it_reads_back() {
+        let d = Draft {
+            from: "tom@a.test".into(),
+            to: "Dana <dana@b.test>".into(),
+            cc: "x@c.test".into(),
+            subject: "Dinner ✨\r\nBcc: evil@z.test".into(),
+            body: "Yes.\n.\nSee you — Tom".into(),
+            quoted: "> hi\n".into(),
+            answers: "2@b".into(),
+            references: vec!["1@b".into()],
+            ..Draft::default()
+        };
+        let (to, raw) = mime(&d, "Tom", "9@a", 0).unwrap();
+        assert_eq!(to, ["dana@b.test", "x@c.test"]);
+        let m = crate::message::read(&raw).unwrap();
+        assert_eq!((m.name.as_str(), m.address.as_str(), m.body.as_str()), ("Tom", "tom@a.test", "Yes.\n.\nSee you — Tom\n\n> hi"));
+        assert_eq!(m.subject, "Dinner ✨ Bcc: evil@z.test", "a line break can’t add a header");
+        assert_eq!((m.root.as_str(), m.extra.message_id.as_str(), m.extra.references), ("1@b", "9@a", vec!["1@b".to_string(), "2@b".into()]));
+    }
+}

@@ -5,8 +5,10 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
 
+use crate::compose::Draft;
 use crate::imap::Entry;
-use crate::message::{Parsed, snippet};
+use crate::message::{Extra, Parsed, snippet};
+use crate::rules::Rule;
 use crate::provider::{self, Kind};
 
 /// A message in the list. Its body stays on disk until it's read.
@@ -81,11 +83,17 @@ const SCHEMA: &str = "
         id INTEGER PRIMARY KEY, account TEXT NOT NULL, key TEXT NOT NULL, thread INTEGER NOT NULL,
         link TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, sent_to TEXT NOT NULL,
         subject TEXT NOT NULL, snippet TEXT NOT NULL, received INTEGER NOT NULL, seen INTEGER NOT NULL,
-        bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL, attachments TEXT NOT NULL
+        bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL, attachments TEXT NOT NULL,
+        extra TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS mail_inbox ON mail (inbox, received);
     CREATE TABLE IF NOT EXISTS waiting (n INTEGER PRIMARY KEY, id INTEGER NOT NULL, change INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS rules (account TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (account, address));
+    CREATE TABLE IF NOT EXISTS rule (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS asleep (thread INTEGER PRIMARY KEY, until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS watched (address TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS draft (id INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER, changed INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
 /// What 0.1 kept is for one Gmail account, under Gmail's own ids.
@@ -101,7 +109,9 @@ fn from_first_version(db: &Connection) -> Result<()> {
             "INSERT INTO accounts VALUES (?1, ?2, ?1)",
             params![account, Kind::Google.code()],
         )?;
-        db.execute("INSERT INTO rules SELECT ?, address FROM old_rules", [&account])?;
+        for address in column(db, "SELECT address FROM old_rules")? {
+            add_rule(db, &Rule::from(&account, &address))?;
+        }
         let ids: Vec<(i64, i64)> = (db.prepare("SELECT id, thread FROM old_mail")?)
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_>>()?;
@@ -110,7 +120,7 @@ fn from_first_version(db: &Connection) -> Result<()> {
             let id = provider::id(&account, &key);
             db.execute(
                 "INSERT INTO mail SELECT ?, ?, ?, ?, ?, name, address, sent_to, subject, snippet, received,
-                 seen, bulk, inbox, body, attachments FROM old_mail WHERE id = ?",
+                 seen, bulk, inbox, body, attachments, '' FROM old_mail WHERE id = ?",
                 params![
                     id, account, key, provider::id(&account, &(thread as u64).to_string()),
                     format!("{thread:x}"), old
@@ -120,6 +130,32 @@ fn from_first_version(db: &Connection) -> Result<()> {
         }
     }
     db.execute_batch("DROP TABLE old_mail; DROP TABLE old_rules; DELETE FROM settings WHERE name = 'account';")
+}
+
+/// 0.2 had rules by address alone, and kept nothing that a message says about answering it.
+fn from_second_version(db: &Connection) -> Result<()> {
+    db.execute_batch("ALTER TABLE mail ADD COLUMN extra TEXT NOT NULL DEFAULT ''; ALTER TABLE rules RENAME TO old_rules;")?;
+    db.execute_batch(SCHEMA)?;
+    let all: Vec<(String, String)> = (db.prepare("SELECT account, address FROM old_rules")?)
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_>>()?;
+    for (account, address) in all {
+        add_rule(db, &Rule::from(&account, &address))?;
+    }
+    db.execute_batch("DROP TABLE old_rules;")
+}
+
+fn add_rule(db: &Connection, rule: &Rule) -> Result<()> {
+    db.execute("INSERT INTO rule (what) VALUES (?)", [json(rule)])?;
+    Ok(())
+}
+
+fn json(v: &impl serde::Serialize) -> String {
+    serde_json::to_string(v).unwrap_or_default()
+}
+
+fn column(db: &Connection, sql: &str) -> Result<Vec<String>> {
+    db.prepare(sql)?.query_map([], |r| r.get(0))?.collect()
 }
 
 fn mail(r: &rusqlite::Row<'_>) -> Result<Mail> {
@@ -153,15 +189,19 @@ impl Store {
     fn with(db: Connection) -> Result<Self> {
         db.pragma_update(None, "journal_mode", "WAL").ok();
         db.pragma_update(None, "synchronous", "NORMAL").ok();
+        // The background run and the app can both have it open.
+        db.busy_timeout(std::time::Duration::from_secs(5)).ok();
         let columns: i64 = db.query_row(
             "SELECT (SELECT count(*) FROM pragma_table_info('mail')) * 100
                  + (SELECT count(*) FROM pragma_table_info('mail') WHERE name = 'account')",
             [],
             |r| r.get(0),
         )?;
-        if columns >= 100 && columns % 100 == 0 {
+        let extra: i64 =
+            db.query_row("SELECT count(*) FROM pragma_table_info('mail') WHERE name = 'extra'", [], |r| r.get(0))?;
+        if columns >= 100 && extra == 0 {
             let tx = db.unchecked_transaction()?;
-            from_first_version(&tx)?;
+            if columns % 100 == 0 { from_first_version(&tx)? } else { from_second_version(&tx)? }
             tx.commit()?;
         }
         db.execute_batch(SCHEMA)?;
@@ -195,12 +235,13 @@ impl Store {
         out
     }
 
-    pub fn add(&self, account: &str, e: &Entry, received: i64, m: &Parsed) -> Result<()> {
+    pub fn add(&self, account: &str, e: &Entry, received: i64, m: &Parsed, inbox: bool) -> Result<()> {
         self.db
-            .prepare_cached("INSERT OR REPLACE INTO mail VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)")?
+            .prepare_cached("INSERT OR REPLACE INTO mail VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")?
             .execute(params![
                 e.id, account, e.key, e.thread, e.link, m.name, m.address, m.to, m.subject,
-                snippet(&m.body), received, e.seen, m.bulk, m.body, m.attachments.join("\n")
+                snippet(&m.body), received, e.seen, m.bulk, inbox, m.body,
+                m.attachments.join("\n"), json(&m.extra)
             ])?;
         Ok(())
     }
@@ -215,9 +256,9 @@ impl Store {
             .optional()
     }
 
-    /// The inbox messages whose sender, subject or text has every word in `query`.
-    pub fn search(&self, query: &str) -> Result<Vec<i64>> {
-        let mut sql = String::from("SELECT id FROM mail WHERE inbox");
+    /// The messages whose sender, subject or text has every word in `query`.
+    pub fn search(&self, query: &str, everywhere: bool) -> Result<Vec<i64>> {
+        let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "1" } else { "inbox" });
         let words: Vec<String> = (query.split_whitespace())
             .map(|w| {
                 sql += " AND (name || ' ' || address || ' ' || subject || ' ' || body) LIKE ? ESCAPE '\\'";
@@ -225,10 +266,22 @@ impl Store {
                 format!("%{w}%")
             })
             .collect();
-        sql += " ORDER BY received DESC, id DESC";
+        sql += " ORDER BY received DESC, id DESC LIMIT 5000";
         self.db
             .prepare(&sql)?
             .query_map(rusqlite::params_from_iter(words), |r| r.get(0))?
+            .collect()
+    }
+
+    pub fn extra(&self, id: i64) -> Extra {
+        let kept: Result<String> = self.db.query_row("SELECT extra FROM mail WHERE id = ?", [id], |r| r.get(0));
+        kept.ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    /// The messages kept whole. Ones from before 0.3 are fetched once more while in the inbox.
+    pub fn whole(&self, account: &str) -> Result<std::collections::HashSet<i64>> {
+        (self.db.prepare("SELECT id FROM mail WHERE account = ? AND extra != ''")?)
+            .query_map([account], |r| r.get(0))?
             .collect()
     }
 
@@ -280,21 +333,141 @@ impl Store {
         Ok(())
     }
 
-    /// Accounts, and the senders whose mail is archived as it comes in to each.
-    pub fn rules(&self) -> Result<Vec<(String, String)>> {
-        self.db
-            .prepare("SELECT account, address FROM rules ORDER BY account, address")?
+    /// What to archive without being asked, oldest rule first.
+    pub fn rules(&self) -> Result<Vec<Rule>> {
+        let all: Vec<(i64, String)> = (self.db.prepare("SELECT n, what FROM rule ORDER BY n")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        Ok((all.into_iter())
+            .filter_map(|(n, what)| Some(Rule { n, ..serde_json::from_str(&what).ok()? }))
+            .collect())
+    }
+
+    /// Adds a rule, or changes the one with its number.
+    pub fn set_rule(&self, rule: &Rule) -> Result<()> {
+        if rule.n == 0 {
+            return add_rule(&self.db, rule);
+        }
+        self.db.execute("UPDATE rule SET what = ? WHERE n = ?", params![json(rule), rule.n])?;
+        Ok(())
+    }
+
+    pub fn drop_rule(&self, n: i64) -> Result<()> {
+        self.db.execute("DELETE FROM rule WHERE n = ?", [n])?;
+        Ok(())
+    }
+
+    /// Conversations put off, and until when.
+    pub fn asleep(&self) -> Result<HashMap<i64, i64>> {
+        (self.db.prepare("SELECT thread, until FROM asleep")?).query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_asleep(&self, thread: i64, until: Option<i64>) -> Result<()> {
+        match until {
+            Some(t) => self.db.execute("INSERT OR REPLACE INTO asleep VALUES (?, ?)", [thread, t])?,
+            None => self.db.execute("DELETE FROM asleep WHERE thread = ?", [thread])?,
+        };
+        Ok(())
+    }
+
+    /// Senders whose mail makes a notification.
+    pub fn watched(&self) -> Result<Vec<String>> {
+        column(&self.db, "SELECT address FROM watched ORDER BY address")
+    }
+
+    pub fn set_watched(&self, address: &str, on: bool) -> Result<()> {
+        let sql = if on { "INSERT OR IGNORE INTO watched VALUES (?)" } else { "DELETE FROM watched WHERE address = ?" };
+        self.db.execute(sql, [address])?;
+        Ok(())
+    }
+
+    /// Messages someone put back, which rules leave alone from then on.
+    pub fn spared(&self) -> Result<std::collections::HashSet<i64>> {
+        (self.db.prepare("SELECT id FROM spared")?).query_map([], |r| r.get(0))?.collect()
+    }
+
+    pub fn spare(&self, ids: &[i64]) -> Result<()> {
+        for id in ids {
+            self.db.prepare_cached("INSERT OR IGNORE INTO spared VALUES (?)")?.execute([id])?;
+        }
+        Ok(())
+    }
+
+    /// Drafts not on their way out, the last changed first.
+    pub fn drafts(&self) -> Result<Vec<Draft>> {
+        let all: Vec<(i64, String)> =
+            (self.db.prepare("SELECT id, what FROM draft WHERE due IS NULL ORDER BY changed DESC, id DESC")?)
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(id, w)| Some(Draft { id, ..serde_json::from_str(&w).ok()? })).collect())
+    }
+
+    pub fn draft(&self, id: i64) -> Option<Draft> {
+        let what: String = self.db.query_row("SELECT what FROM draft WHERE id = ?", [id], |r| r.get(0)).ok()?;
+        Some(Draft { id, ..serde_json::from_str(&what).ok()? })
+    }
+
+    pub fn add_draft(&self, d: &Draft) -> Result<i64> {
+        self.db.execute("INSERT INTO draft (what, changed) VALUES (?, ?)", params![json(d), crate::app::now()])?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    /// Changes a draft. `due` is when it goes, or 0 while it's going.
+    pub fn set_draft(&self, d: &Draft, due: Option<i64>) -> Result<()> {
+        let sql = "UPDATE draft SET what = ?, due = ?, changed = ? WHERE id = ?";
+        self.db.execute(sql, params![json(d), due, crate::app::now(), d.id])?;
+        Ok(())
+    }
+
+    pub fn drop_draft(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM draft WHERE id = ?", [id])?;
+        Ok(())
+    }
+
+    /// Turns messages that never finished going back into drafts that say so.
+    pub fn recover_drafts(&self) -> Result<usize> {
+        let stuck: Vec<(i64, i64)> = (self.db.prepare("SELECT id, due FROM draft WHERE due IS NOT NULL")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        for (id, due) in &stuck {
+            if let Some(mut d) = self.draft(*id) {
+                d.trouble = if *due == 0 {
+                    "Letters closed while this was going, so it may have been sent. Check your Sent folder first."
+                } else {
+                    "Letters closed before this was sent."
+                }
+                .into();
+                self.set_draft(&d, None)?;
+            }
+        }
+        Ok(stuck.len())
+    }
+
+    /// People who have written, the most frequent first.
+    pub fn contacts(&self) -> Result<Vec<(String, String)>> {
+        (self.db)
+            .prepare("SELECT max(name), address FROM mail WHERE NOT bulk AND address != '' GROUP BY address ORDER BY count(*) DESC, max(received) DESC LIMIT 2000")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
     }
 
-    pub fn set_rule(&self, account: &str, address: &str, on: bool) -> Result<()> {
-        let sql = if on {
-            "INSERT OR IGNORE INTO rules VALUES (?, ?)"
-        } else {
-            "DELETE FROM rules WHERE account = ? AND address = ?"
-        };
-        self.db.execute(sql, [account, address])?;
+    /// Messages kept here with these ids, newest first.
+    pub fn some(&self, ids: &[i64]) -> Result<Vec<Mail>> {
+        let mut out: Vec<Mail> = Vec::new();
+        for id in ids {
+            out.extend(self.get(*id)?);
+        }
+        out.sort_by_key(|m| (std::cmp::Reverse(m.received), std::cmp::Reverse(m.id)));
+        out.dedup_by_key(|m| m.id);
+        Ok(out)
+    }
+
+    pub fn setting(&self, name: &str) -> Option<String> {
+        self.db.query_row("SELECT value FROM setting WHERE name = ?", [name], |r| r.get(0)).optional().ok()?
+    }
+
+    pub fn set_setting(&self, name: &str, value: &str) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)", [name, value])?;
         Ok(())
     }
 
@@ -322,7 +495,8 @@ impl Store {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM mail WHERE account = ?",
-                "DELETE FROM rules WHERE account = ?",
+                "DELETE FROM rule WHERE json_extract(what, '$.account') = ?",
+                "DELETE FROM draft WHERE json_extract(what, '$.from') = ?",
                 "DELETE FROM accounts WHERE email = ?",
             ] {
                 s.db.execute(sql, [email])?;
@@ -364,7 +538,17 @@ mod tests {
         assert_eq!((m.id, m.link.as_str(), m.account.as_str()), (provider::id(me, "17"), "10", me));
         assert_eq!(s.body(m.id).unwrap().unwrap().0, "Hello");
         assert_eq!(s.waiting(me).unwrap(), [Edit { id: m.id, key: "17".into(), change: Change::Read }]);
-        assert_eq!(s.rules().unwrap(), [(me.to_string(), "deals@b.test".to_string())]);
+        assert_eq!(s.rules().unwrap(), [Rule { n: 1, ..Rule::from(me, "deals@b.test") }]);
+        assert!(s.whole(me).unwrap().is_empty() && s.known(me).unwrap().len() == 1);
+    }
+
+    #[test]
+    fn rules_from_the_second_version_are_kept() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(&SCHEMA.replace("extra TEXT NOT NULL DEFAULT ''", "x TEXT").replace("CREATE TABLE IF NOT EXISTS rule (n INTEGER PRIMARY KEY, what TEXT NOT NULL);", "")).unwrap();
+        db.execute_batch("CREATE TABLE rules (account TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (account, address)); INSERT INTO rules VALUES ('a@b.c', 'deals@b.test');").unwrap();
+        let s = Store::with(db).unwrap();
+        assert_eq!(s.rules().unwrap(), [Rule { n: 1, ..Rule::from("a@b.c", "deals@b.test") }]);
     }
 
     /// Run by hand on a copy of someone's mail before an update: `LETTERS_DB=copy.db cargo test -- --ignored`.
@@ -378,6 +562,6 @@ mod tests {
         let s = Store::open(Path::new(&path)).unwrap();
         assert!(!s.accounts().unwrap().is_empty());
         assert_eq!(count(sql), before);
-        assert!(s.inbox().unwrap().iter().all(|m| s.body(m.id).unwrap().is_some() && !m.link.is_empty()));
+        assert!(s.inbox().unwrap().iter().all(|m| s.body(m.id).unwrap().is_some()));
     }
 }

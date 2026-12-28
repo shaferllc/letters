@@ -31,6 +31,11 @@ fn socket() -> Option<PathBuf> {
     Some(folder()?.join("agent.sock"))
 }
 
+/// Whether the app is running.
+pub fn is_open() -> bool {
+    socket().is_some_and(|p| UnixStream::connect(p).is_ok())
+}
+
 /// Answers agents for as long as the app runs.
 pub fn listen(app: AppHandle<App>) {
     std::thread::spawn(move || {

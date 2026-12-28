@@ -1,0 +1,264 @@
+//! Keeping the inbox small: rules, snoozing and unsubscribing.
+
+use rune::{LocalTime, TextEdit, Tx};
+
+use crate::app::{App, Page, Shelf, Undo, now, plural};
+use crate::rules::Rule;
+use crate::store::Change;
+use crate::tls;
+
+/// The form for making or changing a rule.
+#[derive(Default)]
+pub struct RuleForm {
+    pub n: i64,
+    pub account: String,
+    pub address: TextEdit,
+    pub says: TextEdit,
+    pub unless: TextEdit,
+    pub days: i64,
+    pub trouble: Option<String>,
+}
+
+/// Times to put a conversation off until, with their names.
+pub fn later(now: i64) -> Vec<(String, i64)> {
+    let t = LocalTime::at(now * 1000);
+    let midnight = now - i64::from(t.hour * 3600 + t.minute * 60 + t.second);
+    let morning = |days: i64| midnight + days * 86_400 + 8 * 3600;
+    // Days since 1970 began on a Thursday.
+    let weekday = (now + i64::from(t.offset)).div_euclid(86_400).rem_euclid(7);
+    let monday = (4 - weekday).rem_euclid(7);
+    let mut out = Vec::new();
+    if t.hour < 20 {
+        out.push(("Later Today".into(), now + 3 * 3600));
+    }
+    out.push(("Tomorrow".into(), morning(1)));
+    // On a Monday the next one is a week away, and on a Sunday it's tomorrow.
+    if monday > 1 {
+        out.push(("Monday".into(), morning(monday)));
+    }
+    out.push(("In a Week".into(), morning(7)));
+    out.push(("In a Month".into(), morning(30)));
+    out
+}
+
+/// The mornings of the next two weeks.
+pub fn days_ahead(now: i64) -> Vec<(String, i64)> {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let t = LocalTime::at(now * 1000);
+    let eight = now - i64::from(t.hour * 3600 + t.minute * 60 + t.second) + 8 * 3600;
+    (1..=14)
+        .map(|n| {
+            let at = eight + n * 86_400;
+            let d = LocalTime::at(at * 1000);
+            let day = (at + i64::from(d.offset)).div_euclid(86_400).rem_euclid(7);
+            (format!("{}, {} {}", DAYS[day as usize], crate::ui::month(d.month), d.day), at)
+        })
+        .collect()
+}
+
+impl App {
+    /// Archives what an account's rules say to. Rules that wait are looked at each time, and the
+    /// others only as mail comes in, so mail someone puts back stays.
+    pub fn apply_rules(&mut self, account: &str, came: &[i64], now: i64) -> usize {
+        let rules: Vec<&Rule> = self.rules.iter().filter(|r| r.account == account).collect();
+        if rules.is_empty() {
+            return 0;
+        }
+        let spared = self.store.spared().unwrap_or_default();
+        let inbox = self.store.inbox().unwrap_or_default();
+        let mut out = Vec::new();
+        for m in inbox.iter().filter(|m| m.account == account && !spared.contains(&m.id)) {
+            let new = came.contains(&m.id);
+            let mut text: Option<String> = None;
+            let hit = rules.iter().any(|r| {
+                let turn = if r.days == 0 { new } else { r.due(m.received, now) && !self.is_asleep(m.thread, now) };
+                if !turn {
+                    return false;
+                }
+                let words = !(r.says.is_empty() && r.unless.is_empty());
+                if words && text.is_none() {
+                    text = self.store.body(m.id).ok().flatten().map(|(b, _)| b);
+                    // Without its text there's no telling what it says.
+                    if text.is_none() {
+                        return false;
+                    }
+                }
+                r.means(account, &m.address, &m.subject, text.as_deref().unwrap_or_default())
+            });
+            if hit {
+                out.push(m.id);
+            }
+        }
+        self.change(&out, Change::Archive);
+        out.len()
+    }
+
+    pub fn is_ruled(&self, account: &str, address: &str) -> bool {
+        self.rules.iter().any(|r| r.is_plain() && r.account == account && r.address == address)
+    }
+
+    /// Archives a sender's mail as it comes in to these accounts, along with what's here.
+    pub fn always_archive(&mut self, accounts: &[String], address: &str, on: bool, tx: &mut Tx) {
+        for a in accounts {
+            if on && !self.is_ruled(a, address) {
+                self.store.set_rule(&Rule::from(a, address)).ok();
+            }
+            for r in self.rules.iter().filter(|r| !on && r.is_plain() && r.account == *a && r.address == address) {
+                self.store.drop_rule(r.n).ok();
+            }
+        }
+        self.rules = self.store.rules().unwrap_or_default();
+        if !on {
+            return self.say(&format!("New mail from {address} will stay in the inbox"));
+        }
+        let threads: Vec<i64> = (self.mail.iter())
+            .filter(|m| m.address == address && accounts.contains(&m.account))
+            .map(|m| m.thread)
+            .collect();
+        self.archive(&threads, tx);
+        self.say(&format!("Mail from {address} will skip the inbox"));
+    }
+
+    /// Opens the rule form, for a new rule or one to change.
+    pub fn edit_rule(&mut self, rule: Rule, tx: &mut Tx) {
+        let account = if rule.account.is_empty() {
+            self.only.clone().or_else(|| self.accounts.first().map(|a| a.email.clone())).unwrap_or_default()
+        } else {
+            rule.account
+        };
+        self.rule = RuleForm {
+            n: rule.n,
+            account,
+            address: TextEdit::new(rule.address),
+            says: TextEdit::new(rule.says),
+            unless: TextEdit::new(rule.unless),
+            days: rule.days,
+            trouble: None,
+        };
+        self.page = Page::Rule;
+        tx.focus(if self.rule.address.text.is_empty() { "rule-address" } else { "rule-says" }, false);
+    }
+
+    fn formed(&self) -> Rule {
+        let f = &self.rule;
+        Rule {
+            n: f.n,
+            account: f.account.clone(),
+            address: f.address.text.trim().to_lowercase(),
+            says: f.says.text.trim().into(),
+            unless: f.unless.text.trim().into(),
+            days: f.days,
+        }
+    }
+
+    /// The inbox messages the rule on the form would archive now.
+    pub fn rule_takes(&self) -> Vec<i64> {
+        let (rule, now) = (self.formed(), now());
+        (self.mail.iter())
+            .filter(|m| rule.due(m.received, now) && !self.is_asleep(m.thread, now))
+            .filter(|m| {
+                let plain = rule.says.is_empty() && rule.unless.is_empty();
+                let body = if plain { None } else { self.store.body(m.id).ok().flatten().map(|(b, _)| b) };
+                (plain || body.is_some()) && rule.means(&m.account, &m.address, &m.subject, body.as_deref().unwrap_or_default())
+            })
+            .map(|m| m.id)
+            .collect()
+    }
+
+    pub fn save_rule(&mut self, tx: &mut Tx) {
+        let rule = self.formed();
+        if !rule.is_whole() {
+            self.rule.trouble = Some("Say who the mail is from, or some words of three letters or more to look for.".into());
+            return;
+        }
+        let takes = self.rule_takes();
+        if let Err(e) = self.store.set_rule(&rule) {
+            self.rule.trouble = Some(format!("Letters couldn’t save that: {e}"));
+            return;
+        }
+        self.rules = self.store.rules().unwrap_or_default();
+        self.page = Page::Rules;
+        tx.blur();
+        if takes.is_empty() {
+            return self.say("Rule saved");
+        }
+        self.change(&takes, Change::Archive);
+        let n = takes.len();
+        self.remember(takes);
+        self.refresh();
+        self.say_with(&format!("Rule saved. Archived {}", plural(n, "message")), Undo::Archive);
+    }
+
+    pub fn drop_rule(&mut self, n: i64) {
+        self.store.drop_rule(n).ok();
+        self.rules = self.store.rules().unwrap_or_default();
+        self.say("Rule removed");
+    }
+
+    // Snoozing
+
+    pub fn is_asleep(&self, thread: i64, now: i64) -> bool {
+        self.asleep.get(&thread).is_some_and(|t| *t > now)
+    }
+
+    /// Puts a conversation out of sight until a time. It stays in the inbox everywhere else.
+    pub fn snooze(&mut self, thread: i64, until: Option<i64>, tx: &mut Tx) {
+        let next = (self.open == Some(thread) && self.shelf == Shelf::Inbox).then(|| self.after(&[thread])).flatten();
+        self.store.set_asleep(thread, until).ok();
+        self.asleep = self.store.asleep().unwrap_or_default();
+        if self.open == Some(thread) {
+            self.close_reader();
+        }
+        if self.asleep.is_empty() {
+            self.shelf = Shelf::Inbox;
+        }
+        self.refresh();
+        match until {
+            Some(t) => self.say(&format!("Snoozed until {}", crate::ui::moment(t))),
+            None => self.say("Back in the inbox"),
+        }
+        if let Some(next) = next {
+            self.show(next, tx);
+        }
+    }
+
+    // Unsubscribing
+
+    /// Stops a mailing list, going by the open message.
+    pub fn unsubscribe(&mut self, tx: &mut Tx) {
+        let Some(l) = self.letters.last() else { return };
+        let Some(way) = l.extra.leave.clone() else { return };
+        let (account, address) = (l.mail.account.clone(), l.mail.address.clone());
+        if way.at_once && !way.web.is_empty() {
+            if self.leaving {
+                return;
+            }
+            self.leaving = true;
+            if let Some(handle) = self.handle.clone() {
+                std::thread::spawn(move || {
+                    let done = tls::unsubscribe(&way.web).map_err(|e| e.to_string());
+                    handle.update(move |app, tx| app.unsubscribed(&account, &address, &way.web, done, tx));
+                });
+            }
+        } else if !way.web.is_empty() {
+            tx.open_url(&way.web).ok();
+            self.say("Finish unsubscribing on the page that opened");
+        } else {
+            self.unsubscribe_by_mail(&account, &way.mail);
+        }
+    }
+
+    pub fn unsubscribed(&mut self, account: &str, address: &str, web: &str, done: Result<(), String>, tx: &mut Tx) {
+        self.leaving = false;
+        if done.is_err() {
+            tx.open_url(web).ok();
+            return self.say("That didn’t work, so its page is open for you to finish");
+        }
+        let threads: Vec<i64> = (self.mail.iter())
+            .filter(|m| m.address == address && m.account == account && m.bulk)
+            .map(|m| m.thread)
+            .collect();
+        self.archive(&threads, tx);
+        self.say_with(&format!("Unsubscribed from {address}, and archived what was here"), Undo::Archive);
+    }
+}

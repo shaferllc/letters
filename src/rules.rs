@@ -1,0 +1,93 @@
+//! Rules that archive mail without being asked.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rule {
+    /// Its number where rules are kept. 0 for one not kept yet.
+    #[serde(skip)]
+    pub n: i64,
+    pub account: String,
+    /// Who the mail is from. Empty for anyone.
+    pub address: String,
+    /// Only mail that says one of these, separated by commas. Empty for all of it.
+    pub says: String,
+    /// Leaves mail that says one of these.
+    pub unless: String,
+    /// How many days mail stays in the inbox first.
+    pub days: i64,
+}
+
+fn phrases(s: &str) -> impl Iterator<Item = String> + '_ {
+    s.split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty())
+}
+
+impl Rule {
+    /// Archives everything from a sender as it comes in.
+    pub fn from(account: &str, address: &str) -> Self {
+        Self { account: account.into(), address: address.into(), ..Self::default() }
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.says.is_empty() && self.unless.is_empty() && self.days == 0 && !self.address.is_empty()
+    }
+
+    /// Whether it says enough to be safe. One for anyone's mail has to look for something.
+    pub fn is_whole(&self) -> bool {
+        !self.address.is_empty() || phrases(&self.says).any(|p| p.chars().count() >= 3)
+    }
+
+    /// Whether it means a message from `address` in `account`, whatever its age.
+    pub fn means(&self, account: &str, address: &str, subject: &str, body: &str) -> bool {
+        if self.account != account || !self.is_whole() || (!self.address.is_empty() && self.address != address) {
+            return false;
+        }
+        if self.says.is_empty() && self.unless.is_empty() {
+            return true;
+        }
+        let text = format!("{subject}\n{body}").to_lowercase();
+        let mut says = phrases(&self.says).peekable();
+        (says.peek().is_none() || says.any(|p| text.contains(&p))) && !phrases(&self.unless).any(|p| text.contains(&p))
+    }
+
+    pub fn due(&self, received: i64, now: i64) -> bool {
+        received + self.days * 86_400 <= now
+    }
+
+    /// It in words.
+    pub fn told(&self) -> String {
+        let mut out = String::from("Archive ");
+        out += &if self.address.is_empty() { "mail".into() } else { format!("mail from {}", self.address) };
+        if !self.says.is_empty() {
+            out += &format!(" that says {}", self.says);
+        }
+        if !self.unless.is_empty() {
+            out += &format!(" unless it says {}", self.unless);
+        }
+        out += &match self.days {
+            0 => ", as it comes in".into(),
+            1 => ", after a day".into(),
+            n => format!(", after {n} days"),
+        };
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_match_what_they_say() {
+        let cron = Rule { unless: "error, failed".into(), ..Rule::from("me", "cron@a.test") };
+        assert!(cron.means("me", "cron@a.test", "Cron <run>", "all well"));
+        assert!(!cron.means("me", "cron@a.test", "Cron <run>", "2 jobs FAILED"));
+        assert!(!cron.means("other", "cron@a.test", "", "") && !cron.means("me", "x@a.test", "", ""));
+        let codes = Rule { account: "me".into(), says: "sign-in code, verification code".into(), days: 1, ..Rule::default() };
+        assert!(codes.means("me", "any@a.test", "Your verification code", "") && !codes.means("me", "any@a.test", "Hi", ""));
+        assert!(!codes.due(0, 86_399) && codes.due(0, 86_400));
+        assert_eq!(codes.told(), "Archive mail that says sign-in code, verification code, after a day");
+        let all = Rule { account: "me".into(), says: " , a".into(), ..Rule::default() };
+        assert!(!all.means("me", "x@a.test", "a", "a"), "a rule for everyone has to look for something");
+    }
+}

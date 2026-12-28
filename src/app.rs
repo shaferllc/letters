@@ -9,19 +9,70 @@ use rune::prefs::Prefs;
 use rune::time::{SystemTime, UNIX_EPOCH};
 use rune::{AppHandle, Key, KeyEvent, PopupMenuRequest, TextEdit, Tx};
 
+use crate::brief::Brief;
+use crate::compose::{Draft, Writing};
+use crate::message::Extra;
 use crate::provider::{Kind, domain};
+use crate::rules::Rule;
 use crate::setup::Setup;
 use crate::store::{Change, Edit, Mail, Store};
-use crate::sync::{self, Job, Login, News};
+use crate::sync::{self, Arrived, Job, Login, News};
+use crate::tidy::RuleForm;
 
 pub const APP_ID: &str = "app.letters";
 const UNDO_LIMIT: usize = 100;
 /// How long a notice stays, in seconds.
 const NOTICE: f64 = 6.0;
+/// How recent mail must be to make a notification, in seconds.
+const FRESH: i64 = 15 * 60;
 pub const LIST: &str = "list";
 pub const READER: &str = "reader";
 
-/// One conversation in the list.
+/// Which conversations are listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shelf {
+    #[default]
+    Inbox,
+    Snoozed,
+}
+
+/// What the right side shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Read,
+    Write,
+    Drafts,
+    Rules,
+    Rule,
+    Brief,
+}
+
+/// What a notice offers to take back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Undo {
+    Nothing,
+    Archive,
+    Send,
+}
+
+pub struct Notice {
+    pub text: String,
+    pub undo: Undo,
+    /// When to stop showing it, once it has been shown.
+    until: Option<f64>,
+}
+
+/// A search through everything, not just the inbox.
+pub struct Everywhere {
+    pub words: String,
+    /// Accounts still looking.
+    pub waiting: usize,
+    /// Whether every account could look.
+    pub whole: bool,
+}
+
+/// One conversation in the list, or several from one automatic sender.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub thread: i64,
@@ -34,6 +85,15 @@ pub struct Row {
     pub received: i64,
     pub count: usize,
     pub unread: bool,
+    /// The conversations it stands for.
+    pub threads: Vec<i64>,
+    /// Whether it stands for a sender's mail and not for one conversation.
+    pub group: bool,
+    pub bulk: bool,
+    /// Whether it was snoozed and has come back.
+    pub back: bool,
+    /// Whether it's the first of the automatic mail.
+    pub first_bulk: bool,
 }
 
 /// Someone with mail in the inbox.
@@ -50,6 +110,7 @@ pub struct Letter {
     pub mail: Mail,
     pub body: String,
     pub attachments: Vec<String>,
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,8 +151,28 @@ pub struct App {
     /// The conversations listed, newest first.
     pub rows: Vec<Row>,
     pub senders: Vec<Correspondent>,
-    /// Accounts, and the senders each archives as mail comes in.
-    pub rules: Vec<(String, String)>,
+    pub rules: Vec<Rule>,
+    pub rule: RuleForm,
+    /// Conversations put off, and until when.
+    pub asleep: HashMap<i64, i64>,
+    /// Senders whose mail makes a notification.
+    pub watched: Vec<String>,
+    pub shelf: Shelf,
+    pub page: Page,
+    /// Whether automatic mail is gathered up under people's.
+    pub people_first: bool,
+    /// Whether an unsubscribe is under way.
+    pub leaving: bool,
+    pub writing: Option<Writing>,
+    pub drafts: Vec<Draft>,
+    pub contacts: Vec<(String, String)>,
+    /// Drafts on their way out, and when each goes.
+    pub outbox: Vec<(i64, i64)>,
+    pub everywhere: Option<Everywhere>,
+    pub brief: Option<Brief>,
+    pub briefing: bool,
+    pub brief_trouble: Option<String>,
+    pub background: bool,
     /// The address whose mail is listed, or everyone's.
     pub sender: Option<String>,
     pub search: TextEdit,
@@ -99,10 +180,14 @@ pub struct App {
     listed: String,
     pub open: Option<i64>,
     pub letters: Vec<Letter>,
+    /// What a wider search found.
+    results: Vec<Mail>,
     /// What just happened, and when to stop saying so.
-    pub notice: Option<(String, Option<f64>)>,
+    pub notice: Option<Notice>,
     /// The messages each archive took, last one last.
     undo: Vec<Vec<i64>>,
+    /// When the snoozed and the waiting were last looked at.
+    looked: i64,
     pub menu: Option<PopupMenuRequest>,
 }
 
@@ -142,6 +227,22 @@ impl App {
             .collect();
         let mut app = Self {
             rules: store.rules().unwrap_or_default(),
+            rule: RuleForm::default(),
+            asleep: store.asleep().unwrap_or_default(),
+            watched: store.watched().unwrap_or_default(),
+            shelf: Shelf::Inbox,
+            page: Page::Read,
+            people_first: store.setting("people first").as_deref() != Some("off"),
+            leaving: false,
+            writing: None,
+            drafts: Vec::new(),
+            contacts: Vec::new(),
+            outbox: Vec::new(),
+            everywhere: None,
+            brief: store.setting("brief").and_then(|b| serde_json::from_str(&b).ok()),
+            briefing: false,
+            brief_trouble: None,
+            background: crate::background::is_on(),
             store,
             creds,
             handle: None,
@@ -158,8 +259,10 @@ impl App {
             listed: String::new(),
             open: None,
             letters: Vec::new(),
+            results: Vec::new(),
             notice: None,
             undo: Vec::new(),
+            looked: 0,
             menu: None,
         };
         app.refresh();
@@ -169,25 +272,41 @@ impl App {
     /// Called once the window is up.
     pub fn ready(&mut self, handle: AppHandle<Self>) {
         self.handle = Some(handle);
+        self.recover_outbox();
         for i in 0..self.accounts.len() {
             let a = &self.accounts[i];
-            let (email, kind, login) = (a.email.clone(), a.kind, a.login.clone());
-            match self.creds.read_account(kind.service(), &email) {
-                Ok(Some(c)) => {
-                    let password = String::from_utf8_lossy(c.secret()).into_owned();
-                    let (run, jobs) = self.connect(&Login { email, kind, login, password });
+            match self.login_of(a) {
+                Some(who) => {
+                    let (run, jobs) = self.connect(&who);
                     (self.accounts[i].run, self.accounts[i].jobs) = (run, jobs);
                 }
-                _ => self.accounts[i].status = Status::Denied,
+                None => self.accounts[i].status = Status::Denied,
             }
         }
+    }
+
+    pub fn password_of(&self, a: &Account) -> Option<String> {
+        let kept = self.creds.read_account(a.kind.service(), &a.email).ok()??;
+        Some(String::from_utf8_lossy(kept.secret()).into_owned())
+    }
+
+    pub fn login_of(&self, a: &Account) -> Option<Login> {
+        let password = self.password_of(a)?;
+        Some(Login { email: a.email.clone(), kind: a.kind, login: a.login.clone(), password })
+    }
+
+    /// Whether an address is this account's.
+    pub fn is_mine(&self, account: &str, address: &str) -> bool {
+        (self.accounts.iter())
+            .filter(|a| a.email == account)
+            .any(|a| a.email.eq_ignore_ascii_case(address) || a.login.eq_ignore_ascii_case(address))
     }
 
     /// Starts a thread for an account.
     pub fn connect(&mut self, who: &Login) -> (u64, Option<Sender<Job>>) {
         self.runs += 1;
         let Some(handle) = self.handle.clone() else { return (self.runs, None) };
-        let known = self.store.known(&who.email).unwrap_or_default().into_keys().collect();
+        let known = self.store.whole(&who.email).unwrap_or_default();
         let jobs = sync::start(handle, who.clone(), self.runs, known);
         let waiting = self.store.waiting(&who.email).unwrap_or_default();
         if !waiting.is_empty() {
@@ -271,7 +390,13 @@ impl App {
             return;
         }
         // Left over from an account since removed or signed in to again.
-        let Some(i) = self.accounts.iter().position(|a| a.run == run) else { return };
+        if let Some(i) = self.accounts.iter().position(|a| a.run == run) {
+            self.take(i, news);
+        }
+    }
+
+    /// Takes in what an account's thread has to say, by the account's place in the list.
+    pub fn take(&mut self, i: usize, news: News) {
         let email = self.accounts[i].email.clone();
         match news {
             News::Connected => self.accounts[i].status = Status::Checking,
@@ -295,34 +420,93 @@ impl App {
                     .ok();
                 self.refresh();
             }
-            News::Arrived(arrived) => {
+            News::Arrived(arrived) => self.arrived(&email, &arrived),
+            News::Found(words, found, last) => {
+                let kept = self.store.known(&email).unwrap_or_default();
                 self.store
                     .together(|s| {
-                        for a in &arrived {
-                            s.add(&email, &a.entry, a.received, &a.parsed)?;
+                        // What's here already may have changes still waiting, so it stays as it is.
+                        for a in found.iter().filter(|a| !kept.contains_key(&a.entry.id)) {
+                            s.add(&email, &a.entry, a.received, &a.parsed, false)?;
                         }
                         Ok(())
                     })
                     .ok();
-                let ruled: Vec<i64> = (arrived.iter())
-                    .filter(|a| self.is_ruled(&email, &a.parsed.address))
-                    .map(|a| a.entry.id)
-                    .collect();
-                self.change(&ruled, Change::Archive);
-                self.refresh();
+                if let Some(e) = self.everywhere.as_mut().filter(|e| e.words == words) {
+                    if last {
+                        e.waiting = e.waiting.saturating_sub(1);
+                    }
+                    self.list();
+                }
             }
             News::Sent(changes) => {
                 self.store
                     .together(|s| changes.iter().try_for_each(|e| s.sent(e.id, e.change)))
                     .ok();
             }
-            News::Done => self.accounts[i].status = Status::Checked(now()),
+            News::Done => {
+                self.accounts[i].status = Status::Checked(now());
+                if self.apply_rules(&email, &[], now()) > 0 {
+                    self.refresh();
+                }
+            }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
             News::Denied => {
                 self.accounts[i].jobs = None;
                 self.accounts[i].status = Status::Denied;
             }
         }
+    }
+
+    fn arrived(&mut self, email: &str, arrived: &[Arrived]) {
+        let before = self.store.known(email).unwrap_or_default();
+        // Something done here since the server was asked counts for more than its answer.
+        let held = self.held(email);
+        self.store
+            .together(|s| {
+                for a in arrived {
+                    let id = a.entry.id;
+                    let was = before.get(&id);
+                    s.add(email, &a.entry, a.received, &a.parsed, true)?;
+                    if let Some((inbox, _)) = was.filter(|_| held.0.contains(&id)) {
+                        s.set_inbox(id, *inbox)?;
+                    }
+                    if let Some((_, seen)) = was.filter(|_| held.1.contains(&id)) {
+                        s.set_seen(id, *seen)?;
+                    }
+                    // An answer to something snoozed wakes it.
+                    if was.is_none() {
+                        s.set_asleep(a.entry.thread, None)?;
+                    }
+                }
+                Ok(())
+            })
+            .ok();
+        self.asleep = self.store.asleep().unwrap_or_default();
+        let new: Vec<&Arrived> = arrived.iter().filter(|a| !before.contains_key(&a.entry.id)).collect();
+        let ids: Vec<i64> = new.iter().map(|a| a.entry.id).collect();
+        self.apply_rules(email, &ids, now());
+        self.refresh();
+        for a in new {
+            let here = self.mail.iter().any(|m| m.id == a.entry.id);
+            if here && !a.entry.seen && a.received > now() - FRESH && self.watched.contains(&a.parsed.address) {
+                notify(a);
+            }
+        }
+    }
+
+    pub fn watch(&mut self, address: &str, on: bool) {
+        self.store.set_watched(address, on).ok();
+        if on && self.handle.is_some() {
+            // macOS asks once, the first time.
+            rune_notify::request_permission(|_| {});
+        }
+        self.watched = self.store.watched().unwrap_or_default();
+        self.say(&if on {
+            format!("You’ll get a notification for mail from {address}")
+        } else {
+            format!("No more notifications for {address}")
+        });
     }
 
     /// Keeps the account that has just signed in.
@@ -363,7 +547,7 @@ impl App {
     }
 
     /// Makes a change here, and sends it when it can be.
-    fn change(&mut self, ids: &[i64], change: Change) {
+    pub fn change(&mut self, ids: &[i64], change: Change) {
         if ids.is_empty() {
             return;
         }
@@ -397,7 +581,19 @@ impl App {
     }
 
     pub fn say(&mut self, what: &str) {
-        self.notice = Some((what.into(), None));
+        self.say_with(what, Undo::Nothing);
+    }
+
+    pub fn say_with(&mut self, what: &str, undo: Undo) {
+        self.notice = Some(Notice { text: what.into(), undo, until: None });
+    }
+
+    /// Adds a step that can be undone.
+    pub fn remember(&mut self, ids: Vec<i64>) {
+        self.undo.push(ids);
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+        }
     }
 
     /// Works out the lists again from what is kept.
@@ -416,7 +612,8 @@ impl App {
 
     fn correspondents(&self, only: Option<&String>) -> Vec<Correspondent> {
         let mut senders: HashMap<&str, (usize, &str)> = HashMap::new();
-        for m in self.mail.iter().filter(|m| only.is_none_or(|o| *o == m.account)) {
+        let now = now();
+        for m in (self.mail.iter()).filter(|m| only.is_none_or(|o| *o == m.account) && !self.is_asleep(m.thread, now)) {
             // The newest message gives the name.
             senders.entry(&m.address).or_insert((0, &m.name)).0 += 1;
         }
@@ -439,28 +636,55 @@ impl App {
         self.accounts.iter().any(|a| [&a.email, &a.login].iter().any(|m| m.eq_ignore_ascii_case(address)))
     }
 
+    /// How many messages are in the inbox and not snoozed, in one account or all.
+    pub fn count(&self, account: Option<&str>) -> usize {
+        let now = now();
+        (self.mail.iter()).filter(|m| account.is_none_or(|a| m.account == a) && !self.is_asleep(m.thread, now)).count()
+    }
+
+    pub fn snoozed(&self) -> usize {
+        let now = now();
+        let threads: HashSet<i64> = self.mail.iter().map(|m| m.thread).filter(|t| self.is_asleep(*t, now)).collect();
+        threads.len()
+    }
+
     /// Works out the conversations to list.
     pub fn list(&mut self) {
         self.listed = self.search.text.clone();
-        let query = self.listed.trim();
+        let query = self.listed.trim().to_string();
+        if self.everywhere.as_ref().is_some_and(|e| e.words != query) {
+            self.everywhere = None;
+        }
+        let far = self.everywhere.is_some();
         let found: Option<HashSet<i64>> =
-            (!query.is_empty()).then(|| self.store.search(query).unwrap_or_default().into_iter().collect());
-        let wanted: HashSet<i64> = (self.mail.iter())
+            (!query.is_empty()).then(|| self.store.search(&query, far).unwrap_or_default().into_iter().collect());
+        self.results = match &found {
+            Some(ids) if far => self.store.some(&ids.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let now = now();
+        let pool = if far { &self.results } else { &self.mail };
+        let wanted: HashSet<i64> = (pool.iter())
             .filter(|m| self.only.as_ref().is_none_or(|o| *o == m.account))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
             .filter(|m| found.as_ref().is_none_or(|f| f.contains(&m.id)))
+            // A search finds what's snoozed too.
+            .filter(|m| found.is_some() || self.is_asleep(m.thread, now) == (self.shelf == Shelf::Snoozed))
             .map(|m| m.thread)
             .collect();
         let mut rows: Vec<Row> = Vec::new();
         let mut at: HashMap<i64, usize> = HashMap::new();
-        for m in self.mail.iter().filter(|m| wanted.contains(&m.thread)) {
+        for m in pool.iter().filter(|m| wanted.contains(&m.thread)) {
             if let Some(i) = at.get(&m.thread) {
-                rows[*i].count += 1;
-                rows[*i].unread |= !m.seen;
+                let row = &mut rows[*i];
+                row.count += 1;
+                row.unread |= !m.seen;
+                // A person anywhere in it makes it people's mail.
+                row.bulk &= m.bulk;
                 // After your own reply, the row still says who you are talking to.
-                if self.is_me(&rows[*i].address) && !self.is_me(&m.address) {
-                    rows[*i].name = m.name.clone();
-                    rows[*i].address = m.address.clone();
+                if self.is_me(&row.address) && !self.is_me(&m.address) {
+                    row.name.clone_from(&m.name);
+                    row.address.clone_from(&m.address);
                 }
                 continue;
             }
@@ -476,28 +700,59 @@ impl App {
                 received: m.received,
                 count: 1,
                 unread: !m.seen,
+                threads: vec![m.thread],
+                group: false,
+                bulk: m.bulk,
+                back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
+                first_bulk: false,
             });
         }
-        self.rows = rows;
-        let open = self.open.filter(|t| self.mail.iter().any(|m| m.thread == *t));
+        // One that was snoozed comes back to the top, as if it had just come in.
+        rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
+        let whole = self.shelf == Shelf::Inbox && self.sender.is_none() && query.is_empty();
+        self.rows = if whole && self.people_first { gathered(rows) } else { rows };
+        let open = self.open.filter(|t| self.pool().iter().any(|m| m.thread == *t));
         if open.is_none() || self.open_ids().len() != self.letters.len() {
             self.open = open;
             self.load();
         }
     }
 
+    /// The mail being looked through: the inbox, or what a wider search found.
+    fn pool(&self) -> &[Mail] {
+        if self.everywhere.is_some() { &self.results } else { &self.mail }
+    }
+
+    /// Looks through everything on the servers for what's in the search box.
+    pub fn search_everywhere(&mut self) {
+        let words = self.search.text.trim().to_string();
+        if words.is_empty() || self.accounts.is_empty() {
+            return;
+        }
+        let mut waiting = 0;
+        for a in self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)) {
+            if a.jobs.is_some() && !matches!(a.status, Status::Offline(_)) {
+                a.tell(Job::Find(words.clone()));
+                waiting += 1;
+            }
+        }
+        let whole = waiting == self.accounts.len() || self.only.is_some() && waiting == 1;
+        self.everywhere = Some(Everywhere { words, waiting, whole });
+        self.list();
+    }
+
     fn open_ids(&self) -> Vec<i64> {
         let Some(thread) = self.open else { return Vec::new() };
-        self.mail.iter().filter(|m| m.thread == thread).map(|m| m.id).collect()
+        self.pool().iter().filter(|m| m.thread == thread).map(|m| m.id).collect()
     }
 
     /// Reads the open conversation, oldest message first.
     fn load(&mut self) {
         let mut letters: Vec<Letter> = (self.open_ids().into_iter())
             .filter_map(|id| {
-                let mail = self.mail.iter().find(|m| m.id == id)?.clone();
+                let mail = self.pool().iter().find(|m| m.id == id)?.clone();
                 let (body, attachments) = self.store.body(id).ok()??;
-                Some(Letter { mail, body, attachments })
+                Some(Letter { mail, body, attachments, extra: self.store.extra(id) })
             })
             .collect();
         letters.reverse();
@@ -509,6 +764,10 @@ impl App {
             tx.scroll_to_instant(READER, 0.0, 0.0);
             tx.instant();
         }
+        self.save_writing();
+        self.writing = None;
+        self.drafts = self.store.drafts().unwrap_or_default();
+        self.page = Page::Read;
         self.open = Some(thread);
         self.load();
         let unread: Vec<i64> = (self.mail.iter())
@@ -524,29 +783,62 @@ impl App {
         }
     }
 
-    /// Opens the conversation `by` rows on from the open one.
+    /// Opens the conversation `by` rows on from the open one, past any that stand for several.
     pub fn step(&mut self, by: isize, tx: &mut Tx) {
-        let at = self.open.and_then(|t| self.rows.iter().position(|r| r.thread == t));
+        let single: Vec<i64> = self.rows.iter().filter(|r| !r.group).map(|r| r.thread).collect();
+        let at = self.open.and_then(|t| single.iter().position(|s| *s == t));
         let to = match at {
-            Some(i) => i.saturating_add_signed(by).min(self.rows.len().saturating_sub(1)),
+            Some(i) => i.saturating_add_signed(by).min(single.len().saturating_sub(1)),
             None => 0,
         };
-        if let Some(row) = self.rows.get(to) {
-            self.show(row.thread, tx);
+        if let Some(thread) = single.get(to) {
+            self.show(*thread, tx);
         }
+    }
+
+    /// The conversation to read once these are gone from the list.
+    pub fn after(&self, going: &[i64]) -> Option<i64> {
+        let i = self.rows.iter().position(|r| Some(r.thread) == self.open && !r.group)?;
+        let stays = |r: &&Row| !r.group && !going.contains(&r.thread);
+        self.rows[i..].iter().find(stays).or_else(|| self.rows[..i].iter().rev().find(stays)).map(|r| r.thread)
+    }
+
+    pub fn close_reader(&mut self) {
+        self.open = None;
+        self.letters.clear();
+    }
+
+    /// Turns to another page on the right side.
+    pub fn turn_to(&mut self, page: Page, tx: &mut Tx) {
+        if self.writing.is_some() {
+            self.stop_writing(tx);
+        }
+        self.page = page;
+        self.close_reader();
+        tx.blur();
+    }
+
+    pub fn shelve(&mut self, shelf: Shelf, tx: &mut Tx) {
+        self.shelf = shelf;
+        self.only = None;
+        self.filter(None, tx);
+        self.refresh();
     }
 
     /// Lists one account's mail, or every one's.
     pub fn choose(&mut self, account: Option<String>, tx: &mut Tx) {
         self.only = account;
+        self.shelf = Shelf::Inbox;
         self.filter(None, tx);
         self.refresh();
     }
 
     pub fn filter(&mut self, address: Option<String>, tx: &mut Tx) {
         self.sender = address;
-        self.open = None;
-        self.letters.clear();
+        self.close_reader();
+        if self.page != Page::Write {
+            self.page = Page::Read;
+        }
         self.list();
         tx.scroll_to_instant(LIST, 0.0, 0.0);
         tx.blur();
@@ -562,19 +854,16 @@ impl App {
             return;
         }
         // Reading goes on with the conversation after the one that went.
-        let next = self.open.filter(|t| threads.contains(t)).and_then(|t| {
-            let i = self.rows.iter().position(|r| r.thread == t)?;
-            let after = self.rows[i..].iter().find(|r| !threads.contains(&r.thread));
-            let before = self.rows[..i].iter().rev().find(|r| !threads.contains(&r.thread));
-            after.or(before).map(|r| r.thread)
-        });
+        let going: Vec<i64> = threads.iter().copied().collect();
+        let next = self.open.filter(|t| threads.contains(t)).and_then(|_| self.after(&going));
         self.change(&ids, Change::Archive);
-        self.undo.push(ids);
-        if self.undo.len() > UNDO_LIMIT {
-            self.undo.remove(0);
+        self.remember(ids);
+        for t in &threads {
+            self.store.set_asleep(*t, None).ok();
         }
+        self.asleep = self.store.asleep().unwrap_or_default();
         self.refresh();
-        self.say(&format!("Archived {}", plural(threads.len(), "conversation")));
+        self.say_with(&format!("Archived {}", plural(threads.len(), "conversation")), Undo::Archive);
         if let Some(next) = next {
             self.show(next, tx);
         }
@@ -585,9 +874,9 @@ impl App {
         let ids: Vec<i64> = self.mail.iter().map(|m| m.id).filter(|id| ids.contains(id)).collect();
         if !ids.is_empty() {
             self.change(&ids, Change::Archive);
-            self.undo.push(ids.clone());
+            self.remember(ids.clone());
             self.refresh();
-            self.say(&format!("An agent archived {}", plural(ids.len(), "message")));
+            self.say_with(&format!("An agent archived {}", plural(ids.len(), "message")), Undo::Archive);
         }
         ids.len()
     }
@@ -600,16 +889,17 @@ impl App {
 
     /// Archives everything listed.
     pub fn archive_listed(&mut self, tx: &mut Tx) {
-        let all: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
+        let all: Vec<i64> = self.rows.iter().flat_map(|r| r.threads.iter().copied()).collect();
         self.archive(&all, tx);
     }
 
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
     pub fn undo(&mut self, tx: &mut Tx) {
+        // The last thing done is what's taken back, and nothing is more pressing than a message leaving.
+        if self.unsend(tx) {
+            return;
+        }
         let Some(ids) = self.undo.pop() else { return };
+        self.store.spare(&ids).ok();
         self.change(&ids, Change::Unarchive);
         self.refresh();
         self.notice = None;
@@ -623,8 +913,21 @@ impl App {
 
     /// Puts messages back in the inbox.
     pub fn unarchive(&mut self, ids: &[i64]) {
+        self.store.spare(ids).ok();
         self.change(ids, Change::Unarchive);
         self.refresh();
+    }
+
+    /// Whether the open conversation is out of the inbox.
+    pub fn open_is_archived(&self) -> bool {
+        self.open.is_some_and(|t| self.mail.iter().all(|m| m.thread != t))
+    }
+
+    /// Puts the open conversation back in the inbox.
+    pub fn move_to_inbox(&mut self) {
+        let ids = self.open_ids();
+        self.unarchive(&ids);
+        self.say("Moved to the inbox");
     }
 
     pub fn mark_unread(&mut self) {
@@ -635,10 +938,6 @@ impl App {
         self.refresh();
     }
 
-    pub fn is_ruled(&self, account: &str, address: &str) -> bool {
-        self.rules.iter().any(|(a, s)| a == account && s == address)
-    }
-
     /// The accounts being looked at that have mail from a sender.
     pub fn hears_from(&self, address: &str) -> Vec<String> {
         (self.accounts.iter())
@@ -646,23 +945,6 @@ impl App {
             .filter(|a| self.mail.iter().any(|m| m.address == address && m.account == a.email))
             .map(|a| a.email.clone())
             .collect()
-    }
-
-    /// Archives a sender's mail as it comes in to these accounts, along with what's here.
-    pub fn always_archive(&mut self, accounts: &[String], address: &str, on: bool, tx: &mut Tx) {
-        for a in accounts {
-            self.store.set_rule(a, address, on).ok();
-        }
-        self.rules = self.store.rules().unwrap_or_default();
-        if !on {
-            return self.say(&format!("New mail from {address} will stay in the inbox"));
-        }
-        let threads: Vec<i64> = (self.mail.iter())
-            .filter(|m| m.address == address && accounts.contains(&m.account))
-            .map(|m| m.thread)
-            .collect();
-        self.archive(&threads, tx);
-        self.say(&format!("Mail from {address} will skip the inbox"));
     }
 
     /// The account the open conversation is in.
@@ -695,12 +977,41 @@ impl App {
             "archive-all" => self.archive_listed(tx),
             "undo-archive" => self.undo(tx),
             "unread" => self.mark_unread(),
+            "write" => self.write_new(tx),
+            "reply" => self.reply(false, tx),
+            "reply-all" => self.reply(true, tx),
+            "send" => self.send(tx),
+            "stop-writing" => self.stop_writing(tx),
+            "to-inbox" => self.move_to_inbox(),
+            "unsubscribe" => self.unsubscribe(tx),
+            "everywhere" => self.search_everywhere(),
+            "drafts" => self.turn_to(Page::Drafts, tx),
+            "rules" => self.turn_to(Page::Rules, tx),
+            "new-rule" => self.edit_rule(Rule::default(), tx),
+            "brief" => self.turn_to(Page::Brief, tx),
+            "make-brief" => self.make_brief(),
+            "snoozed" => self.shelve(Shelf::Snoozed, tx),
+            "people" => {
+                self.people_first = !self.people_first;
+                self.store.set_setting("people first", if self.people_first { "on" } else { "off" }).ok();
+                self.list();
+            }
+            "background" => self.set_background(!self.background),
             "web" => self.open_on_web(tx),
             "search" => tx.focus("search", false),
             "inbox" => self.choose(None, tx),
             "add-account" => self.add_account(tx),
             _ => {}
         }
+    }
+
+    pub fn set_background(&mut self, on: bool) {
+        match crate::background::set(on) {
+            Ok(()) if on => self.say("Letters will look in every 5 minutes while it’s closed"),
+            Ok(()) => self.say("Letters won’t run while it’s closed"),
+            Err(e) => self.say(&format!("That didn’t work: {e}")),
+        }
+        self.background = crate::background::is_on();
     }
 
     /// Keys pressed anywhere but in a text field.
@@ -720,6 +1031,10 @@ impl App {
                 "e" => self.archive_open(tx),
                 "z" => self.undo(tx),
                 "u" => self.mark_unread(),
+                "r" => self.reply(false, tx),
+                "a" => self.reply(true, tx),
+                "c" => self.write_new(tx),
+                "s" => crate::ui::ask_when(self, tx),
                 "o" => self.open_on_web(tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
@@ -736,22 +1051,101 @@ impl App {
             self.list();
             tx.scroll_to_instant(LIST, 0.0, 0.0);
         }
+        if self.writing.is_some() {
+            self.save_writing();
+        }
+        let time = self.poll_time(tx);
         let ended = self.poll_notice(clock, tx);
-        typed || ended
+        typed || ended || time
+    }
+
+    /// Wakes the snoozed, sends what has waited, and says when to look again.
+    fn poll_time(&mut self, tx: &mut Tx) -> bool {
+        let now = now();
+        let mut changed = false;
+        if now != self.looked {
+            let woke = |at: i64| self.asleep.values().any(|t| *t <= now && *t > at);
+            if self.looked > 0 && woke(self.looked) {
+                changed = true;
+            }
+            self.looked = now;
+            let had = self.outbox.len();
+            self.post(now);
+            changed |= had != self.outbox.len();
+            if self.handle.is_some() {
+                self.brief_if_due(now);
+            }
+        }
+        if changed {
+            self.refresh();
+        }
+        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).min();
+        // Looked at every ten minutes at least, for the brief.
+        tx.wake_at_unix(next.map_or(now + 600, |t| (*t).min(now + 600)) * 1000);
+        changed
     }
 
     fn poll_notice(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        match &mut self.notice {
-            Some((_, Some(until))) if clock >= *until => {
-                self.notice = None;
-                true
-            }
-            Some((_, until)) => {
-                let until = *until.get_or_insert(clock + NOTICE);
-                tx.wake_at(until);
-                false
-            }
-            None => false,
+        let Some(n) = &mut self.notice else { return false };
+        let lasts = if n.undo == Undo::Send { crate::compose::WAIT as f64 } else { NOTICE };
+        let until = *n.until.get_or_insert(clock + lasts);
+        if clock >= until {
+            self.notice = None;
+            return true;
+        }
+        tx.wake_at(until);
+        false
+    }
+}
+
+impl Account {
+    /// Gives its thread something to do.
+    pub fn tell(&self, job: Job) {
+        if let Some(jobs) = &self.jobs {
+            jobs.send(job).ok();
         }
     }
+}
+
+/// People's mail as it is, then automatic mail with each sender's gathered into one row.
+fn gathered(rows: Vec<Row>) -> Vec<Row> {
+    let (bulk, mut out): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|r| r.bulk);
+    let people = out.len();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    for r in bulk {
+        let Some(i) = at.get(&r.address) else {
+            at.insert(r.address.clone(), out.len());
+            out.push(r);
+            continue;
+        };
+        let g = &mut out[*i];
+        if !g.group {
+            g.group = true;
+            g.key = format!("g{}", g.address);
+            g.count = 1;
+            g.snippet.clone_from(&g.subject);
+        }
+        if g.threads.len() < 5 {
+            g.snippet += " · ";
+            g.snippet += &r.subject;
+        }
+        g.count += 1;
+        g.unread |= r.unread;
+        g.threads.extend(r.threads);
+    }
+    if let Some(r) = out.get_mut(people) {
+        r.first_bulk = true;
+    }
+    out
+}
+
+fn notify(a: &Arrived) {
+    if cfg!(test) {
+        return;
+    }
+    let what = if a.parsed.subject.is_empty() { "No subject" } else { &a.parsed.subject };
+    let n = rune_notify::Notification::new(format!("mail {}", a.entry.id), &a.parsed.name)
+        .body(what)
+        .info("thread", a.entry.thread.to_string());
+    rune_notify::post(&n);
 }

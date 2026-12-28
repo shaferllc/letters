@@ -1,0 +1,440 @@
+//! What the right side shows besides a conversation: writing, drafts, rules and the brief.
+
+use rune::{Align, El, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune_kit::{Kit, ScrollBar};
+
+use crate::app::{App, now};
+use crate::brief::Item;
+use crate::rules::Rule;
+use crate::theme::{Theme, font, icons, leaded};
+use crate::ui::{BAR_H, moment};
+
+/// How long a rule can leave mail in the inbox.
+const DAYS: [(i64, &str); 5] = [(0, "As it comes in"), (1, "After a day"), (3, "3 days"), (7, "A week"), (30, "A month")];
+
+fn words(t: &Theme, s: impl Into<String>, size: f32, weight: f32) -> El {
+    text(s.into()).font(leaded(size, weight, size * 1.5)).color(t.text).wrap().w_full()
+}
+
+fn soft(t: &Theme, s: impl Into<String>) -> El {
+    text(s.into()).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full()
+}
+
+pub fn button(t: &Theme, key: &str, name: &str, strong: bool) -> El {
+    el().key(key.to_string())
+        .role("button")
+        .label(name.to_string())
+        .focusable(true)
+        .h(30.0)
+        .px(13.0)
+        .center()
+        .radius(7.0)
+        .fill(if strong { t.accent } else { t.field })
+        .press(t.press)
+        .child(text(name.to_string()).font(font(13.0, 600.0)).color(if strong { t.on_accent } else { t.text }))
+}
+
+fn go(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
+    move |s, tx| s.command(id, tx)
+}
+
+fn page(t: &Theme, kit: &Kit, hair: f32, bar: El, body: El) -> El {
+    col()
+        .key("main")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .fill(t.bg)
+        .child(bar.w_full().h(BAR_H).px(18.0).gap(8.0).items_center().window_drag())
+        .child(el().w_full().h(hair).fill(t.edge))
+        .child(
+            col()
+                .key("page")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(body.w_full().max_w(760.0).px(32.0).pt(24.0).pb(60.0))
+                .scroll_bar(kit),
+        )
+}
+
+fn heading(t: &Theme, s: &str) -> El {
+    text(s.to_string()).font(font(15.0, 700.0)).color(t.text).truncate()
+}
+
+fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextEdit, edit: fn(&mut App) -> &mut TextEdit, next: &'static str) -> El {
+    text_input(value, font(14.0, 400.0))
+        .key(key)
+        .label(name.to_string())
+        .placeholder(hint.to_string(), t.faint)
+        .on_edit(edit)
+        .single_line()
+        .color(t.text)
+        .caret(t.accent, t.accent.alpha(0.25))
+        .align_y(Align::Center)
+        .no_focus_ring()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .on_submit(move |_: &mut App, tx: &mut Tx| tx.focus(next, false))
+}
+
+// Writing
+
+pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let Some(w) = &app.writing else { return el().grow(1.0) };
+    let id = w.draft.id;
+    let bar = row()
+        .child(heading(t, if w.draft.answers.is_empty() { "New Message" } else { "Reply" }).grow(1.0))
+        .child(button(t, "discard", "Throw Away", false).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
+        .child(button(t, "stop-writing", "Save for Later", false).on_press(go("stop-writing")))
+        .child(button(t, "send", "Send", true).help("Send (⌘Return)").on_press(go("send")));
+    let line = |label: &str, inside: Vec<El>| {
+        col()
+            .w_full()
+            .child(
+                row()
+                    .w_full()
+                    .h(38.0)
+                    .gap(10.0)
+                    .items_center()
+                    .child(text(label.to_string()).font(font(13.0, 500.0)).color(t.soft).w(56.0))
+                    .children(inside),
+            )
+            .child(el().w_full().h(hair).fill(t.edge))
+    };
+    let accounts: Vec<String> = app.accounts.iter().map(|a| a.email.clone()).collect();
+    let mut from = row()
+        .key("from")
+        .h(26.0)
+        .px(8.0)
+        .items_center()
+        .radius(6.0)
+        .child(text(w.draft.from.clone()).font(font(13.5, 400.0)).color(t.text));
+    // An answer goes from the account it came to.
+    if accounts.len() > 1 && w.draft.answers.is_empty() {
+        from = from
+            .role("button")
+            .label(format!("From {}. Change account", w.draft.from))
+            .focusable(true)
+            .fill(t.field)
+            .on_press(move |_: &mut App, tx: &mut Tx| {
+                let menu = accounts.iter().fold(PopupMenu::new(), |m, a| m.item(PopupItem::new(a.clone(), a.clone())));
+                tx.popup_menu(menu, "from", |s: &mut App, picked, _| {
+                    if let Some(a) = picked {
+                        s.write_from(a);
+                    }
+                });
+            });
+    }
+    let mut body = col()
+        .child(line("To", vec![field(t, "to", "To", "name@example.com, another@example.com", &w.to, |s| &mut writing(s).to, "cc")]));
+    for (name, address) in app.suggested() {
+        let pick = address.clone();
+        body = body.child(
+            row()
+                .key(format!("suggest-{address}"))
+                .role("button")
+                .label(format!("Add {address}"))
+                .focusable(true)
+                .w_full()
+                .h(30.0)
+                .pl(66.0)
+                .gap(8.0)
+                .items_center()
+                .radius(6.0)
+                .hover(t.hover)
+                .child(text(name).font(font(13.0, 500.0)).color(t.text))
+                .child(text(address).font(font(12.5, 400.0)).color(t.soft).truncate())
+                .on_press(move |s: &mut App, tx: &mut Tx| s.take_suggestion(&pick, tx)),
+        );
+    }
+    body = body
+        .child(line("Cc", vec![field(t, "cc", "Cc", "", &w.cc, |s| &mut writing(s).cc, "subject")]))
+        .child(line("From", vec![
+            from,
+            text("as").font(font(13.0, 400.0)).color(t.soft),
+            field(t, "from-name", "Your name", "Your name", &w.name, |s| &mut writing(s).name, "subject"),
+        ]))
+        .child(line("Subject", vec![field(t, "subject", "Subject", "", &w.subject, |s| &mut writing(s).subject, "body")]))
+        .children(w.trouble.as_ref().map(|e| {
+            text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
+        }))
+        .child(
+            text_input(&w.body, leaded(14.0, 400.0, 22.0))
+                .key("body")
+                .label("Message")
+                .placeholder("Write your message", t.faint)
+                .w_full()
+                .min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 })
+                .pt(16.0)
+                .color(t.text)
+                .caret(t.accent, t.accent.alpha(0.25))
+                .no_focus_ring()
+                .on_edit(|s: &mut App| &mut writing(s).body)
+                // Return starts a new line. Sending takes a button or ⌘Return.
+                .on_submit(|s: &mut App, _: &mut Tx| writing(s).body.insert("\n")),
+        );
+    if !w.draft.quoted.is_empty() {
+        let quoted: String = w.draft.quoted.chars().take(4000).collect();
+        body = body
+            .child(el().w_full().h(hair).fill(t.edge).mt(16.0).mb(14.0))
+            .child(text(quoted).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap().w_full());
+    }
+    page(t, kit, hair, bar, body)
+}
+
+/// The draft being edited. Its fields are only on screen while there is one.
+fn writing(s: &mut App) -> &mut crate::compose::Writing {
+    s.writing.as_mut().expect("a draft is open")
+}
+
+pub fn drafts(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let bar = row().child(heading(t, "Drafts").grow(1.0)).child(button(t, "write", "New Message", true).on_press(go("write")));
+    let mut body = col().gap(8.0);
+    if app.drafts.is_empty() {
+        body = body.child(soft(t, "Nothing here. What you’ve started and not sent waits here, and so does anything Claude drafts for you."));
+    }
+    for d in &app.drafts {
+        let id = d.id;
+        let to = if d.to.is_empty() { "No one yet" } else { &d.to };
+        let subject = if d.subject.is_empty() { "No subject" } else { &d.subject };
+        body = body.child(
+            row()
+                .key(format!("draft-{id}"))
+                .role("button")
+                .label(format!("Draft to {to}, {subject}"))
+                .focusable(true)
+                .w_full()
+                .px(14.0)
+                .py(10.0)
+                .gap(12.0)
+                .items_center()
+                .radius(8.0)
+                .fill(t.field)
+                .hover(t.hover)
+                .on_press(move |s: &mut App, tx: &mut Tx| s.edit_draft(id, tx))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(text(to.to_string()).font(font(13.0, 600.0)).color(t.text).truncate().w_full())
+                        .child(text(subject.to_string()).font(font(13.0, 400.0)).color(t.text).truncate().w_full())
+                        .children((!d.trouble.is_empty()).then(|| {
+                            text(d.trouble.clone()).font(leaded(12.5, 500.0, 18.0)).color(t.danger).wrap().w_full()
+                        })),
+                )
+                .child(small_close(t, &format!("discard-{id}"), "Throw this draft away").on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx))),
+        );
+    }
+    page(t, kit, hair, bar, body)
+}
+
+fn small_close(t: &Theme, key: &str, name: &str) -> El {
+    el().key(key.to_string())
+        .role("button")
+        .label(name.to_string())
+        .help(name.to_string())
+        .focusable(true)
+        .size(26.0, 26.0)
+        .center()
+        .radius(6.0)
+        .hover(t.hover)
+        .press(t.press)
+        .child(icon(&icons::CLOSE, 15.0).color(t.soft))
+}
+
+// Rules
+
+pub fn rules(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let bar = row().child(heading(t, "Rules").grow(1.0)).child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule")));
+    let mut body = col().gap(8.0);
+    if app.rules.is_empty() {
+        body = body.child(soft(t, "Rules archive mail for you. One can be about a sender, about certain words, or both, and can wait some days first."));
+    }
+    let several = app.accounts.len() > 1;
+    for r in &app.rules {
+        let (n, edit) = (r.n, r.clone());
+        let mut lines = col().grow(1.0).min_w(0.0).gap(2.0).child(words(t, r.told(), 13.0, 500.0));
+        if several {
+            lines = lines.child(text(r.account.clone()).font(font(12.0, 400.0)).color(t.soft));
+        }
+        body = body.child(
+            row()
+                .key(format!("rule-{n}"))
+                .role("button")
+                .label(format!("Change rule: {}", r.told()))
+                .focusable(true)
+                .w_full()
+                .px(14.0)
+                .py(10.0)
+                .gap(12.0)
+                .items_center()
+                .radius(8.0)
+                .fill(t.field)
+                .hover(t.hover)
+                .on_press(move |s: &mut App, tx: &mut Tx| s.edit_rule(edit.clone(), tx))
+                .child(lines)
+                .child(small_close(t, &format!("drop-{n}"), "Remove this rule").on_press(move |s: &mut App| s.drop_rule(n))),
+        );
+    }
+    let on = app.background;
+    body = body
+        .child(text("While Letters is closed").font(font(13.0, 700.0)).color(t.text).mt(22.0))
+        .child(soft(t, if on {
+            "A short run every 5 minutes keeps the rules and notifications going. It’s listed in System Settings under Login Items."
+        } else {
+            "Rules only work while Letters is open. It can also look in for a moment every 5 minutes while it’s closed."
+        }))
+        .child(row().mt(4.0).child(button(t, "background", if on { "Turn Off" } else { "Turn On" }, false).on_press(go("background"))));
+    page(t, kit, hair, bar, body)
+}
+
+fn chip(t: &Theme, key: String, name: &str, on: bool) -> El {
+    el().key(key)
+        .role("radio")
+        .label(name.to_string())
+        .focusable(true)
+        .h(28.0)
+        .px(12.0)
+        .center()
+        .radius(14.0)
+        .fill(if on { t.accent } else { t.field })
+        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
+}
+
+pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let f = &app.rule;
+    let bar = row()
+        .child(heading(t, if f.n == 0 { "New Rule" } else { "Change Rule" }).grow(1.0))
+        .child(button(t, "rules", "Cancel", false).on_press(go("rules")))
+        .child(button(t, "save-rule", "Save", true).on_press(|s: &mut App, tx: &mut Tx| s.save_rule(tx)));
+    let boxed = |inside: El| row().w_full().h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(inside);
+    let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(12.0);
+    let mut body = col().gap(6.0);
+    if app.accounts.len() > 1 {
+        body = body.child(label("In")).child(row().w_full().gap(8.0).wrap().children(app.accounts.iter().map(|a| {
+            let email = a.email.clone();
+            chip(t, format!("rule-in-{email}"), &a.email, a.email == f.account)
+                .on_press(move |s: &mut App| s.rule.account.clone_from(&email))
+        })));
+    }
+    let takes = app.rule_takes().len();
+    let whole = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
+    body = body
+        .child(label("Archive mail from"))
+        .child(boxed(field(t, "rule-address", "Sender’s address", "Anyone", &f.address, |s| &mut s.rule.address, "rule-says")))
+        .child(label("That says any of"))
+        .child(boxed(field(t, "rule-says", "Words it says", "Anything. Separate words with commas", &f.says, |s| &mut s.rule.says, "rule-unless")))
+        .child(label("Unless it says any of"))
+        .child(boxed(field(t, "rule-unless", "Words that keep it", "Such as: error, failed", &f.unless, |s| &mut s.rule.unless, "rule-says")))
+        .child(label("When"))
+        .child(row().w_full().gap(6.0).wrap().children(DAYS.iter().map(|(n, name)| {
+            let n = *n;
+            chip(t, format!("rule-days-{n}"), name, f.days == n).on_press(move |s: &mut App| s.rule.days = n)
+        })))
+        .children(f.trouble.as_ref().map(|e| {
+            text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
+        }))
+        .children(whole.then(|| {
+            soft(t, match takes {
+                0 => "Nothing in your inbox matches this right now.".to_string(),
+                n => format!("Saving it archives {} already in your inbox.", crate::app::plural(n, "message")),
+            })
+            .mt(16.0)
+        }));
+    page(t, kit, hair, bar, body)
+}
+
+// The brief
+
+pub fn brief(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let label = if app.briefing { "Reading your mail…" } else { "Make a New One" };
+    let bar = row().child(heading(t, "Brief").grow(1.0)).child(button(t, "make-brief", label, true).on_press(go("make-brief")));
+    let mut body = col().gap(8.0);
+    if let Some(e) = &app.brief_trouble {
+        body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full());
+    }
+    match &app.brief {
+        Some(b) => {
+            body = body
+                .child(text(format!("Made {}", moment(b.at))).font(font(12.5, 400.0)).color(t.soft))
+                .child(words(t, b.summary.clone(), 16.0, 500.0));
+            body = section(app, t, body, "Waiting for you", &b.answer);
+            body = section(app, t, body, "Coming up", &b.due);
+            body = section(app, t, body, "Could go", &b.archive);
+        }
+        None if app.briefing => body = body.child(soft(t, "This takes up to a minute.")),
+        None => body = body.child(soft(t, "Claude can read what’s new and tell you who’s waiting for an answer, what’s coming up, and what could be cleared out.")),
+    }
+    let daily = app.daily_brief();
+    body = body
+        .child(el().h(18.0))
+        .child(soft(t, "This sends the last four days of mail in your inbox to Claude, through the Claude Code on this Mac, and counts toward your Claude usage. Claude gets no tools, so it can only write this page."))
+        .child(row().mt(4.0).child(
+            button(t, "daily-brief", if daily { "Stop Making One Each Morning" } else { "Make One Each Morning at 6" }, false).on_press(
+                move |s: &mut App| {
+                    s.store.set_setting("daily brief", if daily { "off" } else { "on" }).ok();
+                },
+            ),
+        ));
+    page(t, kit, hair, bar, body)
+}
+
+fn section(app: &App, t: &Theme, body: El, name: &str, items: &[Item]) -> El {
+    if items.is_empty() {
+        return body;
+    }
+    let mut out = body.child(text(name.to_string()).font(font(13.0, 700.0)).color(t.text).mt(16.0));
+    for (i, item) in items.iter().enumerate() {
+        let mail = item.id.parse().ok().and_then(|id: i64| app.mail.iter().find(|m| m.id == id));
+        let who = mail.map_or(item.sender.as_str(), |m| m.name.as_str());
+        let mut line = row()
+            .key(format!("brief-{name}-{i}"))
+            .w_full()
+            .px(14.0)
+            .py(10.0)
+            .radius(8.0)
+            .fill(t.field)
+            .child(
+                col().grow(1.0).min_w(0.0).gap(2.0)
+                    .child(text(who.to_string()).font(font(13.0, 600.0)).color(t.text).truncate().w_full())
+                    .child(words(t, item.text.clone(), 13.0, 400.0)),
+            );
+        let (thread, sender) = (mail.map(|m| m.thread), item.sender.clone());
+        // Something archived since has nowhere to go.
+        if thread.is_some() || app.mail.iter().any(|m| m.address == sender) {
+            line = line.role("button").label(format!("{who}: {}", item.text)).focusable(true).hover(t.hover).on_press(
+                move |s: &mut App, tx: &mut Tx| match thread {
+                    Some(thread) => {
+                        s.choose(None, tx);
+                        s.show(thread, tx);
+                    }
+                    None => {
+                        s.choose(None, tx);
+                        s.filter(Some(sender.clone()), tx);
+                    }
+                },
+            );
+        } else {
+            line = line.child(text("Done").font(font(12.5, 500.0)).color(t.soft));
+        }
+        out = out.child(line);
+    }
+    out
+}
+
+/// The times to snooze until.
+pub fn snooze_menu() -> PopupMenu {
+    let add = |m: PopupMenu, (name, at): (String, i64)| m.item(PopupItem::new(at.to_string(), name));
+    let menu = crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), add);
+    menu.submenu("Pick a Day", crate::tidy::days_ahead(now()).into_iter().fold(PopupMenu::new(), add))
+}
+
+/// A form for a rule about one sender.
+pub fn rule_for(account: &str, address: &str) -> Rule {
+    Rule::from(account, address)
+}
+

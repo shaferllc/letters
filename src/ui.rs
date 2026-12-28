@@ -8,7 +8,9 @@ use rune::{
 };
 use rune_kit::{Kit, Menu, ScrollBar};
 
-use crate::app::{Account, App, Correspondent, LIST, Letter, READER, Row, Status, now, plural};
+use crate::app::{Account, App, Correspondent, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
+use crate::event::{Answer, Event};
+use crate::pages;
 use crate::provider::Kind;
 use crate::theme::{Theme, font, icons, leaded, theme};
 use crate::welcome::welcome;
@@ -36,9 +38,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(el().w(hair).h_full().fill(t.edge))
         .child(conversations(app, &t, &kit, hair))
         .child(el().w(hair).h_full().fill(t.edge))
-        .child(reader(app, &t, &kit, hair));
-    if let Some((what, _)) = &app.notice {
-        root = root.child(notice(app, &t, what));
+        .child(match app.page {
+            Page::Read => reader(app, &t, &kit, hair),
+            Page::Write => pages::write(app, &t, &kit, hair),
+            Page::Drafts => pages::drafts(app, &t, &kit, hair),
+            Page::Rules => pages::rules(app, &t, &kit, hair),
+            Page::Rule => pages::rule(app, &t, &kit, hair),
+            Page::Brief => pages::brief(app, &t, &kit, hair),
+        });
+    if let Some(n) = &app.notice {
+        root = root.child(notice(&t, &n.text, n.undo));
     }
     if let Some(req) = &app.menu {
         let mut layer = Vec::new();
@@ -56,7 +65,7 @@ fn command(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
     move |s, tx| s.command(id, tx)
 }
 
-fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon) -> El {
+pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon) -> El {
     el().key(id)
         .role("button")
         .label(label.to_string())
@@ -80,11 +89,24 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .items_center()
         .pl(if lights > 0.0 { lights + 8.0 } else { 18.0 })
         .window_drag()
-        .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)));
+        .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)))
+        .child(el().grow(1.0))
+        .child(icon_button(t, "write", "New Message (C)", &icons::WRITE))
+        .pr(10.0);
     let several = app.accounts.len() > 1;
-    let all = side_row(t, "all-senders", if several { "All Inboxes" } else { "Inbox" }, app.mail.len(),
-        app.sender.is_none() && app.only.is_none())
+    let all = side_row(t, "all-senders", if several { "All Inboxes" } else { "Inbox" }, app.count(None),
+        app.sender.is_none() && app.only.is_none() && app.shelf == Shelf::Inbox)
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx));
+    let snoozed = app.snoozed();
+    let mut shelves = Vec::new();
+    if snoozed > 0 || app.shelf == Shelf::Snoozed {
+        shelves.push(side_row(t, "snoozed", "Snoozed", snoozed, app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
+    }
+    if !app.drafts.is_empty() || app.page == Page::Drafts {
+        shelves.push(side_row(t, "drafts", "Drafts", app.drafts.len(), app.page == Page::Drafts).on_press(command("drafts")));
+    }
+    shelves.push(side_row(t, "rules", "Rules", app.rules.len(), matches!(app.page, Page::Rules | Page::Rule)).on_press(command("rules")));
+    shelves.push(side_row(t, "brief", "Brief", 0, app.page == Page::Brief).on_press(command("brief")));
     let accounts = row()
         .w_full()
         .h(26.0)
@@ -113,7 +135,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .h_full()
         .fill(t.side)
         .child(top)
-        .child(col().w_full().px(10.0).child(all))
+        .child(col().w_full().px(10.0).child(all).children(shelves))
         .child(accounts)
         .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
         .child(heading)
@@ -125,7 +147,7 @@ fn side_row(t: &Theme, key: &str, name: &str, count: usize, on: bool) -> El {
     let e = row()
         .key(key.to_string())
         .role("button")
-        .label(format!("{name}, {}", plural(count, "message")))
+        .label(if count > 0 { format!("{name}, {count}") } else { name.to_string() })
         .focusable(true)
         .w_full()
         .h(30.0)
@@ -140,13 +162,13 @@ fn side_row(t: &Theme, key: &str, name: &str, count: usize, on: bool) -> El {
                 .truncate()
                 .grow(1.0),
         )
-        .child(text(count.to_string()).font(font(12.0, 400.0)).color(if on { t.accent } else { t.soft }));
+        .children((count > 0).then(|| text(count.to_string()).font(font(12.0, 400.0)).color(if on { t.accent } else { t.soft })));
     if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
 }
 
 fn account(app: &App, t: &Theme, a: &Account) -> El {
     let on = app.only.as_ref() == Some(&a.email) && app.sender.is_none();
-    let count = app.mail.iter().filter(|m| m.account == a.email).count();
+    let count = app.count(Some(&a.email));
     let (pick, menu) = (a.email.clone(), a.email.clone());
     let about = match &a.status {
         Status::Denied => format!("{} needs signing in again", a.email),
@@ -169,15 +191,7 @@ fn account(app: &App, t: &Theme, a: &Account) -> El {
 }
 
 fn account_menu(app: &App, email: &str) -> PopupMenu {
-    let mut menu = PopupMenu::new().item(PopupItem::new("again", "Sign In Again…"));
-    let rules: Vec<&String> = app.rules.iter().filter(|(a, _)| a == email).map(|(_, s)| s).collect();
-    if !rules.is_empty() {
-        menu = menu.separator();
-    }
-    // The sender leaves the sidebar with their mail, so this is where to find them again.
-    for s in rules.iter().take(20) {
-        menu = menu.item(PopupItem::new(format!("rule {s}"), format!("Stop Archiving {s}")));
-    }
+    let menu = PopupMenu::new().item(PopupItem::new("again", "Sign In Again…"));
     let lost = match app.unsent(email) {
         0 => "Remove Account".to_string(),
         n => format!("Remove Account and Lose {}", plural(n, "Unsent Change")),
@@ -189,12 +203,7 @@ fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut Tx)
     match picked {
         Some("again") => s.sign_in_again(email, tx),
         Some("remove") => s.remove_account(email, tx),
-        Some(rule) => {
-            if let Some(sender) = rule.strip_prefix("rule ") {
-                s.always_archive(&[email.to_string()], sender, false, tx);
-            }
-        }
-        None => {}
+        _ => {}
     }
 }
 
@@ -212,25 +221,29 @@ fn sender(app: &App, t: &Theme, s: &Correspondent) -> El {
         .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
             let address = menu.clone();
             let accounts = s.hears_from(&address);
-            tx.popup_menu(sender_menu(ruled(s, &accounts, &address)), at, move |s: &mut App, picked, tx| {
+            tx.popup_menu(sender_menu(s, &accounts, &address), at, move |s: &mut App, picked, tx| {
                 pick_for_sender(s, &accounts, &address, picked, tx);
             });
         })
 }
 
-fn sender_menu(ruled: bool) -> PopupMenu {
-    let rule = if ruled { "Stop Archiving New Mail" } else { "Always Archive" };
+fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
+    let rule = if ruled(app, accounts, address) { "Stop Archiving New Mail" } else { "Always Archive" };
+    let watched = app.watched.iter().any(|w| w == address);
     PopupMenu::new()
         .item(PopupItem::new("all", "Archive All"))
         .separator()
         .item(PopupItem::new("rule", rule))
+        .item(PopupItem::new("rule-form", "Make a Rule…"))
+        .separator()
+        .item(PopupItem::new("watch", if watched { "Stop Notifying Me" } else { "Notify Me" }))
 }
 
 fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Option<&str>, tx: &mut Tx) {
     match picked {
         Some("all") => {
             let threads: Vec<i64> = (s.mail.iter())
-                .filter(|m| m.address == address && accounts.contains(&m.account))
+                .filter(|m| m.address == address && accounts.contains(&m.account) && !s.is_asleep(m.thread, now()))
                 .map(|m| m.thread)
                 .collect();
             s.archive(&threads, tx);
@@ -238,6 +251,15 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
         Some("rule") => {
             let on = !ruled(s, accounts, address);
             s.always_archive(accounts, address, on, tx);
+        }
+        Some("rule-form") => {
+            if let Some(a) = accounts.first() {
+                s.edit_rule(pages::rule_for(a, address), tx);
+            }
+        }
+        Some("watch") => {
+            let on = !s.watched.iter().any(|w| w == address);
+            s.watch(address, on);
         }
         _ => {}
     }
@@ -325,10 +347,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     let top = row().w_full().h(BAR_H).px(12.0).items_center().window_drag().child(search);
 
-    let title = match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
-    };
+    } };
     let mut head = row()
         .w_full()
         .h(34.0)
@@ -337,10 +359,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .gap(8.0)
         .items_center()
         .child(text(title.to_string()).font(font(13.0, 600.0)).color(t.text).truncate())
-        .child(text(plural(app.rows.len(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
+        .child(text(plural(app.rows.iter().map(|r| r.threads.len()).sum(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
     // Archiving a whole inbox is a menu command. Here it's for a list someone has narrowed.
     let narrowed = app.sender.is_some() || !app.search.text.trim().is_empty();
-    if narrowed && !app.rows.is_empty() {
+    if narrowed && app.shelf == Shelf::Inbox && app.everywhere.is_none() && !app.rows.is_empty() {
         head = head.child(
             row().key("archive-all")
                 .role("button")
@@ -359,7 +381,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let th = *t;
     let body = if app.rows.is_empty() {
         let why = if narrowed {
-            "Nothing matches"
+            if app.everywhere.as_ref().is_some_and(|e| e.waiting > 0) { "" } else { "Nothing matches" }
+        } else if app.shelf == Shelf::Snoozed {
+            "Nothing is snoozed"
         } else if app.status() == Status::Checking {
             "Getting your mail…"
         } else {
@@ -390,7 +414,31 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(top)
         .child(head)
         .child(el().w_full().h(hair).fill(t.edge))
+        .children(wider(app, t))
         .child(body)
+}
+
+/// Offers to search beyond the inbox, and says how that's going.
+fn wider(app: &App, t: &Theme) -> Option<El> {
+    let words = app.search.text.trim();
+    if words.is_empty() {
+        return None;
+    }
+    let line = row().w_full().h(36.0).px(18.0).items_center();
+    let said = |s: &str| text(s.to_string()).font(font(12.5, 400.0)).color(t.soft).truncate();
+    Some(match &app.everywhere {
+        None => line
+            .key("everywhere")
+            .role("button")
+            .label("Search all your mail")
+            .focusable(true)
+            .hover(t.hover)
+            .child(text("Search all your mail").font(font(13.0, 600.0)).color(t.accent))
+            .on_press(command("everywhere")),
+        Some(e) if e.waiting > 0 => line.child(said("Searching all your mail…")),
+        Some(e) if !e.whole => line.child(said("Only some of your accounts could be searched")),
+        Some(_) => line.child(said("Newest matches from all your mail")),
+    })
 }
 
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
@@ -401,6 +449,8 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     // Which account it's in only matters when there is more than one listed.
     let tag = (app.accounts.len() > 1 && app.only.is_none())
         .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
+    let group = r.group;
+    let (address, threads) = (r.address.clone(), r.threads.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
     let dot = if r.unread { dot.fill(t.accent) } else { dot };
     let e = row()
@@ -412,7 +462,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(20.0).h_full().justify_center().pt(17.0).child(dot))
+        .child(el().w(20.0).h_full().justify_center().pt(if group { 27.0 } else { 17.0 }).child(dot))
         .child(
             col()
                 .grow(1.0)
@@ -426,9 +476,13 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .child(text(r.name.clone()).font(font(13.0, strong)).color(t.text).truncate())
                         .children(count)
                         .child(el().grow(1.0))
-                        .child(text(when(r.received)).font(font(12.0, 400.0)).color(t.soft)),
+                        .child(text(match app.asleep.get(&r.thread) {
+                            Some(at) if !r.back => format!("Until {}", when(*at)),
+                            Some(_) => "Back".into(),
+                            None => when(r.received),
+                        }).font(font(12.0, 400.0)).color(if r.back { t.accent } else { t.soft })),
                 )
-                .child(text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full())
+                .children((!group).then(|| text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full()))
                 .child(
                     row()
                         .w_full()
@@ -440,25 +494,42 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         )
         .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.blur();
-            s.show(thread, tx);
+            if group {
+                s.filter(Some(address.clone()), tx);
+            } else {
+                s.show(thread, tx);
+            }
         })
-        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
-            let menu = PopupMenu::new().item(PopupItem::new("archive", "Archive"));
-            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
-                if picked.is_some() {
-                    s.archive(&[thread], tx);
-                }
+        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
+            let mut menu = PopupMenu::new().item(PopupItem::new("archive", if group { "Archive All" } else { "Archive" }));
+            if s.is_asleep(thread, now()) {
+                menu = menu.item(PopupItem::new("wake", "Back to the Inbox Now"));
+            } else if !group {
+                menu = menu.submenu("Snooze", pages::snooze_menu());
+            }
+            let threads = threads.clone();
+            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                Some("archive") => s.archive(&threads, tx),
+                Some("wake") => s.snooze(thread, None, tx),
+                Some(at) => s.snooze(thread, at.parse().ok(), tx),
+                None => {}
             });
         });
-    if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) }
+    let e = if on && !group { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
+    if !r.first_bulk {
+        return e;
+    }
+    // Where people's mail ends and automatic mail begins.
+    col()
+        .w_full()
+        .child(text("Newsletters and alerts").font(font(12.0, 600.0)).color(t.soft).pl(20.0).pt(14.0).pb(6.0))
+        .child(e.key(format!("row-{}", r.key)))
 }
 
 /// A time as a list shows it: the hour today, else the day.
 fn when(at: i64) -> String {
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (then, today) = (LocalTime::at(at * 1000), LocalTime::at(now() * 1000));
-    let month = MONTHS[(then.month as usize).clamp(1, 12) - 1];
+    let month = month(then.month);
     if (then.year, then.month, then.day) == (today.year, today.month, today.day) {
         clock(&then)
     } else if then.year == today.year {
@@ -468,7 +539,21 @@ fn when(at: i64) -> String {
     }
 }
 
-fn clock(t: &LocalTime) -> String {
+/// A month's short name, from its number.
+pub fn month(n: u32) -> &'static str {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    MONTHS[(n as usize).clamp(1, 12) - 1]
+}
+
+/// A time in full, as a sentence says it.
+pub fn moment(at: i64) -> String {
+    let t = LocalTime::at(at * 1000);
+    let today = LocalTime::at(now() * 1000);
+    let year = if t.year == today.year { String::new() } else { format!(", {}", t.year) };
+    format!("{} {}{year} at {}", month(t.month), t.day, clock(&t))
+}
+
+pub fn clock(t: &LocalTime) -> String {
     let half = if t.hour < 12 { "AM" } else { "PM" };
     format!("{}:{:02} {half}", (t.hour + 11) % 12 + 1, t.minute)
 }
@@ -486,7 +571,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     };
     let address = last.mail.address.clone();
     let account = last.mail.account.clone();
-    let ruled = app.is_ruled(&account, &address);
+    let here = !app.open_is_archived();
+    let own = app.is_mine(&account, &address);
+    let list = here && last.extra.leave.is_some();
     let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
     let bar = row()
         .w_full()
@@ -495,10 +582,20 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .gap(4.0)
         .items_center()
         .window_drag()
-        .child(icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE))
-        .child(icon_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD))
-        .child(icon_button(t, "web", &format!("Reply or see pictures in {web} (O)"), &icons::OUT))
+        .child(icon_button(t, "reply", "Reply (R)", &icons::REPLY))
+        .child(icon_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL))
+        .children(here.then(|| icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE)))
+        .children(here.then(|| {
+            icon_button(t, "snooze", "Snooze (S)", &icons::CLOCK).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
+        }))
+        .children(here.then(|| icon_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD)))
+        .children((!here && !own).then(|| icon_button(t, "to-inbox", "Move to Inbox", &icons::INBOX)))
+        .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
+        .children(list.then(|| {
+            let name = if app.leaving { "Unsubscribing…" } else { "Unsubscribe" };
+            pages::button(t, "unsubscribe", name, false).on_press(command("unsubscribe"))
+        }))
         .child(
             el().key("more")
                 .role("button")
@@ -511,14 +608,17 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .hover(t.hover)
                 .press(t.press)
                 .child(icon(&icons::MORE, 18.0).color(t.soft))
-                .on_press(move |_: &mut App, tx: &mut Tx| {
+                .on_press(move |s: &mut App, tx: &mut Tx| {
                     let (address, accounts) = (address.clone(), [account.clone()]);
-                    tx.popup_menu(sender_menu(ruled), "more", move |s: &mut App, picked, tx| {
+                    tx.popup_menu(sender_menu(s, &accounts, &address), "more", move |s: &mut App, picked, tx| {
                         pick_for_sender(s, &accounts, &address, picked, tx);
                     });
                 }),
         );
-    let subject = if last.mail.subject.is_empty() { "No subject" } else { &app.letters[0].mail.subject };
+    // Only the latest word on an invitation still counts.
+    let from = if last.extra.event.is_some() { app.letters.len() - 1 } else { 0 };
+    let shown = &app.letters[from..];
+    let subject = if last.mail.subject.is_empty() { "No subject" } else { &shown[0].mail.subject };
     let page = col()
         .w_full()
         .max_w(760.0)
@@ -535,7 +635,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .selectable(true)
                 .w_full(),
         )
-        .children(app.letters.iter().enumerate().map(|(i, l)| letter(t, l, i > 0, hair, web)));
+        .children(shown.iter().enumerate().map(|(i, l)| letter(app, t, l, i > 0, hair, web)));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
         col()
             .key(READER)
@@ -548,7 +648,59 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     )
 }
 
-fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
+/// Asks how long to put the open conversation off.
+pub fn ask_when(s: &mut App, tx: &mut Tx) {
+    let Some(thread) = s.open.filter(|_| !s.open_is_archived()) else { return };
+    tx.popup_menu(pages::snooze_menu(), "snooze", move |s: &mut App, picked, tx| {
+        if let Some(at) = picked.and_then(|p| p.parse().ok()) {
+            s.snooze(thread, Some(at), tx);
+        }
+    });
+}
+
+fn invitation(app: &App, t: &Theme, e: &Event, latest: bool) -> El {
+    let mut card = col()
+        .key("event")
+        .w_full()
+        .mt(14.0)
+        .px(16.0)
+        .py(14.0)
+        .gap(4.0)
+        .radius(10.0)
+        .fill(t.field)
+        .child(text(e.title.clone()).font(leaded(15.0, 600.0, 21.0)).color(t.text).wrap().w_full())
+        .child(text(e.when()).font(leaded(13.0, 500.0, 19.0)).color(t.text).wrap().w_full());
+    let mut about = Vec::new();
+    if !e.place.is_empty() {
+        about.push(e.place.clone());
+    }
+    if e.guests.len() > 1 {
+        about.push(plural(e.guests.len(), "guest"));
+    }
+    if !about.is_empty() {
+        card = card.child(text(about.join(" · ")).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full());
+    }
+    if e.cancelled {
+        card = card.child(text("This was cancelled").font(font(13.0, 600.0)).color(t.danger).mt(4.0));
+    }
+    if !latest || e.cancelled || e.method == "REPLY" {
+        return card;
+    }
+    let given = app.answered(&e.uid);
+    let choice = |key: &str, name: &str, a: Answer| {
+        pages::button(t, key, name, given.as_deref() == Some(a.word())).on_press(move |s: &mut App| s.answer_event(a))
+    };
+    let mut buttons = row().w_full().gap(8.0).mt(10.0).wrap();
+    if e.asks() && !app.is_mine(&app.letters.last().map(|l| l.mail.account.clone()).unwrap_or_default(), &e.organizer) {
+        buttons = buttons
+            .child(choice("event-yes", "Accept", Answer::Yes))
+            .child(choice("event-maybe", "Maybe", Answer::Maybe))
+            .child(choice("event-no", "Decline", Answer::No));
+    }
+    card.child(buttons.child(pages::button(t, "event-open", "Add to Calendar", false).on_press(|s: &mut App| s.open_event())))
+}
+
+fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
     let m = &l.mail;
     let date = LocalTime::at(m.received * 1000);
     let day = when(m.received);
@@ -570,6 +722,14 @@ fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
             .child(el().grow(1.0))
             .child(text(sent).font(font(12.5, 400.0)).color(t.soft)),
     );
+    if let Some(e) = &l.extra.event {
+        let latest = app.letters.last().is_some_and(|x| x.mail.id == l.mail.id);
+        out = out.child(invitation(app, t, e, latest));
+        if app.letters.len() > 1 {
+            let n = plural(app.letters.len() - 1, "earlier version");
+            out = out.child(text(format!("Replaces {n}")).font(font(12.5, 400.0)).color(t.soft).mt(8.0));
+        }
+    }
     if !l.attachments.is_empty() {
         out = out.child(row().w_full().gap(8.0).pt(10.0).wrap().children(l.attachments.iter().map(|a| {
             row()
@@ -606,7 +766,7 @@ fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
     out.child(words)
 }
 
-fn notice(app: &App, t: &Theme, what: &str) -> El {
+fn notice(t: &Theme, what: &str, undo: Undo) -> El {
     let ink = rune::Color::srgb(0xF3F5F8);
     let mut pill = row()
         .key("notice")
@@ -621,7 +781,7 @@ fn notice(app: &App, t: &Theme, what: &str) -> El {
         .shadow(6.0, 20.0, t.shadow)
         .anchored("main", Side::Bottom, Align::Center, -58.0)
         .child(text(what.to_string()).font(font(13.0, 500.0)).color(ink));
-    if app.can_undo() && what.starts_with("Archived") {
+    if undo != Undo::Nothing {
         pill = pill.child(
             text("Undo")
                 .key("undo")

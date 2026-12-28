@@ -1,6 +1,7 @@
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
-        return letters::serve_mcp();
+    match std::env::args().nth(1).as_deref() {
+        Some("mcp") => letters::serve_mcp(),
+        Some("tend") => letters::tend(),
+        _ => letters::start(),
     }
-    letters::start();
 }

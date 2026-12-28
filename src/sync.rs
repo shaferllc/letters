@@ -6,19 +6,23 @@
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::io::{Read, Write};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::time::Duration;
 
 use rune::AppHandle;
 
 use crate::app::App;
-use crate::imap::{self, Entry, Error, Imap};
+use crate::imap::{self, Entry, Error, Imap, Patient};
 use crate::message::{self, Parsed};
 use crate::provider::{self, Kind};
 use crate::store::{Change, Edit};
 
-/// How often to look for new mail.
+/// How often to look for new mail on a server that can't say when there is some.
 const EVERY: Duration = Duration::from_secs(60);
+/// How long to wait for word from one that can, before asking anyway.
+const WAIT: Duration = Duration::from_secs(9 * 60);
+/// The most messages one search brings back from a folder.
+const FINDS: usize = 40;
 /// The most of one message to fetch. Text comes before attachments, so it's nearly always whole.
 const MOST: usize = 400_000;
 /// How many messages to fetch at a time, so the list fills in as they come.
@@ -28,6 +32,30 @@ pub enum Job {
     /// Look for mail now.
     Check,
     Send(Vec<Edit>),
+    /// Look through everything for these words.
+    Find(String),
+    /// File a message that was just sent.
+    Keep(Vec<u8>),
+}
+
+/// What has piled up to do.
+#[derive(Default)]
+struct Todo {
+    changes: Vec<Edit>,
+    find: Option<String>,
+    keep: Vec<Vec<u8>>,
+}
+
+impl Todo {
+    fn take(&mut self, job: Job) {
+        match job {
+            Job::Check => {}
+            Job::Send(changes) => self.changes.extend(changes),
+            // Only the latest search still matters.
+            Job::Find(words) => self.find = Some(words),
+            Job::Keep(raw) => self.keep.push(raw),
+        }
+    }
 }
 
 /// A message that has just been fetched.
@@ -44,6 +72,8 @@ pub enum News {
     /// What the inbox holds now. Anything else kept here has left it.
     Inbox(Vec<Entry>),
     Arrived(Vec<Arrived>),
+    /// Messages a search found outside the inbox, and whether that's all of them.
+    Found(String, Vec<Arrived>, bool),
     Sent(Vec<Edit>),
     /// Finished looking.
     Done,
@@ -105,7 +135,7 @@ pub fn sign_in<S: Read + Write>(
 }
 
 /// Works until the app hangs up or the password is refused.
-pub fn run<S: Read + Write>(
+pub fn run<S: Read + Write + Patient>(
     jobs: &Receiver<Job>,
     tell: &dyn Fn(News),
     account: &str,
@@ -113,38 +143,76 @@ pub fn run<S: Read + Write>(
     open: impl Fn() -> imap::Result<Imap<S>>,
 ) {
     let mut known = known.clone();
-    let mut unsent: Vec<Edit> = Vec::new();
+    let mut todo = Todo::default();
     loop {
         let mut session = match open() {
             Ok(imap) => imap,
             Err(Error::Refused(e)) if denied(&e) => return tell(News::Denied),
             Err(e) => {
                 tell(News::Offline(e.to_string()));
-                match gather(jobs, &mut unsent, Duration::from_secs(20)) {
-                    Some(_) => continue,
+                match gather(jobs, &mut todo, Duration::from_secs(20)) {
+                    Some(()) => continue,
                     None => return,
                 }
             }
         };
         tell(News::Connected);
         loop {
-            match round(&mut session, account, &mut unsent, &mut known, tell) {
+            match round(&mut session, account, &mut todo, &mut known, tell) {
                 Ok(()) => tell(News::Done),
                 Err(e) => {
                     tell(News::Offline(e.to_string()));
                     // A lost connection is worth reopening soon. A refusal will likely repeat.
                     let wait = if matches!(e, Error::Lost(_)) { 5 } else { 60 };
-                    if gather(jobs, &mut unsent, Duration::from_secs(wait)).is_none() {
+                    if gather(jobs, &mut todo, Duration::from_secs(wait)).is_none() {
                         return;
                     }
                     break;
                 }
             }
-            if gather(jobs, &mut unsent, EVERY).is_none() {
-                return;
+            match rest(&mut session, jobs, &mut todo) {
+                Ok(Some(())) => {}
+                Ok(None) => return,
+                // Connections drop when a Mac sleeps. Opening another is all it takes.
+                Err(_) => break,
             }
         }
     }
+}
+
+/// Waits for news from the server or for something to do. `None` once the app is gone.
+fn rest<S: Read + Write + Patient>(
+    imap: &mut Imap<S>,
+    jobs: &Receiver<Job>,
+    todo: &mut Todo,
+) -> imap::Result<Option<()>> {
+    // What came in during the round goes first.
+    match jobs.try_recv() {
+        Ok(job) => {
+            todo.take(job);
+            jobs.try_iter().for_each(|j| todo.take(j));
+            return Ok(Some(()));
+        }
+        Err(TryRecvError::Disconnected) => return Ok(None),
+        Err(TryRecvError::Empty) => {}
+    }
+    if !imap.can_wait()? {
+        return Ok(gather(jobs, todo, EVERY));
+    }
+    let mut gone = false;
+    imap.idle(WAIT, || match jobs.try_recv() {
+        Ok(job) => {
+            todo.take(job);
+            true
+        }
+        Err(TryRecvError::Disconnected) => {
+            gone = true;
+            true
+        }
+        Err(TryRecvError::Empty) => false,
+    })?;
+    jobs.try_iter().for_each(|j| todo.take(j));
+    Ok((!gone).then_some(()))
 }
 
 /// Whether a refusal to sign in is about the password, not a limit that will pass.
@@ -156,20 +224,15 @@ fn denied(why: &str) -> bool {
 }
 
 /// Waits for something to do, then takes everything that has piled up. `None` once the app is gone.
-fn gather(jobs: &Receiver<Job>, unsent: &mut Vec<Edit>, wait: Duration) -> Option<()> {
-    let mut take = |job| {
-        if let Job::Send(changes) = job {
-            unsent.extend(changes);
-        }
-    };
+fn gather(jobs: &Receiver<Job>, todo: &mut Todo, wait: Duration) -> Option<()> {
     match jobs.recv_timeout(wait) {
-        Ok(job) => take(job),
+        Ok(job) => todo.take(job),
         Err(RecvTimeoutError::Timeout) => return Some(()),
         Err(RecvTimeoutError::Disconnected) => return None,
     }
     // Keys held down make many small jobs. One command does them all.
     std::thread::sleep(Duration::from_millis(if cfg!(test) { 0 } else { 150 }));
-    jobs.try_iter().for_each(take);
+    jobs.try_iter().for_each(|j| todo.take(j));
     Some(())
 }
 
@@ -177,15 +240,15 @@ fn gather(jobs: &Receiver<Job>, unsent: &mut Vec<Edit>, wait: Duration) -> Optio
 fn round<S: Read + Write>(
     imap: &mut Imap<S>,
     account: &str,
-    unsent: &mut Vec<Edit>,
+    todo: &mut Todo,
     known: &mut HashSet<i64>,
     tell: &dyn Fn(News),
 ) -> imap::Result<()> {
     let inbox = imap.select("INBOX")?;
     let mut entries = imap.entries(inbox)?;
-    if !unsent.is_empty() {
-        send(imap, unsent, &entries)?;
-        tell(News::Sent(std::mem::take(unsent)));
+    if !todo.changes.is_empty() {
+        send(imap, &todo.changes, &entries)?;
+        tell(News::Sent(std::mem::take(&mut todo.changes)));
         let inbox = imap.select("INBOX")?;
         entries = imap.entries(inbox)?;
     }
@@ -196,23 +259,50 @@ fn round<S: Read + Write>(
     let mut once = HashSet::new();
     new.retain(|e| once.insert(e.id));
     for batch in new.chunks(BATCH) {
-        let uids: Vec<u32> = batch.iter().map(|e| e.uid).collect();
-        let fetched = imap.fetch(&uids, MOST)?;
-        let arrived: Vec<Arrived> = (fetched.into_iter())
-            .filter_map(|f| {
-                let mut entry = batch.iter().find(|e| e.uid == f.uid)?.clone();
-                let parsed = message::read(&f.raw).unwrap_or_default();
-                if imap.kind == Kind::Apple {
-                    let root = if parsed.root.is_empty() { &entry.key } else { &parsed.root };
-                    entry.thread = provider::id(account, root);
-                }
-                Some(Arrived { entry, received: f.received, parsed })
-            })
-            .collect();
+        let arrived = fetch(imap, account, batch)?;
         known.extend(arrived.iter().map(|a| a.entry.id));
         tell(News::Arrived(arrived));
     }
+    while let Some(raw) = todo.keep.first() {
+        imap.keep_sent(raw)?;
+        todo.keep.remove(0);
+    }
+    if let Some(words) = todo.find.take() {
+        let looked = imap.look(&words, FINDS, |imap, found| {
+            let new: Vec<Entry> = found.into_iter().collect();
+            for batch in new.chunks(BATCH) {
+                let arrived = fetch(imap, account, batch)?;
+                tell(News::Found(words.clone(), arrived, false));
+            }
+            Ok(())
+        });
+        // One that failed has still ended.
+        tell(News::Found(words, Vec::new(), true));
+        looked?;
+        imap.select("INBOX")?;
+    }
     Ok(())
+}
+
+/// Messages in the selected folder, whole.
+fn fetch<S: Read + Write>(imap: &mut Imap<S>, account: &str, batch: &[Entry]) -> imap::Result<Vec<Arrived>> {
+    let uids: Vec<u32> = batch.iter().map(|e| e.uid).collect();
+    let fetched = imap.fetch(&uids, MOST)?;
+    Ok((fetched.into_iter())
+        .filter_map(|f| {
+            let mut entry = batch.iter().find(|e| e.uid == f.uid)?.clone();
+            let parsed = message::read(&f.raw).unwrap_or_default();
+            if imap.kind == Kind::Apple {
+                let root = if parsed.root.is_empty() { &entry.key } else { &parsed.root };
+                entry.thread = provider::id(account, root);
+            }
+            // Each change to an invitation comes as a message of its own. They belong together.
+            if let Some(e) = &parsed.extra.event {
+                entry.thread = provider::id(account, &format!("event {}", e.uid));
+            }
+            Some(Arrived { entry, received: f.received, parsed })
+        })
+        .collect())
 }
 
 /// Makes changes on the server. With several to one message, only the last of each kind counts.

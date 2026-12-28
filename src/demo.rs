@@ -6,10 +6,11 @@ use rune::credentials::Credentials;
 
 use crate::app::{App, Status, now};
 use crate::imap::Entry;
-use crate::message::Parsed;
+use crate::event;
+use crate::message::{Extra, Leave, Parsed};
 use crate::provider::Kind;
 #[cfg(debug_assertions)]
-use crate::setup::Step;
+use crate::{app::Page, brief::{Brief, Item}, compose::{Draft, Writing}, rules::Rule, setup::Step};
 use crate::store::Store;
 
 #[cfg(debug_assertions)]
@@ -38,6 +39,40 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.setup.trouble = Some("Apple didn’t accept tj@shaferhouse.test with that password. Add the @icloud.com address on the same account above, and try again.".into());
     }),
     ("inbox", |s| *s = inbox()),
+    ("write", |s| {
+        *s = two();
+        s.open = Some(1001);
+        s.list();
+        let d = Draft { id: 1, ..s.answer(&s.letters[0], true, "Both are done and on staging.\n\nThe doctors list sorts by specialty now.") };
+        s.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.page = Page::Write;
+    }),
+    ("rules", |s| {
+        *s = two();
+        s.store.set_rule(&Rule { unless: "error, failed".into(), ..Rule::from(GMAIL, "cron@web.test") }).unwrap();
+        s.store.set_rule(&Rule { account: ICLOUD.into(), says: "sign-in code, verification code".into(), days: 1, ..Rule::default() }).unwrap();
+        s.rules = s.store.rules().unwrap();
+        s.page = Page::Rules;
+    }),
+    ("rule", |s| {
+        *s = two();
+        s.rule.account = GMAIL.into();
+        s.rule.address = TextEdit::new("deals@stackyard.test");
+        s.rule.unless = TextEdit::new("receipt");
+        s.page = Page::Rule;
+    }),
+    ("brief", |s| {
+        *s = two();
+        let item = |id: &str, sender: &str, text: &str| Item { id: id.into(), sender: sender.into(), text: text.into() };
+        s.brief = Some(Brief {
+            at: now(),
+            summary: "Priya is waiting on two fixes before Thursday’s launch, and Dana needs to know about dinner.".into(),
+            answer: vec![item("1", "", "Wants the map overlap fixed and doctors sorted by specialty"), item("5", "", "Asking if you’ll come to dinner on the 5th")],
+            due: vec![item("13", "", "Water bill of $64.12, due January 14")],
+            archive: vec![item("", "deals@stackyard.test", "Four sale emails, none opened")],
+        });
+        s.page = Page::Brief;
+    }),
     ("two", |s| {
         *s = two();
         s.accounts[1].status = Status::Denied;
@@ -82,6 +117,23 @@ const MAIL: &[Line] = &[
 pub const GMAIL: &str = "tom@example.test";
 pub const ICLOUD: &str = "tj@shaferhouse.test";
 
+fn extra(id: i64, account: &str) -> Extra {
+    let mut x = Extra { to: vec![account.into()], message_id: format!("{id}@demo.test"), ..Extra::default() };
+    match id {
+        1 => x.cc = vec!["dana@whitlock.test".into()],
+        3 | 6 | 8 | 9 | 10 | 12 => {
+            x.leave = Some(Leave { web: "https://news.stackyard.test/off".into(), at_once: true, ..Leave::default() });
+        }
+        5 => {
+            x.event = event::read(
+                "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:dinner@whitlock.test\nDTSTART:20270106T020000Z\nDTEND:20270106T040000Z\nSUMMARY:Dinner with the Whitlocks\nLOCATION:Mesa Cantina\\, 12 Main St\nORGANIZER:mailto:dana@whitlock.test\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:tom@example.test\nATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@northfork.test\nEND:VEVENT\nEND:VCALENDAR",
+            );
+        }
+        _ => {}
+    }
+    x
+}
+
 fn filled(accounts: &[(&str, Kind)]) -> App {
     let store = Store::memory();
     for (email, kind) in accounts {
@@ -99,9 +151,10 @@ fn filled(accounts: &[(&str, Kind)]) -> App {
             attachments: if *id == 1 { vec!["dining-page.png".into()] } else { Vec::new() },
             bulk: *bulk,
             root: String::new(),
+            extra: extra(*id, account),
         };
         let e = Entry { uid: 0, id: *id, key: id.to_string(), thread: *thread, link: format!("{thread:x}"), seen: *seen };
-        store.add(account, &e, now() - ago * 60, &m).unwrap();
+        store.add(account, &e, now() - ago * 60, &m, true).unwrap();
     }
     let mut app = App::with(store, Credentials::memory());
     for a in &mut app.accounts {

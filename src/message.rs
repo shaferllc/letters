@@ -2,7 +2,9 @@
 //! run, load a picture or tell its sender it was opened.
 
 use mail_parser::MessageParser;
+use serde::{Deserialize, Serialize};
 
+use crate::event::{self, Event};
 use crate::provider;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -13,10 +15,33 @@ pub struct Parsed {
     pub subject: String,
     pub body: String,
     pub attachments: Vec<String>,
-    /// Whether it came from a mailing list, going by its headers.
+    /// Whether a machine sent it: a mailing list, an alert or a receipt.
     pub bulk: bool,
     /// The Message-ID its conversation began with, as far as it says.
     pub root: String,
+    pub extra: Extra,
+}
+
+/// What a message says that only matters once it's open.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Extra {
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    /// Where answers should go, when it's not who sent it.
+    pub reply_to: String,
+    pub message_id: String,
+    pub references: Vec<String>,
+    pub leave: Option<Leave>,
+    pub event: Option<Event>,
+}
+
+/// The ways a mailing list gives to stop its mail.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Leave {
+    pub web: String,
+    pub mail: String,
+    /// Whether one request to `web` is enough, with no page to fill in.
+    pub at_once: bool,
 }
 
 pub fn read(raw: &[u8]) -> Option<Parsed> {
@@ -40,13 +65,82 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
         subject: m.subject().map(tidy).unwrap_or_default(),
         body,
         attachments: m.attachments().filter_map(|a| a.attachment_name().map(tidy)).collect(),
-        bulk: m.list_unsubscribe().is_some(),
+        bulk: m.list_unsubscribe().is_some() || automatic(&m, &address),
+        extra: extra(&m),
         root: (m.references().and_then(|l| l.first().map(|id| id.to_string())))
             .or_else(|| m.in_reply_to().and_then(|l| l.first().map(|id| id.to_string())))
             .or_else(|| m.message_id().map(Into::into))
             .unwrap_or_default(),
         address,
     })
+}
+
+fn extra(m: &mail_parser::Message<'_>) -> Extra {
+    let all = |a: Option<mail_parser::AddressList<'_>>| -> Vec<String> {
+        a.into_iter().flat_map(|a| a.mailboxes()).filter_map(|a| a.address()).map(str::to_lowercase).collect()
+    };
+    let ids = m.references().map(|l| l.iter().map(|id| id.to_string()).collect()).unwrap_or_default();
+    // A calendar part is the invitation. Google attaches the same thing again as a file.
+    let calendar = m.parts().find(|p| p.is_content_type("text", "calendar") || p.is_content_type("application", "ics"));
+    Extra {
+        to: all(m.to()),
+        cc: all(m.cc()),
+        reply_to: all(m.reply_to()).into_iter().next().unwrap_or_default(),
+        message_id: m.message_id().unwrap_or_default().into(),
+        references: ids,
+        leave: leave(
+            &header(m, "List-Unsubscribe").unwrap_or_default(),
+            &header(m, "List-Unsubscribe-Post").unwrap_or_default(),
+        ),
+        event: calendar.and_then(|p| event::read(&p.text().map_or_else(|| String::from_utf8_lossy(&p.decoded()).into_owned(), |t| t.into_owned()))),
+    }
+}
+
+/// A header line's value as it came, with its folds undone.
+fn header(m: &mail_parser::Message<'_>, name: &str) -> Option<String> {
+    let all = String::from_utf8_lossy(m.root_part().raw_headers()).replace("\r\n", "\n");
+    let mut lines = all.lines().peekable();
+    while let Some(line) = lines.next() {
+        if let Some((_, v)) = line.split_once(':').filter(|(n, _)| n.trim_end().eq_ignore_ascii_case(name)) {
+            let mut out = v.trim().to_string();
+            while let Some(more) = lines.next_if(|l| l.starts_with([' ', '\t'])) {
+                out.push(' ');
+                out += more.trim();
+            }
+            return Some(out);
+        }
+    }
+    None
+}
+
+fn leave(ways: &str, post: &str) -> Option<Leave> {
+    let ways: String = ways.split_whitespace().collect();
+    let mut out = Leave { at_once: post.to_lowercase().contains("one-click"), ..Leave::default() };
+    for way in ways.split('<').filter_map(|w| w.split_once('>')).map(|(w, _)| w) {
+        let low = way.to_lowercase();
+        if low.starts_with("https://") && out.web.is_empty() {
+            out.web = way.into();
+        } else if low.starts_with("mailto:") && out.mail.is_empty() {
+            out.mail = way[7..].into();
+        }
+    }
+    (!out.web.is_empty() || !out.mail.is_empty()).then_some(out)
+}
+
+/// Whether a program wrote it, going by its headers and by who it says it's from.
+fn automatic(m: &mail_parser::Message<'_>, address: &str) -> bool {
+    let says = |h: &str, any: &[&str]| {
+        header(m, h).is_some_and(|v| any.iter().any(|w| v.trim().to_lowercase().starts_with(w)))
+    };
+    let name = address.split('@').next().unwrap_or_default().replace(['-', '_', '.'], "");
+    // Google Calendar marks people's invitations as automatic, but someone sent them.
+    let invited = m.parts().any(|p| p.is_content_type("text", "calendar"));
+    !invited
+        && (says("Auto-Submitted", &["auto-generated", "auto-notified"])
+            || says("Precedence", &["bulk", "list", "junk"])
+            || ["noreply", "donotreply", "mailerdaemon", "notification", "alert", "wordpress", "crondaemon", "newsletter"]
+                .iter()
+                .any(|w| name.contains(w)))
 }
 
 /// What names a message on a server that has no ids of its own, from its header: its Message-ID,
@@ -355,5 +449,18 @@ mod tests {
     fn snippets_skip_links_and_padding() {
         assert_eq!(snippet("Hi\n\nhttps://a.test/x see  this"), "Hi see this");
         assert_eq!(tidy("a\u{200c}\u{34f} \n b"), "a b");
+    }
+
+    #[test]
+    fn ways_to_unsubscribe_and_machines_are_told_apart() {
+        let m = read(b"From: Deals <hi@b.test>\r\nReply-To: help@b.test\r\nCc: X <x@c.test>, y@c.test\r\nMessage-ID: <1@b>\r\nReferences: <a@b> <c@b>\r\nList-Unsubscribe: <mailto:off@b.test?subject=stop>,\r\n <https://b.test/u?i=1>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHi").unwrap();
+        assert_eq!(m.extra.leave, Some(Leave { web: "https://b.test/u?i=1".into(), mail: "off@b.test?subject=stop".into(), at_once: true }));
+        assert!(m.bulk);
+        assert_eq!((m.extra.reply_to.as_str(), m.extra.cc.len(), m.extra.references.len()), ("help@b.test", 2, 2));
+        assert_eq!(m.root, "a@b");
+        assert!(leave("<http://b.test/u>", "").is_none(), "nothing in the clear");
+        let of = |from: &str, more: &str| read(format!("From: {from}\r\n{more}\r\nHi").as_bytes()).unwrap().bulk;
+        assert!(of("no-reply@valant.test", "") && of("root@web.test", "Auto-Submitted: auto-generated\r\n"));
+        assert!(!of("dana@a.test", "") && !of("dana@a.test", "Auto-Submitted: no\r\n"));
     }
 }

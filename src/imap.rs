@@ -6,15 +6,12 @@
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::message;
 use crate::provider::{self, Kind};
+use crate::tls::{self, QUIET, Tls};
 
-const CONNECT: Duration = Duration::from_secs(15);
-const QUIET: Duration = Duration::from_secs(60);
 /// No reply Letters asks for comes near this. It keeps a broken server from filling memory.
 const LIMIT: usize = 64 << 20;
 
@@ -221,37 +218,13 @@ pub struct Imap<S: Read + Write> {
 const NAMING: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]";
 /// How many of the archive's newest messages to look through when a search doesn't find one.
 const LOOK_BACK: u32 = 500;
-
-pub type Tls = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+/// How often to look up from waiting for news.
+const GLANCE: Duration = Duration::from_millis(400);
 
 /// Connects over TLS.
 pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
-    let mut last = Error::Lost(format!("Couldn’t find {}. Check your internet connection.", kind.name()));
-    let addrs = (kind.host(), 993)
-        .to_socket_addrs()
-        .map_err(|_| Error::Lost("You appear to be offline.".into()))?;
-    for addr in addrs {
-        match TcpStream::connect_timeout(&addr, CONNECT) {
-            Ok(tcp) => {
-                tcp.set_read_timeout(Some(QUIET))?;
-                tcp.set_write_timeout(Some(QUIET))?;
-                let roots = rustls::RootCertStore {
-                    roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-                };
-                let config = rustls::ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
-                    .with_safe_default_protocol_versions()
-                    .map_err(|e| Error::Lost(e.to_string()))?
-                    .with_root_certificates(roots)
-                    .with_no_client_auth();
-                let name = kind.host().try_into().expect("a fixed host name");
-                let tls = rustls::ClientConnection::new(Arc::new(config), name)
-                    .map_err(|e| Error::Lost(e.to_string()))?;
-                return Imap::new(rustls::StreamOwned::new(tls, tcp), kind, account);
-            }
-            Err(e) => last = e.into(),
-        }
-    }
-    Err(last)
+    let tcp = tls::dial(kind.host(), 993)?;
+    Imap::new(tls::secure(tcp, kind.host())?, kind, account)
 }
 
 impl<S: Read + Write> Imap<S> {
@@ -298,11 +271,49 @@ impl<S: Read + Write> Imap<S> {
 
     /// Runs a command, and returns what the server said as it finished too.
     fn tell(&mut self, command: &str) -> Result<(Vec<Vec<Value>>, String)> {
+        self.tell_parts(&[Piece::Plain(command.into())])
+    }
+
+    fn tell_parts(&mut self, parts: &[Piece<'_>]) -> Result<(Vec<Vec<Value>>, String)> {
         self.tag += 1;
         let tag = format!("L{}", self.tag);
+        let mut line = format!("{tag} ").into_bytes();
+        for p in parts {
+            let bytes = match p {
+                Piece::Plain(s) => {
+                    line.extend_from_slice(s.as_bytes());
+                    continue;
+                }
+                Piece::Text(s) if s.is_ascii() && !s.contains(['\r', '\n', '\0']) => {
+                    line.extend_from_slice(quote(s).as_bytes());
+                    continue;
+                }
+                Piece::Text(s) => s.as_bytes(),
+                Piece::Bytes(b) => b,
+            };
+            // The server says when it's ready for text sent by length.
+            line.extend_from_slice(format!("{{{}}}\r\n", bytes.len()).as_bytes());
+            self.put(&line)?;
+            let ready = self.reply()?;
+            if !ready.starts_with(b"+") {
+                return Err(Error::Refused(String::from_utf8_lossy(&ready).trim().into()));
+            }
+            line = bytes.to_vec();
+        }
+        line.extend_from_slice(b"\r\n");
+        self.put(&line)?;
+        self.finish(&tag)
+    }
+
+    fn put(&mut self, bytes: &[u8]) -> Result<()> {
         let w = self.s.get_mut();
-        w.write_all(format!("{tag} {command}\r\n").as_bytes())?;
+        w.write_all(bytes)?;
         w.flush()?;
+        Ok(())
+    }
+
+    /// Collects replies until the command called `tag` is done.
+    fn finish(&mut self, tag: &str) -> Result<(Vec<Vec<Value>>, String)> {
         let mut out = Vec::new();
         loop {
             let reply = self.reply()?;
@@ -393,37 +404,56 @@ impl<S: Read + Write> Imap<S> {
         if inbox.exists == 0 {
             return Ok(Vec::new());
         }
+        let replies = self.flags("1:*")?;
+        if self.kind == Kind::Google {
+            return Ok(self.read(&replies, &HashMap::new()));
+        }
+        if self.keys.0 != inbox.validity {
+            self.keys = (inbox.validity, HashMap::new());
+        }
+        let there = fetches(&replies).filter_map(uid).filter(|u| !self.keys.1.contains_key(u));
+        let new: Vec<u32> = there.collect();
+        for some in new.chunks(200) {
+            let found = self.names(&format!("UID FETCH {}", set(some)))?;
+            self.keys.1.extend(found);
+        }
+        Ok(self.read(&replies, &self.keys.1))
+    }
+
+    /// Some messages in the selected folder, without contents.
+    fn entries_of(&mut self, uids: &[u32]) -> Result<Vec<Entry>> {
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let replies = self.flags(&set(uids))?;
+        let keys = match self.kind {
+            Kind::Google => HashMap::new(),
+            Kind::Apple => self.names(&format!("UID FETCH {}", set(uids)))?.into_iter().collect(),
+        };
+        Ok(self.read(&replies, &keys))
+    }
+
+    fn flags(&mut self, which: &str) -> Result<Vec<Vec<Value>>> {
+        self.run(&match self.kind {
+            Kind::Google => format!("UID FETCH {which} (UID FLAGS X-GM-MSGID X-GM-THRID)"),
+            Kind::Apple => format!("UID FETCH {which} (UID FLAGS)"),
+        })
+    }
+
+    fn read(&self, replies: &[Vec<Value>], keys: &HashMap<u32, String>) -> Vec<Entry> {
         let google = self.kind == Kind::Google;
-        let replies = self.run(if google {
-            "UID FETCH 1:* (UID FLAGS X-GM-MSGID X-GM-THRID)"
-        } else {
-            "UID FETCH 1:* (UID FLAGS)"
-        })?;
         let flag = |f: &Value, name: &str| {
             f.get("FLAGS").is_some_and(|l| l.list().iter().any(|f| f.str().eq_ignore_ascii_case(name)))
         };
         // One marked deleted is on its way out, and other mail apps hide it too.
-        let there: Vec<&Value> = fetches(&replies).filter(|f| !flag(f, "\\Deleted")).collect();
-        let uid = |f: &Value| -> Option<u32> { f.get("UID")?.str().parse().ok() };
-        if !google {
-            if self.keys.0 != inbox.validity {
-                self.keys = (inbox.validity, HashMap::new());
-            }
-            let new: Vec<u32> =
-                there.iter().filter_map(|f| uid(f)).filter(|u| !self.keys.1.contains_key(u)).collect();
-            for some in new.chunks(200) {
-                let found = self.names(&format!("UID FETCH {}", set(some)))?;
-                self.keys.1.extend(found);
-            }
-        }
-        Ok(there
-            .into_iter()
+        fetches(replies)
+            .filter(|f| !flag(f, "\\Deleted"))
             .filter_map(|f| {
                 let uid = uid(f)?;
                 let (key, thread) = if google {
                     (f.get("X-GM-MSGID")?.str().to_string(), f.get("X-GM-THRID")?.str())
                 } else {
-                    (self.keys.1.get(&uid)?.clone(), "")
+                    (keys.get(&uid)?.clone(), "")
                 };
                 Some(Entry {
                     uid,
@@ -434,7 +464,61 @@ impl<S: Read + Write> Imap<S> {
                     seen: flag(f, "\\Seen"),
                 })
             })
-            .collect())
+            .collect()
+    }
+
+    /// The newest messages matching a search in each folder outside the inbox that is worth
+    /// looking in, a folder at a time. `with` gets them while their folder is selected.
+    pub fn look(&mut self, query: &str, most: usize, mut with: impl FnMut(&mut Self, Vec<Entry>) -> Result<()>) -> Result<()> {
+        let mut folders = vec![self.archive()?];
+        if self.kind == Kind::Apple {
+            folders.extend(self.sent()?);
+        }
+        for folder in folders {
+            if self.select(&folder)?.exists == 0 {
+                continue;
+            }
+            // Text outside plain ASCII has to be sent by length, not in quotes.
+            let mut parts: Vec<Piece> = vec![Piece::Plain("UID SEARCH ".into())];
+            if !query.is_ascii() {
+                parts.push(Piece::Plain("CHARSET UTF-8 ".into()));
+            }
+            if self.kind == Kind::Google {
+                parts.extend([Piece::Plain("X-GM-RAW ".into()), Piece::Text(query.into())]);
+            } else {
+                for (i, word) in query.split_whitespace().enumerate() {
+                    for (n, what) in ["OR OR FROM ", " SUBJECT ", " BODY "].into_iter().enumerate() {
+                        let gap = if n == 0 && i > 0 { " " } else { "" };
+                        parts.extend([Piece::Plain(format!("{gap}{what}")), Piece::Text(word.into())]);
+                    }
+                }
+            }
+            let (replies, _) = self.tell_parts(&parts)?;
+            let mut uids = found(&replies);
+            uids.sort_unstable();
+            let newest = uids.split_off(uids.len().saturating_sub(most));
+            let entries = self.entries_of(&newest)?;
+            with(self, entries)?;
+        }
+        Ok(())
+    }
+
+    fn sent(&mut self) -> Result<Option<String>> {
+        let folders = self.run("LIST \"\" \"*\"")?;
+        let named = |want: &str| {
+            let mut all = folders.iter().filter(|f| f.len() > 3);
+            all.find(|f| f[3].str().eq_ignore_ascii_case(want) || f[1].list().iter().any(|a| a.str().eq_ignore_ascii_case(want)))
+                .map(|f| f[3].str().to_string())
+        };
+        Ok(named("\\Sent").or_else(|| named("Sent Messages")).or_else(|| named("Sent")))
+    }
+
+    /// Files a message that was just sent.
+    pub fn keep_sent(&mut self, raw: &[u8]) -> Result<()> {
+        if let Some(folder) = self.sent()? {
+            self.tell_parts(&[Piece::Plain(format!("APPEND {} (\\Seen) ", quote(&folder))), Piece::Bytes(raw)])?;
+        }
+        Ok(())
     }
 
     /// The keys of the messages `fetch` asks for, for a server with no ids of its own.
@@ -533,12 +617,93 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn search(&mut self, what: &str) -> Result<Vec<u32>> {
-        let replies = self.run(&format!("UID SEARCH {what}"))?;
-        Ok((replies.iter())
-            .filter(|r| r.first().is_some_and(|v| v.str() == "SEARCH"))
-            .flat_map(|r| r[1..].iter().filter_map(|v| v.str().parse().ok()))
-            .collect())
+        Ok(found(&self.run(&format!("UID SEARCH {what}"))?))
     }
+}
+
+/// A stream whose patience can be changed, to wait for news and still notice other things to do.
+pub trait Patient {
+    fn wait_at_most(&self, t: Duration) -> io::Result<()>;
+}
+
+impl Patient for Tls {
+    fn wait_at_most(&self, t: Duration) -> io::Result<()> {
+        self.sock.set_read_timeout(Some(t))
+    }
+}
+
+#[cfg(test)]
+impl Patient for std::os::unix::net::UnixStream {
+    fn wait_at_most(&self, t: Duration) -> io::Result<()> {
+        self.set_read_timeout(Some(t))
+    }
+}
+
+impl<S: Read + Write + Patient> Imap<S> {
+    pub fn can_wait(&mut self) -> Result<bool> {
+        self.can("IDLE")
+    }
+
+    /// Waits in the selected folder until something changes there, `stop` says to, or `most` is up.
+    pub fn idle(&mut self, most: Duration, mut stop: impl FnMut() -> bool) -> Result<()> {
+        self.tag += 1;
+        let tag = format!("L{}", self.tag);
+        self.put(format!("{tag} IDLE\r\n").as_bytes())?;
+        loop {
+            let said = self.reply()?;
+            if said.starts_with(b"+") {
+                break;
+            }
+            if said.starts_with(tag.as_bytes()) {
+                return Err(Error::Refused("The server won’t wait.".into()));
+            }
+        }
+        let began = Instant::now();
+        self.s.get_ref().wait_at_most(GLANCE)?;
+        let done = loop {
+            if stop() || began.elapsed() > most {
+                break Ok(());
+            }
+            match self.s.fill_buf() {
+                Ok([]) => break Err(Error::Lost(format!("{} closed the connection.", self.kind.name()))),
+                Ok(_) => {
+                    self.s.get_ref().wait_at_most(QUIET)?;
+                    let said = self.reply()?;
+                    self.s.get_ref().wait_at_most(GLANCE)?;
+                    let said = String::from_utf8_lossy(&said).to_uppercase();
+                    if ["EXISTS", "EXPUNGE", "FETCH"].iter().any(|w| said.contains(w)) {
+                        break Ok(());
+                    }
+                }
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                Err(e) => break Err(e.into()),
+            }
+        };
+        self.s.get_ref().wait_at_most(QUIET)?;
+        done?;
+        self.put(b"DONE\r\n")?;
+        self.finish(&tag)?;
+        Ok(())
+    }
+}
+
+/// Part of a command.
+enum Piece<'a> {
+    Plain(String),
+    /// Text to quote, or to send by length when it can't be quoted.
+    Text(String),
+    Bytes(&'a [u8]),
+}
+
+fn found(replies: &[Vec<Value>]) -> Vec<u32> {
+    (replies.iter())
+        .filter(|r| r.first().is_some_and(|v| v.str() == "SEARCH"))
+        .flat_map(|r| r[1..].iter().filter_map(|v| v.str().parse().ok()))
+        .collect()
+}
+
+fn uid(f: &Value) -> Option<u32> {
+    f.get("UID")?.str().parse().ok()
 }
 
 /// The contents in a FETCH reply.
@@ -654,5 +819,39 @@ mod tests {
         let io = std::io::Cursor::new(b"* OK hi\r\n".to_vec());
         let mut imap = Imap::new(io, Kind::Google, "a@b.c").unwrap();
         assert!(matches!(imap.login("a@b.c", "x\r\nL2 DELETE y"), Err(Error::Refused(_))));
+    }
+
+    #[test]
+    fn waiting_ends_with_news_or_when_there_is_something_to_do() {
+        use std::os::unix::net::UnixStream;
+        let (here, mut there) = UnixStream::pair().unwrap();
+        let server = std::thread::spawn(move || {
+            let mut r = BufReader::new(there.try_clone().unwrap());
+            let mut hear = || {
+                let mut l = String::new();
+                r.read_line(&mut l).unwrap();
+                l.trim().to_string()
+            };
+            there.write_all(b"* OK hi\r\n").unwrap();
+            assert_eq!(hear(), "L1 IDLE");
+            there.write_all(b"+ idling\r\n* OK still here\r\n* 5 EXI").unwrap();
+            std::thread::sleep(Duration::from_millis(600));
+            there.write_all(b"STS\r\n").unwrap();
+            assert_eq!(hear(), "DONE");
+            there.write_all(b"L1 OK done\r\n").unwrap();
+            assert_eq!(hear(), "L2 IDLE");
+            there.write_all(b"+ idling\r\n").unwrap();
+            assert_eq!(hear(), "DONE");
+            there.write_all(b"L2 OK done\r\n").unwrap();
+        });
+        let mut imap = Imap::new(here, Kind::Google, "a@b.c").unwrap();
+        imap.idle(Duration::from_secs(20), || false).unwrap();
+        let mut looks = 0;
+        imap.idle(Duration::from_secs(20), || {
+            looks += 1;
+            looks > 1
+        })
+        .unwrap();
+        server.join().unwrap();
     }
 }

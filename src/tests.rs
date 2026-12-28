@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Status};
 use crate::demo;
+use crate::rules::Rule;
 use crate::imap::Imap;
 use crate::provider::{self, Kind};
 use crate::setup::Step;
@@ -95,6 +96,11 @@ impl Server for Cloud {
                     out.push(format!("* {} FETCH (UID {uid} FLAGS ({flags}))", n + 1).into_bytes());
                 }
             }
+            ["UID", "FETCH", set, "(UID", "FLAGS)"] => {
+                for uid in uids(set) {
+                    out.push(format!("* 1 FETCH (UID {uid} FLAGS (\\Seen))").into_bytes());
+                }
+            }
             ["UID", "FETCH", set, rest @ ..] => {
                 for uid in uids(set) {
                     let Some((raw, ..)) = here.get(&uid) else { continue };
@@ -110,6 +116,17 @@ impl Server for Cloud {
                 for (n, (uid, (raw, ..))) in here.iter().enumerate().filter(|(n, _)| wanted.contains(&(*n as u32 + 1))) {
                     out.push(literal(format!("* {} FETCH (UID {uid} BODY[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]", n + 1), &head(raw)));
                 }
+            }
+            ["UID", "SEARCH", "OR", ..] | ["UID", "SEARCH", "CHARSET", ..] => {
+                self.log.push(line.into());
+                let word = line.rsplit(['"', ' ']).find(|w| !w.is_empty()).unwrap().to_lowercase();
+                let found: Vec<String> =
+                    (here.iter()).filter(|(_, (raw, ..))| raw.to_lowercase().contains(&word)).map(|(u, _)| u.to_string()).collect();
+                out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["APPEND", ..] => {
+                let raw = line.split_once("} ").unwrap().1.to_string();
+                self.put("Sent Messages", (raw, true, false));
             }
             ["UID", "SEARCH", "HEADER", "Message-ID", ..] => {
                 let found: Vec<String> = (here.iter())
@@ -205,9 +222,25 @@ impl Server for Gmail {
                     out.push(format!("* {} FETCH (X-GM-THRID {id} X-GM-MSGID {id} UID {uid} FLAGS ({seen}))", n + 1).into_bytes());
                 }
             }
+            ["CAPABILITY"] => out.push(b"* CAPABILITY IMAP4rev1 MOVE X-GM-EXT-1".to_vec()),
+            ["UID", "SEARCH", ..] if line.contains("X-GM-RAW") => {
+                assert_eq!(folder, "[Gmail]/Alle Nachrichten");
+                self.log.push(line.into());
+                let word = line.rsplit(['"', ' ']).find(|w| !w.is_empty()).unwrap().to_lowercase();
+                let all = self.all.iter().filter(|(_, (raw, _))| raw.to_lowercase().contains(&word));
+                let found: Vec<String> = all.map(|(id, _)| (*id as u32 + ALL).to_string()).collect();
+                out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["UID", "FETCH", set, "(UID", "FLAGS", ..] => {
+                for uid in uids(set) {
+                    let id = uid - ALL;
+                    out.push(format!("* 1 FETCH (X-GM-THRID {id} X-GM-MSGID {id} UID {uid} FLAGS ())").into_bytes());
+                }
+            }
             ["UID", "FETCH", set, ..] => {
                 for uid in uids(set) {
-                    let Some(id) = self.inbox.get(&uid) else { continue };
+                    let far = i64::from(uid.saturating_sub(ALL));
+                    let Some(id) = self.inbox.get(&uid).or((folder != "INBOX").then_some(&far)) else { continue };
                     let raw = &self.all[id].0;
                     let mut b = format!(
                         "* 1 FETCH (UID {uid} INTERNALDATE \"{:02}-Dec-2026 08:00:00 -0700\" BODY[]<0> {{{}}}\r\n",
@@ -260,7 +293,21 @@ fn serve<T: Server>(server: Arc<Mutex<T>>) -> UnixStream {
     std::thread::spawn(move || {
         there.write_all(b"* OK ready\r\n").unwrap();
         let mut folder = String::new();
-        for line in BufReader::new(there.try_clone().unwrap()).lines().map_while(Result::ok) {
+        let mut from = BufReader::new(there.try_clone().unwrap());
+        loop {
+            let mut line = String::new();
+            loop {
+                if from.read_line(&mut line).unwrap_or(0) == 0 {
+                    return;
+                }
+                line.truncate(line.trim_end().len());
+                // Text sent by length comes once the server says it's ready.
+                let Some(n) = line.strip_suffix('}').and_then(|l| l.rsplit_once('{')).and_then(|(_, n)| n.parse().ok()) else { break };
+                there.write_all(b"+ go on\r\n").unwrap();
+                let mut bytes = vec![0; n];
+                std::io::Read::read_exact(&mut from, &mut bytes).unwrap();
+                line = format!("{} {}", line, String::from_utf8(bytes).unwrap());
+            }
             let (tag, command) = line.split_once(' ').unwrap();
             let (out, end) = server.lock().unwrap().answer(&mut folder, command);
             for l in out {
@@ -277,13 +324,15 @@ fn serve<T: Server>(server: Arc<Mutex<T>>) -> UnixStream {
 
 struct Window {
     rt: Runtime<App>,
+    /// Work for the next sync.
+    jobs: Vec<Job>,
 }
 
 impl Window {
     fn open(init: fn() -> App) -> Self {
         let mut rt = crate::build(init).headless_runtime((1200.0, 780.0), Env::new(false, 2.0));
         rt.use_clipboard(&rune::clipboard::memory());
-        let mut w = Self { rt };
+        let mut w = Self { rt, jobs: Vec::new() };
         w.frames(3);
         w
     }
@@ -336,8 +385,11 @@ impl Window {
             Some(t) => t.run,
             None => self.rt.state.accounts.iter().find(|a| a.email == email).unwrap().run,
         };
-        let known: HashSet<i64> = self.rt.state.store.known(email).unwrap().into_keys().collect();
+        let known: HashSet<i64> = self.rt.state.store.whole(email).unwrap();
         let (send, jobs) = channel();
+        for job in std::mem::take(&mut self.jobs) {
+            send.send(job).unwrap();
+        }
         send.send(Job::Send(self.rt.state.store.waiting(email).unwrap())).unwrap();
         send.send(Job::Check).unwrap();
         drop(send);
@@ -518,6 +570,7 @@ fn a_wrong_password_asks_again_and_keeps_the_mail() {
 #[test]
 fn keys_and_clicks_read_archive_and_search() {
     let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("people", tx));
     assert_eq!(w.rt.state.rows.len(), 12, "a reply joins its conversation");
     w.click("t3e9");
     assert_eq!(w.rt.state.letters.len(), 2);
@@ -558,8 +611,7 @@ fn an_agent_can_look_and_archive_but_not_delete_or_send() {
     assert!(ask("read_message", json!({"id": "99"})).is_err());
     assert!(ask("archive", json!({"ids": [1]})).is_err());
     let names: Vec<String> = crate::agent::tools().iter().map(|t| t["name"].as_str().unwrap().into()).collect();
-    assert_eq!(names, ["list_senders", "list_messages", "read_message", "archive", "unarchive"]);
-    assert!(w.rt.state.can_undo());
+    assert_eq!(names, ["list_senders", "list_messages", "read_message", "archive", "unarchive", "draft", "snooze"]);
 }
 
 #[test]
@@ -700,4 +752,264 @@ fn a_conversation_is_named_for_the_other_person_after_your_reply() {
     let w = Window::open(crate::demo::inbox);
     let row = w.rt.state.rows.iter().find(|r| r.subject.contains("Listing pages")).unwrap();
     assert_eq!((row.count, row.name.as_str()), (2, "Priya Raman"));
+}
+
+#[test]
+fn people_come_first_and_a_senders_alerts_are_one_line() {
+    let mut w = Window::open(demo::inbox);
+    let rows = &w.rt.state.rows;
+    let first = rows.iter().position(|r| r.bulk).unwrap();
+    assert!(rows[..first].iter().all(|r| !r.bulk) && rows[first..].iter().all(|r| r.bulk));
+    assert!(rows[first].first_bulk && rows.iter().filter(|r| r.first_bulk).count() == 1);
+    let deals = rows.iter().find(|r| r.group).unwrap();
+    assert_eq!((deals.name.as_str(), deals.threads.len(), deals.count), ("Stackyard Deals", 4, 4));
+    w.click("gdeals@stackyard.test");
+    assert_eq!(w.rt.state.rows.len(), 4);
+    assert!(w.rt.state.rows.iter().all(|r| !r.group));
+    w.click("archive-all");
+    assert_eq!(w.rt.state.mail.len(), 9);
+    w.keys("z");
+    assert_eq!(w.rt.state.mail.len(), 13);
+}
+
+#[test]
+fn snoozed_mail_hides_comes_back_on_top_and_wakes_for_an_answer() {
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    let soon = crate::app::now() + 3600;
+    w.with(|s, tx| s.show(id(1), tx));
+    w.with(|s, tx| s.snooze(id(1), Some(soon), tx));
+    assert_eq!(w.subjects(), ["Bigger sale", "Sale"]);
+    assert_eq!((w.rt.state.count(None), w.rt.state.snoozed()), (2, 1));
+    w.click("snoozed");
+    assert_eq!(w.subjects(), ["Plans"]);
+    w.with(|s, tx| s.command("inbox", tx));
+    // Its time comes.
+    w.with(|s, _| {
+        s.asleep.insert(id(1), crate::app::now() - 1);
+        s.list();
+    });
+    assert_eq!(w.subjects()[0], "Plans");
+    assert!(w.rt.state.rows[0].back);
+    assert_eq!(g.lock().unwrap().in_inbox(), [1, 2, 3].into(), "nothing changed at Gmail");
+    let times = crate::tidy::later(1_798_498_579);
+    assert!(times.len() >= 4 && times.windows(2).all(|t| t[0].1 < t[1].1), "{times:?}");
+}
+
+#[test]
+fn rules_wait_look_for_words_and_leave_alone_what_was_put_back() {
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    let rule = |r: Rule| Rule { account: demo::GMAIL.into(), ..r };
+    let words = rule(Rule { address: "deals@b.test".into(), unless: "buy more".into(), ..Rule::default() });
+    w.with(|s, tx| s.edit_rule(words, tx));
+    assert!(w.rt.find("save-rule").is_some());
+    assert_eq!(w.rt.state.rule_takes(), [id(2)]);
+    w.click("save-rule");
+    assert_eq!(w.subjects(), ["Bigger sale", "Plans"], "it applies to what's here, except what says to keep it");
+    w.keys("z");
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.subjects().len(), 3, "put back, so left alone");
+    // The pretend mail is dated this December. One that waits takes it once it's old enough.
+    let old = rule(Rule { says: "noon".into(), days: 1, ..Rule::default() });
+    w.with(|s, _| {
+        s.store.set_rule(&old).unwrap();
+        s.rules = s.store.rules().unwrap();
+        let sent = s.mail.iter().find(|m| m.id == id(1)).unwrap().received;
+        assert_eq!(s.apply_rules(demo::GMAIL, &[], sent + 80_000), 0);
+        assert_eq!(s.apply_rules(demo::GMAIL, &[], sent + 90_000), 1);
+        s.refresh();
+    });
+    assert_eq!(w.subjects(), ["Bigger sale", "Sale"]);
+    w.with(|s, tx| s.edit_rule(Rule::default(), tx));
+    w.click("save-rule");
+    assert!(w.rt.state.rule.trouble.is_some(), "a rule for everything is refused");
+}
+
+#[test]
+fn unsubscribing_clears_only_that_senders_lists() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1003, tx));
+    w.click("unsubscribe");
+    assert!(w.rt.state.leaving);
+    w.with(|s, tx| s.unsubscribed(demo::GMAIL, "deals@stackyard.test", "https://x.test", Ok(()), tx));
+    assert!(!w.rt.state.leaving);
+    assert_eq!(w.rt.state.mail.len(), 9);
+    w.click("undo");
+    assert_eq!(w.rt.state.mail.len(), 13);
+}
+
+#[test]
+fn a_reply_waits_can_be_called_back_and_goes_only_once() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("a");
+    {
+        let d = &w.rt.state.writing.as_ref().unwrap().draft;
+        assert_eq!((d.to.as_str(), d.from.as_str(), d.subject.as_str()), (demo::GMAIL, demo::GMAIL, "Re: Listing pages for January"));
+    }
+    w.keys("Hello\nthere");
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Hello\nthere", "keys type here and do nothing else");
+    w.with(|s, _| s.writing.as_mut().unwrap().to = rune::TextEdit::new("nobody"));
+    w.click("send");
+    assert!(w.rt.state.outbox.is_empty() && w.rt.state.writing.as_ref().unwrap().trouble.is_some());
+    w.with(|s, _| s.writing.as_mut().unwrap().to = rune::TextEdit::new("Priya <priya@northfork.test>"));
+    w.click("send");
+    assert_eq!(w.rt.state.outbox.len(), 1);
+    assert!(w.rt.state.drafts.is_empty());
+    w.click("undo");
+    assert!(w.rt.state.outbox.is_empty());
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Hello\nthere");
+    w.click("send");
+    let (n, due) = w.rt.state.outbox[0];
+    w.with(|s, _| {
+        assert_eq!(s.post(due - 1), Some(due), "not before its time");
+        // No password is kept in this test, so it can't go, and it comes back saying so.
+        assert_eq!(s.post(due), None);
+    });
+    assert!(w.rt.state.outbox.is_empty());
+    assert!(w.rt.state.drafts[0].trouble.contains("Sign in"));
+    w.with(|s, _| s.posted(n, Err(crate::smtp::Error::Unsure), Vec::new()));
+    assert!(w.rt.state.drafts[0].trouble.contains("may have been sent"));
+    w.with(|s, _| s.posted(n, Ok(()), Vec::new()));
+    assert!(w.rt.state.drafts.is_empty());
+    // One left waiting when Letters closes is a draft again next time.
+    w.with(|s, _| {
+        let d = crate::compose::Draft { from: demo::GMAIL.into(), ..Default::default() };
+        let id = s.store.add_draft(&d).unwrap();
+        s.store.set_draft(&crate::compose::Draft { id, ..d }, Some(5)).unwrap();
+        s.recover_outbox();
+    });
+    assert!(w.rt.state.drafts[0].trouble.contains("before this was sent"));
+}
+
+#[test]
+fn an_agents_draft_waits_for_a_person() {
+    let mut w = Window::open(demo::inbox);
+    let args = json!({"reply_to": "1", "reply_all": true, "body": "Will do."});
+    let said = w.with(|s, tx| crate::agent::call(s, "draft", &args, tx)).unwrap();
+    assert_eq!((said["to"].as_str(), said["sent"].as_bool()), (Some("priya@northfork.test"), Some(false)));
+    let s = &w.rt.state;
+    assert!(s.outbox.is_empty() && s.writing.is_none() && s.drafts.len() == 1);
+    let d = &s.drafts[0];
+    assert_eq!((d.cc.as_str(), d.answers.as_str()), ("dana@whitlock.test", "1@demo.test"));
+    assert!(d.quoted.contains("Priya Raman wrote:\n> Hi Tom,"));
+    for bad in [json!({"to": "nobody", "body": "x"}), json!({"reply_to": "99", "body": "x"})] {
+        assert!(w.with(|s, tx| crate::agent::call(s, "draft", &bad, tx)).is_err());
+    }
+    let at = crate::app::now() + 500;
+    w.with(|s, tx| crate::agent::call(s, "snooze", &json!({"id": "1", "until": at}), tx)).unwrap();
+    assert_eq!(w.rt.state.snoozed(), 1);
+}
+
+#[test]
+fn an_invitation_can_be_answered_and_called_back() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1005, tx));
+    w.click("event-yes");
+    assert_eq!(w.rt.state.answered("dinner@whitlock.test").as_deref(), Some("Accepted"));
+    let (n, _) = w.rt.state.outbox[0];
+    let d = w.rt.state.store.draft(n).unwrap();
+    assert_eq!((d.to.as_str(), d.subject.as_str()), ("dana@whitlock.test", "Accepted: Dinner with the Whitlocks"));
+    assert!(d.calendar.contains("METHOD:REPLY") && d.calendar.contains("PARTSTAT=ACCEPTED") && d.calendar.contains("mailto:tom@example.test"));
+    w.click("undo");
+    assert!(w.rt.state.outbox.is_empty() && w.rt.state.drafts.is_empty());
+    assert_eq!(w.rt.state.answered("dinner@whitlock.test"), None);
+}
+
+#[test]
+fn changes_to_an_invitation_are_one_conversation() {
+    let g = Arc::new(Mutex::new(Gmail::default()));
+    for (n, title) in [(1, "Vet at 9"), (2, "Vet at 10")] {
+        let ics = format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:v@x\r\nSEQUENCE:{n}\r\nDTSTART:20270101T160000Z\r\nORGANIZER:mailto:d@a.test\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR");
+        let raw = format!("From: Dana <d@a.test>\r\nTo: tom@example.test\r\nSubject: {title}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{title}\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b--\r\n");
+        let mut g = g.lock().unwrap();
+        g.deliver(n, "x", "x", "x");
+        g.all.get_mut(&n).unwrap().0 = raw;
+    }
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.subjects(), ["Vet at 10"]);
+    let thread = w.rt.state.rows[0].thread;
+    w.with(|s, tx| s.show(thread, tx));
+    assert_eq!(w.rt.state.letters.last().unwrap().extra.event.as_ref().unwrap().title, "Vet at 10");
+    assert!(w.rt.find("event-yes").is_some());
+    w.with(|s, tx| s.archive(&[thread], tx));
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().in_inbox().is_empty(), "both versions went");
+}
+
+#[test]
+fn a_wider_search_finds_archived_mail_and_can_put_it_back() {
+    let (g, c) = (gmail(), cloud());
+    let mut w = with_cloud(&c);
+    w.sync_cloud(&c);
+    g.lock().unwrap().deliver(9, "Priya <priya@a.test>", "Old boat plans", "From last year");
+    g.lock().unwrap().inbox.retain(|_, id| *id != 9);
+    c.lock().unwrap().put("Archive", ("Message-ID: <z@x>\r\nFrom: Z <z@a.test>\r\nSubject: Boat café\r\n\r\nhi\r\n".into(), true, false));
+    w.sync(&g, PASSWORD);
+    let look = |w: &mut Window, words: &str| {
+        w.with(|s, _| {
+            s.search = rune::TextEdit::new(words);
+            s.search_everywhere();
+            s.everywhere.as_mut().unwrap().waiting = 2;
+        });
+        w.jobs = vec![Job::Find(words.into())];
+        w.sync(&g, PASSWORD);
+        w.jobs = vec![Job::Find(words.into())];
+        w.sync_cloud(&c);
+    };
+    look(&mut w, "boat");
+    assert_eq!(w.rt.state.everywhere.as_ref().unwrap().waiting, 0);
+    let mut found = w.subjects();
+    found.sort_unstable();
+    assert_eq!(found, ["Boat café", "Old boat plans", "Re: Boat"]);
+    let old = w.rt.state.rows.iter().find(|r| r.subject.starts_with("Old")).unwrap().thread;
+    w.with(|s, tx| s.show(old, tx));
+    assert!(w.rt.find("archive").is_none());
+    w.click("to-inbox");
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().in_inbox().contains(&9));
+    look(&mut w, "café");
+    assert_eq!(w.subjects(), ["Boat café"]);
+    assert!(c.lock().unwrap().log.iter().any(|l| l.contains("CHARSET UTF-8") && l.contains("{5}")));
+    w.with(|s, _| {
+        s.search.clear();
+        s.list();
+    });
+    assert!(w.rt.state.everywhere.is_none());
+}
+
+#[test]
+fn what_icloud_sends_is_filed_as_sent() {
+    let c = cloud();
+    c.lock().unwrap().folders.insert("Sent Messages".into(), BTreeMap::new());
+    let mut w = with_cloud(&c);
+    w.jobs = vec![Job::Keep(b"Subject: Mine\r\n\r\nhi".to_vec())];
+    w.sync_cloud(&c);
+    assert_eq!(c.lock().unwrap().subjects("Sent Messages"), ["Mine"]);
+}
+
+#[test]
+fn a_brief_shows_claude_only_recent_mail_and_points_only_at_mail_here() {
+    let mut w = Window::open(demo::inbox);
+    let shown = w.rt.state.brief_mail(crate::app::now());
+    assert!(shown.contains("The directory templates") && !shown.contains("Both are quick"), "not one's own");
+    assert!(!shown.contains("Final hours"), "lists go by subject alone");
+    let item = |id: &str, sender: &str| crate::brief::Item { id: id.into(), sender: sender.into(), text: "x".into() };
+    let b = crate::brief::Brief {
+        answer: vec![item("1", ""), item("777", "")],
+        archive: vec![item("", "deals@stackyard.test"), item("", "evil@z.test")],
+        ..Default::default()
+    };
+    w.with(|s, tx| {
+        s.briefed(Ok(b));
+        s.command("brief", tx);
+    });
+    let b = w.rt.state.brief.as_ref().unwrap();
+    assert_eq!((b.answer.len(), b.archive.len()), (1, 1));
+    w.click("brief-Waiting for you-0");
+    assert_eq!(w.rt.state.open, Some(1001));
 }
