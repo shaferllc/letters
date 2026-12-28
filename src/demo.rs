@@ -1,15 +1,49 @@
 //! A made-up inbox, for tests and for looking at the window without an account.
 
+#[cfg(debug_assertions)]
+use rune::TextEdit;
 use rune::credentials::Credentials;
 
 use crate::app::{App, Status, now};
+use crate::imap::Entry;
 use crate::message::Parsed;
+use crate::provider::Kind;
+#[cfg(debug_assertions)]
+use crate::setup::Step;
 use crate::store::Store;
 
 #[cfg(debug_assertions)]
 pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("welcome", |s| *s = App::with(Store::memory(), Credentials::memory())),
+    ("spark", |s| {
+        *s = two();
+        s.adding = true;
+        s.setup.found = Some([GMAIL, ICLOUD, "tom@citymag.test", "tom@labworks.test"].map(Into::into).into());
+    }),
+    ("who", |s| {
+        *s = App::with(Store::memory(), Credentials::memory());
+        s.setup.email = TextEdit::new("tom@labworks.test");
+        s.setup.step = Step::Who { elsewhere: true };
+    }),
+    ("google", |s| {
+        *s = App::with(Store::memory(), Credentials::memory());
+        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.step = Step::Password(Kind::Google);
+    }),
+    ("icloud", |s| {
+        *s = App::with(Store::memory(), Credentials::memory());
+        s.setup.email = TextEdit::new(ICLOUD);
+        s.setup.step = Step::Password(Kind::Apple);
+        s.setup.trouble = Some("iCloud didn’t accept that. Check the @icloud.com address, and that this is an app-specific password.".into());
+    }),
     ("inbox", |s| *s = inbox()),
+    ("two", |s| {
+        *s = two();
+        s.accounts[1].status = Status::Denied;
+        s.open = Some(1005);
+        s.letters.clear();
+        s.list();
+    }),
     ("reading", |s| {
         *s = inbox();
         s.open = Some(1001);
@@ -44,22 +78,41 @@ const MAIL: &[Line] = &[
     (13, 1013, "City Water", "billing@citywater.test", "Your December bill is available", "Amount due: $64.12 by January 14.", 5900, true, false),
 ];
 
-pub fn inbox() -> App {
+pub const GMAIL: &str = "tom@example.test";
+pub const ICLOUD: &str = "tj@shaferhouse.test";
+
+fn filled(accounts: &[(&str, Kind)]) -> App {
     let store = Store::memory();
-    store.set_setting("account", "tom@example.test").unwrap();
+    for (email, kind) in accounts {
+        store.set_account(email, *kind, if *kind == Kind::Apple { "tom@icloud.com" } else { email }).unwrap();
+    }
     for (id, thread, name, address, subject, body, ago, seen, bulk) in MAIL {
+        // With two accounts, the personal mail goes to the second one.
+        let account = if [5, 7, 13].contains(id) { accounts[accounts.len() - 1].0 } else { accounts[0].0 };
         let m = Parsed {
             name: (*name).into(),
             address: (*address).into(),
-            to: "tom@example.test".into(),
+            to: account.into(),
             subject: (*subject).into(),
             body: (*body).into(),
             attachments: if *id == 1 { vec!["dining-page.png".into()] } else { Vec::new() },
             bulk: *bulk,
+            root: String::new(),
         };
-        store.add(*id, *thread, now() - ago * 60, *seen, &m).unwrap();
+        let e = Entry { uid: 0, id: *id, key: id.to_string(), thread: *thread, link: format!("{thread:x}"), seen: *seen };
+        store.add(account, &e, now() - ago * 60, &m).unwrap();
     }
     let mut app = App::with(store, Credentials::memory());
-    app.status = Status::Checked(now());
+    for a in &mut app.accounts {
+        a.status = Status::Checked(now());
+    }
     app
+}
+
+pub fn inbox() -> App {
+    filled(&[(GMAIL, Kind::Google)])
+}
+
+pub fn two() -> App {
+    filled(&[(GMAIL, Kind::Google), (ICLOUD, Kind::Apple)])
 }

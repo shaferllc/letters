@@ -1,0 +1,317 @@
+//! Setup: an address, then where to get its password, then signing in.
+
+use rune::{Align, El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
+
+use crate::app::{App, Status};
+use crate::provider::{Kind, domain};
+use crate::setup::Step;
+use crate::theme::{Theme, font, icons, leaded};
+use crate::ui::BAR_H;
+
+const WIDE: f32 = 420.0;
+
+const GOOGLE_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
+const GOOGLE_TWO_STEP: &str = "https://myaccount.google.com/signinoptions/twosv";
+const APPLE_ACCOUNT: &str = "https://account.apple.com/account/manage";
+const APPLE_MAIL: &str = "https://www.icloud.com/mail/";
+
+pub fn welcome(app: &App, t: &Theme) -> El {
+    let s = &app.setup;
+    let form = match &s.step {
+        Step::Address => address(app, t),
+        Step::Who { elsewhere } => who(app, t, *elsewhere),
+        Step::Password(kind) => password(app, t, *kind),
+    };
+    col()
+        .grow(1.0)
+        .h_full()
+        .child(el().w_full().h(BAR_H).window_drag())
+        .child(
+            // Springs above and below keep it in the middle, and give way when the window is short.
+            col()
+                .key("setup")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .items_center()
+                .child(el().grow(1.0))
+                .child(col().w(WIDE).child(form))
+                .child(el().h(BAR_H))
+                .child(el().grow(1.0)),
+        )
+}
+
+fn title(t: &Theme, what: &str) -> El {
+    row()
+        .w_full()
+        .gap(10.0)
+        .items_center()
+        .child(icon(&icons::LETTER, 26.0).color(t.accent))
+        .child(text(what.to_string()).key("title").font(font(22.0, 700.0)).color(t.text).truncate())
+}
+
+fn para(t: &Theme, what: &str) -> El {
+    text(what.to_string()).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full()
+}
+
+fn label(t: &Theme, what: &str) -> El {
+    text(what.to_string()).font(font(12.0, 600.0)).color(t.soft)
+}
+
+fn trouble(app: &App, t: &Theme) -> Option<El> {
+    app.setup.trouble.as_ref().map(|e| {
+        text(e.clone()).key("trouble").role("alert").font(leaded(12.5, 500.0, 18.0)).color(t.danger).wrap().w_full()
+    })
+}
+
+fn input(
+    t: &Theme,
+    key: &'static str,
+    name: &str,
+    hint: &str,
+    value: &TextEdit,
+    edit: fn(&mut App) -> &mut TextEdit,
+    submit: fn(&mut App, &mut Tx),
+) -> El {
+    row().w_full().h(38.0).px(12.0).items_center().radius(8.0).fill(t.field).child(
+        text_input(value, font(14.0, 400.0))
+            .key(key)
+            .label(name.to_string())
+            .placeholder(hint.to_string(), t.faint)
+            .on_edit(edit)
+            .single_line()
+            .color(t.text)
+            .caret(t.accent, t.accent.alpha(0.25))
+            .align_y(Align::Center)
+            .no_focus_ring()
+            .grow(1.0)
+            .h_full()
+            .on_submit(submit),
+    )
+}
+
+/// The one thing to do next.
+fn main_button(t: &Theme, key: &'static str, name: &str, busy: bool, go: fn(&mut App, &mut Tx)) -> El {
+    el().key(key)
+        .role("button")
+        .label(name.to_string())
+        .focusable(true)
+        .w_full()
+        .h(38.0)
+        .center()
+        .radius(8.0)
+        .fill(if busy { t.accent.alpha(0.6) } else { t.accent })
+        .child(text(name.to_string()).font(font(14.0, 600.0)).color(t.on_accent))
+        .on_press(go)
+}
+
+fn button(t: &Theme, key: String, name: &str) -> El {
+    el().key(key)
+        .role("button")
+        .label(name.to_string())
+        .focusable(true)
+        .h(32.0)
+        .px(14.0)
+        .center()
+        .radius(8.0)
+        .fill(t.field)
+        .hover(t.hover)
+        .press(t.press)
+        .child(text(name.to_string()).font(font(13.0, 600.0)).color(t.text))
+}
+
+fn link(t: &Theme, key: &'static str, name: &str, go: fn(&mut App, &mut Tx)) -> El {
+    text(name.to_string())
+        .key(key)
+        .role("link")
+        .focusable(true)
+        .font(font(13.0, 500.0))
+        .color(t.accent)
+        .on_press(go)
+}
+
+fn address(app: &App, t: &Theme) -> El {
+    let s = &app.setup;
+    let first = app.accounts.is_empty();
+    let mut form = col()
+        .w_full()
+        .gap(8.0)
+        .child(title(t, if first { "Welcome to Letters" } else { "Add an account" }))
+        .child(
+            para(t, "Letters works with Gmail and iCloud, including your own domain or a work address if either one runs its mail.")
+                .mb(10.0),
+        )
+        .child(label(t, "Email address"))
+        .child(input(t, "email", "Email address", "you@example.com", &s.email, |s| &mut s.setup.email, App::setup_next))
+        .children(trouble(app, t))
+        .child(main_button(t, "next", if s.busy { "One moment…" } else { "Continue" }, s.busy, App::setup_next).mt(6.0));
+
+    if let Some(found) = &s.found {
+        form = form.child(label(t, "In Spark").mt(14.0));
+        for email in found {
+            let here = app.accounts.iter().any(|a| a.email == *email && a.status != Status::Denied);
+            let mut line = row()
+                .key(format!("found-{email}"))
+                .w_full()
+                .h(36.0)
+                .px(12.0)
+                .gap(8.0)
+                .items_center()
+                .radius(8.0)
+                .child(text(email.clone()).font(font(13.5, 500.0)).color(if here { t.soft } else { t.text }).truncate().grow(1.0));
+            line = if here {
+                line.child(text("Added").font(font(12.5, 500.0)).color(t.soft))
+            } else {
+                let email = email.clone();
+                line.role("button")
+                    .label(format!("Add {email}"))
+                    .focusable(true)
+                    .fill(t.field)
+                    .hover(t.hover)
+                    .press(t.press)
+                    .child(text("Add").font(font(12.5, 600.0)).color(t.accent))
+                    .on_press(move |s: &mut App, tx: &mut Tx| s.setup_use(&email, tx))
+            };
+            form = form.child(line);
+        }
+    }
+    let mut more = row().w_full().mt(8.0).gap(20.0).justify_center();
+    if s.has_spark && s.found.is_none() {
+        more = more.child(link(t, "spark", "Use my addresses from Spark", |s, _| s.setup_ask_spark()));
+    }
+    if !first {
+        more = more.child(link(t, "close-setup", "Go to Inbox", App::close_setup));
+    }
+    form.child(more)
+}
+
+fn who(app: &App, t: &Theme, elsewhere: bool) -> El {
+    let d = app.setup.address();
+    let d = domain(&d).to_string();
+    let why = if elsewhere {
+        format!("{d} doesn’t seem to use Gmail or iCloud, the only two Letters can read so far. If you know it does, choose which.")
+    } else {
+        format!("Letters couldn’t look up {d}. Choose who runs its mail.")
+    };
+    col()
+        .w_full()
+        .gap(10.0)
+        .child(title(t, "Whose mail is it?"))
+        .child(para(t, &why).mb(6.0))
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .child(button(t, "pick-google".into(), "Gmail").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Google, tx)))
+                .child(button(t, "pick-apple".into(), "iCloud").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Apple, tx))),
+        )
+        .children(trouble(app, t))
+        .child(row().w_full().justify_center().mt(8.0).child(link(t, "back", "Use a different address", App::setup_back)))
+}
+
+/// One numbered instruction, with whatever goes with it underneath.
+fn step(t: &Theme, n: usize, what: &str, under: Vec<El>) -> El {
+    row()
+        .w_full()
+        .gap(12.0)
+        .child(
+            el().size(22.0, 22.0)
+                .center()
+                .radius(11.0)
+                .fill(t.accent.alpha(if t.dark { 0.22 } else { 0.12 }))
+                .child(text(n.to_string()).font(font(12.0, 700.0)).color(t.accent)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .pt(1.0)
+                .child(text(what.to_string()).font(leaded(13.5, 600.0, 20.0)).color(t.text).wrap().w_full())
+                .children(under),
+        )
+}
+
+fn password(app: &App, t: &Theme, kind: Kind) -> El {
+    let s = &app.setup;
+    let email = s.address();
+    let busy = s.trying.is_some();
+    let secret = |hint: &str| {
+        input(t, "password", "App password", hint, &s.password, |s| &mut s.setup.password, App::sign_in)
+    };
+    let open = |name: &str, url: &'static str| {
+        row().w_full().child(
+            button(t, format!("open-{url}"), name).on_press(move |s: &mut App, tx: &mut Tx| s.setup_open(url, tx)),
+        )
+    };
+    let mut steps = col().w_full().gap(18.0).mt(6.0).mb(6.0);
+    let intro;
+    match kind {
+        Kind::Google => {
+            intro = "Gmail wants an app password here: 16 letters that work only for Letters. Your usual password won’t work.";
+            let mut one = vec![
+                para(t, "Check it’s showing the right account. If it says the setting isn’t available, turn on 2-Step Verification first."),
+                row()
+                    .w_full()
+                    .gap(16.0)
+                    .items_center()
+                    .child(
+                        button(t, "get-password".into(), "Open App Passwords")
+                            .on_press(|s: &mut App, tx: &mut Tx| s.setup_open(GOOGLE_PASSWORDS, tx)),
+                    )
+                    .child(link(t, "two-step", "2-Step Verification", |s, tx| s.setup_open(GOOGLE_TWO_STEP, tx))),
+            ];
+            if Kind::of_address(&email).is_none() {
+                one.push(para(t, "For a work account, your company may have turned app passwords off."));
+            }
+            steps = steps
+                .child(step(t, 1, "Open Google’s app passwords page", one))
+                .child(step(t, 2, "Type Letters as the name, then choose Create", vec![
+                    para(t, "Google shows the 16 letters once. Copy them."),
+                ]))
+                .child(step(t, 3, "Paste them here", vec![secret("abcd efgh ijkl mnop")]));
+        }
+        Kind::Apple => {
+            intro = "iCloud wants an app-specific password here, one that works only for Letters. Your Apple Account password won’t work.";
+            steps = steps
+                .child(step(t, 1, "Open your Apple Account page", vec![
+                    para(t, "Sign in, then choose Sign-In and Security, then App-Specific Passwords."),
+                    open("Open Apple Account", APPLE_ACCOUNT),
+                ]))
+                .child(step(t, 2, "Generate a password and name it Letters", vec![
+                    para(t, "Copy what Apple shows you. It needs two-factor authentication, which most accounts have on."),
+                ]));
+            let mut n = 3;
+            if s.needs_login() {
+                steps = steps.child(step(t, n, "Enter your @icloud.com address", vec![
+                    para(t, &format!(
+                        "Apple signs you in with that one, not the one at {}. It’s in iCloud Mail’s settings, under Accounts.",
+                        domain(&email)
+                    )),
+                    input(t, "login", "iCloud address", "you@icloud.com", &s.login, |s| &mut s.setup.login, App::sign_in),
+                    row().w_full().child(link(t, "find-icloud", "Open iCloud Mail to look", |s, tx| s.setup_open(APPLE_MAIL, tx))),
+                ]));
+                n += 1;
+            }
+            steps = steps.child(step(t, n, "Paste the password here", vec![secret("abcd-efgh-ijkl-mnop")]));
+        }
+    }
+    let again = app.accounts.iter().any(|a| a.email == email);
+    col()
+        .w_full()
+        .gap(8.0)
+        .child(title(t, &email))
+        .child(para(t, intro))
+        .child(steps)
+        .children(trouble(app, t))
+        .child(main_button(t, "sign-in", if busy { "Signing in…" } else { "Sign In" }, busy, App::sign_in).mt(2.0))
+        .child(para(t, "The password is kept in your Mac’s Keychain.").mt(2.0))
+        .child(
+            row().w_full().gap(20.0).justify_center().mt(6.0).child(if again {
+                link(t, "close-setup", "Not Now", App::close_setup)
+            } else {
+                link(t, "back", "Use a different address", App::setup_back)
+            }),
+        )
+}

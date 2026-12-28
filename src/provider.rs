@@ -1,0 +1,136 @@
+//! What differs between the mail services Letters can sign in to.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Google,
+    Apple,
+}
+
+/// The endings of addresses Apple gives out itself.
+const APPLE: [&str; 3] = ["icloud.com", "me.com", "mac.com"];
+
+impl Kind {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Apple => "apple",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Option<Self> {
+        [Self::Google, Self::Apple].into_iter().find(|k| k.code() == s)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Google => "Gmail",
+            Self::Apple => "iCloud",
+        }
+    }
+
+    /// Its mail on the web.
+    pub fn web(self) -> &'static str {
+        match self {
+            Self::Google => "Gmail",
+            Self::Apple => "iCloud Mail",
+        }
+    }
+
+    pub fn host(self) -> &'static str {
+        match self {
+            Self::Google => "imap.gmail.com",
+            Self::Apple => "imap.mail.me.com",
+        }
+    }
+
+    /// What the password is kept under in the Keychain.
+    pub fn service(self) -> &'static str {
+        match self {
+            Self::Google => "app.letters.gmail",
+            Self::Apple => "app.letters.icloud",
+        }
+    }
+
+    /// Who runs an address's mail, when the address alone says so.
+    pub fn of_address(email: &str) -> Option<Self> {
+        match domain(email) {
+            "gmail.com" | "googlemail.com" => Some(Self::Google),
+            d if APPLE.contains(&d) => Some(Self::Apple),
+            _ => None,
+        }
+    }
+
+    /// Who runs a domain's mail, going by the servers it names for incoming mail.
+    pub fn of_servers(servers: &str) -> Option<Self> {
+        let named = |ends: &[&str]| {
+            (servers.split_whitespace())
+                .map(|s| s.trim_end_matches('.').to_lowercase())
+                .any(|s| ends.iter().any(|e| s.strip_suffix(e).is_some_and(|r| r.is_empty() || r.ends_with('.'))))
+        };
+        if named(&["google.com", "googlemail.com"]) {
+            Some(Self::Google)
+        } else if named(&["mail.icloud.com"]) {
+            Some(Self::Apple)
+        } else {
+            None
+        }
+    }
+
+    /// The names to try signing in with. Apple wants the part before the @, and for some accounts
+    /// the whole address.
+    pub fn users(self, login: &str) -> Vec<String> {
+        match (self, login.split_once('@')) {
+            (Self::Apple, Some((name, _))) => vec![name.into(), login.into()],
+            _ => vec![login.into()],
+        }
+    }
+}
+
+pub fn domain(email: &str) -> &str {
+    email.rsplit_once('@').map_or("", |(_, d)| d)
+}
+
+/// Whether Apple takes this address for signing in. It doesn't take one at a person's own domain.
+pub fn is_icloud(email: &str) -> bool {
+    APPLE.contains(&domain(email))
+}
+
+/// Whether text is close enough to an address to try.
+pub fn is_address(s: &str) -> bool {
+    s.split_once('@').is_some_and(|(name, d)| {
+        !name.is_empty() && d.contains('.') && !d.starts_with(['.', '-']) && !d.ends_with('.')
+            && d.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    }) && !s.contains(|c: char| c.is_whitespace() || c.is_control())
+}
+
+/// The id Letters gives a message or conversation. The same one in two accounts gets two ids, and
+/// the id never changes, so nothing has to be looked up to know it.
+pub fn id(account: &str, key: &str) -> i64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in account.bytes().chain([0]).chain(key.bytes()) {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((h ^ (h >> 31)) >> 1) as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_and_mail_servers_say_who_runs_the_mail() {
+        assert_eq!(Kind::of_address("a@gmail.com"), Some(Kind::Google));
+        assert_eq!(Kind::of_address("a@me.com"), Some(Kind::Apple));
+        assert_eq!(Kind::of_address("a@example.test"), None);
+        assert_eq!(Kind::of_servers("10 mx01.mail.icloud.com.\n10 mx02.mail.icloud.com.\n"), Some(Kind::Apple));
+        assert_eq!(Kind::of_servers("1 ASPMX.L.GOOGLE.COM."), Some(Kind::Google));
+        assert_eq!(Kind::of_servers("0 x.mail.protection.outlook.com."), None);
+        assert_eq!(Kind::of_servers("0 mx.notgoogle.com."), None);
+        assert!(is_address("tj@example.test"));
+        for bad in ["tj", "@a.b", "tj@-x.test", "tj@a", "a b@c.test", "tj@a.test;ls"] {
+            assert!(!is_address(bad), "{bad}");
+        }
+    }
+}

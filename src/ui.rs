@@ -8,14 +8,16 @@ use rune::{
 };
 use rune_kit::{Kit, Menu, ScrollBar};
 
-use crate::app::{App, Correspondent, LIST, Letter, READER, Row, Status, now, plural};
+use crate::app::{Account, App, Correspondent, LIST, Letter, READER, Row, Status, now, plural};
+use crate::provider::Kind;
 use crate::theme::{Theme, font, icons, leaded, theme};
+use crate::welcome::welcome;
 
 pub const BAR_H: f32 = 52.0;
 const SIDE_W: f32 = 232.0;
 const LIST_W: f32 = 372.0;
 const ROW_H: f32 = 82.0;
-/// The most of a message to lay out. Hardly any are longer, and Gmail can show those.
+/// The most of a message to lay out. Hardly any are longer, and the web can show those.
 const LONGEST: usize = 60_000;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -26,7 +28,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     kit.c.bg_accent = t.accent;
     let hair = if cx.env().scale >= 1.5 { 0.5 } else { 1.0 };
     let mut root = row().w_full().h_full().fill(t.bg);
-    if app.account.is_none() {
+    if app.setting_up() {
         return root.child(welcome(app, &t));
     }
     root = root
@@ -69,103 +71,6 @@ fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon) -
         .on_press(command(id))
 }
 
-// Signing in
-
-fn field(t: &Theme, key: &'static str, input: El) -> El {
-    row()
-        .w_full()
-        .h(38.0)
-        .px(12.0)
-        .items_center()
-        .radius(8.0)
-        .fill(t.field)
-        .child(
-            input
-                .key(key)
-                .single_line()
-                .color(t.text)
-                .caret(t.accent, t.accent.alpha(0.25))
-                .align_y(Align::Center)
-                .no_focus_ring()
-                .grow(1.0)
-                .h_full()
-                .on_submit(|s: &mut App, tx| s.sign_in(tx)),
-        )
-}
-
-fn welcome(app: &App, t: &Theme) -> El {
-    let label = |s: &str| text(s.to_string()).font(font(12.0, 600.0)).color(t.soft);
-    let email = text_input(&app.email, font(14.0, 400.0))
-        .label("Gmail address")
-        .placeholder("you@gmail.com", t.faint)
-        .on_edit(|s: &mut App| &mut s.email);
-    let password = text_input(&app.password, font(14.0, 400.0))
-        .label("App password")
-        .placeholder("16 letters from Google", t.faint)
-        .on_edit(|s: &mut App| &mut s.password);
-    let busy = app.signing_in;
-    let form = col()
-        .w(340.0)
-        .gap(8.0)
-        .child(
-            row().w_full().gap(10.0).items_center().mb(2.0).child(icon(&icons::LETTER, 26.0).color(t.accent)).child(
-                text("Letters").font(font(24.0, 700.0)).color(t.text),
-            ),
-        )
-        .child(
-            text("Sign in with an app password, which Google makes for one app at a time. It’s kept in your Mac’s Keychain.")
-                .font(leaded(13.0, 400.0, 19.0))
-                
-                .color(t.soft)
-                .wrap()
-                .w_full()
-                .mb(10.0),
-        )
-        .child(label("Gmail address"))
-        .child(field(t, "email", email).mb(6.0))
-        .child(label("App password"))
-        .child(field(t, "password", password))
-        .children(app.trouble.as_ref().map(|e| {
-            text(e.clone()).key("trouble").font(leaded(12.5, 500.0, 18.0)).color(t.danger).wrap().w_full().mt(2.0)
-        }))
-        .child(
-            el().key("sign-in")
-                .role("button")
-                .label("Sign In")
-                .focusable(true)
-                .w_full()
-                .h(38.0)
-                .mt(8.0)
-                .center()
-                .radius(8.0)
-                .fill(if busy { t.accent.alpha(0.6) } else { t.accent })
-                .child(text(if busy { "Signing in…" } else { "Sign In" }).font(font(14.0, 600.0)).color(t.on_accent))
-                .on_press(|s: &mut App, tx: &mut Tx| {
-                    if !s.signing_in {
-                        s.sign_in(tx);
-                    }
-                }),
-        )
-        .child(
-            row().w_full().justify_center().mt(6.0).child(
-                text("Create an app password")
-                    .key("make-password")
-                    .role("link")
-                    .focusable(true)
-                    .font(font(13.0, 500.0))
-                    .color(t.accent)
-                    .on_press(|_: &mut App, tx: &mut Tx| {
-                        tx.open_url("https://myaccount.google.com/apppasswords").ok();
-                    }),
-            ),
-        );
-    col()
-        .grow(1.0)
-        .h_full()
-        .child(el().w_full().h(BAR_H).window_drag())
-        .child(col().w_full().grow(1.0).center().pb(BAR_H).child(form))
-}
-
 // Who the mail is from
 
 fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
@@ -176,9 +81,20 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pl(if lights > 0.0 { lights + 8.0 } else { 18.0 })
         .window_drag()
         .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)));
-    let all = side_row(t, "all-senders", "Inbox", app.mail.len(), app.sender.is_none())
-        .on_press(|s: &mut App, tx: &mut Tx| s.filter(None, tx));
-    let heading = text("Senders").font(font(12.0, 600.0)).color(t.soft).px(20.0).pt(16.0).pb(6.0);
+    let several = app.accounts.len() > 1;
+    let all = side_row(t, "all-senders", if several { "All Inboxes" } else { "Inbox" }, app.mail.len(),
+        app.sender.is_none() && app.only.is_none())
+        .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx));
+    let accounts = row()
+        .w_full()
+        .h(26.0)
+        .pl(20.0)
+        .pr(10.0)
+        .mt(12.0)
+        .items_center()
+        .child(text("Accounts").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
+        .child(icon_button(t, "add-account", "Add Account", &icons::ADD).size(28.0, 26.0));
+    let heading = text("Senders").font(font(12.0, 600.0)).color(t.soft).px(20.0).pt(14.0).pb(6.0);
     let th = *t;
     let list = col()
         .key("senders")
@@ -198,6 +114,8 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .fill(t.side)
         .child(top)
         .child(col().w_full().px(10.0).child(all))
+        .child(accounts)
+        .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
         .child(heading)
         .child(list.scroll_bar(kit))
         .child(status(app, t))
@@ -226,17 +144,76 @@ fn side_row(t: &Theme, key: &str, name: &str, count: usize, on: bool) -> El {
     if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
 }
 
+fn account(app: &App, t: &Theme, a: &Account) -> El {
+    let on = app.only.as_ref() == Some(&a.email) && app.sender.is_none();
+    let count = app.mail.iter().filter(|m| m.account == a.email).count();
+    let (pick, menu) = (a.email.clone(), a.email.clone());
+    let about = match &a.status {
+        Status::Denied => format!("{} needs signing in again", a.email),
+        Status::Offline(why) => format!("{}: {why}", a.email),
+        _ => format!("{}, {}", a.email, a.kind.web()),
+    };
+    let mut e = side_row(t, &format!("account-{}", a.email), &a.email, count, on)
+        .help(about)
+        .on_press(move |s: &mut App, tx: &mut Tx| s.choose(Some(pick.clone()), tx))
+        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
+            let email = menu.clone();
+            tx.popup_menu(account_menu(s, &email), at, move |s: &mut App, picked, tx| {
+                pick_for_account(s, &email, picked, tx);
+            });
+        });
+    if a.status == Status::Denied {
+        e = e.child(el().size(7.0, 7.0).radius(3.5).fill(t.danger));
+    }
+    e
+}
+
+fn account_menu(app: &App, email: &str) -> PopupMenu {
+    let mut menu = PopupMenu::new().item(PopupItem::new("again", "Sign In Again…"));
+    let rules: Vec<&String> = app.rules.iter().filter(|(a, _)| a == email).map(|(_, s)| s).collect();
+    if !rules.is_empty() {
+        menu = menu.separator();
+    }
+    // The sender leaves the sidebar with their mail, so this is where to find them again.
+    for s in rules.iter().take(20) {
+        menu = menu.item(PopupItem::new(format!("rule {s}"), format!("Stop Archiving {s}")));
+    }
+    let lost = match app.unsent(email) {
+        0 => "Remove Account".to_string(),
+        n => format!("Remove Account and Lose {}", plural(n, "Unsent Change")),
+    };
+    menu.separator().item(PopupItem::new("remove", lost))
+}
+
+fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut Tx) {
+    match picked {
+        Some("again") => s.sign_in_again(email, tx),
+        Some("remove") => s.remove_account(email, tx),
+        Some(rule) => {
+            if let Some(sender) = rule.strip_prefix("rule ") {
+                s.always_archive(&[email.to_string()], sender, false, tx);
+            }
+        }
+        None => {}
+    }
+}
+
+/// Whether every account looked at that hears from a sender archives their mail.
+fn ruled(app: &App, accounts: &[String], address: &str) -> bool {
+    !accounts.is_empty() && accounts.iter().all(|a| app.is_ruled(a, address))
+}
+
 fn sender(app: &App, t: &Theme, s: &Correspondent) -> El {
     let (pick, menu) = (s.address.clone(), s.address.clone());
     let on = app.sender.as_ref() == Some(&s.address);
-    let ruled = app.rules.contains(&s.address);
     side_row(t, &format!("from-{}", s.address), &s.name, s.count, on)
         .help(s.address.clone())
         .on_press(move |s: &mut App, tx: &mut Tx| s.filter(Some(pick.clone()), tx))
-        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
             let address = menu.clone();
-            tx.popup_menu(sender_menu(ruled), at, move |s: &mut App, picked, tx| {
-                pick_for_sender(s, &address, picked, tx);
+            let accounts = s.hears_from(&address);
+            tx.popup_menu(sender_menu(ruled(s, &accounts, &address)), at, move |s: &mut App, picked, tx| {
+                pick_for_sender(s, &accounts, &address, picked, tx);
             });
         })
 }
@@ -249,30 +226,45 @@ fn sender_menu(ruled: bool) -> PopupMenu {
         .item(PopupItem::new("rule", rule))
 }
 
-fn pick_for_sender(s: &mut App, address: &str, picked: Option<&str>, tx: &mut Tx) {
+fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Option<&str>, tx: &mut Tx) {
     match picked {
         Some("all") => {
-            let threads: Vec<i64> =
-                s.mail.iter().filter(|m| m.address == address).map(|m| m.thread).collect();
+            let threads: Vec<i64> = (s.mail.iter())
+                .filter(|m| m.address == address && accounts.contains(&m.account))
+                .map(|m| m.thread)
+                .collect();
             s.archive(&threads, tx);
         }
         Some("rule") => {
-            let on = !s.rules.iter().any(|r| r == address);
-            s.always_archive(address, on, tx);
+            let on = !ruled(s, accounts, address);
+            s.always_archive(accounts, address, on, tx);
         }
         _ => {}
     }
 }
 
 fn status(app: &App, t: &Theme) -> El {
-    let (what, color) = match &app.status {
+    let now_status = app.status();
+    let (what, color) = match &now_status {
         Status::Checking => ("Checking for mail…".to_string(), t.soft),
         Status::Checked(at) => match (now() - at) / 60 {
             ..1 => ("Up to date".into(), t.soft),
             n => (format!("Checked {} ago", plural(n as usize, "minute")), t.soft),
         },
         Status::Offline(why) => (why.clone(), t.danger),
+        Status::Denied => ("Sign in again".into(), t.danger),
     };
+    let mut words =
+        text(what.clone()).key("status").font(font(12.0, 400.0)).color(color).truncate().grow(1.0).help(what);
+    if let Some(a) = app.accounts.iter().find(|a| a.status == Status::Denied) {
+        let email = a.email.clone();
+        words = words
+            .role("button")
+            .label(format!("Sign in to {email} again"))
+            .help(format!("{email} needs its password again"))
+            .focusable(true)
+            .on_press(move |s: &mut App, tx: &mut Tx| s.sign_in_again(&email, tx));
+    }
     row()
         .w_full()
         .pl(20.0)
@@ -280,9 +272,7 @@ fn status(app: &App, t: &Theme) -> El {
         .py(8.0)
         .gap(6.0)
         .items_center()
-        .child(
-            text(what.clone()).key("status").font(font(12.0, 400.0)).color(color).truncate().grow(1.0).help(what),
-        )
+        .child(words)
         .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
 }
 
@@ -337,7 +327,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
     let title = match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
-        None => "Everyone",
+        None => app.only.as_deref().unwrap_or("Everyone"),
     };
     let mut head = row()
         .w_full()
@@ -370,7 +360,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let body = if app.rows.is_empty() {
         let why = if narrowed {
             "Nothing matches"
-        } else if app.status == Status::Checking {
+        } else if app.status() == Status::Checking {
             "Getting your mail…"
         } else {
             "Your inbox is empty"
@@ -408,6 +398,9 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let on = app.open == Some(thread);
     let strong = if r.unread { 650.0 } else { 500.0 };
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
+    // Which account it's in only matters when there is more than one listed.
+    let tag = (app.accounts.len() > 1 && app.only.is_none())
+        .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
     let dot = el().size(7.0, 7.0).radius(3.5);
     let dot = if r.unread { dot.fill(t.accent) } else { dot };
     let e = row()
@@ -436,7 +429,14 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .child(text(when(r.received)).font(font(12.0, 400.0)).color(t.soft)),
                 )
                 .child(text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full())
-                .child(text(r.snippet.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()),
+                .child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .items_center()
+                        .child(text(r.snippet.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
+                        .children(tag),
+                ),
         )
         .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.blur();
@@ -485,7 +485,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         );
     };
     let address = last.mail.address.clone();
-    let ruled = app.rules.contains(&address);
+    let account = last.mail.account.clone();
+    let ruled = app.is_ruled(&account, &address);
+    let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
     let bar = row()
         .w_full()
         .h(BAR_H)
@@ -495,7 +497,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .window_drag()
         .child(icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE))
         .child(icon_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD))
-        .child(icon_button(t, "gmail", "Reply or see pictures in Gmail (O)", &icons::OUT))
+        .child(icon_button(t, "web", &format!("Reply or see pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
         .child(
             el().key("more")
@@ -510,9 +512,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .press(t.press)
                 .child(icon(&icons::MORE, 18.0).color(t.soft))
                 .on_press(move |_: &mut App, tx: &mut Tx| {
-                    let address = address.clone();
+                    let (address, accounts) = (address.clone(), [account.clone()]);
                     tx.popup_menu(sender_menu(ruled), "more", move |s: &mut App, picked, tx| {
-                        pick_for_sender(s, &address, picked, tx);
+                        pick_for_sender(s, &accounts, &address, picked, tx);
                     });
                 }),
         );
@@ -533,7 +535,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .selectable(true)
                 .w_full(),
         )
-        .children(app.letters.iter().enumerate().map(|(i, l)| letter(t, l, i > 0, hair)));
+        .children(app.letters.iter().enumerate().map(|(i, l)| letter(t, l, i > 0, hair, web)));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
         col()
             .key(READER)
@@ -546,7 +548,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     )
 }
 
-fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32) -> El {
+fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
     let m = &l.mail;
     let date = LocalTime::at(m.received * 1000);
     let day = when(m.received);
@@ -595,11 +597,11 @@ fn letter(t: &Theme, l: &Letter, rule: bool, hair: f32) -> El {
     };
     let mut words = col().w_full().pt(16.0).gap(12.0);
     if body.trim().is_empty() {
-        words = words.child(line("There’s no text in this message. Open it in Gmail to see it.").color(t.soft));
+        words = words.child(line(&format!("There’s no text in this message. Open it in {web} to see it.")).color(t.soft));
     }
     words = words.children(body.split("\n\n").filter(|p| !p.trim().is_empty()).map(line));
     if long {
-        words = words.child(line("The rest is too long to show here. Open it in Gmail to read it all.").color(t.soft));
+        words = words.child(line(&format!("The rest is too long to show here. Open it in {web} to read it all.")).color(t.soft));
     }
     out.child(words)
 }

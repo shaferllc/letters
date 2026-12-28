@@ -1,14 +1,18 @@
-//! As much IMAP as talking to Gmail takes, over any stream.
+//! As much IMAP as talking to Gmail and iCloud takes, over any stream.
 //!
 //! Every reply is read whole and turned into a tree of values, so the rest of the app never sees
-//! the wire. Nothing here can delete mail: there is no EXPUNGE and no Trash.
+//! the wire. Nothing here can lose mail. The one command that removes anything, in `shift`, names
+//! only messages the server has just said it copied to the archive.
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
-const HOST: &str = "imap.gmail.com";
+use crate::message;
+use crate::provider::{self, Kind};
+
 const CONNECT: Duration = Duration::from_secs(15);
 const QUIET: Duration = Duration::from_secs(60);
 /// No reply Letters asks for comes near this. It keeps a broken server from filling memory.
@@ -18,7 +22,7 @@ const LIMIT: usize = 64 << 20;
 pub enum Error {
     /// The connection failed or was lost.
     Lost(String),
-    /// Gmail understood and said no.
+    /// The server understood and said no.
     Refused(String),
 }
 
@@ -180,12 +184,16 @@ pub struct Selected {
 }
 
 /// What the inbox says about one message without its contents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub uid: u32,
-    /// Gmail's own id, which stays the same wherever the message goes.
     pub id: i64,
+    /// What names it wherever it goes: Gmail's own id, or for iCloud its Message-ID.
+    pub key: String,
+    /// iCloud's come from the message itself, so they are 0 until it's fetched.
     pub thread: i64,
+    /// The conversation in Gmail's web addresses.
+    pub link: String,
     pub seen: bool,
 }
 
@@ -201,14 +209,25 @@ pub struct Fetched {
 pub struct Imap<S: Read + Write> {
     s: BufReader<S>,
     tag: u32,
+    pub kind: Kind,
+    account: String,
+    /// What the server said it can do, once asked after signing in.
+    can: Option<Vec<String>>,
+    /// iCloud's keys for the inbox, by UID, and the inbox's validity they hold for.
+    keys: (u32, HashMap<u32, String>),
 }
+
+/// The header lines that name a message.
+const NAMING: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]";
+/// How many of the archive's newest messages to look through when a search doesn't find one.
+const LOOK_BACK: u32 = 500;
 
 pub type Tls = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
 
-/// Connects to Gmail over TLS.
-pub fn connect() -> Result<Imap<Tls>> {
-    let mut last = Error::Lost("Couldn’t find Gmail. Check your internet connection.".into());
-    let addrs = (HOST, 993)
+/// Connects over TLS.
+pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
+    let mut last = Error::Lost(format!("Couldn’t find {}. Check your internet connection.", kind.name()));
+    let addrs = (kind.host(), 993)
         .to_socket_addrs()
         .map_err(|_| Error::Lost("You appear to be offline.".into()))?;
     for addr in addrs {
@@ -224,10 +243,10 @@ pub fn connect() -> Result<Imap<Tls>> {
                     .map_err(|e| Error::Lost(e.to_string()))?
                     .with_root_certificates(roots)
                     .with_no_client_auth();
-                let name = HOST.try_into().expect("a fixed host name");
+                let name = kind.host().try_into().expect("a fixed host name");
                 let tls = rustls::ClientConnection::new(Arc::new(config), name)
                     .map_err(|e| Error::Lost(e.to_string()))?;
-                return Imap::new(rustls::StreamOwned::new(tls, tcp));
+                return Imap::new(rustls::StreamOwned::new(tls, tcp), kind, account);
             }
             Err(e) => last = e.into(),
         }
@@ -237,10 +256,14 @@ pub fn connect() -> Result<Imap<Tls>> {
 
 impl<S: Read + Write> Imap<S> {
     /// Waits for the server's greeting.
-    pub fn new(stream: S) -> Result<Self> {
+    pub fn new(stream: S, kind: Kind, account: &str) -> Result<Self> {
         let mut imap = Self {
             s: BufReader::new(stream),
             tag: 0,
+            kind,
+            account: account.into(),
+            can: None,
+            keys: (0, HashMap::new()),
         };
         imap.reply()?;
         Ok(imap)
@@ -253,14 +276,14 @@ impl<S: Read + Write> Imap<S> {
             let from = out.len();
             let room = (LIMIT - from) as u64;
             if (&mut self.s).take(room).read_until(b'\n', &mut out)? == 0 {
-                return Err(Error::Lost("Gmail closed the connection.".into()));
+                return Err(Error::Lost(format!("{} closed the connection.", self.kind.name())));
             }
             let line = out[from..].strip_suffix(b"\n").unwrap_or(&out[from..]);
             let Some(n) = literal_len(line) else {
                 return Ok(out);
             };
             if out.len() + n >= LIMIT {
-                return Err(Error::Lost("Gmail sent more than Letters can take.".into()));
+                return Err(Error::Lost(format!("{} sent more than Letters can take.", self.kind.name())));
             }
             let at = out.len();
             out.resize(at + n, 0);
@@ -270,6 +293,11 @@ impl<S: Read + Write> Imap<S> {
 
     /// Runs a command and collects the untagged replies to it.
     fn run(&mut self, command: &str) -> Result<Vec<Vec<Value>>> {
+        Ok(self.tell(command)?.0)
+    }
+
+    /// Runs a command, and returns what the server said as it finished too.
+    fn tell(&mut self, command: &str) -> Result<(Vec<Vec<Value>>, String)> {
         self.tag += 1;
         let tag = format!("L{}", self.tag);
         let w = self.s.get_mut();
@@ -281,7 +309,7 @@ impl<S: Read + Write> Imap<S> {
             if let Some(rest) = reply.strip_prefix(tag.as_bytes()) {
                 let rest = String::from_utf8_lossy(rest).trim().to_string();
                 return match rest.split_once(' ') {
-                    Some(("OK", _)) => Ok(out),
+                    Some(("OK", said)) => Ok((out, said.to_string())),
                     Some((_, why)) => Err(Error::Refused(why.trim().into())),
                     None => Err(Error::Refused(rest)),
                 };
@@ -301,22 +329,44 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// The name of All Mail, which depends on the account's language.
-    pub fn all_mail(&mut self) -> Result<String> {
+    fn can(&mut self, what: &str) -> Result<bool> {
+        if self.can.is_none() {
+            let said = self.run("CAPABILITY")?;
+            let all = said.iter().filter(|r| r.first().is_some_and(|v| v.str() == "CAPABILITY")).flatten();
+            self.can = Some(all.map(|v| v.str().to_uppercase()).collect());
+        }
+        Ok(self.can.as_ref().is_some_and(|c| c.iter().any(|x| x == what)))
+    }
+
+    /// Where archived mail goes. Its name depends on the account's language.
+    pub fn archive(&mut self) -> Result<String> {
         let folders = self.run("LIST \"\" \"*\"")?;
-        folders
-            .iter()
-            .filter(|f| f.first().is_some_and(|v| v.str().eq_ignore_ascii_case("LIST")))
-            .find(|f| (f.get(1)).is_some_and(|a| a.list().iter().any(|a| a.str() == "\\All")))
-            .and_then(|f| f.get(3))
-            .map(|n| n.str().to_string())
-            .ok_or_else(|| {
+        let folders: Vec<&Vec<Value>> = (folders.iter())
+            .filter(|f| f.len() > 3 && f[0].str().eq_ignore_ascii_case("LIST"))
+            .collect();
+        let marked = |mark: &str| {
+            (folders.iter())
+                .find(|f| f[1].list().iter().any(|a| a.str().eq_ignore_ascii_case(mark)))
+                .map(|f| f[3].str().to_string())
+        };
+        match self.kind {
+            Kind::Google => marked("\\All").ok_or_else(|| {
                 Error::Refused(
                     "Gmail is hiding All Mail. In Gmail’s settings, under Labels, turn on \
                      “Show in IMAP” for All Mail."
                         .into(),
                 )
-            })
+            }),
+            Kind::Apple => {
+                let named = folders.iter().map(|f| f[3].str()).find(|n| n.eq_ignore_ascii_case("Archive"));
+                if let Some(name) = marked("\\Archive").or(named.map(Into::into)) {
+                    return Ok(name);
+                }
+                // iCloud makes this folder the first time someone archives, so it may not be there.
+                self.run("CREATE \"Archive\"")?;
+                Ok("Archive".into())
+            }
+        }
     }
 
     pub fn select(&mut self, folder: &str) -> Result<Selected> {
@@ -338,19 +388,60 @@ impl<S: Read + Write> Imap<S> {
         Ok(out)
     }
 
-    /// Everything in the selected folder, without contents.
-    pub fn entries(&mut self) -> Result<Vec<Entry>> {
-        let replies = self.run("UID FETCH 1:* (UID FLAGS X-GM-MSGID X-GM-THRID)")?;
-        let number = |v: &Value, name: &str| -> Option<u64> { v.get(name)?.str().parse().ok() };
-        Ok(fetches(&replies)
+    /// Everything in the inbox, without contents. The inbox must be selected.
+    pub fn entries(&mut self, inbox: Selected) -> Result<Vec<Entry>> {
+        if inbox.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let google = self.kind == Kind::Google;
+        let replies = self.run(if google {
+            "UID FETCH 1:* (UID FLAGS X-GM-MSGID X-GM-THRID)"
+        } else {
+            "UID FETCH 1:* (UID FLAGS)"
+        })?;
+        let flag = |f: &Value, name: &str| {
+            f.get("FLAGS").is_some_and(|l| l.list().iter().any(|f| f.str().eq_ignore_ascii_case(name)))
+        };
+        // One marked deleted is on its way out, and other mail apps hide it too.
+        let there: Vec<&Value> = fetches(&replies).filter(|f| !flag(f, "\\Deleted")).collect();
+        let uid = |f: &Value| -> Option<u32> { f.get("UID")?.str().parse().ok() };
+        if !google {
+            if self.keys.0 != inbox.validity {
+                self.keys = (inbox.validity, HashMap::new());
+            }
+            let new: Vec<u32> =
+                there.iter().filter_map(|f| uid(f)).filter(|u| !self.keys.1.contains_key(u)).collect();
+            for some in new.chunks(200) {
+                let found = self.names(&format!("UID FETCH {}", set(some)))?;
+                self.keys.1.extend(found);
+            }
+        }
+        Ok(there
+            .into_iter()
             .filter_map(|f| {
+                let uid = uid(f)?;
+                let (key, thread) = if google {
+                    (f.get("X-GM-MSGID")?.str().to_string(), f.get("X-GM-THRID")?.str())
+                } else {
+                    (self.keys.1.get(&uid)?.clone(), "")
+                };
                 Some(Entry {
-                    uid: number(f, "UID")? as u32,
-                    id: number(f, "X-GM-MSGID")? as i64,
-                    thread: number(f, "X-GM-THRID")? as i64,
-                    seen: (f.get("FLAGS")?.list().iter()).any(|f| f.str() == "\\Seen"),
+                    uid,
+                    id: provider::id(&self.account, &key),
+                    key,
+                    thread: if google { provider::id(&self.account, thread) } else { 0 },
+                    link: thread.parse().map(|t: u64| format!("{t:x}")).unwrap_or_default(),
+                    seen: flag(f, "\\Seen"),
                 })
             })
+            .collect())
+    }
+
+    /// The keys of the messages `fetch` asks for, for a server with no ids of its own.
+    fn names(&mut self, fetch: &str) -> Result<Vec<(u32, String)>> {
+        let replies = self.run(&format!("{fetch} (UID {NAMING})"))?;
+        Ok(fetches(&replies)
+            .filter_map(|f| Some((f.get("UID")?.str().parse().ok()?, message::key(body(f)?))))
             .collect())
     }
 
@@ -365,22 +456,40 @@ impl<S: Read + Write> Imap<S> {
         ))?;
         Ok(fetches(&replies)
             .filter_map(|f| {
-                let body = f.list().chunks_exact(2).find(|p| p[0].str().starts_with("BODY["))?;
                 Some(Fetched {
                     uid: f.get("UID")?.str().parse().ok()?,
                     received: when(f.get("INTERNALDATE")?.str())?,
-                    raw: body[1].bytes().to_vec(),
+                    raw: body(f)?.to_vec(),
                 })
             })
             .collect())
     }
 
     /// Takes messages out of the selected folder and leaves them in `folder`.
-    pub fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<()> {
-        if !uids.is_empty() {
-            self.run(&format!("UID MOVE {} {}", set(uids), quote(folder)))?;
+    pub fn shift(&mut self, uids: &[u32], folder: &str) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        if self.kind == Kind::Google || self.can("MOVE")? {
+            self.run(&format!("UID MOVE {} {}", set(uids), quote(folder)))?;
+            return Ok(());
+        }
+        // iCloud can't move. It can copy and say which messages it copied, and then remove those
+        // from here by number. Without both, or without its word, the messages stay where they are.
+        let refuse = || Error::Refused("iCloud didn’t confirm the archive, so the mail was left alone.".into());
+        if !self.can("UIDPLUS")? {
+            return Err(refuse());
+        }
+        let (replies, said) = self.tell(&format!("UID COPY {} {}", set(uids), quote(folder)))?;
+        let untagged = replies.iter().filter_map(|r| r.get(1)).map(Value::str);
+        let copied = untagged.chain([said.as_str()]).find_map(copied).ok_or_else(refuse)?;
+        let safe: Vec<u32> = uids.iter().copied().filter(|u| copied.contains(u)).collect();
+        if safe.is_empty() {
+            return Err(refuse());
+        }
+        self.run(&format!("UID STORE {} +FLAGS.SILENT (\\Deleted)", set(&safe)))?;
+        self.run(&format!("UID EXPUNGE {}", set(&safe)))?;
+        if safe.len() < uids.len() { Err(refuse()) } else { Ok(()) }
     }
 
     pub fn copy_to(&mut self, uids: &[u32], folder: &str) -> Result<()> {
@@ -398,14 +507,66 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// Where a message is in the selected folder.
-    pub fn find(&mut self, id: i64) -> Result<Option<u32>> {
-        let replies = self.run(&format!("UID SEARCH X-GM-MSGID {}", id as u64))?;
-        Ok(replies
-            .iter()
-            .find(|r| r.first().is_some_and(|v| v.str() == "SEARCH"))
-            .and_then(|r| r.get(1)?.str().parse().ok()))
+    /// Where a message is in the archive, which must be selected.
+    pub fn find(&mut self, key: &str, archive: Selected) -> Result<Option<u32>> {
+        if self.kind == Kind::Google {
+            // Only a number can be one of Gmail's ids.
+            let Ok(id) = key.parse::<u64>() else { return Ok(None) };
+            return Ok(self.search(&format!("X-GM-MSGID {id}"))?.first().copied());
+        }
+        if message::searchable(key) {
+            // A search matches parts of ids, so each find is checked.
+            let near = self.search(&format!("HEADER Message-ID {}", quote(key)))?;
+            if !near.is_empty() {
+                let names = self.names(&format!("UID FETCH {}", set(&near)))?;
+                if let Some((uid, _)) = names.iter().rev().find(|(_, k)| k == key) {
+                    return Ok(Some(*uid));
+                }
+            }
+        }
+        if archive.exists == 0 {
+            return Ok(None);
+        }
+        let from = archive.exists.saturating_sub(LOOK_BACK - 1).max(1);
+        let names = self.names(&format!("FETCH {from}:{}", archive.exists))?;
+        Ok(names.iter().rev().find(|(_, k)| k == key).map(|(uid, _)| *uid))
     }
+
+    fn search(&mut self, what: &str) -> Result<Vec<u32>> {
+        let replies = self.run(&format!("UID SEARCH {what}"))?;
+        Ok((replies.iter())
+            .filter(|r| r.first().is_some_and(|v| v.str() == "SEARCH"))
+            .flat_map(|r| r[1..].iter().filter_map(|v| v.str().parse().ok()))
+            .collect())
+    }
+}
+
+/// The contents in a FETCH reply.
+fn body(f: &Value) -> Option<&[u8]> {
+    f.list().chunks_exact(2).find(|p| p[0].str().starts_with("BODY[")).map(|p| p[1].bytes())
+}
+
+/// The messages a server says it copied, from `[COPYUID 38505 304,319:320 3956:3958]`.
+fn copied(said: &str) -> Option<Vec<u32>> {
+    let rest = said.split_once("[COPYUID ")?.1.split_once(']')?.0;
+    let mut parts = rest.split_whitespace().skip(1);
+    let (from, to) = (numbers(parts.next()?)?, numbers(parts.next()?)?);
+    (from.len() == to.len()).then_some(from)
+}
+
+/// A set such as `3:6,9` written out.
+fn numbers(set: &str) -> Option<Vec<u32>> {
+    let mut out = Vec::new();
+    for run in set.split(',') {
+        let (a, b) = run.split_once(':').unwrap_or((run, run));
+        let (a, b): (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
+        let (a, b) = (a.min(b), a.max(b));
+        if b - a > 100_000 {
+            return None;
+        }
+        out.extend(a..=b);
+    }
+    Some(out)
 }
 
 /// The lists of pairs in `* 12 FETCH (…)` replies.
@@ -483,12 +644,15 @@ mod tests {
         assert_eq!(when("17-Jul-2026 02:44:25 -0700"), Some(1_784_281_465));
         assert_eq!(when(" 1-Mar-2024 00:00:00 +0530"), Some(1_709_231_400));
         assert_eq!(set(&[9, 3, 5, 4, 6, 3]), "3:6,9");
+        assert_eq!(copied("[COPYUID 38505 304,319:320 3956:3958] Done"), Some(vec![304, 319, 320]));
+        assert_eq!(copied("[COPYUID 38505 304,319:320 3956] Done"), None, "they must pair up");
+        assert_eq!(copied("Completed"), None);
     }
 
     #[test]
     fn a_line_break_in_a_password_is_refused_before_it_is_sent() {
         let io = std::io::Cursor::new(b"* OK hi\r\n".to_vec());
-        let mut imap = Imap::new(io).unwrap();
+        let mut imap = Imap::new(io, Kind::Google, "a@b.c").unwrap();
         assert!(matches!(imap.login("a@b.c", "x\r\nL2 DELETE y"), Err(Error::Refused(_))));
     }
 }

@@ -1,4 +1,4 @@
-//! Letters: a small, quick mail app for Gmail.
+//! Letters: a small, quick mail app for Gmail and iCloud.
 
 #![forbid(unsafe_code)]
 
@@ -9,12 +9,15 @@ mod demo;
 mod imap;
 mod mcp;
 mod message;
+mod provider;
+mod setup;
 mod store;
 mod sync;
 #[cfg(test)]
 mod tests;
 mod theme;
 mod ui;
+mod welcome;
 
 use app::App;
 use rune::{AppSpec, MenuItem, Shortcut, Titlebar, Tx};
@@ -55,16 +58,16 @@ fn menus() -> Vec<MenuItem<App>> {
     vec![
         item!("Mailbox", "Check for Mail", "check", "cmd+r"),
         item!("Mailbox", "Search", "search", "cmd+f"),
-        item!("Mailbox", "All Senders", "inbox", "cmd+0"),
+        item!("Mailbox", "All Mail", "inbox", "cmd+0"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         MenuItem::separator().menu("Mailbox"),
-        item!("Mailbox", "Sign Out", "sign-out", ""),
+        item!("Mailbox", "Add Account…", "add-account", "cmd+shift+n"),
         item!("Conversation", "Archive", "archive", "cmd+e"),
         item!("Conversation", "Undo Archive", "undo-archive", "cmd+shift+z"),
         item!("Conversation", "Mark as Unread", "unread", "cmd+u"),
         MenuItem::separator().menu("Conversation"),
-        item!("Conversation", "Open in Gmail", "gmail", "cmd+shift+o"),
+        item!("Conversation", "Open on the Web", "web", "cmd+shift+o"),
     ]
 }
 

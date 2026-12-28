@@ -37,5 +37,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+# Without a certificate, the Keychain takes each build for a new app and asks before giving it passwords.
+# LETTERS_SIGN="Apple Development: …" scripts/mac-app.sh avoids that.
+codesign --force --sign "${LETTERS_SIGN:--}" "$app"
 du -sh "$app"

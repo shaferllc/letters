@@ -1,8 +1,9 @@
-//! Keeps the mail here and the mail at Gmail the same.
+//! Keeps the mail here and the mail on the server the same.
 //!
-//! One thread holds the connection and does one thing at a time. The app never waits for it: a
+//! Each account has a thread that holds its connection and does one thing at a time. The app never waits for it: a
 //! change shows at once, is written down, and is sent when there is a connection.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -13,7 +14,8 @@ use rune::AppHandle;
 use crate::app::App;
 use crate::imap::{self, Entry, Error, Imap};
 use crate::message::{self, Parsed};
-use crate::store::Change;
+use crate::provider::{self, Kind};
+use crate::store::{Change, Edit};
 
 /// How often to look for new mail.
 const EVERY: Duration = Duration::from_secs(60);
@@ -25,7 +27,7 @@ const BATCH: usize = 15;
 pub enum Job {
     /// Look for mail now.
     Check,
-    Send(Vec<(i64, Change)>),
+    Send(Vec<Edit>),
 }
 
 /// A message that has just been fetched.
@@ -42,40 +44,76 @@ pub enum News {
     /// What the inbox holds now. Anything else kept here has left it.
     Inbox(Vec<Entry>),
     Arrived(Vec<Arrived>),
-    Sent(Vec<(i64, Change)>),
+    Sent(Vec<Edit>),
     /// Finished looking.
     Done,
     /// Will try again by itself.
     Offline(String),
-    /// Gmail won't sign in with this password.
+    /// The server won't sign in with this password.
     Denied,
 }
 
-/// Starts the thread. Dropping the sender ends it.
-pub fn start(app: AppHandle<App>, email: String, password: String, known: HashSet<i64>) -> Sender<Job> {
+/// What signing in takes.
+#[derive(Clone)]
+pub struct Login {
+    /// The account's address, as Letters shows it.
+    pub email: String,
+    pub kind: Kind,
+    /// The address to sign in with, which for iCloud can be another one.
+    pub login: String,
+    pub password: String,
+}
+
+/// Starts the thread. Dropping the sender ends it. `run` tells its news from another thread's.
+pub fn start(app: AppHandle<App>, who: Login, run: u64, known: HashSet<i64>) -> Sender<Job> {
     let (send, jobs) = channel();
     std::thread::spawn(move || {
         let tell = move |news| {
-            app.update(move |app, tx| app.hear(news, tx));
+            app.update(move |app, tx| app.hear(run, news, tx));
         };
-        run(&jobs, &tell, &known, || {
-            let mut imap = imap::connect()?;
-            imap.login(&email, &password)?;
-            Ok(imap)
+        let users = who.kind.users(&who.login);
+        let works = Cell::new(0);
+        self::run(&jobs, &tell, &who.email, &known, || {
+            sign_in(&users, &who.password, &works, || imap::connect(who.kind, &who.email))
         });
     });
     send
+}
+
+/// Signs in with the first name the server takes, and starts from that one next time.
+pub fn sign_in<S: Read + Write>(
+    users: &[String],
+    password: &str,
+    works: &Cell<usize>,
+    connect: impl Fn() -> imap::Result<Imap<S>>,
+) -> imap::Result<Imap<S>> {
+    let from = works.get();
+    let mut out = Err(Error::Refused("Invalid".into()));
+    for (i, user) in users.iter().enumerate().skip(from) {
+        // Some servers hang up after a wrong name, so each gets a connection of its own.
+        let mut imap = connect()?;
+        out = match imap.login(user, password) {
+            Ok(()) => {
+                works.set(i);
+                return Ok(imap);
+            }
+            Err(Error::Refused(e)) if denied(&e) => Err(Error::Refused(e)),
+            Err(e) => return Err(e),
+        };
+    }
+    out
 }
 
 /// Works until the app hangs up or the password is refused.
 pub fn run<S: Read + Write>(
     jobs: &Receiver<Job>,
     tell: &dyn Fn(News),
+    account: &str,
     known: &HashSet<i64>,
     open: impl Fn() -> imap::Result<Imap<S>>,
 ) {
     let mut known = known.clone();
-    let mut unsent: Vec<(i64, Change)> = Vec::new();
+    let mut unsent: Vec<Edit> = Vec::new();
     loop {
         let mut session = match open() {
             Ok(imap) => imap,
@@ -90,7 +128,7 @@ pub fn run<S: Read + Write>(
         };
         tell(News::Connected);
         loop {
-            match round(&mut session, &mut unsent, &mut known, tell) {
+            match round(&mut session, account, &mut unsent, &mut known, tell) {
                 Ok(()) => tell(News::Done),
                 Err(e) => {
                     tell(News::Offline(e.to_string()));
@@ -111,11 +149,14 @@ pub fn run<S: Read + Write>(
 
 /// Whether a refusal to sign in is about the password, not a limit that will pass.
 fn denied(why: &str) -> bool {
-    ["AUTHENTICATIONFAILED", "ALERT", "Invalid", "password"].iter().any(|s| why.contains(s))
+    let why = why.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|w| why.contains(w));
+    !says(&["simultaneous", "unavailable", "try again", "[limit]"])
+        && says(&["authenticationfailed", "authentication failed", "alert", "invalid", "password"])
 }
 
 /// Waits for something to do, then takes everything that has piled up. `None` once the app is gone.
-fn gather(jobs: &Receiver<Job>, unsent: &mut Vec<(i64, Change)>, wait: Duration) -> Option<()> {
+fn gather(jobs: &Receiver<Job>, unsent: &mut Vec<Edit>, wait: Duration) -> Option<()> {
     let mut take = |job| {
         if let Job::Send(changes) = job {
             unsent.extend(changes);
@@ -135,31 +176,37 @@ fn gather(jobs: &Receiver<Job>, unsent: &mut Vec<(i64, Change)>, wait: Duration)
 /// Sends what changed here, then fetches what changed there.
 fn round<S: Read + Write>(
     imap: &mut Imap<S>,
-    unsent: &mut Vec<(i64, Change)>,
+    account: &str,
+    unsent: &mut Vec<Edit>,
     known: &mut HashSet<i64>,
     tell: &dyn Fn(News),
 ) -> imap::Result<()> {
-    imap.select("INBOX")?;
-    let mut entries = imap.entries()?;
+    let inbox = imap.select("INBOX")?;
+    let mut entries = imap.entries(inbox)?;
     if !unsent.is_empty() {
         send(imap, unsent, &entries)?;
         tell(News::Sent(std::mem::take(unsent)));
-        imap.select("INBOX")?;
-        entries = imap.entries()?;
+        let inbox = imap.select("INBOX")?;
+        entries = imap.entries(inbox)?;
     }
     tell(News::Inbox(entries.clone()));
     let mut new: Vec<Entry> = entries.into_iter().filter(|e| !known.contains(&e.id)).collect();
     new.sort_by_key(|e| std::cmp::Reverse(e.uid));
+    // Two copies of one message are one message here.
+    let mut once = HashSet::new();
+    new.retain(|e| once.insert(e.id));
     for batch in new.chunks(BATCH) {
         let uids: Vec<u32> = batch.iter().map(|e| e.uid).collect();
         let fetched = imap.fetch(&uids, MOST)?;
         let arrived: Vec<Arrived> = (fetched.into_iter())
             .filter_map(|f| {
-                Some(Arrived {
-                    entry: *batch.iter().find(|e| e.uid == f.uid)?,
-                    received: f.received,
-                    parsed: message::read(&f.raw).unwrap_or_default(),
-                })
+                let mut entry = batch.iter().find(|e| e.uid == f.uid)?.clone();
+                let parsed = message::read(&f.raw).unwrap_or_default();
+                if imap.kind == Kind::Apple {
+                    let root = if parsed.root.is_empty() { &entry.key } else { &parsed.root };
+                    entry.thread = provider::id(account, root);
+                }
+                Some(Arrived { entry, received: f.received, parsed })
             })
             .collect();
         known.extend(arrived.iter().map(|a| a.entry.id));
@@ -168,48 +215,46 @@ fn round<S: Read + Write>(
     Ok(())
 }
 
-/// Makes changes at Gmail. With several to one message, only the last of each kind counts.
-fn send<S: Read + Write>(
-    imap: &mut Imap<S>,
-    changes: &[(i64, Change)],
-    inbox: &[Entry],
-) -> imap::Result<()> {
-    let last = |want: &[Change]| -> Vec<(i64, Change)> {
-        let mut out: Vec<(i64, Change)> = Vec::new();
-        for (id, c) in changes.iter().filter(|(_, c)| want.contains(c)) {
-            out.retain(|(o, _)| o != id);
-            out.push((*id, *c));
+/// Makes changes on the server. With several to one message, only the last of each kind counts.
+fn send<S: Read + Write>(imap: &mut Imap<S>, changes: &[Edit], inbox: &[Entry]) -> imap::Result<()> {
+    let last = |want: &[Change]| -> Vec<&Edit> {
+        let mut out: Vec<&Edit> = Vec::new();
+        for e in changes.iter().filter(|e| want.contains(&e.change)) {
+            out.retain(|o| o.id != e.id);
+            out.push(e);
         }
         out
     };
-    let of = |list: &[(i64, Change)], want: Change| -> Vec<i64> {
-        list.iter().filter(|(_, c)| *c == want).map(|(id, _)| *id).collect()
-    };
-    let uids = |ids: &[i64]| -> Vec<u32> {
+    let uids = |list: &[&Edit], want: Change| -> Vec<u32> {
+        let ids: HashSet<i64> = list.iter().filter(|e| e.change == want).map(|e| e.id).collect();
         inbox.iter().filter(|e| ids.contains(&e.id)).map(|e| e.uid).collect()
     };
     let read = last(&[Change::Read, Change::Unread]);
-    imap.mark_seen(&uids(&of(&read, Change::Read)), true)?;
-    imap.mark_seen(&uids(&of(&read, Change::Unread)), false)?;
+    imap.mark_seen(&uids(&read, Change::Read), true)?;
+    imap.mark_seen(&uids(&read, Change::Unread), false)?;
 
     let moves = last(&[Change::Archive, Change::Unarchive]);
-    let archive = uids(&of(&moves, Change::Archive));
-    let back: Vec<i64> = (of(&moves, Change::Unarchive).into_iter())
-        .filter(|id| inbox.iter().all(|e| e.id != *id))
+    let archive = uids(&moves, Change::Archive);
+    let back: Vec<&&Edit> = (moves.iter())
+        .filter(|e| e.change == Change::Unarchive && inbox.iter().all(|i| i.id != e.id))
         .collect();
     if archive.is_empty() && back.is_empty() {
         return Ok(());
     }
     // Everything at Gmail is always in All Mail, so moving there only takes it out of the inbox.
-    let all = imap.all_mail()?;
-    imap.move_to(&archive, &all)?;
+    let folder = imap.archive()?;
+    imap.shift(&archive, &folder)?;
     if !back.is_empty() {
-        imap.select(&all)?;
+        let there = imap.select(&folder)?;
         let mut found = Vec::new();
-        for id in back {
-            found.extend(imap.find(id)?);
+        for e in back {
+            found.extend(imap.find(&e.key, there)?);
         }
-        imap.copy_to(&found, "INBOX")?;
+        if imap.kind == Kind::Google {
+            imap.copy_to(&found, "INBOX")?;
+        } else {
+            imap.shift(&found, "INBOX")?;
+        }
     }
     Ok(())
 }

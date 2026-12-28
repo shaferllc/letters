@@ -5,13 +5,16 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
 
+use crate::imap::Entry;
 use crate::message::{Parsed, snippet};
+use crate::provider::{self, Kind};
 
 /// A message in the list. Its body stays on disk until it's read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mail {
-    /// Gmail's id for it.
     pub id: i64,
+    /// The address of the account it's in.
+    pub account: String,
     pub thread: i64,
     pub name: String,
     pub address: String,
@@ -22,9 +25,11 @@ pub struct Mail {
     pub received: i64,
     pub seen: bool,
     pub bulk: bool,
+    /// Its conversation in Gmail's web addresses.
+    pub link: String,
 }
 
-/// A change made here that Gmail hasn't been told of yet.
+/// A change made here that the mail service hasn't been told of yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Change {
     Archive,
@@ -58,22 +63,64 @@ impl Change {
     }
 }
 
+/// A change to one message, with what the server needs to find it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub id: i64,
+    pub key: String,
+    pub change: Change,
+}
+
 pub struct Store {
     db: Connection,
 }
 
 const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mail (
-        id INTEGER PRIMARY KEY, thread INTEGER NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL,
-        sent_to TEXT NOT NULL, subject TEXT NOT NULL, snippet TEXT NOT NULL, received INTEGER NOT NULL,
-        seen INTEGER NOT NULL, bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL,
-        attachments TEXT NOT NULL
+        id INTEGER PRIMARY KEY, account TEXT NOT NULL, key TEXT NOT NULL, thread INTEGER NOT NULL,
+        link TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL, sent_to TEXT NOT NULL,
+        subject TEXT NOT NULL, snippet TEXT NOT NULL, received INTEGER NOT NULL, seen INTEGER NOT NULL,
+        bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL, attachments TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS mail_inbox ON mail (inbox, received);
     CREATE TABLE IF NOT EXISTS waiting (n INTEGER PRIMARY KEY, id INTEGER NOT NULL, change INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS rules (address TEXT PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS rules (account TEXT NOT NULL, address TEXT NOT NULL, PRIMARY KEY (account, address));
 ";
+
+/// What 0.1 kept is for one Gmail account, under Gmail's own ids.
+fn from_first_version(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "ALTER TABLE mail RENAME TO old_mail; ALTER TABLE rules RENAME TO old_rules; DROP INDEX IF EXISTS mail_inbox;",
+    )?;
+    db.execute_batch(SCHEMA)?;
+    let account: Option<String> =
+        db.query_row("SELECT value FROM settings WHERE name = 'account'", [], |r| r.get(0)).optional()?;
+    if let Some(account) = account {
+        db.execute(
+            "INSERT INTO accounts VALUES (?1, ?2, ?1)",
+            params![account, Kind::Google.code()],
+        )?;
+        db.execute("INSERT INTO rules SELECT ?, address FROM old_rules", [&account])?;
+        let ids: Vec<(i64, i64)> = (db.prepare("SELECT id, thread FROM old_mail")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        for (old, thread) in ids {
+            let key = (old as u64).to_string();
+            let id = provider::id(&account, &key);
+            db.execute(
+                "INSERT INTO mail SELECT ?, ?, ?, ?, ?, name, address, sent_to, subject, snippet, received,
+                 seen, bulk, inbox, body, attachments FROM old_mail WHERE id = ?",
+                params![
+                    id, account, key, provider::id(&account, &(thread as u64).to_string()),
+                    format!("{thread:x}"), old
+                ],
+            )?;
+            db.execute("UPDATE waiting SET id = ? WHERE id = ?", [id, old])?;
+        }
+    }
+    db.execute_batch("DROP TABLE old_mail; DROP TABLE old_rules; DELETE FROM settings WHERE name = 'account';")
+}
 
 fn mail(r: &rusqlite::Row<'_>) -> Result<Mail> {
     Ok(Mail {
@@ -87,10 +134,12 @@ fn mail(r: &rusqlite::Row<'_>) -> Result<Mail> {
         received: r.get(7)?,
         seen: r.get(8)?,
         bulk: r.get(9)?,
+        account: r.get(10)?,
+        link: r.get(11)?,
     })
 }
 
-const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, received, seen, bulk";
+const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, received, seen, bulk, account, link";
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
@@ -104,6 +153,17 @@ impl Store {
     fn with(db: Connection) -> Result<Self> {
         db.pragma_update(None, "journal_mode", "WAL").ok();
         db.pragma_update(None, "synchronous", "NORMAL").ok();
+        let columns: i64 = db.query_row(
+            "SELECT (SELECT count(*) FROM pragma_table_info('mail')) * 100
+                 + (SELECT count(*) FROM pragma_table_info('mail') WHERE name = 'account')",
+            [],
+            |r| r.get(0),
+        )?;
+        if columns >= 100 && columns % 100 == 0 {
+            let tx = db.unchecked_transaction()?;
+            from_first_version(&tx)?;
+            tx.commit()?;
+        }
         db.execute_batch(SCHEMA)?;
         Ok(Self { db })
     }
@@ -119,11 +179,11 @@ impl Store {
         self.db.query_row(&sql, [id], mail).optional()
     }
 
-    /// Every message kept here, and whether it's in the inbox and read.
-    pub fn known(&self) -> Result<HashMap<i64, (bool, bool)>> {
+    /// Every message kept for an account, and whether it's in the inbox and read.
+    pub fn known(&self, account: &str) -> Result<HashMap<i64, (bool, bool)>> {
         self.db
-            .prepare("SELECT id, inbox, seen FROM mail")?
-            .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+            .prepare("SELECT id, inbox, seen FROM mail WHERE account = ?")?
+            .query_map([account], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
             .collect()
     }
 
@@ -135,12 +195,12 @@ impl Store {
         out
     }
 
-    pub fn add(&self, id: i64, thread: i64, received: i64, seen: bool, m: &Parsed) -> Result<()> {
+    pub fn add(&self, account: &str, e: &Entry, received: i64, m: &Parsed) -> Result<()> {
         self.db
-            .prepare_cached("INSERT OR REPLACE INTO mail VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)")?
+            .prepare_cached("INSERT OR REPLACE INTO mail VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)")?
             .execute(params![
-                id, thread, m.name, m.address, m.to, m.subject, snippet(&m.body), received, seen,
-                m.bulk, m.body, m.attachments.join("\n")
+                e.id, account, e.key, e.thread, e.link, m.name, m.address, m.to, m.subject,
+                snippet(&m.body), received, e.seen, m.bulk, m.body, m.attachments.join("\n")
             ])?;
         Ok(())
     }
@@ -193,14 +253,24 @@ impl Store {
         Ok(())
     }
 
-    /// Changes not yet sent, oldest first.
-    pub fn waiting(&self) -> Result<Vec<(i64, Change)>> {
-        let all: Vec<(i64, i64)> = self
+    /// An account's changes not yet sent, oldest first.
+    pub fn waiting(&self, account: &str) -> Result<Vec<Edit>> {
+        let all: Vec<(i64, String, i64)> = self
             .db
-            .prepare("SELECT id, change FROM waiting ORDER BY n")?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT w.id, m.key, w.change FROM waiting w JOIN mail m ON m.id = w.id WHERE m.account = ? ORDER BY w.n")?
+            .query_map([account], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<Result<_>>()?;
-        Ok(all.into_iter().filter_map(|(id, c)| Some((id, Change::from_code(c)?))).collect())
+        Ok((all.into_iter())
+            .filter_map(|(id, key, c)| Some(Edit { id, key, change: Change::from_code(c)? }))
+            .collect())
+    }
+
+    /// The account a message is in, and its key there.
+    pub fn place(&self, id: i64) -> Result<Option<(String, String)>> {
+        self.db
+            .prepare_cached("SELECT account, key FROM mail WHERE id = ?")?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
     }
 
     pub fn sent(&self, id: i64, change: Change) -> Result<()> {
@@ -210,40 +280,104 @@ impl Store {
         Ok(())
     }
 
-    /// Senders whose mail is archived as it comes in.
-    pub fn rules(&self) -> Result<Vec<String>> {
+    /// Accounts, and the senders whose mail is archived as it comes in to each.
+    pub fn rules(&self) -> Result<Vec<(String, String)>> {
         self.db
-            .prepare("SELECT address FROM rules ORDER BY address")?
-            .query_map([], |r| r.get(0))?
+            .prepare("SELECT account, address FROM rules ORDER BY account, address")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
     }
 
-    pub fn set_rule(&self, address: &str, on: bool) -> Result<()> {
+    pub fn set_rule(&self, account: &str, address: &str, on: bool) -> Result<()> {
         let sql = if on {
-            "INSERT OR IGNORE INTO rules VALUES (?)"
+            "INSERT OR IGNORE INTO rules VALUES (?, ?)"
         } else {
-            "DELETE FROM rules WHERE address = ?"
+            "DELETE FROM rules WHERE account = ? AND address = ?"
         };
-        self.db.execute(sql, [address])?;
+        self.db.execute(sql, [account, address])?;
         Ok(())
     }
 
-    pub fn setting(&self, name: &str) -> Option<String> {
-        self.db
-            .query_row("SELECT value FROM settings WHERE name = ?", [name], |r| r.get(0))
-            .optional()
-            .ok()?
+    /// Each account's address, service and sign-in address, in the order they were added.
+    pub fn accounts(&self) -> Result<Vec<(String, Kind, String)>> {
+        let all: Vec<(String, String, String)> = (self.db)
+            .prepare("SELECT email, kind, login FROM accounts ORDER BY rowid")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(e, k, l)| Some((e, Kind::from_code(&k)?, l))).collect())
     }
 
-    pub fn set_setting(&self, name: &str, value: &str) -> Result<()> {
-        self.db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", [name, value])?;
+    pub fn set_account(&self, email: &str, kind: Kind, login: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO accounts VALUES (?, ?, ?)
+             ON CONFLICT (email) DO UPDATE SET kind = excluded.kind, login = excluded.login",
+            [email, kind.code(), login],
+        )?;
         Ok(())
     }
 
-    /// Forgets the account and everything kept from it.
-    pub fn clear(&self) -> Result<()> {
-        self.db.execute_batch(
-            "DELETE FROM mail; DELETE FROM waiting; DELETE FROM rules; DELETE FROM settings; VACUUM;",
+    /// Forgets an account and everything kept from it.
+    pub fn forget(&mut self, email: &str) -> Result<()> {
+        self.together(|s| {
+            for sql in [
+                "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM mail WHERE account = ?",
+                "DELETE FROM rules WHERE account = ?",
+                "DELETE FROM accounts WHERE email = ?",
+            ] {
+                s.db.execute(sql, [email])?;
+            }
+            Ok(())
+        })?;
+        // So that the mail is gone from the file too.
+        self.db.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mail_from_the_first_version_is_kept() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE mail (
+                id INTEGER PRIMARY KEY, thread INTEGER NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL,
+                sent_to TEXT NOT NULL, subject TEXT NOT NULL, snippet TEXT NOT NULL, received INTEGER NOT NULL,
+                seen INTEGER NOT NULL, bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL,
+                attachments TEXT NOT NULL);
+            CREATE INDEX mail_inbox ON mail (inbox, received);
+            CREATE TABLE waiting (n INTEGER PRIMARY KEY, id INTEGER NOT NULL, change INTEGER NOT NULL);
+            CREATE TABLE rules (address TEXT PRIMARY KEY);
+            CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO mail VALUES (17, 16, 'P', 'p@a.test', 't', 'Plans', 's', 5, 1, 0, 1, 'Hello', '');
+            INSERT INTO waiting VALUES (1, 17, 2);
+            INSERT INTO rules VALUES ('deals@b.test');
+            INSERT INTO settings VALUES ('account', 'tom@example.test');",
         )
+        .unwrap();
+        let s = Store::with(db).unwrap();
+        let me = "tom@example.test";
+        assert_eq!(s.accounts().unwrap(), [(me.to_string(), Kind::Google, me.to_string())]);
+        let m = &s.inbox().unwrap()[0];
+        assert_eq!((m.id, m.link.as_str(), m.account.as_str()), (provider::id(me, "17"), "10", me));
+        assert_eq!(s.body(m.id).unwrap().unwrap().0, "Hello");
+        assert_eq!(s.waiting(me).unwrap(), [Edit { id: m.id, key: "17".into(), change: Change::Read }]);
+        assert_eq!(s.rules().unwrap(), [(me.to_string(), "deals@b.test".to_string())]);
+    }
+
+    /// Run by hand on a copy of someone's mail before an update: `LETTERS_DB=copy.db cargo test -- --ignored`.
+    #[test]
+    #[ignore = "needs a database"]
+    fn a_real_database_opens() {
+        let path = std::env::var("LETTERS_DB").unwrap();
+        let count = |sql: &str| -> i64 { Connection::open(&path).unwrap().query_row(sql, [], |r| r.get(0)).unwrap() };
+        let sql = "SELECT count(*) * 100000 + sum(inbox) FROM mail";
+        let before = count(sql);
+        let s = Store::open(Path::new(&path)).unwrap();
+        assert!(!s.accounts().unwrap().is_empty());
+        assert_eq!(count(sql), before);
+        assert!(s.inbox().unwrap().iter().all(|m| s.body(m.id).unwrap().is_some() && !m.link.is_empty()));
     }
 }

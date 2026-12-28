@@ -3,6 +3,8 @@
 
 use mail_parser::MessageParser;
 
+use crate::provider;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
     pub name: String,
@@ -13,6 +15,8 @@ pub struct Parsed {
     pub attachments: Vec<String>,
     /// Whether it came from a mailing list, going by its headers.
     pub bulk: bool,
+    /// The Message-ID its conversation began with, as far as it says.
+    pub root: String,
 }
 
 pub fn read(raw: &[u8]) -> Option<Parsed> {
@@ -37,8 +41,29 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
         body,
         attachments: m.attachments().filter_map(|a| a.attachment_name().map(tidy)).collect(),
         bulk: m.list_unsubscribe().is_some(),
+        root: (m.references().and_then(|l| l.first().map(|id| id.to_string())))
+            .or_else(|| m.in_reply_to().and_then(|l| l.first().map(|id| id.to_string())))
+            .or_else(|| m.message_id().map(Into::into))
+            .unwrap_or_default(),
         address,
     })
+}
+
+/// What names a message on a server that has no ids of its own, from its header: its Message-ID,
+/// or a number made from who sent it and when for the few that have none.
+pub fn key(header: &[u8]) -> String {
+    let id = MessageParser::default().parse(header).and_then(|m| m.message_id().map(ToString::to_string));
+    let id: String = id.unwrap_or_default().chars().filter(|c| !c.is_control()).take(900).collect();
+    if id.trim().is_empty() {
+        format!("~{:x}", provider::id("", String::from_utf8_lossy(header).trim()))
+    } else {
+        id
+    }
+}
+
+/// Whether a server can be asked for this key.
+pub fn searchable(key: &str) -> bool {
+    !key.starts_with('~') && key.is_ascii()
 }
 
 /// Whether the message has a plain version worth reading, not just a stub pointing at the web.

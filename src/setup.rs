@@ -1,0 +1,311 @@
+//! Adding an account: whose mail it is, where to get the password, and signing in.
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
+
+use rune::{TextEdit, Tx};
+
+use crate::app::{App, Status};
+use crate::provider::{Kind, domain, is_address, is_icloud};
+use crate::sync::{Job, Login};
+
+/// Where Spark's own command line tool is, if someone has it.
+const SPARK: [&str; 2] = ["/usr/local/bin/spark", "/opt/homebrew/bin/spark"];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    Address,
+    /// Letters couldn't tell who runs the mail, or it's someone it can't read from.
+    Who { elsewhere: bool },
+    Password(Kind),
+}
+
+pub struct Setup {
+    pub step: Step,
+    pub email: TextEdit,
+    /// The iCloud address to sign in with, when `email` is at a person's own domain.
+    pub login: TextEdit,
+    pub password: TextEdit,
+    pub trouble: Option<String>,
+    /// Looking up an address or asking Spark.
+    pub busy: bool,
+    /// Addresses Spark has. `None` until asked.
+    pub found: Option<Vec<String>>,
+    pub has_spark: bool,
+    /// The sign-in under way.
+    pub trying: Option<Trying>,
+    /// Goes up with each question asked, so a late answer to an old one is ignored.
+    asked: u64,
+}
+
+pub struct Trying {
+    pub run: u64,
+    pub jobs: Option<Sender<Job>>,
+    pub who: Login,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            step: Step::Address,
+            email: TextEdit::new(""),
+            login: TextEdit::new(""),
+            password: TextEdit::new("").secure(),
+            trouble: None,
+            busy: false,
+            found: None,
+            has_spark: !cfg!(test) && SPARK.iter().any(|p| Path::new(p).exists()),
+            trying: None,
+            asked: 0,
+        }
+    }
+}
+
+impl Setup {
+    pub fn address(&self) -> String {
+        self.email.text.trim().to_lowercase()
+    }
+
+    #[cfg(test)]
+    pub fn asked(&self) -> u64 {
+        self.asked
+    }
+
+    /// Whether to ask for the iCloud address as well.
+    pub fn needs_login(&self) -> bool {
+        self.step == Step::Password(Kind::Apple) && !is_icloud(&self.address())
+    }
+
+    /// Drops whatever was under way.
+    fn stop(&mut self) {
+        self.trying = None;
+        self.busy = false;
+        self.trouble = None;
+        self.asked += 1;
+        self.password = TextEdit::new("").secure();
+    }
+}
+
+impl App {
+    /// Whether the window shows setup instead of mail.
+    pub fn setting_up(&self) -> bool {
+        self.adding || self.accounts.is_empty()
+    }
+
+    pub fn add_account(&mut self, tx: &mut Tx) {
+        self.setup.stop();
+        self.setup.step = Step::Address;
+        self.setup.email.clear();
+        self.setup.login.clear();
+        self.adding = true;
+        tx.focus("email", false);
+    }
+
+    /// Asks for the password of an account already here again.
+    pub fn sign_in_again(&mut self, email: &str, tx: &mut Tx) {
+        let Some(a) = self.accounts.iter().find(|a| a.email == email) else { return };
+        let (kind, login) = (a.kind, a.login.clone());
+        self.setup.stop();
+        self.setup.email = TextEdit::new(email);
+        self.setup.login = TextEdit::new(login);
+        self.setup.step = Step::Password(kind);
+        self.adding = true;
+        tx.focus("password", false);
+    }
+
+    /// Leaves setup, when there is mail to go to.
+    pub fn close_setup(&mut self, tx: &mut Tx) {
+        if !self.accounts.is_empty() {
+            self.setup.stop();
+            self.adding = false;
+            tx.blur();
+        }
+    }
+
+    pub fn setup_back(&mut self, tx: &mut Tx) {
+        self.setup.stop();
+        self.setup.step = Step::Address;
+        tx.focus("email", false);
+    }
+
+    /// Goes on from the address to where its password comes from.
+    pub fn setup_next(&mut self, tx: &mut Tx) {
+        let email = self.setup.address();
+        if self.setup.busy {
+            return;
+        }
+        if !is_address(&email) {
+            self.setup.trouble = Some("Enter your whole email address.".into());
+            return tx.focus("email", false);
+        }
+        if self.accounts.iter().any(|a| a.email == email && a.status != Status::Denied) {
+            self.setup.trouble = Some("That account is already here.".into());
+            return;
+        }
+        self.setup.trouble = None;
+        if let Some(kind) = Kind::of_address(&email) {
+            return self.setup_pick(kind, tx);
+        }
+        self.setup.busy = true;
+        self.setup.asked += 1;
+        let asked = self.setup.asked;
+        if let Some(handle) = self.handle.clone() {
+            std::thread::spawn(move || {
+                let servers = output("/usr/bin/dig", &["+short", "+time=3", "+tries=2", "MX", domain(&email)]);
+                handle.update(move |app, tx| app.setup_looked_up(asked, servers.as_deref(), tx));
+            });
+        }
+    }
+
+    /// Takes in the mail servers an address's domain names.
+    pub fn setup_looked_up(&mut self, asked: u64, servers: Option<&str>, tx: &mut Tx) {
+        if asked != self.setup.asked || !self.setup.busy {
+            return;
+        }
+        self.setup.busy = false;
+        let named = servers.unwrap_or_default();
+        match Kind::of_servers(named) {
+            Some(kind) => self.setup_pick(kind, tx),
+            None => {
+                // An error from the tool starts with a semicolon and names no server.
+                let elsewhere = named.lines().any(|l| l.starts_with(|c: char| c.is_ascii_digit()));
+                self.setup.step = Step::Who { elsewhere };
+            }
+        }
+    }
+
+    pub fn setup_pick(&mut self, kind: Kind, tx: &mut Tx) {
+        self.setup.trouble = None;
+        self.setup.step = Step::Password(kind);
+        tx.focus(if self.setup.needs_login() { "login" } else { "password" }, false);
+    }
+
+    /// Asks Spark which addresses it has. Its tool gives those and no passwords.
+    pub fn setup_ask_spark(&mut self) {
+        if self.setup.busy {
+            return;
+        }
+        self.setup.busy = true;
+        self.setup.trouble = None;
+        self.setup.asked += 1;
+        let asked = self.setup.asked;
+        if let Some(handle) = self.handle.clone() {
+            std::thread::spawn(move || {
+                let tool = SPARK.iter().find(|p| Path::new(p).exists());
+                let said = tool.and_then(|t| output(t, &["accounts"]));
+                handle.update(move |app, _| app.setup_spark_said(asked, said.as_deref()));
+            });
+        }
+    }
+
+    pub fn setup_spark_said(&mut self, asked: u64, said: Option<&str>) {
+        if asked != self.setup.asked || !self.setup.busy {
+            return;
+        }
+        self.setup.busy = false;
+        let found = said.map(addresses).unwrap_or_default();
+        if found.is_empty() {
+            self.setup.trouble = Some("Spark didn’t answer. Open Spark, then try again.".into());
+        } else {
+            self.setup.found = Some(found);
+        }
+    }
+
+    pub fn setup_use(&mut self, email: &str, tx: &mut Tx) {
+        self.setup.email = TextEdit::new(email);
+        self.setup_next(tx);
+    }
+
+    pub fn setup_open(&mut self, url: &str, tx: &mut Tx) {
+        if tx.open_url(url).is_err() {
+            self.setup.trouble = Some(format!("Your browser didn’t open. Go to {url}"));
+        }
+    }
+
+    pub fn sign_in(&mut self, tx: &mut Tx) {
+        let Step::Password(kind) = self.setup.step else { return };
+        if self.setup.trying.is_some() {
+            return;
+        }
+        let email = self.setup.address();
+        let login = match kind {
+            Kind::Apple if !is_icloud(&email) => self.setup.login.text.trim().to_lowercase(),
+            _ => email.clone(),
+        };
+        // Google shows app passwords in four groups with spaces between.
+        let password: String = self.setup.password.text.split_whitespace().collect();
+        if kind == Kind::Apple && !(is_address(&login) && is_icloud(&login)) {
+            self.setup.trouble = Some("Enter the address that ends in @icloud.com, @me.com or @mac.com.".into());
+            tx.focus("login", false);
+        } else if password.is_empty() {
+            self.setup.trouble = Some("Paste the app password here.".into());
+            tx.focus("password", false);
+        } else {
+            self.setup.trouble = None;
+            let who = Login { email, kind, login, password };
+            let (run, jobs) = self.connect(&who);
+            self.setup.trying = Some(Trying { run, jobs, who });
+        }
+    }
+
+    /// The sign-in failed, so the form stays up and says why.
+    pub fn setup_failed(&mut self, why: String) {
+        self.setup.trying = None;
+        self.setup.trouble = Some(why);
+    }
+
+    /// The sign-in worked. Goes on to the next address Spark had, or to the mail.
+    pub fn setup_done(&mut self, tx: &mut Tx) {
+        self.setup.stop();
+        self.setup.step = Step::Address;
+        self.setup.email.clear();
+        self.setup.login.clear();
+        let more = self.setup.found.iter().flatten().any(|f| self.accounts.iter().all(|a| a.email != *f));
+        self.adding = more;
+        if !more {
+            tx.blur();
+        }
+    }
+}
+
+/// What a tool prints, given a few seconds to do it.
+fn output(tool: &str, args: &[&str]) -> Option<String> {
+    let mut child = Command::new(tool)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut all = String::new();
+        std::io::Read::read_to_string(&mut out, &mut all).ok().map(|_| all)
+    });
+    let until = Instant::now() + Duration::from_secs(12);
+    while !reader.is_finished() {
+        if Instant::now() > until {
+            child.kill().ok();
+            child.wait().ok();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    child.wait().ok();
+    reader.join().ok()?
+}
+
+/// The accounts in what `spark accounts` prints, as in `Email Account: tj@example.test (Access: …)`.
+fn addresses(said: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in said.lines() {
+        let Some(rest) = line.trim().strip_prefix("Email Account: ") else { continue };
+        let email = rest.split_whitespace().next().unwrap_or_default().to_lowercase();
+        if is_address(&email) && !out.contains(&email) {
+            out.push(email);
+        }
+    }
+    out
+}
