@@ -395,3 +395,10 @@ fn signing_out_forgets_everything() {
     assert!(s.account.is_none() && s.mail.is_empty() && s.store.setting("account").is_none());
     assert!(s.store.known().unwrap().is_empty());
 }
+
+#[test]
+fn a_conversation_is_named_for_the_other_person_after_your_reply() {
+    let w = Window::open(crate::demo::inbox);
+    let row = w.rt.state.rows.iter().find(|r| r.subject.contains("Listing pages")).unwrap();
+    assert_eq!((row.count, row.name.as_str()), (2, "Priya Raman"));
+}

@@ -377,6 +377,10 @@ impl App {
         self.list();
     }
 
+    fn is_me(&self, address: &str) -> bool {
+        self.account.as_ref().is_some_and(|a| a.eq_ignore_ascii_case(address))
+    }
+
     /// Works out the conversations to list.
     pub fn list(&mut self) {
         self.listed = self.search.text.clone();
@@ -394,6 +398,11 @@ impl App {
             if let Some(i) = at.get(&m.thread) {
                 rows[*i].count += 1;
                 rows[*i].unread |= !m.seen;
+                // After your own reply, the row still says who you are talking to.
+                if self.is_me(&rows[*i].address) && !self.is_me(&m.address) {
+                    rows[*i].name = m.name.clone();
+                    rows[*i].address = m.address.clone();
+                }
                 continue;
             }
             at.insert(m.thread, rows.len());
