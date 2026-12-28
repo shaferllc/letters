@@ -34,7 +34,8 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = App::with(Store::memory(), Credentials::memory());
         s.setup.email = TextEdit::new(ICLOUD);
         s.setup.step = Step::Password(Kind::Apple);
-        s.setup.trouble = Some("iCloud didn’t accept that. Check the @icloud.com address, and that this is an app-specific password.".into());
+        s.setup.ask_login = true;
+        s.setup.trouble = Some("Apple didn’t accept tj@shaferhouse.test with that password. Add the @icloud.com address on the same account above, and try again.".into());
     }),
     ("inbox", |s| *s = inbox()),
     ("two", |s| {

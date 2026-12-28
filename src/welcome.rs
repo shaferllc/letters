@@ -286,8 +286,8 @@ fn password(app: &App, t: &Theme, kind: Kind) -> El {
             if s.needs_login() {
                 steps = steps.child(step(t, n, "Enter your @icloud.com address", vec![
                     para(t, &format!(
-                        "Apple signs you in with that one, not the one at {}. It’s in iCloud Mail’s settings, under Accounts.",
-                        domain(&email)
+                        "It’s only for signing in. Your mail here is still {}. Find it in iCloud Mail’s settings, under Accounts.",
+                        email
                     )),
                     input(t, "login", "iCloud address", "you@icloud.com", &s.login, |s| &mut s.setup.login, App::sign_in),
                     row().w_full().child(link(t, "find-icloud", "Open iCloud Mail to look", |s, tx| s.setup_open(APPLE_MAIL, tx))),

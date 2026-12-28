@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/Letters.app on a Mac, signed for this Mac only.
+# Builds dist/Letters.app on a Mac, for this Mac only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release --locked
@@ -37,7 +37,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# Without a certificate, the Keychain takes each build for a new app and asks before giving it passwords.
-# LETTERS_SIGN="Apple Development: …" scripts/mac-app.sh avoids that.
-codesign --force --sign "${LETTERS_SIGN:--}" "$app"
+# Signed with a certificate, updates keep their access to the Keychain. Without one, macOS takes each
+# build for a new app and asks again. LETTERS_SIGN picks another certificate, and - means none.
+found=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -1)
+codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$app"
+codesign --verify --strict "$app"
 du -sh "$app"

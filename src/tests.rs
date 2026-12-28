@@ -385,12 +385,20 @@ fn with_cloud(c: &Arc<Mutex<Cloud>>) -> Window {
     assert!(w.rt.state.setup.busy, "it looks up who runs the domain's mail");
     w.with(|s, tx| s.setup_looked_up(2, Some("10 mx01.mail.icloud.com.\n"), tx));
     assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Apple));
-    w.click("login");
-    w.keys("tom.s@icloud.com");
+    assert!(w.rt.find("login").is_none(), "their own address is tried first");
     w.click("password");
     w.keys("aaaa-bbbb");
     w.click("sign-in");
+    assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.login, demo::ICLOUD);
+    w.sync_as(c, demo::ICLOUD, Kind::Apple, demo::ICLOUD, "aaaa-bbbb");
+    assert!(w.rt.state.setup.trying.is_none() && w.rt.state.setup.trouble.is_some());
+    // Refused, so it asks for the other one and keeps the password.
+    w.click("login");
+    w.keys("tom.s@icloud.com");
+    w.click("sign-in");
+    assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.password, "aaaa-bbbb");
     w.sync_cloud(c);
+    assert_eq!(w.rt.state.accounts[1].email, demo::ICLOUD);
     w
 }
 
@@ -671,7 +679,7 @@ fn setup_says_where_to_get_a_password() {
     w.with(|s, tx| s.setup_looked_up(asked, Some("0 mx.elsewhere.test."), tx));
     assert_eq!(w.rt.state.setup.step, Step::Who { elsewhere: true });
     w.click("pick-apple");
-    assert!(w.rt.find("login").is_some());
+    assert!(w.rt.find("login").is_none() && w.rt.find("password").is_some());
 }
 
 #[test]

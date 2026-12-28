@@ -33,8 +33,9 @@ Each account needs an app password of its own, which setup walks through:
 
 - **Gmail:** [App passwords](https://myaccount.google.com/apppasswords), with 2-Step Verification on. A
   company can turn these off for work accounts.
-- **iCloud:** [Apple Account](https://account.apple.com), Sign-In and Security, App-Specific Passwords. For an
-  address at your own domain, sign in with the @icloud.com address on the same account. Changing your Apple
+- **iCloud:** [Apple Account](https://account.apple.com), Sign-In and Security, App-Specific Passwords. An
+  address at your own domain is tried as it is. If Apple refuses it, setup asks for the @icloud.com address on
+  the same account. Changing your Apple
   Account password cancels these, so Letters will ask for a new one.
 
 Passwords go in the Keychain. Mail is kept unencrypted in `~/Library/Application Support/app.letters`, in a

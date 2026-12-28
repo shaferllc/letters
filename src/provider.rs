@@ -76,11 +76,12 @@ impl Kind {
         }
     }
 
-    /// The names to try signing in with. Apple wants the part before the @, and for some accounts
-    /// the whole address.
+    /// The names to try signing in with. For its own addresses, Apple wants the part before the @,
+    /// and for some accounts the whole address. The part before the @ at a person's own domain could
+    /// be someone else's name at iCloud, so that is never tried.
     pub fn users(self, login: &str) -> Vec<String> {
         match (self, login.split_once('@')) {
-            (Self::Apple, Some((name, _))) => vec![name.into(), login.into()],
+            (Self::Apple, Some((name, _))) if is_icloud(login) => vec![name.into(), login.into()],
             _ => vec![login.into()],
         }
     }
@@ -90,7 +91,7 @@ pub fn domain(email: &str) -> &str {
     email.rsplit_once('@').map_or("", |(_, d)| d)
 }
 
-/// Whether Apple takes this address for signing in. It doesn't take one at a person's own domain.
+/// Whether Apple gave out this address, rather than hosting it at a person's own domain.
 pub fn is_icloud(email: &str) -> bool {
     APPLE.contains(&domain(email))
 }
@@ -118,6 +119,13 @@ pub fn id(account: &str, key: &str) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_at_your_own_domain_signs_in_as_itself() {
+        assert_eq!(Kind::Apple.users("tj@example.test"), ["tj@example.test"]);
+        assert_eq!(Kind::Apple.users("tom.s@icloud.com"), ["tom.s", "tom.s@icloud.com"]);
+        assert_eq!(Kind::Google.users("tom@gmail.com"), ["tom@gmail.com"]);
+    }
 
     #[test]
     fn addresses_and_mail_servers_say_who_runs_the_mail() {

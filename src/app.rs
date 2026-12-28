@@ -264,14 +264,8 @@ impl App {
         if self.setup.trying.as_ref().is_some_and(|t| t.run == run) {
             match news {
                 News::Connected => self.signed_in(tx),
-                News::Denied => {
-                    let kind = self.setup.trying.as_ref().map(|t| t.who.kind);
-                    return self.setup_failed(match kind {
-                        Some(Kind::Apple) => "iCloud didn’t accept that. Check the @icloud.com address, and that this is an app-specific password.".into(),
-                        _ => "Gmail didn’t accept that. Check the address, and that this is an app password, not your usual one.".into(),
-                    });
-                }
-                News::Offline(why) => return self.setup_failed(why),
+                News::Denied => self.setup_denied(tx),
+                News::Offline(why) => self.setup_failed(why),
                 _ => {}
             }
             return;

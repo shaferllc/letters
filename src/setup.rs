@@ -27,6 +27,8 @@ pub struct Setup {
     pub email: TextEdit,
     /// The iCloud address to sign in with, when `email` is at a person's own domain.
     pub login: TextEdit,
+    /// Whether to ask for `login`, once Apple has refused the address itself.
+    pub ask_login: bool,
     pub password: TextEdit,
     pub trouble: Option<String>,
     /// Looking up an address or asking Spark.
@@ -52,6 +54,7 @@ impl Default for Setup {
             step: Step::Address,
             email: TextEdit::new(""),
             login: TextEdit::new(""),
+            ask_login: false,
             password: TextEdit::new("").secure(),
             trouble: None,
             busy: false,
@@ -75,7 +78,7 @@ impl Setup {
 
     /// Whether to ask for the iCloud address as well.
     pub fn needs_login(&self) -> bool {
-        self.step == Step::Password(Kind::Apple) && !is_icloud(&self.address())
+        self.ask_login && self.step == Step::Password(Kind::Apple) && !is_icloud(&self.address())
     }
 
     /// Drops whatever was under way.
@@ -83,6 +86,7 @@ impl Setup {
         self.trying = None;
         self.busy = false;
         self.trouble = None;
+        self.ask_login = false;
         self.asked += 1;
         self.password = TextEdit::new("").secure();
     }
@@ -109,6 +113,7 @@ impl App {
         let (kind, login) = (a.kind, a.login.clone());
         self.setup.stop();
         self.setup.email = TextEdit::new(email);
+        self.setup.ask_login = login != email;
         self.setup.login = TextEdit::new(login);
         self.setup.step = Step::Password(kind);
         self.adding = true;
@@ -230,14 +235,12 @@ impl App {
             return;
         }
         let email = self.setup.address();
-        let login = match kind {
-            Kind::Apple if !is_icloud(&email) => self.setup.login.text.trim().to_lowercase(),
-            _ => email.clone(),
-        };
+        let typed = self.setup.login.text.trim().to_lowercase();
+        let login = if self.setup.needs_login() && !typed.is_empty() { typed } else { email.clone() };
         // Google shows app passwords in four groups with spaces between.
         let password: String = self.setup.password.text.split_whitespace().collect();
-        if kind == Kind::Apple && !(is_address(&login) && is_icloud(&login)) {
-            self.setup.trouble = Some("Enter the address that ends in @icloud.com, @me.com or @mac.com.".into());
+        if !is_address(&login) {
+            self.setup.trouble = Some("Enter the whole address, ending in @icloud.com.".into());
             tx.focus("login", false);
         } else if password.is_empty() {
             self.setup.trouble = Some("Paste the app password here.".into());
@@ -254,6 +257,23 @@ impl App {
     pub fn setup_failed(&mut self, why: String) {
         self.setup.trying = None;
         self.setup.trouble = Some(why);
+    }
+
+    /// The service refused the name or the password, and doesn't say which.
+    pub fn setup_denied(&mut self, tx: &mut Tx) {
+        let Some(t) = self.setup.trying.take() else { return };
+        let login = t.who.login;
+        self.setup.trouble = Some(match t.who.kind {
+            Kind::Google => "Gmail didn’t accept that. Check the address, and that this is an app password, not your usual one.".into(),
+            Kind::Apple if is_icloud(&login) => {
+                format!("iCloud didn’t accept that. Check {login}, and that this is an app-specific password.")
+            }
+            Kind::Apple => {
+                self.setup.ask_login = true;
+                tx.focus("login", false);
+                format!("Apple didn’t accept {login} with that password. Add the @icloud.com address on the same account above, and try again.")
+            }
+        });
     }
 
     /// The sign-in worked. Goes on to the next address Spark had, or to the mail.
