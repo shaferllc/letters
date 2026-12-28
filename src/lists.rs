@@ -168,6 +168,21 @@ impl App {
         todo
     }
 
+    /// Archived mail that would have been on the open list had it been there.
+    pub fn older(&self) -> Vec<i64> {
+        let Some(l) = self.lists.iter().find(|l| l.n == self.list_open) else { return Vec::new() };
+        let on = self.store.listed().unwrap_or_default();
+        let kept = self.store.archived().unwrap_or_default();
+        (kept.into_iter()).filter(|(id, a, s)| l.takes(a, s) && !on.contains(&(l.n, *id))).map(|(id, ..)| id).collect()
+    }
+
+    pub fn add_older(&mut self) {
+        for id in self.older() {
+            self.store.put_on_list(self.list_open, id).ok();
+        }
+        self.count_lists();
+    }
+
     pub fn open_list(&mut self, n: i64, tx: &mut Tx) {
         self.turn_to(Page::Tasks, tx);
         self.list_open = n;

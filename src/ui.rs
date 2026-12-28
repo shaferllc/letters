@@ -11,6 +11,7 @@ use rune_kit::{Kit, Menu, ScrollBar};
 use crate::app::{Account, App, Correspondent, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
 use crate::pages;
+use crate::pick::How;
 use crate::provider::Kind;
 use crate::theme::{Theme, font, icons, leaded, theme};
 use crate::welcome::welcome;
@@ -471,7 +472,8 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
 
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let thread = r.thread;
-    let on = app.open == Some(thread);
+    let picked = app.picked.contains(&r.key);
+    let on = picked || (app.open == Some(thread) && !r.group);
     let strong = if r.unread { 650.0 } else { 500.0 };
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
     // Which account it's in only matters when there is more than one listed.
@@ -479,6 +481,8 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
     let group = r.group;
     let (address, threads) = (r.address.clone(), r.threads.clone());
+    let (menu_address, account) = (r.address.clone(), r.account.clone());
+    let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
     let dot = if r.unread { dot.fill(t.accent) } else { dot };
     let e = row()
@@ -521,29 +525,37 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 ),
         )
         .on_press(move |s: &mut App, tx: &mut Tx| {
+            let how = match tx.mods() {
+                m if m.shift => How::Through,
+                m if m.cmd => How::Also,
+                _ => How::Only,
+            };
             tx.blur();
+            s.pick(&key, how, tx);
+            if how != How::Only {
+                return;
+            }
             if group {
                 s.filter(Some(address.clone()), tx);
             } else {
                 s.show(thread, tx);
+                s.anchor = Some(key.clone());
             }
         })
         .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
-            let mut menu = PopupMenu::new().item(PopupItem::new("archive", if group { "Archive All" } else { "Archive" }));
-            if s.is_asleep(thread, now()) {
-                menu = menu.item(PopupItem::new("wake", "Back to the Inbox Now"));
-            } else if !group {
-                menu = menu.submenu("Snooze", pages::snooze_menu());
+            // A row that's part of what's picked stands for all of it. Any other is just itself.
+            let several = s.picked.len() > 1 && s.picked.contains(&menu_key);
+            if !several {
+                s.unpick();
             }
-            let threads = threads.clone();
-            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
-                Some("archive") => s.archive(&threads, tx),
-                Some("wake") => s.snooze(thread, None, tx),
-                Some(at) => s.snooze(thread, at.parse().ok(), tx),
-                None => {}
+            let threads = if several { s.meant() } else { threads.clone() };
+            let menu = if several { several_menu(s, &threads) } else { row_menu(s, &menu_key) };
+            let (address, account) = (menu_address.clone(), account.clone());
+            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
+                pick_for_row(s, &threads, &account, &address, picked, tx);
             });
         });
-    let e = if on && !group { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
+    let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
     if !r.first_bulk {
         return e;
     }
@@ -552,6 +564,99 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .w_full()
         .child(text("Newsletters and alerts").font(font(12.0, 600.0)).color(t.soft).pl(20.0).pt(14.0).pb(6.0))
         .child(e.key(format!("row-{}", r.key)))
+}
+
+fn mark_and_snooze(app: &App, menu: PopupMenu, threads: &[i64]) -> PopupMenu {
+    let of = |seen: bool| app.mail.iter().any(|m| m.seen == seen && threads.contains(&m.thread));
+    let mut menu = menu;
+    if of(false) {
+        menu = menu.item(PopupItem::new("read", "Mark as Read"));
+    }
+    if of(true) {
+        menu = menu.item(PopupItem::new("unread", "Mark as Unread"));
+    }
+    if threads.iter().any(|t| app.is_asleep(*t, now())) {
+        menu.item(PopupItem::new("wake", "Back to the Inbox Now"))
+    } else {
+        menu.submenu("Snooze", pages::snooze_menu())
+    }
+}
+
+fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
+    let menu = PopupMenu::new().item(PopupItem::new("archive", format!("Archive {}", plural(threads.len(), "Conversation"))));
+    mark_and_snooze(app, menu.separator(), threads)
+}
+
+fn row_menu(app: &App, key: &str) -> PopupMenu {
+    let Some(r) = app.rows.iter().find(|r| r.key == key) else { return PopupMenu::new() };
+    let accounts = std::slice::from_ref(&r.account);
+    let here = app.mail.iter().any(|m| m.thread == r.thread);
+    let mut menu = PopupMenu::new();
+    if !r.group {
+        menu = menu
+            .item(PopupItem::new("reply", "Reply"))
+            .item(PopupItem::new("reply-all", "Reply All"))
+            .separator();
+    }
+    if here {
+        menu = menu.item(PopupItem::new("archive", if r.group { "Archive All" } else { "Archive" }));
+        menu = mark_and_snooze(app, menu, &r.threads).separator();
+    } else {
+        menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox")).separator();
+    }
+    menu = menu.submenu(format!("From {}", r.name), sender_menu(app, accounts, &r.address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
+    menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
+    if !r.group {
+        if app.can_leave(r.thread) {
+            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+        }
+        menu = menu.separator().item(PopupItem::new("web", "Open on the Web"));
+    }
+    menu
+}
+
+fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
+    let Some(picked) = picked else { return };
+    let first = threads.first().copied();
+    // These work on the conversation that's open, so it opens first.
+    let mut opened = |s: &mut App, id: &str| {
+        if let Some(t) = first {
+            s.show(t, tx);
+            s.command(id, tx);
+        }
+    };
+    match picked {
+        "reply" | "reply-all" | "to-inbox" | "web" => opened(s, picked),
+        "leave" => opened(s, "unsubscribe"),
+        "archive" => {
+            s.unpick();
+            s.archive(threads, tx);
+        }
+        "read" => s.mark(threads, true),
+        "unread" => s.mark(threads, false),
+        "wake" => s.snooze_all(threads, None, tx),
+        "only" => s.filter(Some(address.into()), tx),
+        "copy" => tx.copy(address),
+        at if at.parse::<i64>().is_ok() => s.snooze_all(threads, at.parse().ok(), tx),
+        other => pick_for_sender(s, &[account.to_string()], address, Some(other), tx),
+    }
+}
+
+/// What to do with everything picked.
+fn several(app: &App, t: &Theme) -> El {
+    let n = app.meant().len();
+    let does = |key: &str, name: &str, strong: bool, id: &'static str| pages::button(t, key, name, strong).on_press(command(id));
+    col().w_full().grow(1.0).center().pb(BAR_H).gap(14.0)
+        .child(text(format!("{} selected", plural(n, "conversation"))).key("several").font(font(18.0, 600.0)).color(t.text))
+        .child(
+            row().gap(8.0)
+                .child(does("archive-picked", "Archive", true, "archive"))
+                .child(pages::button(t, "snooze", "Snooze", false).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx)))
+                .child(does("read-picked", "Mark as Read", false, "read"))
+                .child(does("unread-picked", "Mark as Unread", false, "unread"))
+                .child(does("unpick", "Cancel", false, "unpick")),
+        )
+        .child(text("⌘-click adds one. Shift-click adds everything in between.").font(font(12.5, 400.0)).color(t.soft))
 }
 
 /// A time as a list shows it: the hour today, else the day.
@@ -590,6 +695,9 @@ pub fn clock(t: &LocalTime) -> String {
 
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg);
+    if !app.picked.is_empty() {
+        return main.child(el().w_full().h(BAR_H).window_drag()).child(several(app, t));
+    }
     let Some(last) = app.letters.last() else {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(
             col().w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
@@ -678,10 +786,13 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
 /// Asks how long to put the open conversation off.
 pub fn ask_when(s: &mut App, tx: &mut Tx) {
-    let Some(thread) = s.open.filter(|_| !s.open_is_archived()) else { return };
+    let threads = s.meant();
+    if threads.is_empty() || (s.picked.is_empty() && s.open_is_archived()) {
+        return;
+    }
     tx.popup_menu(pages::snooze_menu(), "snooze", move |s: &mut App, picked, tx| {
         if let Some(at) = picked.and_then(|p| p.parse().ok()) {
-            s.snooze(thread, Some(at), tx);
+            s.snooze_all(&threads, Some(at), tx);
         }
     });
 }

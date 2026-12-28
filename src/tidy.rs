@@ -224,6 +224,12 @@ impl App {
 
     // Unsubscribing
 
+    /// Whether a conversation in the inbox is from a list that says how to stop it.
+    pub fn can_leave(&self, thread: i64) -> bool {
+        let newest = self.mail.iter().find(|m| m.thread == thread);
+        newest.is_some_and(|m| m.bulk && self.store.extra(m.id).leave.is_some())
+    }
+
     /// Stops a mailing list, going by the open message.
     pub fn unsubscribe(&mut self, tx: &mut Tx) {
         let Some(l) = self.letters.last() else { return };

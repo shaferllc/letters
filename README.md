@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.6.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.7.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -75,6 +75,8 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | C | New message |
 | R, A | Reply, reply all |
 | Command-Return | Send |
+| Command-click, Shift-click | Select one more, or everything in between |
+| Shift-Up, Shift-Down, Command-A | Select from the keyboard |
 | E or Delete | Archive |
 | S | Snooze |
 | Z | Call back a message, or undo an archive |

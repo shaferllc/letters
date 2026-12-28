@@ -15,6 +15,7 @@ mod lists;
 mod mcp;
 mod message;
 mod pages;
+mod pick;
 mod provider;
 mod rules;
 mod setup;
@@ -87,7 +88,9 @@ fn menus() -> Vec<MenuItem<App>> {
         MenuItem::separator().menu("Conversation"),
         item!("Conversation", "Archive", "archive", "cmd+e"),
         item!("Conversation", "Undo Archive", "undo-archive", "cmd+shift+z"),
+        item!("Conversation", "Mark as Read", "read", ""),
         item!("Conversation", "Mark as Unread", "unread", "cmd+u"),
+        item!("Conversation", "Select All", "pick-all", ""),
         MenuItem::separator().menu("Conversation"),
         item!("Conversation", "Open on the Web", "web", "cmd+shift+o"),
     ]

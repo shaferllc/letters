@@ -453,6 +453,12 @@ pub fn tasks(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if app.tasks.iter().all(|k| k.done) {
         body = body.child(soft(t, "Nothing left to do. New mail this list is fed by goes here as it comes in."));
     }
+    let older = app.older().len();
+    if older > 0 {
+        body = body.child(row().child(
+            button(t, "add-older", &format!("Add {} From Your Archive", older), app.tasks.is_empty()).on_press(|s: &mut App| s.add_older()),
+        ));
+    }
     let mut did = false;
     for k in &app.tasks {
         if k.done && !did {

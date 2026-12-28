@@ -48,6 +48,10 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
+    ("several", |s| {
+        *s = two();
+        s.picked = s.rows[1..4].iter().map(|r| r.key.clone()).collect();
+    }),
     ("tasks", |s| {
         *s = changes();
         s.page = Page::Tasks;

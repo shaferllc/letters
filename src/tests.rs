@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Status};
 use crate::demo;
+use crate::pick::How;
 use crate::rules::Rule;
 use crate::imap::Imap;
 use crate::provider::{self, Kind};
@@ -1070,4 +1071,76 @@ fn a_checklist_is_suggested_from_a_message_and_fed_by_new_mail() {
     w.sync(&g, PASSWORD);
     assert_eq!(w.rt.state.left_on(1), 2, "a rule archived the mail, and it still got on the list");
     assert_eq!(w.subjects(), ["Plans"]);
+}
+
+#[test]
+fn several_conversations_are_picked_and_dealt_with_together() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("people", tx));
+    let key = |w: &Window, i: usize| w.rt.state.rows[i].key.clone();
+    let (a, c, e) = (key(&w, 1), key(&w, 3), key(&w, 5));
+    w.click(&a);
+    assert!(w.rt.state.picked.is_empty() && w.rt.state.open.is_some());
+    // Shift takes everything from the open one, and Command adds or drops one.
+    w.with(|s, tx| s.pick(&c, How::Through, tx));
+    assert_eq!(w.rt.state.picked.len(), 3);
+    assert!(w.rt.find("several").is_some() && w.rt.state.open.is_none());
+    w.with(|s, tx| s.pick(&e, How::Also, tx));
+    w.with(|s, tx| s.pick(&c, How::Also, tx));
+    let mut picked: Vec<&String> = w.rt.state.picked_rows().map(|r| &r.key).collect();
+    assert_eq!(picked.len(), 3);
+    assert!(picked.pop() == Some(&e));
+    let gone = w.rt.state.meant();
+    w.keys("e");
+    assert!(w.rt.state.picked.is_empty() && w.rt.state.mail.iter().all(|m| !gone.contains(&m.thread)));
+    w.keys("z");
+    assert_eq!(w.rt.state.mail.len(), 13, "one step back for all of them");
+
+    // The keyboard grows and shrinks it.
+    let first = key(&w, 0);
+    w.click(&first);
+    let shift = |w: &mut Window, k: Key| {
+        let mut e = KeyEvent::from(k);
+        e.mods.shift = true;
+        w.rt.key(e);
+        w.frames(2);
+    };
+    shift(&mut w, Key::Down);
+    shift(&mut w, Key::Down);
+    assert_eq!(w.rt.state.picked.len(), 3);
+    shift(&mut w, Key::Up);
+    assert_eq!(w.rt.state.picked.len(), 2);
+    let threads = w.rt.state.meant();
+    w.click("unread-picked");
+    assert!(threads.iter().all(|t| w.rt.state.mail.iter().any(|m| m.thread == *t && !m.seen)));
+    w.cmd('a');
+    assert_eq!(w.rt.state.picked.len(), w.rt.state.rows.len());
+    w.click("read-picked");
+    assert!(w.rt.state.mail.iter().all(|m| m.seen) && w.rt.state.picked.is_empty());
+    w.with(|s, tx| s.pick(&first, How::Also, tx));
+    w.with(|s, tx| s.pick(&a, How::Also, tx));
+    let (threads, at) = (w.rt.state.meant(), crate::app::now() + 900);
+    w.with(|s, tx| s.snooze_all(&threads, Some(at), tx));
+    assert_eq!(w.rt.state.snoozed(), 2);
+    w.with(|s, tx| s.pick(&e, How::Also, tx));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert!(w.rt.state.picked.is_empty());
+}
+
+#[test]
+fn a_new_checklist_can_take_in_archived_mail() {
+    let mut w = Window::open(demo::changes);
+    w.with(|s, tx| {
+        s.store.drop_list(1).unwrap();
+        s.archive(&[1021, 1022, 1023, 1024], tx);
+        s.store.set_list(&crate::lists::List { name: "Late".into(), says: "change request".into(), title: "Listing".into(), ..Default::default() }).unwrap();
+        s.lists = s.store.lists().unwrap();
+        s.feed_lists();
+    });
+    w.click("list-1");
+    assert!(w.rt.state.tasks.is_empty());
+    w.click("add-older");
+    assert_eq!(w.rt.state.left_on(1), 4);
+    assert!(w.rt.find("add-older").is_none());
 }

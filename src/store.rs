@@ -394,6 +394,13 @@ impl Store {
         Ok(())
     }
 
+    /// The id, sender and subject of each message kept here that's out of the inbox.
+    pub fn archived(&self) -> Result<Vec<(i64, String, String)>> {
+        (self.db.prepare("SELECT id, address, subject FROM mail WHERE NOT inbox")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect()
+    }
+
     pub fn lists(&self) -> Result<Vec<List>> {
         let all: Vec<(i64, String)> = (self.db.prepare("SELECT n, what FROM list ORDER BY n")?)
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

@@ -189,6 +189,9 @@ pub struct App {
     pub search: TextEdit,
     /// The search the list was last worked out for.
     listed: String,
+    /// The rows picked, by key, and the one picking began at.
+    pub picked: HashSet<String>,
+    pub anchor: Option<String>,
     pub open: Option<i64>,
     pub letters: Vec<Letter>,
     /// What a wider search found.
@@ -274,6 +277,8 @@ impl App {
             sender: None,
             search: TextEdit::new(""),
             listed: String::new(),
+            picked: HashSet::new(),
+            anchor: None,
             open: None,
             letters: Vec::new(),
             results: Vec::new(),
@@ -731,6 +736,8 @@ impl App {
         rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
         let whole = self.shelf == Shelf::Inbox && self.sender.is_none() && query.is_empty();
         self.rows = if whole && self.people_first { gathered(rows) } else { rows };
+        let keys: HashSet<&String> = self.rows.iter().map(|r| &r.key).collect();
+        self.picked.retain(|k| keys.contains(k));
         let open = self.open.filter(|t| self.pool().iter().any(|m| m.thread == *t));
         if open.is_none() || self.open_ids().len() != self.letters.len() {
             self.open = open;
@@ -788,6 +795,7 @@ impl App {
         self.writing = None;
         self.drafts = self.store.drafts().unwrap_or_default();
         self.page = Page::Read;
+        self.unpick();
         self.open = Some(thread);
         self.load();
         let unread: Vec<i64> = (self.mail.iter())
@@ -855,6 +863,7 @@ impl App {
 
     pub fn filter(&mut self, address: Option<String>, tx: &mut Tx) {
         self.sender = address;
+        self.unpick();
         self.close_reader();
         if self.page != Page::Write {
             self.page = Page::Read;
@@ -901,10 +910,11 @@ impl App {
         ids.len()
     }
 
+    /// Archives what's picked, or the open conversation.
     pub fn archive_open(&mut self, tx: &mut Tx) {
-        if let Some(t) = self.open {
-            self.archive(&[t], tx);
-        }
+        let threads = self.meant();
+        self.unpick();
+        self.archive(&threads, tx);
     }
 
     /// Archives everything listed.
@@ -951,6 +961,10 @@ impl App {
     }
 
     pub fn mark_unread(&mut self) {
+        if !self.picked.is_empty() {
+            let threads = self.meant();
+            return self.mark(&threads, false);
+        }
         let last = self.letters.last().map(|l| l.mail.id);
         self.open = None;
         self.letters.clear();
@@ -994,6 +1008,12 @@ impl App {
         match id {
             "check" => self.check(),
             "archive" => self.archive_open(tx),
+            "read" => {
+                let threads = self.meant();
+                self.mark(&threads, true);
+            }
+            "pick-all" => self.pick_all(tx),
+            "unpick" => self.unpick(),
             "archive-all" => self.archive_listed(tx),
             "undo-archive" => self.undo(tx),
             "unread" => self.mark_unread(),
@@ -1041,8 +1061,12 @@ impl App {
             return false;
         }
         match &e.key {
+            Key::Down if e.mods.shift => self.pick_step(1, tx),
+            Key::Up if e.mods.shift => self.pick_step(-1, tx),
             Key::Down => self.step(1, tx),
             Key::Up => self.step(-1, tx),
+            Key::Command(c) if *c == 'a' => self.pick_all(tx),
+            Key::Escape if !self.picked.is_empty() => self.unpick(),
             Key::Command(c) if *c == 'z' => self.undo(tx),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.archive_open(tx),
