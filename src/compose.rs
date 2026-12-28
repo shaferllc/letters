@@ -40,6 +40,13 @@ pub struct Draft {
     pub trouble: String,
 }
 
+impl Draft {
+    /// Whether nothing has been written. An answer comes with its people and subject filled in.
+    fn is_blank(&self) -> bool {
+        self.body.trim().is_empty() && (!self.answers.is_empty() || (self.to.is_empty() && self.subject.is_empty()))
+    }
+}
+
 /// The draft on screen.
 pub struct Writing {
     pub draft: Draft,
@@ -156,11 +163,8 @@ impl App {
         self.store.setting(&format!("name {account}")).unwrap_or_else(owner)
     }
 
-    fn start_writing(&mut self, mut draft: Draft, focus: &'static str, tx: &mut Tx) {
+    fn start_writing(&mut self, draft: Draft, focus: &'static str, tx: &mut Tx) {
         self.save_writing();
-        if draft.id == 0 {
-            draft.id = self.store.add_draft(&draft).unwrap_or_default();
-        }
         let name = self.my_name(&draft.from);
         self.contacts = self.store.contacts().unwrap_or_default();
         self.writing = Some(Writing::new(draft, name));
@@ -250,7 +254,12 @@ impl App {
         if typed != w.draft || typed.trouble != w.trouble.clone().unwrap_or_default() {
             w.draft = typed;
             w.draft.trouble = w.trouble.clone().unwrap_or_default();
-            self.store.set_draft(&w.draft, None).ok();
+            // One with nothing in it isn't kept until there is.
+            if w.draft.id == 0 && !w.draft.is_blank() {
+                w.draft.id = self.store.add_draft(&w.draft).unwrap_or_default();
+            } else if w.draft.id != 0 {
+                self.store.set_draft(&w.draft, None).ok();
+            }
         }
     }
 
@@ -258,10 +267,8 @@ impl App {
     pub fn stop_writing(&mut self, tx: &mut Tx) {
         self.save_writing();
         let Some(w) = self.writing.take() else { return };
-        let d = &w.draft;
-        let blank = d.body.trim().is_empty() && (!d.answers.is_empty() || (d.to.is_empty() && d.subject.is_empty()));
-        if blank {
-            self.store.drop_draft(d.id).ok();
+        if w.draft.is_blank() {
+            self.store.drop_draft(w.draft.id).ok();
         } else {
             self.say("Saved in Drafts");
         }

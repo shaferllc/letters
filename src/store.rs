@@ -73,6 +73,9 @@ pub struct Edit {
     pub change: Change,
 }
 
+/// Goes up when messages are read differently.
+const READER: &str = "2";
+
 pub struct Store {
     db: Connection,
 }
@@ -205,7 +208,14 @@ impl Store {
             tx.commit()?;
         }
         db.execute_batch(SCHEMA)?;
-        Ok(Self { db })
+        let s = Self { db };
+        // Mail read by an older Letters is fetched and read again, once.
+        if s.setting("reader").as_deref() != Some(READER) {
+            s.db.execute("UPDATE mail SET extra = ''", [])?;
+            s.set_setting("reader", READER)?;
+        }
+        s.db.execute("DELETE FROM draft WHERE due IS NULL AND json_extract(what, '$.body') = '' AND json_extract(what, '$.to') = '' AND json_extract(what, '$.subject') = ''", [])?;
+        Ok(s)
     }
 
     /// The inbox, newest first.

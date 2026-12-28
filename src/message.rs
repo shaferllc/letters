@@ -55,7 +55,7 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
     // The parser makes either from the other, so a message with real HTML is told by its parts.
     let body = match (text, html) {
         (_, Some(h)) if looks_html(&h) && !has_plain(&m) => from_html(&h),
-        (Some(t), _) => clean(&t),
+        (Some(t), _) => plain(&t),
         (None, Some(h)) => from_html(&h),
         _ => String::new(),
     };
@@ -135,12 +135,29 @@ fn automatic(m: &mail_parser::Message<'_>, address: &str) -> bool {
     let name = address.split('@').next().unwrap_or_default().replace(['-', '_', '.'], "");
     // Google Calendar marks people's invitations as automatic, but someone sent them.
     let invited = m.parts().any(|p| p.is_content_type("text", "calendar"));
+    // Help desks send through the same services, but by then someone is talking to someone.
+    let answers = m.in_reply_to().is_some() || m.references().is_some();
     !invited
         && (says("Auto-Submitted", &["auto-generated", "auto-notified"])
             || says("Precedence", &["bulk", "list", "junk"])
+            || (sent_in_bulk(m) && !answers)
+            || ["service", "services", "smtp", "billing", "receipt", "receipts", "orders", "digest", "updates"].contains(&name.as_str())
             || ["noreply", "donotreply", "mailerdaemon", "notification", "alert", "wordpress", "crondaemon", "newsletter"]
                 .iter()
                 .any(|w| name.contains(w)))
+}
+
+/// Whether it carries the marks of the services that send mail for websites and shops.
+fn sent_in_bulk(m: &mail_parser::Message<'_>) -> bool {
+    const MARKS: [&str; 18] = [
+        "Feedback-ID", "X-SES-Outgoing", "X-SG-EID", "X-Mailgun-Sid", "X-Mailgun-Sending-Ip", "X-Mandrill-User",
+        "X-PM-Message-Id", "X-MC-User", "X-MJ-Mid", "X-SFMC-Stack", "X-CSA-Complaints", "X-PHP-Originating-Script",
+        "X-Cron-Env", "X-Campaign", "X-EmailType-Id", "X-Report-Abuse", "X-Entity-Ref-ID", "X-Msg-EID",
+    ];
+    let all = String::from_utf8_lossy(m.root_part().raw_headers()).to_lowercase();
+    let names: Vec<&str> = all.lines().filter_map(|l| l.split_once(':')).map(|(n, _)| n.trim_end()).collect();
+    MARKS.iter().any(|w| names.contains(&w.to_lowercase().as_str()))
+        || header(m, "X-Mailer").is_some_and(|x| x.to_lowercase().contains("phpmailer"))
 }
 
 /// What names a message on a server that has no ids of its own, from its header: its Message-ID,
@@ -158,6 +175,21 @@ pub fn key(header: &[u8]) -> String {
 /// Whether a server can be asked for this key.
 pub fn searchable(key: &str) -> bool {
     !key.starts_with('~') && key.is_ascii()
+}
+
+/// Plain text, for senders who don't quite send that. Some put their HTML where it should be, and
+/// some leave the lines that describe a part at the top of it.
+fn plain(s: &str) -> String {
+    let mut rest = s.trim_start();
+    while let Some((line, more)) = rest.split_once('\n') {
+        if !line.get(..8).is_some_and(|h| h.eq_ignore_ascii_case("content-")) || !line.contains(':') {
+            break;
+        }
+        rest = more.trim_start_matches(['\r', '\n']);
+    }
+    let start: String = rest.trim_start().chars().take(12).collect::<String>().to_lowercase();
+    let tags = ["<!doctype", "<html", "<!--", "<head", "<body", "<table", "<div", "<style", "<p>", "<p "];
+    if tags.iter().any(|t| start.starts_with(t)) { from_html(rest) } else { clean(rest) }
 }
 
 /// Whether the message has a plain version worth reading, not just a stub pointing at the web.
@@ -462,5 +494,16 @@ mod tests {
         let of = |from: &str, more: &str| read(format!("From: {from}\r\n{more}\r\nHi").as_bytes()).unwrap().bulk;
         assert!(of("no-reply@valant.test", "") && of("root@web.test", "Auto-Submitted: auto-generated\r\n"));
         assert!(!of("dana@a.test", "") && !of("dana@a.test", "Auto-Submitted: no\r\n"));
+    }
+
+    #[test]
+    fn mail_from_careless_senders_still_reads() {
+        assert_eq!(plain("<!DOCTYPE html>\n<html><head><style>a{}</style></head><body><p>Hi</p><p>Tom</p></body></html>"), "Hi\n\nTom");
+        assert_eq!(plain("<!--[if gte mso 9]><style acrite=\"true\">.x div { display: block;}</style><![endif]--><table><tr><td>Sale</td></tr></table>").trim(), "Sale");
+        assert_eq!(plain("Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\nToday"), "Today");
+        assert_eq!(plain("a < b\nContent-wise: fine"), "a < b\nContent-wise: fine");
+        let of = |more: &str| read(format!("From: a@shop.test\r\n{more}\r\nHi").as_bytes()).unwrap().bulk;
+        assert!(of("Feedback-ID: 1:2\r\n") && of("X-Mailer: PHPMailer 6\r\n") && of("X-Cron-Env: <SHELL=/bin/sh>\r\n"));
+        assert!(!of("X-SG-EID: abc\r\nIn-Reply-To: <1@me>\r\n") && !of("X-Mailer: Apple Mail\r\n"));
     }
 }

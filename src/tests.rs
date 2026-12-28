@@ -850,7 +850,9 @@ fn a_reply_waits_can_be_called_back_and_goes_only_once() {
         let d = &w.rt.state.writing.as_ref().unwrap().draft;
         assert_eq!((d.to.as_str(), d.from.as_str(), d.subject.as_str()), (demo::GMAIL, demo::GMAIL, "Re: Listing pages for January"));
     }
+    assert!(w.rt.state.store.drafts().unwrap().is_empty(), "an empty one isn't kept");
     w.keys("Hello\nthere");
+    assert_eq!(w.rt.state.store.drafts().unwrap().len(), 1);
     assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Hello\nthere", "keys type here and do nothing else");
     w.with(|s, _| s.writing.as_mut().unwrap().to = rune::TextEdit::new("nobody"));
     w.click("send");
