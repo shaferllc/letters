@@ -1,0 +1,65 @@
+//! A made-up inbox, for tests and for looking at the window without an account.
+
+use rune::credentials::Credentials;
+
+use crate::app::{App, Status, now};
+use crate::message::Parsed;
+use crate::store::Store;
+
+#[cfg(debug_assertions)]
+pub const SCENES: &[(&str, fn(&mut App))] = &[
+    ("welcome", |s| *s = App::with(Store::memory(), Credentials::memory())),
+    ("inbox", |s| *s = inbox()),
+    ("reading", |s| {
+        *s = inbox();
+        s.open = Some(1001);
+        s.letters.clear();
+        s.list();
+    }),
+    ("sender", |s| {
+        *s = inbox();
+        s.sender = Some("deals@stackyard.test".into());
+        s.list();
+        s.say("Archived 4 conversations");
+    }),
+];
+
+type Line = (i64, i64, &'static str, &'static str, &'static str, &'static str, i64, bool, bool);
+
+/// Id, thread, name, address, subject, text, minutes ago, read, mailing list.
+#[rustfmt::skip]
+const MAIL: &[Line] = &[
+    (1, 1001, "Priya Raman", "priya@northfork.test", "Listing pages for January", "Hi Tom,\n\nThe directory templates look great. Two things before we go live:\n\n• The map on the dining page overlaps the filters on small screens.\n• Can the doctors list sort by specialty first?\n\nIf both are quick, let’s ship Thursday. Otherwise next week is fine.\n\nPriya", 26, false, false),
+    (2, 1001, "Tom Shafer", "tom@example.test", "Re: Listing pages for January", "Both are quick. I’ll have them on staging tonight and send a link.\n\nTom", 12, true, false),
+    (3, 1003, "Stackyard Deals", "deals@stackyard.test", "Last chance: 70% off lifetime storage", "Final hours for our biggest sale of the year. Prices go back up at midnight.", 48, false, true),
+    (4, 1004, "Observe", "hello@observe.test", "Daily report: all clear", "Nothing needs a look today. 2,733 checks ran and none failed.", 95, false, true),
+    (5, 1005, "Dana Whitlock", "dana@whitlock.test", "Dinner on the 5th?", "We have a table for six at 7. Bring the good salsa.", 190, true, false),
+    (6, 1006, "Stackyard Deals", "deals@stackyard.test", "Your cart misses you", "Come back and take another 10% off.", 420, false, true),
+    (7, 1007, "Saguaro Vet Clinic", "care@saguarovet.test", "Your order is ready for pickup", "Hi Tom, the prescription is ready at the front desk. We close at 6 today.", 610, false, false),
+    (8, 1008, "Homefinder", "alerts@homefinder.test", "Price cut in Mesa: 3 bed, 2 bath", "A home you may like dropped by $12,000.", 900, false, true),
+    (9, 1009, "Stackyard Deals", "deals@stackyard.test", "Office 2024 for the price of lunch", "One payment, yours for good.", 1500, false, true),
+    (10, 1010, "Homefinder", "alerts@homefinder.test", "4 new homes match your search", "New listings in Gilbert and Chandler.", 2100, true, true),
+    (11, 1011, "GitHub", "noreply@github.test", "[letters] Your weekly security digest", "No open alerts in 14 repositories.", 2900, true, true),
+    (12, 1012, "Stackyard Deals", "deals@stackyard.test", "Doorbusters start now", "While supplies last.", 4300, false, true),
+    (13, 1013, "City Water", "billing@citywater.test", "Your December bill is available", "Amount due: $64.12 by January 14.", 5900, true, false),
+];
+
+pub fn inbox() -> App {
+    let store = Store::memory();
+    store.set_setting("account", "tom@example.test").unwrap();
+    for (id, thread, name, address, subject, body, ago, seen, bulk) in MAIL {
+        let m = Parsed {
+            name: (*name).into(),
+            address: (*address).into(),
+            to: "tom@example.test".into(),
+            subject: (*subject).into(),
+            body: (*body).into(),
+            attachments: if *id == 1 { vec!["dining-page.png".into()] } else { Vec::new() },
+            bulk: *bulk,
+        };
+        store.add(*id, *thread, now() - ago * 60, *seen, &m).unwrap();
+    }
+    let mut app = App::with(store, Credentials::memory());
+    app.status = Status::Checked(now());
+    app
+}

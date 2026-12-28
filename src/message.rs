@@ -1,0 +1,334 @@
+//! Reads messages into what Letters shows. HTML becomes plain text, so nothing in a message can
+//! run, load a picture or tell its sender it was opened.
+
+use mail_parser::MessageParser;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parsed {
+    pub name: String,
+    pub address: String,
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    pub attachments: Vec<String>,
+    /// Whether it came from a mailing list, going by its headers.
+    pub bulk: bool,
+}
+
+pub fn read(raw: &[u8]) -> Option<Parsed> {
+    let m = MessageParser::default().parse(raw)?;
+    let from = m.from().and_then(|a| a.first());
+    let address = from.and_then(|f| f.address()).unwrap_or_default().trim().to_lowercase();
+    let name = from.and_then(|f| f.name()).map(tidy).filter(|n| !n.is_empty());
+    let to = m.to().and_then(|a| a.first());
+    let html = m.body_html(0);
+    let text = m.body_text(0);
+    // The parser makes either from the other, so a message with real HTML is told by its parts.
+    let body = match (text, html) {
+        (_, Some(h)) if looks_html(&h) && !has_plain(&m) => from_html(&h),
+        (Some(t), _) => clean(&t),
+        (None, Some(h)) => from_html(&h),
+        _ => String::new(),
+    };
+    Some(Parsed {
+        name: name.unwrap_or_else(|| address.clone()),
+        to: to.and_then(|t| t.address()).unwrap_or_default().to_lowercase(),
+        subject: m.subject().map(tidy).unwrap_or_default(),
+        body,
+        attachments: m.attachments().filter_map(|a| a.attachment_name().map(tidy)).collect(),
+        bulk: m.list_unsubscribe().is_some(),
+        address,
+    })
+}
+
+/// Whether the message has a plain version worth reading, not just a stub pointing at the web.
+fn has_plain(m: &mail_parser::Message<'_>) -> bool {
+    let plain = m.text_body().next().is_some_and(|p| p.is_content_type("text", "plain"));
+    plain && m.body_text(0).is_some_and(|t| t.trim().len() > 200)
+}
+
+fn looks_html(s: &str) -> bool {
+    s.contains("</") || s.contains("/>") || s.contains("<br")
+}
+
+/// One line, with runs of space closed up and invisible padding gone.
+pub fn tidy(s: &str) -> String {
+    let s: String = s.chars().filter(|c| !hidden(*c)).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Characters newsletters pad previews with, and ones that reorder text to disguise it.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
+        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        || (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+}
+
+/// Text with at most one blank line in a row.
+fn clean(s: &str) -> String {
+    let mut out = String::new();
+    let mut blank = 0;
+    for line in s.lines() {
+        let line: String = line.chars().filter(|c| !hidden(*c)).collect();
+        let line = line.trim_end().replace(['\t', '\u{a0}'], " ");
+        if line.trim().is_empty() {
+            blank += 1;
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if blank > 0 { "\n\n" } else { "\n" });
+        }
+        blank = 0;
+        out.push_str(&line);
+    }
+    out
+}
+
+/// The first words of a body, for the list.
+pub fn snippet(body: &str) -> String {
+    let start: String = body.chars().take(600).collect();
+    let words = start.split_whitespace().filter(|w| !w.starts_with("http") && !w.starts_with("(http"));
+    let s = words.collect::<Vec<_>>().join(" ");
+    s.chars().take(160).collect()
+}
+
+/// The words in some HTML, laid out in lines and paragraphs.
+pub fn from_html(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    // Inside an element whose contents aren't words.
+    let mut skip: Option<String> = None;
+    // Whether the last thing was a line break, so that two make a blank line.
+    let mut broke = false;
+    while let Some(i) = rest.find('<') {
+        let (words, tag_on) = rest.split_at(i);
+        if skip.is_none() {
+            push_words(&mut out, words);
+            broke &= words.trim().is_empty();
+        }
+        if let Some(comment) = tag_on.strip_prefix("<!--") {
+            rest = comment.find("-->").map_or("", |e| &comment[e + 3..]);
+            continue;
+        }
+        let Some(end) = tag_end(tag_on) else {
+            rest = "";
+            break;
+        };
+        let tag = &tag_on[1..end];
+        rest = &tag_on[end + 1..];
+        let closing = tag.starts_with('/');
+        let name: String = (tag.trim_start_matches('/').chars())
+            .take_while(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if name.is_empty() && !tag.starts_with(['!', '/', '?']) {
+            // A bare "<" in the text, as in "a < b".
+            if skip.is_none() {
+                push_words(&mut out, "<");
+            }
+            rest = &tag_on[1..];
+            continue;
+        }
+        if let Some(s) = &skip {
+            if closing && *s == name {
+                skip = None;
+            }
+            continue;
+        }
+        match name.as_str() {
+            "script" | "style" | "head" | "title" | "template" | "svg" if !closing => {
+                if !tag.ends_with('/') {
+                    skip = Some(name);
+                }
+            }
+            "br" => {
+                line(&mut out);
+                if !out.is_empty() && !out.ends_with("\n\n") && broke {
+                    out.push('\n');
+                }
+                broke = true;
+                continue;
+            }
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "table" | "ul" | "ol"
+            | "hr" | "section" | "article" => paragraph(&mut out),
+            "li" if !closing => {
+                line(&mut out);
+                out.push_str("•\u{a0}");
+            }
+            "div" | "tr" | "li" | "pre" | "header" | "footer" | "center" => line(&mut out),
+            "td" | "th" if closing => {
+                if !out.is_empty() && !out.ends_with([' ', '\n']) {
+                    out.push(' ');
+                }
+            }
+            _ => {}
+        }
+        broke = false;
+    }
+    if skip.is_none() {
+        push_words(&mut out, rest);
+    }
+    let lines: Vec<&str> = (out.lines().map(str::trim))
+        .filter(|l| *l != "•")
+        .collect();
+    clean(&lines.join("\n").replace("•\u{a0}", "• "))
+}
+
+/// Where a tag closes, minding `>` inside quoted attributes.
+fn tag_end(s: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut value = false;
+    for (i, c) in s.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            // A stray apostrophe outside a value opens nothing.
+            (None, '"' | '\'') if value => quote = Some(c),
+            (None, '>') => return Some(i),
+            _ => {}
+        }
+        value = c == '=' || (value && c.is_whitespace());
+    }
+    // An unclosed quote: take the first end there is.
+    s.find('>')
+}
+
+fn line(out: &mut String) {
+    while out.ends_with(' ') {
+        out.pop();
+    }
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+}
+
+fn paragraph(out: &mut String) {
+    line(out);
+    if !out.is_empty() && !out.ends_with("\n\n") {
+        out.push('\n');
+    }
+}
+
+fn push_words(out: &mut String, s: &str) {
+    let s = unescape(s);
+    let mut gap = s.starts_with(char::is_whitespace);
+    for word in s.split_whitespace() {
+        if gap && !out.is_empty() && !out.ends_with([' ', '\n', '\u{a0}']) {
+            out.push(' ');
+        }
+        out.push_str(word);
+        gap = true;
+    }
+    if s.ends_with(char::is_whitespace) && !out.is_empty() && !out.ends_with([' ', '\n', '\u{a0}']) {
+        out.push(' ');
+    }
+}
+
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let end = rest.char_indices().take(12).find(|(_, c)| *c == ';').map(|(e, _)| e);
+        let Some((e, c)) = end.and_then(|e| Some((e, entity(&rest[1..e])?))) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        out.push(c);
+        rest = &rest[e + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn entity(name: &str) -> Option<char> {
+    if let Some(n) = name.strip_prefix('#') {
+        let n = match n.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+            None => n.parse().ok()?,
+        };
+        return char::from_u32(n);
+    }
+    Some(match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" | "ensp" | "emsp" | "thinsp" => ' ',
+        "zwnj" => '\u{200c}',
+        "zwj" => '\u{200d}',
+        "shy" => '\u{ad}',
+        "copy" => '©',
+        "reg" => '®',
+        "trade" => '™',
+        "hellip" => '…',
+        "mdash" => '—',
+        "ndash" => '–',
+        "lsquo" => '‘',
+        "rsquo" => '’',
+        "ldquo" => '“',
+        "rdquo" => '”',
+        "bull" => '•',
+        "middot" => '·',
+        "rarr" => '→',
+        "larr" => '←',
+        "eacute" => 'é',
+        "euro" => '€',
+        "pound" => '£',
+        "times" => '×',
+        "deg" => '°',
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_reads_as_paragraphs_without_its_scripts_styles_or_trackers() {
+        let html = r#"<html><head><title>no</title><style>p{color:red}</style></head><body>
+            <!-- hidden > --><div>Hello&nbsp;<b>Tom</b>,</div><p>Your order   shipped &amp; is <a href="https://x.test/?a=1>2">on its way</a>.</p>
+            <ul><li>One</li><li>Two</li></ul><script>alert('<p>')</script>
+            <img src="https://t.test/open.gif" alt="x">3 < 4<br>Bye&#8217;s &unknown; it's</body></html>"#;
+        assert_eq!(
+            from_html(html),
+            "Hello Tom,\n\nYour order shipped & is on its way.\n\n• One\n• Two\n\n3 < 4\nBye’s &unknown; it's"
+        );
+    }
+
+    #[test]
+    fn two_line_breaks_leave_a_blank_line() {
+        assert_eq!(from_html("a<br><br/>b<br>c<br> <br>d"), "a\n\nb\nc\n\nd");
+        assert_eq!(from_html("<div>a</div><div>b</div>"), "a\nb");
+    }
+
+    #[test]
+    fn broken_html_never_panics() {
+        for s in ["<", "<p", "&", "&#xffffffff;", "<a href='", "<style>x", "é<é>é&é;", "</", "<!--", "<b '>x"] {
+            from_html(s);
+        }
+    }
+
+    #[test]
+    fn a_message_reads_with_its_encodings_undone() {
+        let raw = "From: =?utf-8?q?Caf=C3=A9_Zo=C3=AB?= <News@Zoe.test>\r\nTo: tom@example.test\r\n\
+            Subject: =?utf-8?b?SGVsbG8g4piV?=\r\nList-Unsubscribe: <https://zoe.test/u>\r\n\
+            Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+            <p>Fresh=20beans =E2=80=94 today</p><p>&zwnj;&nbsp;&zwnj;</p>";
+        let m = read(raw.as_bytes()).unwrap();
+        assert_eq!((m.name.as_str(), m.address.as_str()), ("Café Zoë", "news@zoe.test"));
+        assert_eq!(m.subject, "Hello ☕");
+        assert_eq!(m.body, "Fresh beans — today");
+        assert!(m.bulk);
+    }
+
+    #[test]
+    fn snippets_skip_links_and_padding() {
+        assert_eq!(snippet("Hi\n\nhttps://a.test/x see  this"), "Hi see this");
+        assert_eq!(tidy("a\u{200c}\u{34f} \n b"), "a b");
+    }
+}
