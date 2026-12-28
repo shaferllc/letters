@@ -164,7 +164,7 @@ mod tests {
         let server = std::thread::spawn(move || {
             let mut r = BufReader::new(there);
             let (mut heard, mut data) = (String::new(), false);
-            r.get_mut().write_all(b"220 hi\r\n").unwrap();
+            r.get_mut().write_all(b"220 hi\r\n").ok();
             let mut answers = answers.iter();
             let mut line = String::new();
             while r.read_line(&mut line).is_ok_and(|n| n > 0) {
@@ -172,7 +172,10 @@ mod tests {
                 if !data || line == ".\r\n" {
                     data = line == "DATA\r\n";
                     let Some(a) = answers.next() else { break };
-                    r.get_mut().write_all(format!("{a}\r\n").as_bytes()).unwrap();
+                    // Letters may have hung up already, which is fine.
+                    if r.get_mut().write_all(format!("{a}\r\n").as_bytes()).is_err() {
+                        break;
+                    }
                 }
                 line.clear();
             }
