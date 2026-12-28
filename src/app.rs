@@ -11,6 +11,7 @@ use rune::{AppHandle, Key, KeyEvent, PopupMenuRequest, TextEdit, Tx};
 
 use crate::brief::Brief;
 use crate::compose::{Draft, Writing};
+use crate::lists::{List, ListForm, Task};
 use crate::message::Extra;
 use crate::provider::{Kind, domain};
 use crate::rules::Rule;
@@ -46,6 +47,8 @@ pub enum Page {
     Rules,
     Rule,
     Brief,
+    Tasks,
+    ListForm,
 }
 
 /// What a notice offers to take back.
@@ -153,6 +156,14 @@ pub struct App {
     pub senders: Vec<Correspondent>,
     pub rules: Vec<Rule>,
     pub rule: RuleForm,
+    pub lists: Vec<List>,
+    /// The list on screen, what's on it, and which of those are unfolded.
+    pub list_open: i64,
+    pub tasks: Vec<Task>,
+    pub unfolded: HashSet<i64>,
+    /// How many are left on each list.
+    pub left: Vec<(i64, usize)>,
+    pub list_form: ListForm,
     /// Conversations put off, and until when.
     pub asleep: HashMap<i64, i64>,
     /// Senders whose mail makes a notification.
@@ -228,6 +239,12 @@ impl App {
         let mut app = Self {
             rules: store.rules().unwrap_or_default(),
             rule: RuleForm::default(),
+            lists: store.lists().unwrap_or_default(),
+            list_open: 0,
+            tasks: Vec::new(),
+            unfolded: HashSet::new(),
+            left: Vec::new(),
+            list_form: ListForm::default(),
             asleep: store.asleep().unwrap_or_default(),
             watched: store.watched().unwrap_or_default(),
             shelf: Shelf::Inbox,
@@ -266,6 +283,7 @@ impl App {
             menu: None,
         };
         app.refresh();
+        app.feed_lists();
         app
     }
 
@@ -485,6 +503,8 @@ impl App {
         self.asleep = self.store.asleep().unwrap_or_default();
         let new: Vec<&Arrived> = arrived.iter().filter(|a| !before.contains_key(&a.entry.id)).collect();
         let ids: Vec<i64> = new.iter().map(|a| a.entry.id).collect();
+        // Before the rules, which may archive it.
+        self.feed_lists();
         self.apply_rules(email, &ids, now());
         self.refresh();
         for a in new {
@@ -988,6 +1008,7 @@ impl App {
             "drafts" => self.turn_to(Page::Drafts, tx),
             "rules" => self.turn_to(Page::Rules, tx),
             "new-rule" => self.edit_rule(Rule::default(), tx),
+            "new-list" => self.edit_list(List::default(), tx),
             "brief" => self.turn_to(Page::Brief, tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),

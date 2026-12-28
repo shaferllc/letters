@@ -8,9 +8,10 @@ use crate::app::{App, Status, now};
 use crate::imap::Entry;
 use crate::event;
 use crate::message::{Extra, Leave, Parsed};
+use crate::lists::List;
 use crate::provider::Kind;
 #[cfg(debug_assertions)]
-use crate::{app::Page, brief::{Brief, Item}, compose::{Draft, Writing}, rules::Rule, setup::Step};
+use crate::{app::Page, brief::{Brief, Item}, compose::{Draft, Writing}, lists::ListForm, rules::Rule, setup::Step};
 use crate::store::Store;
 
 #[cfg(debug_assertions)]
@@ -46,6 +47,23 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         let d = Draft { id: 1, ..s.answer(&s.letters[0], true, "Both are done and on staging.\n\nThe doctors list sorts by specialty now.") };
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
+    }),
+    ("tasks", |s| {
+        *s = changes();
+        s.page = Page::Tasks;
+        s.list_open = 1;
+        s.feed_lists();
+        let first = s.tasks[0].ids[0];
+        s.unfolded.insert(first);
+    }),
+    ("list-form", |s| {
+        *s = changes();
+        let l = &s.lists[0];
+        s.list_form = ListForm {
+            name: TextEdit::new(l.name.clone()), address: TextEdit::new(l.address.clone()), says: TextEdit::new(l.says.clone()),
+            title: l.title.clone(), shown: l.shown.clone(), ..ListForm::default()
+        };
+        s.page = Page::ListForm;
     }),
     ("rules", |s| {
         *s = two();
@@ -169,4 +187,23 @@ pub fn inbox() -> App {
 
 pub fn two() -> App {
     filled(&[(GMAIL, Kind::Google), (ICLOUD, Kind::Apple)])
+}
+
+/// An inbox with requests from a website's form, and a list fed by them.
+pub fn changes() -> App {
+    let mut app = two();
+    for (n, listing, what) in [(21, "Outbound Sedona", "City Guide"), (22, "Bang Auto Glass", "City Guide"), (23, "Desert Law Group", "Lawyers"), (24, "Bang Auto Glass", "City Guide")] {
+        let body = format!("From: Jo Reyes <jo@site.test> (staff)\nDirectory: {what}\nListing: {listing}\n\nChanges asked for:\nCity: \"\" → \"Sedona\"\nPhone: \"\" → \"(602) 555-0142\"\n\nNote: Please use the new logo.\n\nApprove or reject: https://site.test/requests#{n}");
+        let m = Parsed { name: "WordPress".into(), address: "wp@site.test".into(), subject: format!("[Magazine] {what} change request: {listing}"), body, bulk: true, ..Parsed::default() };
+        let e = Entry { uid: 0, id: n, key: n.to_string(), thread: 1000 + n, link: String::new(), seen: false };
+        app.store.add(GMAIL, &e, now() - n * 7000, &m, true).unwrap();
+    }
+    app.store.set_list(&List {
+        name: "Listing changes".into(), address: "wp@site.test".into(), says: "change request".into(),
+        title: "Listing".into(), shown: vec!["Directory".into(), "From".into()], ..List::default()
+    }).unwrap();
+    app.lists = app.store.lists().unwrap();
+    app.refresh();
+    app.feed_lists();
+    app
 }

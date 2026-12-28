@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 
 use crate::compose::Draft;
 use crate::imap::Entry;
+use crate::lists::List;
 use crate::message::{Extra, Parsed, snippet};
 use crate::rules::Rule;
 use crate::provider::{self, Kind};
@@ -95,6 +96,8 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS asleep (thread INTEGER PRIMARY KEY, until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS watched (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS draft (id INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER, changed INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS list (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS item (list INTEGER NOT NULL, id INTEGER NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (list, id));
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -391,6 +394,54 @@ impl Store {
         Ok(())
     }
 
+    pub fn lists(&self) -> Result<Vec<List>> {
+        let all: Vec<(i64, String)> = (self.db.prepare("SELECT n, what FROM list ORDER BY n")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(n, w)| Some(List { n, ..serde_json::from_str(&w).ok()? })).collect())
+    }
+
+    /// Adds a list, or changes the one with its number, and returns that.
+    pub fn set_list(&self, l: &List) -> Result<i64> {
+        if l.n == 0 {
+            self.db.execute("INSERT INTO list (what) VALUES (?)", [json(l)])?;
+            return Ok(self.db.last_insert_rowid());
+        }
+        self.db.execute("UPDATE list SET what = ? WHERE n = ?", params![json(l), l.n])?;
+        Ok(l.n)
+    }
+
+    pub fn drop_list(&self, n: i64) -> Result<()> {
+        self.db.execute("DELETE FROM item WHERE list = ?", [n])?;
+        self.db.execute("DELETE FROM list WHERE n = ?", [n])?;
+        Ok(())
+    }
+
+    /// Every list and message that go together, whether done, taken off or neither.
+    pub fn listed(&self) -> Result<std::collections::HashSet<(i64, i64)>> {
+        (self.db.prepare("SELECT list, id FROM item")?).query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn put_on_list(&self, n: i64, id: i64) -> Result<()> {
+        self.db.prepare_cached("INSERT OR IGNORE INTO item VALUES (?, ?, 0)")?.execute([n, id])?;
+        Ok(())
+    }
+
+    /// A list's messages, and when each was done, or 0.
+    pub fn on_list(&self, n: i64) -> Result<Vec<(i64, i64)>> {
+        (self.db.prepare("SELECT id, done FROM item WHERE list = ? AND done >= 0")?)
+            .query_map([n], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+
+    /// Notes when something was done, 0 for not yet, or -1 for taken off.
+    pub fn tick(&self, n: i64, ids: &[i64], done: i64) -> Result<()> {
+        for id in ids {
+            self.db.prepare_cached("UPDATE item SET done = ? WHERE list = ? AND id = ?")?.execute([done, n, *id])?;
+        }
+        Ok(())
+    }
+
     /// Messages someone put back, which rules leave alone from then on.
     pub fn spared(&self) -> Result<std::collections::HashSet<i64>> {
         (self.db.prepare("SELECT id FROM spared")?).query_map([], |r| r.get(0))?.collect()
@@ -504,6 +555,7 @@ impl Store {
         self.together(|s| {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM mail WHERE account = ?",
                 "DELETE FROM rule WHERE json_extract(what, '$.account') = ?",
                 "DELETE FROM draft WHERE json_extract(what, '$.from') = ?",

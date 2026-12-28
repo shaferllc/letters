@@ -1,12 +1,14 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.5.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.6.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
 - **People first:** mail from people on top, then newsletters and alerts with each sender on one line.
 - **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
 - **Rules** that archive by sender, by words, or after some days, for one account.
+- **Checklists** made from mail that comes in the same shape each time, such as a website's forms or alerts. Each
+  message is an item with its details and links, and ticking it archives the mail.
 - **Snooze** a conversation until a time. It stays in the inbox on your other devices.
 - **Unsubscribe** from lists that offer it, and archive what they sent.
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
@@ -98,6 +100,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/app.rs` | State, and everything you can do |
 | `src/setup.rs`, `src/welcome.rs` | Adding an account |
 | `src/tidy.rs`, `src/rules.rs` | Rules, snoozing and unsubscribing |
+| `src/lists.rs` | Checklists |
 | `src/compose.rs`, `src/smtp.rs` | Writing and sending |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |

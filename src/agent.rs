@@ -80,6 +80,13 @@ pub fn tools() -> Vec<Value> {
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false},
         }),
         json!({
+            "name": "list_checklists",
+            "title": "Read checklists",
+            "description": "The checklists made from mail, with what's left to do on each.",
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
             "name": "snooze",
             "title": "Snooze a conversation",
             "description": "Hides a message's conversation in Letters until a time. It stays in the inbox elsewhere.",
@@ -192,6 +199,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             app.say("An agent left you a draft");
             Ok(json!({"drafted": true, "to": draft.to, "subject": draft.subject, "sent": false}))
         }
+        "list_checklists" => Ok(json!({"checklists": app.lists.iter().map(|l| app.list_told(l)).collect::<Vec<_>>()})),
         "snooze" => {
             let id = id(&args["id"])?;
             let until = args["until"].as_i64().filter(|t| *t > now()).ok_or("`until` must be a time in the future.")?;

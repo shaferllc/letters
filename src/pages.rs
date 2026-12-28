@@ -5,6 +5,7 @@ use rune_kit::{Kit, ScrollBar};
 
 use crate::app::{App, now};
 use crate::brief::Item;
+use crate::lists::{SUBJECT, Task};
 use crate::rules::Rule;
 use crate::theme::{Theme, font, icons, leaded};
 use crate::ui::{BAR_H, moment};
@@ -438,3 +439,159 @@ pub fn rule_for(account: &str, address: &str) -> Rule {
     Rule::from(account, address)
 }
 
+
+// Checklists
+
+pub fn tasks(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let Some(list) = app.lists.iter().find(|l| l.n == app.list_open) else { return el().grow(1.0) };
+    let (edit, n) = (list.clone(), list.n);
+    let bar = row()
+        .child(heading(t, &list.name))
+        .child(text(format!("{} left", app.left_on(n))).font(font(13.0, 400.0)).color(t.soft).grow(1.0))
+        .child(button(t, "edit-list", "Change List", false).on_press(move |s: &mut App, tx: &mut Tx| s.edit_list(edit.clone(), tx)));
+    let mut body = col().gap(8.0);
+    if app.tasks.iter().all(|k| k.done) {
+        body = body.child(soft(t, "Nothing left to do. New mail this list is fed by goes here as it comes in."));
+    }
+    let mut did = false;
+    for k in &app.tasks {
+        if k.done && !did {
+            did = true;
+            body = body.child(text("Done").font(font(13.0, 700.0)).color(t.text).mt(18.0));
+        }
+        body = body.child(task(app, t, k));
+    }
+    page(t, kit, hair, bar, body)
+}
+
+fn task(app: &App, t: &Theme, k: &Task) -> El {
+    let id = k.ids[0];
+    let (ids, off, done) = (k.ids.clone(), k.ids.clone(), k.done);
+    let open = app.unfolded.contains(&id);
+    let tick = el()
+        .size(20.0, 20.0)
+        .center()
+        .radius(6.0)
+        .fill(if done { t.accent } else { t.faint.alpha(0.35) })
+        .children(done.then(|| icon(&icons::TICK, 15.0).color(t.on_accent)));
+    let tick = el()
+        .key(format!("tick-{id}"))
+        .role("checkbox")
+        .label(format!("{}{}", if done { "Done: " } else { "" }, k.title))
+        .focusable(true)
+        .size(28.0, 28.0)
+        .center()
+        .child(tick)
+        .on_press(move |s: &mut App| s.tick(&ids, !done));
+    let mut about: Vec<String> = k.shown.iter().map(|(_, v)| v.replace('\n', ", ")).collect();
+    about.push(crate::ui::when(k.received));
+    about.extend(App::times(k));
+    if k.away {
+        about.push("already archived".into());
+    }
+    let mut lines = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(k.title.clone()).font(font(14.0, 600.0)).color(if done { t.soft } else { t.text }).truncate().w_full())
+        .child(text(about.join(" · ")).font(font(12.5, 400.0)).color(t.soft).truncate().w_full());
+    if open {
+        for (label, value) in k.shown.iter().chain(&k.more) {
+            lines = lines
+                .child(text(label.clone()).font(font(12.0, 600.0)).color(t.soft).mt(8.0))
+                .child(text(value.clone()).font(leaded(13.0, 400.0, 20.0)).color(t.text).wrap().selectable(true).w_full());
+        }
+        let mut buttons = row().w_full().gap(8.0).mt(12.0).wrap();
+        for (i, (label, url)) in k.links.iter().enumerate() {
+            let url = url.clone();
+            buttons = buttons.child(button(t, &format!("task-link-{id}-{i}"), label, i == 0).help(url.clone()).on_press(
+                move |_: &mut App, tx: &mut Tx| {
+                    tx.open_url(&url).ok();
+                },
+            ));
+        }
+        buttons = buttons.child(
+            button(t, &format!("task-mail-{id}"), "Open Email", k.links.is_empty()).on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx)),
+        );
+        if !done {
+            buttons = buttons.child(button(t, &format!("task-off-{id}"), "Not a Task", false).on_press(move |s: &mut App| s.off_list(&off)));
+        }
+        lines = lines.child(buttons);
+    }
+    let fold = lines
+        .key(format!("task-{id}"))
+        .role("button")
+        .label(format!("{}, {}", k.title, if open { "hide details" } else { "show details" }))
+        .focusable(true)
+        .on_press(move |s: &mut App| {
+            if !s.unfolded.remove(&id) {
+                s.unfolded.insert(id);
+            }
+        });
+    row().w_full().px(10.0).py(10.0).gap(8.0).radius(8.0).fill(t.field).child(tick).child(fold)
+}
+
+pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let f = &app.list_form;
+    let n = f.n;
+    let mut bar = row().child(heading(t, if n == 0 { "New Checklist" } else { "Change Checklist" }).grow(1.0));
+    if n != 0 {
+        bar = bar.child(button(t, "drop-list", "Remove List", false).on_press(move |s: &mut App, tx: &mut Tx| s.drop_list(n, tx)));
+    }
+    bar = bar
+        .child(button(t, "cancel-list", "Cancel", false).on_press(move |s: &mut App, tx: &mut Tx| {
+            if n == 0 { s.turn_to(crate::app::Page::Read, tx) } else { s.open_list(n, tx) }
+        }))
+        .child(button(t, "save-list", "Save", true).on_press(|s: &mut App, tx: &mut Tx| s.save_list(tx)));
+    let boxed = |inside: El| row().w_full().h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(inside);
+    let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(12.0);
+    let (fed, labels) = app.list_sample();
+    let asked = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
+    let mut body = col()
+        .gap(6.0)
+        .child(label("Name"))
+        .child(boxed(field(t, "list-name", "Name", "Such as: Listing changes", &f.name, |s| &mut s.list_form.name, "list-from")))
+        .child(label("Fed by mail from"))
+        .child(boxed(field(t, "list-from", "Sender’s address", "Anyone", &f.address, |s| &mut s.list_form.address, "list-says")))
+        .child(label("With a subject that says any of"))
+        .child(boxed(field(t, "list-says", "Words in the subject", "Anything. Separate words with commas", &f.says, |s| &mut s.list_form.says, "list-name")));
+    if asked {
+        body = body.child(soft(t, match fed {
+            0 => "Nothing in your inbox matches this right now.".to_string(),
+            n => format!("Starts with {} from your inbox.", crate::app::plural(n, "message")),
+        }).mt(8.0));
+    }
+    if fed > 0 {
+        body = body.child(label("Name each item by its")).child(row().w_full().gap(8.0).wrap().children(
+            [SUBJECT].into_iter().chain(labels.iter().map(|(l, _)| l.as_str())).map(|l| {
+                let pick = l.to_string();
+                chip(t, format!("title-{l}"), l, f.title == l).on_press(move |s: &mut App| {
+                    s.list_form.title.clone_from(&pick);
+                    s.list_form.shown.retain(|x| *x != pick);
+                })
+            }),
+        ));
+        let others: Vec<&(String, String)> = labels.iter().filter(|(l, _)| *l != f.title).collect();
+        if !others.is_empty() {
+            body = body.child(label("And show its")).child(row().w_full().gap(8.0).wrap().children(others.into_iter().map(|(l, _)| {
+                let pick = l.clone();
+                chip(t, format!("show-{l}"), l, f.shown.contains(l)).role("checkbox").on_press(move |s: &mut App| {
+                    if s.list_form.shown.contains(&pick) {
+                        s.list_form.shown.retain(|x| *x != pick);
+                    } else {
+                        s.list_form.shown.push(pick.clone());
+                    }
+                })
+            }))).child(soft(t, "Everything else the message says is there when you open an item."));
+        }
+    }
+    body = body
+        .child(label("When two items have the same name"))
+        .child(row().w_full().gap(8.0)
+            .child(chip(t, "apart".into(), "Keep both", !f.together).on_press(|s: &mut App| s.list_form.together = false))
+            .child(chip(t, "together".into(), "Count them as one", f.together).on_press(|s: &mut App| s.list_form.together = true)))
+        .children(f.trouble.as_ref().map(|e| {
+            text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
+        }));
+    page(t, kit, hair, bar, body)
+}

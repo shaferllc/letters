@@ -611,7 +611,7 @@ fn an_agent_can_look_and_archive_but_not_delete_or_send() {
     assert!(ask("read_message", json!({"id": "99"})).is_err());
     assert!(ask("archive", json!({"ids": [1]})).is_err());
     let names: Vec<String> = crate::agent::tools().iter().map(|t| t["name"].as_str().unwrap().into()).collect();
-    assert_eq!(names, ["list_senders", "list_messages", "read_message", "archive", "unarchive", "draft", "snooze"]);
+    assert_eq!(names, ["list_senders", "list_messages", "read_message", "archive", "unarchive", "draft", "list_checklists", "snooze"]);
 }
 
 #[test]
@@ -1014,4 +1014,60 @@ fn a_brief_shows_claude_only_recent_mail_and_points_only_at_mail_here() {
     assert_eq!((b.answer.len(), b.archive.len()), (1, 1));
     w.click("brief-Waiting for you-0");
     assert_eq!(w.rt.state.open, Some(1001));
+}
+
+#[test]
+fn a_checklist_keeps_what_mail_asks_for_until_it_is_ticked() {
+    let mut w = Window::open(demo::changes);
+    w.click("list-1");
+    assert_eq!(w.rt.state.tasks.len(), 4);
+    let t = &w.rt.state.tasks[0];
+    assert_eq!((t.title.as_str(), t.shown[0].1.as_str(), t.links.len()), ("Outbound Sedona", "City Guide", 1));
+    assert!(t.more.iter().any(|(l, v)| l == "Changes asked for" && v.contains("Sedona")));
+    w.click("tick-21");
+    assert!(w.rt.state.mail.iter().all(|m| m.id != 21), "ticking archives the mail");
+    assert_eq!(w.rt.state.left_on(1), 3);
+    assert!(w.rt.state.tasks[3].done);
+    w.click("tick-21");
+    assert!(w.rt.state.mail.iter().any(|m| m.id == 21) && w.rt.state.left_on(1) == 4);
+    // Archiving the mail some other way doesn't lose the work.
+    w.with(|s, tx| s.archive(&[1022, 1023], tx));
+    w.click("list-1");
+    assert_eq!(w.rt.state.left_on(1), 4);
+    assert_eq!(w.rt.state.tasks.iter().filter(|t| t.away).count(), 2);
+    w.click("task-23");
+    w.click("task-off-23");
+    assert_eq!(w.rt.state.left_on(1), 3);
+    // As one, both for the same listing go together.
+    w.click("edit-list");
+    w.click("together");
+    w.click("save-list");
+    let glass = w.rt.state.tasks.iter().find(|t| t.title == "Bang Auto Glass").unwrap();
+    assert_eq!(glass.ids, [22, 24]);
+    assert_eq!(w.rt.state.left_on(1), 2);
+    w.with(|s, _| s.tick(&[22, 24], true));
+    assert_eq!(w.rt.state.left_on(1), 1);
+    let said = w.with(|s, tx| crate::agent::call(s, "list_checklists", &json!({}), tx)).unwrap();
+    assert_eq!(said["checklists"][0]["left"], 1);
+}
+
+#[test]
+fn a_checklist_is_suggested_from_a_message_and_fed_by_new_mail() {
+    let mut w = Window::open(demo::changes);
+    let l = w.with(|s, _| s.list_like(22));
+    assert_eq!((l.address.as_str(), l.says.as_str(), l.title.as_str()), ("wp@site.test", "City Guide change request", "Listing"));
+    w.with(|s, tx| s.edit_list(crate::lists::List::default(), tx));
+    w.click("save-list");
+    assert!(w.rt.state.list_form.trouble.is_some());
+
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| {
+        s.store.set_list(&crate::lists::List { name: "Sales".into(), address: "deals@b.test".into(), ..Default::default() }).unwrap();
+        s.lists = s.store.lists().unwrap();
+        s.always_archive(&[demo::GMAIL.into()], "deals@b.test", true, tx);
+    });
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.rt.state.left_on(1), 2, "a rule archived the mail, and it still got on the list");
+    assert_eq!(w.subjects(), ["Plans"]);
 }

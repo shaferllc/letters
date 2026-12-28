@@ -45,6 +45,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Rules => pages::rules(app, &t, &kit, hair),
             Page::Rule => pages::rule(app, &t, &kit, hair),
             Page::Brief => pages::brief(app, &t, &kit, hair),
+            Page::Tasks => pages::tasks(app, &t, &kit, hair),
+            Page::ListForm => pages::list_form(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -136,6 +138,22 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .fill(t.side)
         .child(top)
         .child(col().w_full().px(10.0).child(all).children(shelves))
+        .child(
+            row()
+                .w_full()
+                .h(26.0)
+                .pl(20.0)
+                .pr(10.0)
+                .mt(12.0)
+                .items_center()
+                .child(text("Checklists").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
+                .child(icon_button(t, "new-list", "New Checklist", &icons::ADD).size(28.0, 26.0)),
+        )
+        .child(col().w_full().px(10.0).children(app.lists.iter().map(|l| {
+            let n = l.n;
+            side_row(t, &format!("list-{n}"), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
+                .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
+        })))
         .child(accounts)
         .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
         .child(heading)
@@ -235,6 +253,7 @@ fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
         .separator()
         .item(PopupItem::new("rule", rule))
         .item(PopupItem::new("rule-form", "Make a Rule…"))
+        .item(PopupItem::new("list-form", "Make a Checklist…"))
         .separator()
         .item(PopupItem::new("watch", if watched { "Stop Notifying Me" } else { "Notify Me" }))
 }
@@ -255,6 +274,15 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
         Some("rule-form") => {
             if let Some(a) = accounts.first() {
                 s.edit_rule(pages::rule_for(a, address), tx);
+            }
+        }
+        Some("list-form") => {
+            // The open message shows what kind of mail is meant. Otherwise it's the sender's newest.
+            let open = s.letters.last().map(|l| &l.mail).filter(|m| m.address == address).map(|m| m.id);
+            let newest = s.mail.iter().find(|m| m.address == address && accounts.contains(&m.account)).map(|m| m.id);
+            if let Some(id) = open.or(newest) {
+                let list = s.list_like(id);
+                s.edit_list(list, tx);
             }
         }
         Some("watch") => {
@@ -527,7 +555,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
 }
 
 /// A time as a list shows it: the hour today, else the day.
-fn when(at: i64) -> String {
+pub fn when(at: i64) -> String {
     let (then, today) = (LocalTime::at(at * 1000), LocalTime::at(now() * 1000));
     let month = month(then.month);
     if (then.year, then.month, then.day) == (today.year, today.month, today.day) {

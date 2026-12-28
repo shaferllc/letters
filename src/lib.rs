@@ -11,6 +11,7 @@ mod compose;
 mod demo;
 mod event;
 mod imap;
+mod lists;
 mod mcp;
 mod message;
 mod pages;
@@ -74,6 +75,7 @@ fn menus() -> Vec<MenuItem<App>> {
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
         item!("Mailbox", "Rules", "rules", ""),
+        item!("Mailbox", "New Checklist…", "new-list", ""),
         item!("Mailbox", "Brief", "brief", "cmd+b"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
