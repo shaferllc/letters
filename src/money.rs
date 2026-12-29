@@ -81,6 +81,15 @@ pub fn tracking(text: &str) -> Option<(String, String)> {
     })
 }
 
+const PAID: [&str; 7] = ["thank you for your payment", "payment received", "payment confirmation", "we received your payment", "your payment was received", "payment was successful", "payment successful"];
+
+/// Whether a subject says it's a bill.
+pub fn is_bill(subject: &str) -> bool {
+    const YES: [&str; 8] = ["bill is", "statement is", "invoice", "payment due", "amount due", "bill for", "payment reminder", "balance due"];
+    let s = subject.to_lowercase();
+    YES.iter().any(|w| s.contains(w)) && !PAID.iter().any(|w| s.contains(w))
+}
+
 fn state(text: &str) -> Option<&'static str> {
     let has = |any: &[&str]| any.iter().any(|w| text.contains(w));
     if has(&["was delivered", "has been delivered", "been delivered", "delivered:"]) {
@@ -97,6 +106,8 @@ fn state(text: &str) -> Option<&'static str> {
 impl App {
     pub fn find_money(&mut self) {
         let now = now();
+        let mut settled = std::collections::HashSet::new();
+        let done: std::collections::HashSet<String> = self.store.setting("money done").and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
         let (mut bills, mut boxes): (Vec<Bill>, Vec<Delivery>) = (Vec::new(), Vec::new());
         for m in self.store.lately(1500).unwrap_or_default() {
             if m.received < now - BACK || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
@@ -107,10 +118,14 @@ impl App {
             let text = format!("{}\n{start}", m.subject);
             let low = text.to_lowercase();
             let subject = m.subject.to_lowercase();
-            let bill = ["bill is", "statement is", "invoice", "payment due", "amount due", "bill for", "payment reminder", "balance due"];
             let paid = ["thank you for your payment", "payment received", "you paid", "receipt", "payment was successful"];
-            let owes = bill.iter().any(|w| subject.contains(w)) || ["amount due", "payment due date", "balance due"].iter().any(|w| low.contains(w));
-            if owes && !paid.iter().any(|w| low.contains(w)) && bills.iter().all(|b| b.name != m.name) {
+            // Word that a payment came answers whatever was asked before it.
+            if PAID.iter().any(|w| subject.contains(w)) {
+                settled.insert(m.name.clone());
+                continue;
+            }
+            let owes = is_bill(&m.subject) || ["amount due", "payment due date", "balance due"].iter().any(|w| low.contains(w));
+            if owes && !paid.iter().any(|w| low.contains(w)) && bills.iter().all(|b| b.name != m.name) && !settled.contains(&m.name) && !done.contains(&format!("Bill {}", m.id)) {
                 let (sum, day) = (amount(&text), due(&text, m.received));
                 // Without either there's nothing to go by.
                 if (sum.is_some() || day.is_some()) && day.is_none_or(|d| d > now - 14 * 86_400) {

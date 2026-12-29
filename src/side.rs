@@ -223,7 +223,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     all.push(heading(app, t, "tools", "Tools", None));
     if open("tools") {
         all.push(place(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files));
-        all.push(place(t, "subs", &icons::MONEY, "Subscriptions", 0, app.page == Page::Subs));
+        all.push(place(t, "money", &icons::MONEY, "Money and Home", 0, matches!(app.page, Page::Subs | Page::Purse)));
         all.push(place(t, "trips", &icons::PLANE, "Trips", 0, app.page == Page::Trips));
         all.push(place(t, "projects", &icons::LIST, "Projects", 0, app.page == Page::Plans));
         all.push(place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk));

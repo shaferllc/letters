@@ -121,6 +121,10 @@ impl App {
             Page::Person => self.person = self.read_person(&self.person.address.clone()),
             Page::Subs => self.read_subs(),
             Page::Trips => self.read_trips(),
+            Page::Purse => {
+                self.find_money();
+                self.read_purse();
+            }
             Page::Folk => {
                 self.look_for_days();
                 self.look_for_lost(crate::app::now());

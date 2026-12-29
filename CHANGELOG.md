@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.33.0 - 2026-12-29
+
+- **Money and Home,** under Tools, gathers what your mail says about money. Subscriptions is there too now. [Try It](money)
+- **Bills** on one page, with a word when one is well above the usual. [Try It](money)
+- **Owed back:** refunds you were promised, and how long you have to return things. [Try It](money)
+- **Free trials,** with a notification two days before they charge. [Try It](money)
+- **Packages, points, gift cards and warranties,** each in a part of its own. [Try It](money)
+- **House, vehicle and tax papers,** with a folder of each year’s tax papers in one press. [Try It](money)
+
 ## 0.32.2 - 2026-12-29
 
 - **Make an event from a message,** with its time filled in, and invite the people on it. [Try It](help-Make an event from a message)

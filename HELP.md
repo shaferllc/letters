@@ -453,6 +453,21 @@ Your Week Beside the Mail, in the View menu, keeps the next seven days at the ri
 Right-click a conversation and choose Keep, Remind Me in Reminders. It goes to Apple’s Reminders, so it’s on your phone too. macOS asks you the first time.
 [Show Me](inbox)
 
+### Money and Home
+Money and Home, under Tools, gathers what mail says about these. Adverts don’t count, except for balances.
+- **Bills:** what’s waiting and when it’s due. One that’s well above that sender’s usual says so. Paid takes it off, and so does a message saying the payment came.
+- **Owed Back:** refunds a shop promised, in red after two weeks, and how long you have to send things back. Letters can’t see your bank, so press Got It once the money’s there.
+- **Trials:** when each one ends and what it costs then. You’re told two days before.
+- **Subscriptions,** which have a page of their own.
+- **Packages:** what shops and carriers last wrote about each. Track opens the carrier’s page.
+- **Points and Cards:** points, miles and gift cards, as the newest message gives them.
+- **Warranties:** receipts that say how long something’s covered.
+- **House** and **Vehicle:** contractors, permits, insurance, service and registration.
+- **Taxes:** W-2s, 1099s, 1098s and receipts for gifts, by year. Save These to a Folder puts them beside that year’s receipts, with a list. Papers that come by April are for the year before.
+
+Look Through a Year of Mail asks your mail services for more about the part that’s open. It’s all worked out from what mail says, so check anything that matters.
+[Show Me](money)
+
 ### Trips
 Trips, under Tools, puts flights, hotels and cars in order, with booking codes to copy and when check-in opens. It reads what airlines and hotels put in their mail for programs. Mail without that is listed under it. Times are the ones on the ticket.
 [Show Me](trips)
@@ -581,7 +596,7 @@ Nothing happens until you open Letters again, unless you turn on Look in every 5
 [Show Me](settings-general)
 
 ### Notifications
-You hear about sign-in codes, mail and invitations from people, errors, and bills three days before they’re due. Settings, Notifications turns each on or off, and keeps it quiet from 10 PM to 7 AM.
+You hear about sign-in codes, mail and invitations from people, errors, bills three days before they’re due, and trials two days before they charge. Settings, Notifications turns each on or off, and keeps it quiet from 10 PM to 7 AM.
 For one sender, right-click their mail, choose From, then Notify Me.
 [Show Me](settings-notices)
 
@@ -644,7 +659,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 [Show Me](settings-writing)
 
 ### Notifications in Settings
-- **Sign-in codes, People, Errors** and **Bills**
+- **Sign-in codes, People, Errors** and **Bills and trials**
 - **Quiet from 10 PM to 7 AM:** only sign-in codes come through, and people and groups you mark as important.
 - **Senders you always hear about:** Stop takes one off.
 [Show Me](settings-notices)
@@ -777,6 +792,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
 - **Trips**
+- **Money and Home: Bills, Refunds, Trials**
 - **Make an Event From This**
 - **Focus for an Hour, Focus for Two Hours** and **End Focus Hours**
 - **Your Week Beside the Mail**
@@ -811,7 +827,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

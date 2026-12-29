@@ -147,6 +147,7 @@ impl App {
         let now = now();
         if now - self.today.looked >= FRESH {
             self.find_money();
+            self.read_purse();
             self.today.looked = now;
         }
         let here = now + i64::from(LocalTime::at(now * 1000).offset);
@@ -208,6 +209,7 @@ impl App {
         }
         if of.is_none() {
             soon.extend(self.days_soon(now));
+            soon.extend(self.ends_soon());
         }
         // What the brief found that this didn't.
         if let Some(b) = self.brief_of(of.as_deref()) {

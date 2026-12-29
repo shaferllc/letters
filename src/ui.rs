@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse)
     }
 }
 
@@ -118,6 +118,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Plans => crate::plan::page(app, &t, &kit, hair),
             Page::Agenda => crate::agenda::page(app, &t, &kit, hair),
             Page::Trips => crate::trip::page(app, &t, &kit, hair),
+            Page::Purse => crate::purse::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));

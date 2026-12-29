@@ -4064,6 +4064,13 @@ fn measure() {
         s.look_for_lost(crate::app::now());
     });
     println!("{:<28}{:>9}", "days found, people lost", format!("{}, {}", s.people.found.len(), s.people.lost.len()));
+    clock("money, the first time", 1, &mut || s.read_purse());
+    clock("money, after that", 5, &mut || s.read_purse());
+    if std::env::var("LETTERS_SAY").is_ok() {
+        s.find_money();
+        s.purse.all.iter().for_each(|t| println!("{:?} | {} | {} | {} | {:?}", t.said.kind, t.mail.name, t.mail.subject.chars().take(70).collect::<String>(), t.said.sum, t.said.by.map(|d| d - crate::app::now() / 86_400)));
+        s.bills.iter().for_each(|b| println!("Bill | {} | {:?}", b.name, b.amount));
+    }
     clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
 }
 
@@ -4653,4 +4660,54 @@ fn a_reply_that_does_not_say_who_it_was_to_leaves_nobody_off() {
     w.with(|s, tx| s.show(1001, tx));
     w.frames(2);
     assert!(w.rt.state.letters.len() > 1 && w.rt.find("off-0").is_none());
+}
+
+/// How long drawing takes: `cargo test --profile ship --lib frame_cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn frame_cost() {
+    let mut w = Window::open(demo::inbox);
+    for (name, page) in [("inbox", "inbox"), ("today", "today"), ("calendar", "agenda"), ("help", "help")] {
+        w.with(|s, tx| s.command(page, tx));
+        w.frames(60);
+        let mut all: Vec<f64> = (0..400).map(|i| {
+            w.with(|s, _| s.pointer_at.0 = i as f32);
+            let t = std::time::Instant::now();
+            w.rt.frame(1.0 / 60.0);
+            t.elapsed().as_secs_f64() * 1000.0
+        }).collect();
+        all.sort_by(f64::total_cmp);
+        println!("{name:<12}{:>8.3} ms, slowest 5% {:>8.3} ms", all[200], all[380]);
+    }
+}
+
+#[test]
+fn money_and_home_come_from_mail_and_stay_dealt_with() {
+    use crate::purse::{Kind, Tab};
+    let mut w = Window::open(demo::purse);
+    w.with(|s, tx| {
+        s.command("money", tx);
+        let of = |s: &App, k: Kind| s.purse.all.iter().filter(|t| t.said.kind == k).map(|t| t.mail.id).collect::<Vec<_>>();
+        assert_eq!(s.bills.iter().map(|b| b.id).filter(|i| *i >= 700).collect::<Vec<_>>(), [700]);
+        assert_eq!(crate::purse::usual(&s.purse.history["Mesa Water"]), Some(11_930));
+        assert_eq!((of(s, Kind::Refund), of(s, Kind::Return), of(s, Kind::Trial)), (vec![711, 710], vec![712], vec![713]));
+        assert_eq!((of(s, Kind::Card), of(s, Kind::Warranty), of(s, Kind::House), of(s, Kind::Car)), (vec![714], vec![715], vec![716], vec![717]));
+        let gift = s.store.get(719).unwrap().unwrap();
+        assert_eq!(s.tax_of(719), Some(crate::purse::tax_year(gift.received)));
+        // The trial is on Today, since it's two days off, and the return isn't yet.
+        assert_eq!(s.ends_soon().iter().map(|x| x.id).collect::<Vec<_>>(), [713]);
+        for (what, id) in [("Refund", 710), ("Bill", 700)] {
+            s.done_with(what, id);
+        }
+        assert!(of(s, Kind::Refund) == [711] && s.bills.iter().all(|b| b.id != 700), "the bill before it doesn't come back either");
+        // Word that a payment came settles a bill too.
+        s.open_purse(Tab::Owed, tx);
+    });
+    w.click("refund-0-do");
+    assert!(!w.rt.state.purse.all.iter().any(|t| t.said.kind == Kind::Refund));
+    for i in 0..9 {
+        w.click(&format!("purse-{i}"));
+    }
+    w.click("purse-subs");
+    assert!(w.rt.state.page == crate::app::Page::Subs && w.rt.find("purse-0").is_some());
 }

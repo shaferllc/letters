@@ -603,8 +603,9 @@ pub fn subs(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         opens(t, l, id, format!("{}, {} a {}", s.name, dollars(s.cents), s.every.word()))
     };
     let mut body = col().gap(8.0)
-        .child(text("Subscriptions").font(font(13.0, 600.0)).color(t.soft))
-        .child(words(t, if going == 0 { "No subscriptions found yet".to_string() } else { format!("About {} a year, across {}", dollars(app.subs_a_year()), plural(going, "subscription")) }, 21.0, 700.0).mb(4.0));
+        .child(text("Money and Home").font(font(13.0, 600.0)).color(t.soft))
+        .child(words(t, if going == 0 { "No subscriptions found yet".to_string() } else { format!("About {} a year, across {}", dollars(app.subs_a_year()), plural(going, "subscription")) }, 21.0, 700.0))
+        .child(crate::purse::tabs(app, t));
     let part = |stopped: bool| app.subs.iter().enumerate().filter(|(_, s)| s.stopped == stopped).map(|(i, s)| row_of(i, s)).collect::<Vec<_>>();
     if going > 0 {
         body = body.child(group(t, hair, part(false)));

@@ -115,6 +115,8 @@ pub enum Page {
     Agenda,
     /// Flights, hotels and cars, in order.
     Trips,
+    /// Bills, refunds, trials and papers.
+    Purse,
     /// One message at a time.
     Sweep,
 }
@@ -350,6 +352,7 @@ pub struct App {
     pub plans: crate::plan::Plans,
     pub agenda: crate::agenda::Agenda,
     pub hours: crate::hours::Hours,
+    pub purse: crate::purse::Purse,
     pub trips: Vec<Vec<crate::trip::Part>>,
     /// Travel mail that no trip could be read from.
     pub travel: Vec<Mail>,
@@ -621,6 +624,7 @@ impl App {
             plans: crate::plan::Plans::default(),
             agenda: crate::agenda::Agenda::default(),
             hours: crate::hours::Hours::default(),
+            purse: crate::purse::Purse::default(),
             trips: Vec::new(),
             travel: Vec::new(),
             lock: crate::lock::Lock::default(),
@@ -1968,7 +1972,7 @@ impl App {
             "rules" => self.open_settings_at(crate::settings::Pane::Rules, tx),
             "new-rule" => self.edit_rule(Rule::default(), tx),
             "new-list" => self.edit_list(List::default(), tx),
-            "today" | "brief" | "money" | "ask" | "unanswered" => self.open_today(tx),
+            "today" | "brief" | "ask" | "unanswered" => self.open_today(tx),
             "pass" => self.start_pass(tx),
             "files" => self.open_files_page(tx),
             "headers" => {
@@ -2033,6 +2037,7 @@ impl App {
             "offer-times" => self.offer_times(),
             "to-event" => self.event_from_mail(tx),
             "trips" => self.open_trips(tx),
+            "money" => self.open_purse(self.purse.tab, tx),
             "hours-1" => self.focus_until(now() + 3600),
             "hours-2" => self.focus_until(now() + 7200),
             "hours-end" => self.end_focus(),
@@ -2213,7 +2218,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2333,6 +2338,7 @@ impl App {
             if self.handle.is_some() {
                 self.tell_bills();
                 self.tell_days();
+                self.tell_trials();
                 self.look_ahead(now);
                 self.tell_promises(now);
                 self.brief_if_due(now);

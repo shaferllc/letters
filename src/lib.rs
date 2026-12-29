@@ -66,6 +66,7 @@ mod piles;
 mod plan;
 mod prefs;
 mod promise;
+mod purse;
 mod provider;
 mod quiet;
 mod cells;
@@ -240,6 +241,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
         item!("Go", "Calendar", "agenda", ""),
+        item!("Go", "Money and Home", "money", ""),
         item!("Go", "Trips", "trips", ""),
         item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),

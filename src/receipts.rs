@@ -166,7 +166,11 @@ impl App {
             self.store.set_receipt(&r).ok();
             return self.next_receipt();
         };
-        let (under, date) = place(r.at);
+        let (mut under, date) = place(r.at);
+        // Tax papers go together, under the year they're for.
+        if let Some(y) = self.tax_of(id) {
+            under = format!("{y:04}/Tax");
+        }
         let start = [date, crate::files::plain(&r.vendor), r.amount.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
         let pdfs: Vec<(String, Vec<u8>)> = crate::files::files(raw).into_iter().filter(|(n, b)| n.to_lowercase().ends_with(".pdf") && b.starts_with(b"%PDF")).collect();
         let to = dir.join(&under);

@@ -384,6 +384,25 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
         s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
     }),
+    ("purse", |s| {
+        *s = purse();
+        s.find_money();
+        s.read_purse();
+        s.page = Page::Purse;
+    }),
+    ("purse-owed", |s| {
+        *s = purse();
+        s.find_money();
+        s.read_purse();
+        s.purse.tab = crate::purse::Tab::Owed;
+        s.page = Page::Purse;
+    }),
+    ("purse-tax", |s| {
+        *s = purse();
+        s.read_purse();
+        s.purse.tab = crate::purse::Tab::Tax;
+        s.page = Page::Purse;
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -963,6 +982,33 @@ pub fn trips() -> App {
     mail(601, "Sonoran Air", "trips@sonoranair.test", "Your flight itinerary to Denver", &air, 7200);
     mail(602, "Larimer House", "stay@larimerhouse.test", "Your hotel reservation is confirmed", &hotel, 3600);
     mail(603, "Sonoran Air", "trips@sonoranair.test", "Your flight: what to know before you fly", "", 1800);
+    app.refresh();
+    app
+}
+
+/// Bills with a past, a refund, a return, trials, a warranty and tax papers.
+pub fn purse() -> App {
+    let mut app = two();
+    let day = 86_400;
+    let date = |n: i64| {
+        let t = rune::LocalTime::at((now() + n * day) * 1000);
+        format!("{} {}, {}", crate::ui::month(t.month), t.day, t.year)
+    };
+    let mail = |id: i64, name: &str, address: &str, subject: &str, body: &str, ago: i64| add(&app, id, GMAIL, name, address, subject, body, now() - ago * day - 3600, true);
+    for (i, sum) in ["182.40", "118.02", "121.77", "119.30"].iter().enumerate() {
+        let i = i as i64;
+        mail(700 + i, "Mesa Water", "billing@mesawater.test", "Your bill is ready", &format!("Amount due: ${sum}\nPayment due {}", date(9 - i * 30)), 3 + i * 30);
+    }
+    mail(710, "Canyon Outfitters", "orders@canyonoutfitters.test", "About your return", "We've received your return. A refund of $84.50 is on its way to your card.", 18);
+    mail(711, "Larkspur Books", "help@larkspur.test", "Refund issued", "We've issued a refund of $12.00 to your Visa.", 2);
+    mail(712, "Desert Hardware", "orders@deserthardware.test", "Your order was delivered", &format!("Return window closes on {}. Your package was delivered to the front door.", date(6)), 5);
+    mail(713, "Sketchpad", "no-reply@sketchpad.test", "Your trial ends soon", &format!("Your trial ends {}. You will be charged $12.99 per month.", date(2)), 1);
+    mail(714, "Sonoran Air Club", "club@sonoranair.test", "Your statement", "Points balance: 18,420", 9);
+    mail(715, "Copper State Appliance", "sales@copperstate.test", "Receipt for your order", "Water heater, total $1,240.00\nIncludes a 6-year warranty.", 40);
+    mail(716, "Chandler Permits", "permits@chandler.test", "Building permit approved: side driveway", "Your permit is attached.", 12);
+    mail(717, "ServiceArizona", "no-reply@servicearizona.test", "Vehicle registration renewal", "Your renewal is ready.", 20);
+    mail(718, "Copper Bank", "docs@copperbank.test", "Your 1099-INT is ready", "Sign in to see it.", 330);
+    mail(719, "Desert Food Bank", "thanks@desertfood.test", "Thank you for your gift", "Thank you for your donation of $150.00. It is tax-deductible. Keep this receipt.", 30);
     app.refresh();
     app
 }

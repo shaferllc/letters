@@ -146,16 +146,16 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.33: Money and home
 
-- [ ] Refunds owed: promised in mail, not yet seen
-- [ ] Return windows, with a reminder before they close
-- [ ] Warranty finder
-- [ ] Tax folder at year end
-- [ ] Bills on one page: due, paid, unusual amounts
-- [ ] Free trials, with a warning two days before they charge
-- [ ] Packages on one page with the carrier’s status
-- [ ] House file: contractors, permits and quotes together
-- [ ] Vehicle file: service, registration, insurance
-- [ ] Loyalty and gift card balances mentioned in mail
+- [x] Refunds owed: promised in mail, not yet seen
+- [x] Return windows, with a reminder before they close
+- [x] Warranty finder
+- [x] Tax folder at year end
+- [x] Bills on one page: due, paid, unusual amounts
+- [x] Free trials, with a warning two days before they charge
+- [x] Packages on one page with the carrier’s status
+- [x] House file: contractors, permits and quotes together
+- [x] Vehicle file: service, registration, insurance
+- [x] Loyalty and gift card balances mentioned in mail
 
 ## 0.34: Claude
 

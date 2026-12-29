@@ -15,7 +15,7 @@ pub const KINDS: [(&str, &str, &str); 4] = [
     ("codes", "Sign-in codes", "Shows the code itself. A click copies it"),
     ("people", "People", "Mail that a person wrote, and their invitations"),
     ("errors", "Errors", "Exceptions, failed jobs and sites going down. The same one is told once an hour"),
-    ("bills", "Bills", "Three days before one is due"),
+    ("bills", "Bills and trials", "Three days before a bill is due, and two before a trial charges"),
 ];
 
 impl App {
