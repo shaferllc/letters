@@ -27,6 +27,7 @@ mod faces;
 mod files;
 mod gist;
 mod groups;
+mod google;
 mod heads;
 mod health;
 mod home;

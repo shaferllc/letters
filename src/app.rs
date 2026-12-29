@@ -168,7 +168,7 @@ pub struct Account {
 
 pub struct App {
     pub store: Store,
-    creds: Credentials,
+    pub creds: Credentials,
     pub handle: Option<AppHandle<Self>>,
     pub accounts: Vec<Account>,
     /// The account whose mail is listed, or every one's.
@@ -635,6 +635,9 @@ impl App {
     pub fn remove_account(&mut self, email: &str, tx: &mut Tx) {
         let Some(i) = self.accounts.iter().position(|a| a.email == email) else { return };
         let gone = self.accounts.remove(i);
+        if let Some(kept) = self.password_of(&gone) {
+            crate::google::hand_back(&kept);
+        }
         self.creds.delete_account(gone.kind.service(), email).ok();
         if let Err(e) = self.store.forget(email) {
             self.say(&format!("Letters couldn’t remove all of its mail: {e}"));
@@ -938,7 +941,7 @@ impl App {
         self.setup_done(tx);
         match saved {
             Ok(_) => self.say(&format!("Signed in to {}", who.email)),
-            Err(e) => self.say(&format!("The Keychain didn’t save your password: {e}")),
+            Err(e) => self.say(&format!("The Keychain didn’t save your sign-in: {e}")),
         }
     }
 

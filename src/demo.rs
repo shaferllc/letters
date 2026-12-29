@@ -32,6 +32,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.setup.email = TextEdit::new("tom@citymag.test");
         s.setup.step = Step::Password(Kind::Google);
     }),
+    ("google-browser", |s| {
+        *s = App::with(Store::memory(), Credentials::memory());
+        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.step = Step::Password(Kind::Google);
+        s.setup.browser = true;
+    }),
+    ("google-ready", |s| {
+        *s = App::with(Store::memory(), Credentials::memory());
+        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.step = Step::Password(Kind::Google);
+        s.setup.browser = true;
+        s.take_client(r#"{"installed":{"client_id":"1.apps.googleusercontent.com","client_secret":"x"}}"#);
+    }),
     ("icloud", |s| {
         *s = App::with(Store::memory(), Credentials::memory());
         s.setup.email = TextEdit::new(ICLOUD);

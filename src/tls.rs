@@ -202,6 +202,23 @@ pub fn unsubscribe(url: &str) -> io::Result<()> {
     }
 }
 
+/// Sends a form to one of the services Letters signs in to, and gives back what it says.
+pub fn post(host: &str, path: &str, form: &str) -> io::Result<(u16, Vec<u8>)> {
+    use std::io::{Read, Write};
+    let mut s = secure(dial(host, 443)?, host)?;
+    write!(
+        s,
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Letters\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n{form}",
+        form.len()
+    )?;
+    s.flush()?;
+    let mut all = Vec::new();
+    let read = s.take(256 << 10).read_to_end(&mut all);
+    let (code, heads, body) = split_answer(&all).ok_or_else(|| read.err().unwrap_or_else(|| io::Error::other("No answer.")))?;
+    let chunked = heads.iter().any(|(n, v)| n == "transfer-encoding" && v.contains("chunked"));
+    Ok((code, if chunked { unchunk(body) } else { body.to_vec() }))
+}
+
 /// Reads something public from a website, up to `most` bytes, with nothing about the person in the
 /// request. Gives where it ended up after being sent on, what kind of thing it is, and the thing.
 pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {

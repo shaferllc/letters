@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.22.0 - 2026-12-28
+
+- **Sign in with Google:** for accounts that can't have app passwords. Google asks you in your browser, and Letters never sees a password. The first time, Google wants to know the app, and Letters walks you through it.
+
 ## 0.21.1 - 2026-12-28
 
 - **Your apps** go by the names of your boards in Manifest, so each app has a dot of its own.

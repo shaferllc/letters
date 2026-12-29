@@ -182,10 +182,11 @@ dependencies = [
 
 [[package]]
 name = "letters"
-version = "0.21.1"
+version = "0.22.0"
 dependencies = [
  "mail-builder",
  "mail-parser",
+ "ring",
  "rune",
  "rune-kit",
  "rune-notify",

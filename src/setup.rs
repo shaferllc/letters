@@ -37,6 +37,11 @@ pub struct Setup {
     pub found: Option<Vec<String>>,
     pub has_spark: bool,
     pub bridge: crate::bridge::Found,
+    /// Whether to sign in to Google in the browser, not with an app password.
+    pub browser: bool,
+    pub client: Option<crate::google::Client>,
+    /// Set to stop waiting for the browser.
+    pub asking: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The sign-in under way.
     pub trying: Option<Trying>,
     /// Goes up with each question asked, so a late answer to an old one is ignored.
@@ -62,6 +67,9 @@ impl Default for Setup {
             found: None,
             has_spark: !cfg!(test) && SPARK.iter().any(|p| Path::new(p).exists()),
             bridge: crate::bridge::Found::default(),
+            browser: false,
+            client: None,
+            asking: None,
             trying: None,
             asked: 0,
         }
@@ -85,6 +93,10 @@ impl Setup {
 
     /// Drops whatever was under way.
     fn stop(&mut self) {
+        if let Some(stop) = self.asking.take() {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.browser = false;
         self.trying = None;
         self.busy = false;
         self.trouble = None;
@@ -112,7 +124,8 @@ impl App {
 
     /// Asks for the password of an account already here again.
     pub fn sign_in_again(&mut self, email: &str, tx: &mut Tx) {
-        let Some(a) = self.accounts.iter().find(|a| a.email == email) else { return };
+        let Some(i) = self.accounts.iter().position(|a| a.email == email) else { return };
+        let a = &self.accounts[i];
         let (kind, login) = (a.kind, a.login.clone());
         self.setup.stop();
         self.setup.email = TextEdit::new(email);
@@ -120,7 +133,15 @@ impl App {
         self.setup.login = TextEdit::new(login);
         self.setup.step = Step::Password(kind);
         self.adding = true;
-        tx.focus("password", false);
+        self.setup.browser = self.password_of(&self.accounts[i]).is_some_and(|p| crate::google::is_key(&p));
+        if kind == Kind::Google {
+            self.read_client();
+        }
+        if self.setup.browser {
+            tx.blur();
+        } else {
+            tx.focus("password", false);
+        }
     }
 
     /// Leaves setup, when there is mail to go to.
@@ -190,6 +211,14 @@ impl App {
             self.look_for_bridge();
         }
         self.setup.step = Step::Password(kind);
+        if kind == Kind::Google {
+            self.read_client();
+            // With a client made, the browser is the quicker way.
+            self.setup.browser = self.setup.client.is_some();
+            if self.setup.browser {
+                return tx.blur();
+            }
+        }
         tx.focus(if self.setup.needs_login() { "login" } else { "password" }, false);
     }
 
@@ -262,10 +291,13 @@ impl App {
             if kind == Kind::Proton {
                 crate::tls::forget_bridge();
             }
-            let who = Login { email, kind, login, password };
-            let (run, jobs) = self.connect(&who);
-            self.setup.trying = Some(Trying { run, jobs, who });
+            self.try_signing_in(Login { email, kind, login, password });
         }
+    }
+
+    pub fn try_signing_in(&mut self, who: Login) {
+        let (run, jobs) = self.connect(&who);
+        self.setup.trying = Some(Trying { run, jobs, who });
     }
 
     /// The sign-in failed, so the form stays up and says why.
@@ -279,6 +311,9 @@ impl App {
         let Some(t) = self.setup.trying.take() else { return };
         let login = t.who.login;
         self.setup.trouble = Some(match t.who.kind {
+            Kind::Google if crate::google::is_key(&t.who.password) => format!(
+                "Google’s sign-in worked, but Gmail wouldn’t open {login}. Try again and choose that same account in the browser. If you did, its company may not allow mail apps, which its Google administrator can change."
+            ),
             Kind::Google => "Gmail didn’t accept that. Check the address, and that this is an app password, not your usual one.".into(),
             Kind::Proton if t.who.password.len() != 22 => format!(
                 "Bridge didn’t accept that. Its own passwords are usually 22 characters, and this one is {}. Copy the one under Mailbox Details in Bridge, not your Proton password.",

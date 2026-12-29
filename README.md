@@ -106,7 +106,12 @@ Mac, checks the size, the checksum and the signature, and waits for you to press
 
 ## Accounts
 
-Each account needs an app password of its own, which setup walks through:
+A Google account can sign in through the browser, which is the only way for one whose company has
+turned app passwords off. Google wants to know the app first: setup walks through making a client in
+Google Cloud, once, and choosing the file it gives. Letters asks for `https://mail.google.com/` and
+nothing else, and keeps the client and the key in the Keychain (`src/google.rs`).
+
+Otherwise each account needs an app password of its own, which setup walks through:
 
 - **Gmail:** [App passwords](https://myaccount.google.com/apppasswords), with 2-Step Verification on. A
   company can turn these off for work accounts.

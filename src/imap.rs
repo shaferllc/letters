@@ -389,8 +389,35 @@ impl<S: Read + Write> Imap<S> {
         if [email, password].iter().any(|s| s.contains(['\r', '\n', '\0'])) {
             return Err(Error::Refused("That isn’t a valid address or password.".into()));
         }
+        if crate::google::is_key(password) {
+            return self.login_with_key(email, password);
+        }
         self.run(&format!("LOGIN {} {}", quote(email), quote(password)))?;
         Ok(())
+    }
+
+    /// Signs in with a key from Google instead of a password.
+    fn login_with_key(&mut self, email: &str, key: &str) -> Result<()> {
+        let words = crate::google::words(email, key).map_err(|(no, why)| if no { Error::Refused(why) } else { Error::Lost(why) })?;
+        self.tag += 1;
+        let tag = format!("L{}", self.tag);
+        let step = wire::begin(&self.account, "Signing in", "AUTHENTICATE XOAUTH2 ••••••");
+        self.put(format!("{tag} AUTHENTICATE XOAUTH2 {words}\r\n").as_bytes())?;
+        let done = loop {
+            let said = self.reply()?;
+            // It explains a refusal first, and gives it once it's been heard out.
+            if said.starts_with(b"+") {
+                self.put(b"\r\n")?;
+            } else if let Some(rest) = said.strip_prefix(tag.as_bytes()) {
+                let rest = String::from_utf8_lossy(rest).trim().to_string();
+                break if rest.starts_with("OK") { Ok(()) } else { Err(rest) };
+            }
+        };
+        step.end(done.is_ok(), if done.is_ok() { "Accepted" } else { "Refused" });
+        done.map_err(|why| {
+            crate::google::drop_pass(key);
+            Error::Refused(why)
+        })
     }
 
     fn can(&mut self, what: &str) -> Result<bool> {

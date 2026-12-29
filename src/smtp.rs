@@ -120,12 +120,17 @@ impl<S: Read + Write> Session<S> {
             }
         }
         self.ask("EHLO letters.local", 250)?;
-        let step = wire::step("Signing in to send", "AUTH PLAIN ••••••");
-        let plain = base64(format!("\0{user}\0{password}").as_bytes());
-        self.put(&format!("AUTH PLAIN {plain}"))?;
+        let (how, words) = if crate::google::is_key(password) {
+            ("XOAUTH2", crate::google::words(user, password).map_err(|(_, why)| failed(why))?)
+        } else {
+            ("PLAIN", base64(format!("\0{user}\0{password}").as_bytes()))
+        };
+        let step = wire::step("Signing in to send", &format!("AUTH {how} ••••••"));
+        self.put(&format!("AUTH {how} {words}"))?;
         let known = self.expect(235);
         step.end(known.is_ok(), if known.is_ok() { "Accepted" } else { "Password refused" });
         if known.is_err() {
+            crate::google::drop_pass(password);
             return Err(failed("The mail server didn’t accept the password for sending."));
         }
         let step = wire::step("Giving the addresses", &format!("MAIL FROM:<{}> RCPT TO:<{}>", letter.from, letter.to.join("> <")));
@@ -207,6 +212,19 @@ mod tests {
         });
         let done = Session::new(here).and_then(|mut s| s.submit("tom", "pw", letter));
         (done, server.join().unwrap())
+    }
+
+    #[test]
+    fn a_key_from_google_signs_in_to_send() {
+        let key = crate::google::made_up("r-send", "p");
+        let (here, mut there) = UnixStream::pair().unwrap();
+        there.write_all(b"220 hi\r\n250 ok\r\n334 eyJ9\r\n").unwrap();
+        let l = Letter { from: "a@b.test".into(), to: vec!["x@b.test".into()], raw: Vec::new() };
+        let done = Session::new(here).and_then(|mut s| s.submit("a@b.test", &key, &l));
+        assert!(matches!(done, Err(Error::Failed(_))));
+        let mut heard = String::new();
+        there.read_to_string(&mut heard).unwrap();
+        assert!(heard.ends_with(&format!("AUTH XOAUTH2 {}\r\n", base64(b"user=a@b.test\x01auth=Bearer p\x01\x01"))), "{heard}");
     }
 
     #[test]

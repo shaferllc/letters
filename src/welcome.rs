@@ -12,6 +12,9 @@ const WIDE: f32 = 420.0;
 
 const GOOGLE_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 const GOOGLE_TWO_STEP: &str = "https://myaccount.google.com/signinoptions/twosv";
+const GOOGLE_PROJECT: &str = "https://console.cloud.google.com/projectcreate";
+const GOOGLE_NAME: &str = "https://console.cloud.google.com/auth/overview/create";
+const GOOGLE_CLIENT: &str = "https://console.cloud.google.com/auth/clients/create";
 const APPLE_ACCOUNT: &str = "https://account.apple.com/account/manage";
 const APPLE_MAIL: &str = "https://www.icloud.com/mail/";
 const PROTON_BRIDGE: &str = "https://proton.me/mail/bridge";
@@ -21,6 +24,7 @@ pub fn welcome(app: &App, t: &Theme) -> El {
     let form = match &s.step {
         Step::Address => address(app, t),
         Step::Who { elsewhere } => who(app, t, *elsewhere),
+        Step::Password(Kind::Google) if s.browser => browser(app, t),
         Step::Password(kind) => password(app, t, *kind),
     };
     col()
@@ -246,6 +250,53 @@ fn step(t: &Theme, n: usize, what: &str, under: Vec<El>) -> El {
         )
 }
 
+/// Signing in to Google in the browser. Google wants to know the app first, so the first time has
+/// a client to make.
+fn browser(app: &App, t: &Theme) -> El {
+    let s = &app.setup;
+    let email = s.address();
+    let again = app.accounts.iter().any(|a| a.email == email);
+    // Opened as the account being added, since a browser may hold several.
+    let open = |key: &str, name: &str, url: &'static str| {
+        let url = format!("{url}?authuser={email}");
+        row().w_full().child(button(t, key.into(), name).on_press(move |s: &mut App, tx: &mut Tx| s.setup_open(&url, tx)))
+    };
+    let mut out = col().w_full().gap(8.0).child(title(t, &email));
+    if s.client.is_none() {
+        out = out
+            .child(para(t, "Google opens in your browser and asks you there, so Letters never sees a password. It wants to know the app first. You do this part once, and it works for your other Google accounts too."))
+            .child(col().w_full().gap(18.0).mt(6.0).mb(6.0)
+                .child(step(t, 1, "Make a project named Letters", vec![open("google-project", "Open Google Cloud", GOOGLE_PROJECT)]))
+                .child(step(t, 2, "Fill in its sign-in page", vec![
+                    para(t, "Name it Letters and use your own address. For Audience, choose Internal if you can. If only External is there, choose it, then press Publish App on the Audience page, or Google will sign you out every week."),
+                    open("google-name", "Open the Sign-In Page", GOOGLE_NAME),
+                ]))
+                .child(step(t, 3, "Make a client, with Desktop app as its type", vec![
+                    para(t, "Then choose Download JSON."),
+                    open("google-client", "Open Clients", GOOGLE_CLIENT),
+                ])))
+            .children(trouble(app, t))
+            .child(main_button(t, "choose-client", "Choose the Downloaded File…", false, App::choose_client).mt(2.0))
+            .child(para(t, "What’s in the file is kept in your Mac’s Keychain. You can delete the file after."));
+    } else {
+        let (asking, trying) = (s.asking.is_some(), s.trying.is_some());
+        out = out
+            .child(para(t, "Google opens in your browser. Choose this account there and allow Letters to use its mail. If Google warns that it hasn’t verified the app, that’s because it’s your own: choose Advanced, then go on.").mb(8.0))
+            .children(trouble(app, t))
+            .child(main_button(t, "ask-google", if trying { "Signing in…" } else if asking { "Waiting for your browser…" } else { "Sign In With Google" }, asking || trying, App::ask_google).mt(2.0))
+            .children(asking.then(|| para(t, "If Google says the app is blocked, the company that runs this account has to allow it. Its Google administrator can.")))
+            .child(para(t, "The key Google gives is kept in your Mac’s Keychain. You can take it back in your Google Account at any time.").mt(2.0))
+            .child(row().w_full().justify_center().mt(6.0).child(if asking {
+                link(t, "stop-asking", "Stop Waiting", |s, _| s.stop_asking_google())
+            } else {
+                link(t, "other-client", "Use a different client file", App::choose_client)
+            }));
+    }
+    out.child(row().w_full().gap(20.0).justify_center().mt(6.0)
+        .child(link(t, "use-password", "Use an app password", |s, tx| s.use_browser(false, tx)))
+        .child(if again { link(t, "close-setup", "Not Now", App::close_setup) } else { link(t, "back", "Use a different address", App::setup_back) }))
+}
+
 fn password(app: &App, t: &Theme, kind: Kind) -> El {
     let s = &app.setup;
     let email = s.address();
@@ -276,9 +327,10 @@ fn password(app: &App, t: &Theme, kind: Kind) -> El {
                     .child(link(t, "two-step", "2-Step Verification", |s, tx| s.setup_open(GOOGLE_TWO_STEP, tx))),
             ];
             if Kind::of_address(&email).is_none() {
-                one.push(para(t, "For a work account, your company may have turned app passwords off."));
+                one.push(para(t, "A work account may not have app passwords at all. Then sign in with Google instead."));
             }
             steps = steps
+                .child(row().w_full().child(link(t, "use-browser", "Sign in with Google instead", |s, tx| s.use_browser(true, tx))))
                 .child(step(t, 1, "Open Google’s app passwords page", one))
                 .child(step(t, 2, "Type Letters as the name, then choose Create", vec![
                     para(t, "Google shows the 16 letters once. Copy them."),

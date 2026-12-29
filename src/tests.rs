@@ -347,6 +347,20 @@ fn serve<T: Server>(server: Arc<Mutex<T>>) -> UnixStream {
                 line = format!("{} {}", line, String::from_utf8(bytes).unwrap());
             }
             let (tag, command) = line.split_once(' ').unwrap();
+            // Google's way in: a refusal is explained first, and the client has to answer that.
+            if let Some(words) = command.strip_prefix("AUTHENTICATE XOAUTH2 ") {
+                let good = crate::smtp::base64(format!("user={}\x01auth=Bearer good-pass\x01\x01", demo::GMAIL).as_bytes());
+                if words == good {
+                    there.write_all(format!("{tag} OK Success\r\n").as_bytes()).unwrap();
+                } else {
+                    there.write_all(b"+ eyJzdGF0dXMiOiI0MDAifQ==\r\n").unwrap();
+                    let mut empty = String::new();
+                    from.read_line(&mut empty).unwrap();
+                    assert_eq!(empty, "\r\n");
+                    there.write_all(format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n").as_bytes()).unwrap();
+                }
+                continue;
+            }
             let (out, end) = server.lock().unwrap().answer(&mut folder, command);
             for l in out {
                 there.write_all(&l).unwrap();
@@ -752,6 +766,59 @@ fn accounts_are_kept_apart_and_listed_together() {
     w.sync_cloud(&c);
     assert_eq!(g.lock().unwrap().in_inbox(), [1, 2, 3].into());
     assert_eq!(c.lock().unwrap().subjects("Archive"), ["No id"]);
+}
+
+#[test]
+fn an_account_without_app_passwords_signs_in_through_the_browser() {
+    use std::sync::atomic::Ordering;
+    let g = gmail();
+    let mut w = Window::open(|| App::with(Store::memory(), Credentials::memory()));
+    w.with(|s, tx| {
+        s.setup.email = rune::TextEdit::new(demo::GMAIL);
+        s.setup_pick(Kind::Google, tx);
+    });
+    assert!(w.rt.find("get-password").is_some(), "app passwords come first, with nothing set up");
+    w.click("use-browser");
+    // The first time, Google has to be told about the app.
+    assert!(w.rt.find("choose-client").is_some() && w.rt.find("ask-google").is_none());
+    w.with(|s, _| s.take_client("{}"));
+    assert!(w.rt.state.setup.trouble.is_some());
+    w.with(|s, _| s.take_client(r#"{"installed":{"client_id":"1.apps.googleusercontent.com","client_secret":"x"}}"#));
+    assert!(w.rt.state.setup.trouble.is_none());
+    w.click("ask-google");
+    let first = w.rt.state.setup.asking.clone().expect("it waits for the browser");
+    w.click("stop-asking");
+    assert!(first.load(Ordering::Relaxed) && w.rt.state.setup.asking.is_none());
+    w.with(move |s, _| s.google_said(&first, demo::GMAIL, Ok("late".into())));
+    assert!(w.rt.state.setup.trying.is_none(), "an answer to a dropped question is ignored");
+
+    let ask = |w: &mut Window, said: Result<String, String>| {
+        w.click("ask-google");
+        let q = w.rt.state.setup.asking.clone().unwrap();
+        w.with(move |s, _| s.google_said(&q, demo::GMAIL, said));
+    };
+    ask(&mut w, Err("Google said no".into()));
+    assert!(w.rt.state.setup.trouble.is_some() && w.rt.state.accounts.is_empty());
+    // Another account was chosen in the browser.
+    let bad = crate::google::made_up("r-bad", "bad-pass");
+    ask(&mut w, Ok(bad.clone()));
+    w.sync(&g, &bad);
+    assert!(w.rt.state.setup.trouble.as_ref().unwrap().contains("that same account"));
+    let good = crate::google::made_up("r-good", "good-pass");
+    ask(&mut w, Ok(good.clone()));
+    w.sync(&g, &good);
+    assert!(!w.rt.state.setting_up() && w.rt.state.mail.len() == 3);
+    let a = &w.rt.state.accounts[0];
+    assert_eq!(w.rt.state.password_of(a), Some(good));
+
+    // Signing in again starts in the browser, and so does the next account.
+    w.with(|s, tx| s.sign_in_again(demo::GMAIL, tx));
+    assert!(w.rt.find("ask-google").is_some() && w.rt.find("password").is_none());
+    w.with(|s, tx| s.add_account(tx));
+    w.with(|s, tx| s.setup_use("other@gmail.com", tx));
+    assert!(w.rt.find("ask-google").is_some());
+    w.click("use-password");
+    assert!(w.rt.find("password").is_some());
 }
 
 #[test]
