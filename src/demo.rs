@@ -389,7 +389,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("several", |s| {
         *s = two();
-        s.picked = s.rows[1..4].iter().map(|r| r.key.clone()).collect();
+        s.picked = s.rows[..s.rows.len().min(4)].iter().map(|r| r.key.clone()).collect();
     }),
     ("tasks", |s| {
         *s = changes();

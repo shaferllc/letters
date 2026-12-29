@@ -29,6 +29,14 @@ pub fn glide(name: &str, fill: Color, radius: f32) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius).fill(fill).a11y_hidden()
 }
 
+/// How a page comes in. The one before is gone at once, so they never show through each other.
+pub fn arrives() -> Transition {
+    Transition::asymmetric(
+        Transition::offset(0.0, 8.0).combined(Transition::opacity()).springs(SpringPair::new(Spring::new(0.26, 0.0), Spring::new(0.1, 0.0))),
+        Transition::opacity().springs(SpringPair::new(Spring::NONE, Spring::NONE)),
+    )
+}
+
 /// How a conversation comes into the list and leaves it.
 pub fn row_moves() -> Transition {
     Transition::asymmetric(
