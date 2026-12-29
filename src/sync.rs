@@ -58,6 +58,8 @@ pub enum Job {
     Survey(Want),
     /// Move messages a survey found to the trash.
     Bin(Vec<Light>),
+    /// Move those back where they were.
+    Unbin(Vec<Light>),
     /// Get one message a survey found, to read it here.
     Bring(Light),
 }
@@ -77,6 +79,7 @@ struct Todo {
     heads: Vec<(i64, String)>,
     survey: Vec<Want>,
     bin: Vec<Light>,
+    unbin: Vec<Light>,
     bring: Vec<Light>,
 }
 
@@ -89,6 +92,7 @@ impl Todo {
             Job::Find(words) => self.find = Some(words),
             Job::Survey(want) => self.survey.push(want),
             Job::Bin(some) => self.bin.extend(some),
+            Job::Unbin(some) => self.unbin.extend(some),
             Job::Bring(one) => self.bring.push(one),
             Job::Gather(words) => self.gather.push(words),
             Job::Keep(raw) => self.keep.push(raw),
@@ -131,10 +135,12 @@ pub enum News {
     Wrote(Vec<String>, Vec<String>),
     /// How many went to the trash when junk was emptied.
     Emptied(usize),
-    /// Some of what a survey found, how many there are, and whether that was the last of it.
-    Surveyed(Want, Vec<Light>, usize, bool),
+    /// Some of what a survey found, and whether that was the last of it.
+    Surveyed(Want, Vec<Light>, bool),
     /// Messages a survey found that are in the trash now, and whether that's all of them.
     Binned(Vec<i64>, bool),
+    /// Messages back from the trash.
+    Unbinned(Vec<i64>),
     Brought(Arrived),
     /// Finished looking.
     Done,
@@ -394,13 +400,15 @@ fn round<S: Read + Write>(
         went?;
         imap.select("INBOX")?;
     }
+    if !todo.unbin.is_empty() {
+        let back = imap.unbin(&todo.unbin)?;
+        todo.unbin.clear();
+        tell(News::Unbinned(back));
+        imap.select("INBOX")?;
+    }
     for want in std::mem::take(&mut todo.survey) {
-        let mut n = 0;
-        let looked = imap.survey(&want, SURVEYS, |some, all| {
-            n = all;
-            tell(News::Surveyed(want.clone(), some, all, false));
-        });
-        tell(News::Surveyed(want.clone(), Vec::new(), n, true));
+        let looked = imap.survey(&want, SURVEYS, |some| tell(News::Surveyed(want.clone(), some, false)));
+        tell(News::Surveyed(want.clone(), Vec::new(), true));
         looked?;
         imap.select("INBOX")?;
     }

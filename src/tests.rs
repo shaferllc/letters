@@ -129,8 +129,9 @@ impl Server for Cloud {
                 }
             }
             ["UID", "SEARCH", "LARGER", n] => {
-                let n: usize = n.parse().unwrap();
-                let found: Vec<String> = here.iter().filter(|(_, (raw, ..))| raw.len() > n).map(|(u, _)| u.to_string()).collect();
+                // Real ones do this: they take the question and answer with everything.
+                assert!(n.parse::<usize>().is_ok());
+                let found: Vec<String> = here.keys().map(ToString::to_string).collect();
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
             }
             ["UID", "SEARCH", "BEFORE", _, "UNFLAGGED"] => {
@@ -145,7 +146,7 @@ impl Server for Cloud {
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
             }
             ["UID", "SEARCH", "ALL"] => {
-                assert_eq!(folder, "Junk");
+                assert!(folder == "Junk" || folder == "Deleted Messages");
                 out.push(format!("* SEARCH {}", here.keys().map(ToString::to_string).collect::<Vec<_>>().join(" ")).into_bytes());
             }
             ["APPEND", ..] => {
@@ -4155,6 +4156,13 @@ fn large_mail_is_found_and_numbers_from_another_time_move_nothing() {
     w.jobs.push(Job::Bin(found));
     w.sync_cloud(&c);
     assert_eq!(c.lock().unwrap().subjects("Deleted Messages"), ["Photos"]);
+    let went = w.rt.state.room.went.clone();
+    assert_eq!(went.len(), 1);
+    w.jobs.push(Job::Unbin(went));
+    w.sync_cloud(&c);
+    assert!(c.lock().unwrap().subjects("Deleted Messages").is_empty());
+    assert!(c.lock().unwrap().subjects("INBOX").contains(&"Photos"));
+    assert!(w.rt.state.room.went.is_empty() && !w.rt.state.room.coming_back);
 }
 
 #[test]

@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.29.5 - 2026-12-29
+
+- **Make Room** listed small messages as large with some mail services, which ignore the question and answer with everything. Letters checks each one’s size, age and star itself now. [Try It](room)
+- **Put Them Back** returns what you last moved in Make Room.
+- **Mail you sent** is marked Sent by you there, so it isn’t taken for someone else’s.
+- **Sign-in codes:** a ZIP code in a house listing is no longer shown as one.
+
 ## 0.29.4 - 2026-12-29
 
 - **Make Room:** the largest mail across your accounts, by sender. It’s in the Go menu. [Try It](room)

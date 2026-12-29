@@ -61,15 +61,30 @@ fn is_year(code: &str) -> bool {
     code.len() == 4 && code.parse::<u32>().is_ok_and(|n| (1990..2100).contains(&n))
 }
 
+/// Whether the number at a place is a ZIP code after its state, as in Mesa, AZ 85205.
+fn is_zip(s: &str, at: usize, code: &str) -> bool {
+    let state = s[..at].trim_end().rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
+    code.len() == 5 && s[..at].ends_with([' ', '\u{a0}']) && state.len() == 2 && state.bytes().all(|b| b.is_ascii_uppercase())
+}
+
+/// Whether some lowercase text has one of the words that announce a code. Short ones have to stand alone.
+fn says_code(low: &str) -> bool {
+    SAYS.iter().any(|w| if w.len() > 3 { low.contains(w) } else { low.split(|c: char| !c.is_ascii_alphanumeric()).any(|x| x == *w) })
+}
+
 /// The code a message gives for signing in, if it gives one.
 pub fn find(subject: &str, body: &str) -> Option<String> {
     let start: String = body.chars().take(3000).collect();
     let text = format!("{subject}\n{start}");
     let low = text.to_ascii_lowercase();
-    if !SAYS.iter().any(|w| low.contains(w)) || NOT.iter().any(|w| low.contains(w)) {
+    if !says_code(&low) || NOT.iter().any(|w| low.contains(w)) {
         return None;
     }
-    if let Some((_, c)) = codes_in(subject).find(|(_, c)| !is_year(c) && c.bytes().all(|b| b.is_ascii_digit())) {
+    // A number in the subject counts when the subject is about a code, or is little else.
+    let title = subject.to_ascii_lowercase();
+    if (title.contains("code") || says_code(&title) || subject.trim().len() <= 24)
+        && let Some((_, c)) = codes_in(subject).find(|(i, c)| !is_year(c) && !is_zip(subject, *i, c) && c.bytes().all(|b| b.is_ascii_digit()))
+    {
         return Some(c);
     }
     // One alone on its line is almost always it.
@@ -81,7 +96,7 @@ pub fn find(subject: &str, body: &str) -> Option<String> {
         // Else the first one close after the words that announce it.
         SAYS.iter().filter_map(|w| low.find(w).map(|i| i + w.len())).filter_map(|from| {
             let near: String = text[from..].chars().take(90).collect();
-            let found = codes_in(&near).find(|(_, c)| !is_year(c)).map(|(i, c)| (i, c));
+            let found = codes_in(&near).find(|(i, c)| !is_year(c) && !is_zip(&near, *i, c));
             found
         }).min_by_key(|(i, _)| *i).map(|(_, c)| c)
     })
@@ -166,6 +181,9 @@ mod tests {
             ("New sign-in detected", "At 10:45 on December 28, 2026 from 104.28.33.12"),
             ("Your code of conduct", "Read it: the code: https://a.test/482913"),
             ("Two-factor is now on", "You turned it on in 2026."),
+            ("$535K house just listed in The Groves, Mesa, AZ 85205", "The first of its kind to go one time only"),
+            ("New listing", "A small footprint in a big lot, 85205"),
+            ("New listing", "Your code of conduct is at our office in Mesa, AZ 85205"),
         ] {
             assert_eq!(f(s, b), None, "{s}");
         }

@@ -37,8 +37,6 @@ pub struct Room {
     pub account: Option<String>,
     want: Option<Want>,
     pub found: Vec<Light>,
-    /// How many each account said there are.
-    all: HashMap<String, usize>,
     waiting: HashSet<String>,
     pub picked: HashSet<i64>,
     /// What was left out of cleaning because of who sent it or what it is.
@@ -49,6 +47,9 @@ pub struct Room {
     /// How many are on their way to the trash, and how many got there.
     pub moving: usize,
     pub moved: usize,
+    /// What went to the trash last, so it can come back.
+    pub went: Vec<Light>,
+    pub coming_back: bool,
     bringing: Option<i64>,
     pub twice: Vec<Vec<Mail>>,
 }
@@ -56,8 +57,8 @@ pub struct Room {
 impl Default for Room {
     fn default() -> Self {
         Self {
-            tab: Tab::Large, kinds: Kinds::Offers, halves: 2, account: None, want: None, found: Vec::new(), all: HashMap::new(), waiting: HashSet::new(), picked: HashSet::new(),
-            spared: 0, folded_out: None, every: false, sure: false, moving: 0, moved: 0, bringing: None, twice: Vec::new(),
+            tab: Tab::Large, kinds: Kinds::Offers, halves: 2, account: None, want: None, found: Vec::new(), waiting: HashSet::new(), picked: HashSet::new(),
+            spared: 0, folded_out: None, every: false, sure: false, moving: 0, moved: 0, went: Vec::new(), coming_back: false, bringing: None, twice: Vec::new(),
         }
     }
 }
@@ -109,7 +110,6 @@ impl App {
         let r = &mut self.room;
         r.want = None;
         r.found.clear();
-        r.all.clear();
         r.waiting.clear();
         r.picked.clear();
         (r.spared, r.folded_out, r.every, r.sure) = (0, None, false, false);
@@ -148,12 +148,11 @@ impl App {
             || matches!(crate::sorts::guess(&l.subject, "", &l.address, l.list), Sort::Orders | Sort::Deliveries | Sort::Bills | Sort::Travel)
     }
 
-    pub fn surveyed(&mut self, email: &str, want: &Want, some: Vec<Light>, all: usize, last: bool) {
+    pub fn surveyed(&mut self, email: &str, want: &Want, some: Vec<Light>, last: bool) {
         // An answer to a question that's been changed since.
         if self.room.want.as_ref() != Some(want) {
             return;
         }
-        self.room.all.insert(email.into(), all);
         let mut have: HashSet<i64> = self.room.found.iter().map(|l| l.entry.id).collect();
         for l in some {
             // Asking twice in a row brings the same answer twice.
@@ -209,6 +208,7 @@ impl App {
             by.entry(l.account.clone()).or_default().push(l.clone());
         }
         self.room.moved = 0;
+        self.room.went.clear();
         for a in &self.accounts {
             if let Some(some) = by.remove(&a.email).filter(|_| a.can_tell()) {
                 self.room.moving += some.len();
@@ -219,7 +219,9 @@ impl App {
 
     pub fn binned(&mut self, email: &str, ids: &[i64], last: bool) {
         let went: HashSet<i64> = ids.iter().copied().collect();
-        self.room.found.retain(|l| !went.contains(&l.entry.id));
+        let (gone, left): (Vec<Light>, Vec<Light>) = std::mem::take(&mut self.room.found).into_iter().partition(|l| went.contains(&l.entry.id));
+        self.room.found = left;
+        self.room.went.extend(gone);
         self.room.picked.retain(|id| !went.contains(id));
         self.room.moving = self.room.moving.saturating_sub(went.len());
         self.room.moved += went.len();
@@ -238,6 +240,36 @@ impl App {
                 self.say(&format!("Moved {} to the trash{}", plural(self.room.moved, "message"), if left > 0 { format!(". {left} stayed where they were") } else { String::new() }));
             }
         }
+    }
+
+    /// Brings back what the last press moved.
+    pub fn bring_back(&mut self) {
+        if self.room.moving > 0 || self.room.coming_back || self.room.went.is_empty() {
+            return;
+        }
+        let mut by: HashMap<String, Vec<Light>> = HashMap::new();
+        for l in &self.room.went {
+            by.entry(l.account.clone()).or_default().push(l.clone());
+        }
+        for a in self.accounts.iter().filter(|a| a.can_tell()) {
+            if let Some(some) = by.remove(&a.email) {
+                a.tell(Job::Unbin(some));
+                self.room.coming_back = true;
+            }
+        }
+    }
+
+    pub fn unbinned(&mut self, email: &str, ids: &[i64]) {
+        let back: HashSet<i64> = ids.iter().copied().collect();
+        let (theirs, others): (Vec<Light>, Vec<Light>) = std::mem::take(&mut self.room.went).into_iter().partition(|l| l.account == email);
+        let asked = theirs.len();
+        self.room.coming_back = !others.is_empty();
+        self.room.went = others;
+        // They have new numbers now, so they're looked up again before they can be moved again.
+        self.store.together(|s| back.iter().try_for_each(|id| s.set_gone(*id, false))).ok();
+        self.refresh();
+        let short = asked.saturating_sub(back.len());
+        self.say(&format!("Put back {}{}", plural(back.len(), "message"), if short > 0 { format!(". {short} weren’t in the trash anymore") } else { String::new() }));
     }
 
     pub fn read_light(&mut self, id: i64, tx: &mut Tx) {
@@ -366,9 +398,8 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
             body = body.child(soft(t, &format!("Left out {}: from people you write to, or about orders, deliveries, bills or travel.", plural(r.spared, "message"))));
         }
     }
-    let there: usize = r.all.values().sum();
-    if app.is_surveying() && there > 0 {
-        body = body.child(soft(t, &format!("{} of {there} looked at", r.found.len() + r.spared)));
+    if app.is_surveying() && !r.found.is_empty() {
+        body = body.child(soft(t, &format!("Still looking through {}", plural(r.waiting.len(), "account"))));
     }
     if !senders.is_empty() {
         // What would go stays in view above the list.
@@ -386,12 +417,17 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
                 .children((n > 0 && !app.is_surveying()).then(|| button(t, "room-bin", "Move to Trash…", true).on_press(|s: &mut App| s.room.sure = true)))
         });
     }
+    if r.moving == 0 && !r.went.is_empty() {
+        body = body.child(row().w_full().gap(12.0).items_center()
+            .child(soft(t, &format!("{} went to the trash.", plural(r.went.len(), "message"))))
+            .child(button(t, "room-back", if r.coming_back { "Putting Back…" } else { "Put Them Back" }, false).on_press(|s: &mut App| s.bring_back())));
+    }
     let more = senders.len().saturating_sub(FIRST);
     let mut lines = Vec::new();
     for (i, (address, (mails, room))) in senders.into_iter().take(if r.every { usize::MAX } else { FIRST }).enumerate() {
         let picked = mails.iter().filter(|l| r.picked.contains(&l.entry.id)).count();
         let (who, out) = (address.to_string(), address.to_string());
-        let name = mails[0].name.clone();
+        let name = if app.is_mine(&mails[0].account, address) { "Sent by you".to_string() } else { mails[0].name.clone() };
         let some = if picked > 0 && picked < mails.len() { format!(", {picked} picked") } else { String::new() };
         let open = r.folded_out.as_deref() == Some(address);
         lines.push(row().key(format!("room-{i}")).w_full().px(10.0).py(8.0).gap(8.0).items_center()

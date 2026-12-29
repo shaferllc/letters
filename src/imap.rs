@@ -668,8 +668,8 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// Goes through a whole account for `want`, by headers alone. `with` gets them a few hundred at a
-    /// time, with how many there are.
-    pub fn survey(&mut self, want: &Want, most: usize, mut with: impl FnMut(Vec<Light>, usize)) -> Result<()> {
+    /// time.
+    pub fn survey(&mut self, want: &Want, most: usize, mut with: impl FnMut(Vec<Light>)) -> Result<()> {
         let mut folders = vec![self.archive()?];
         if self.kind != Kind::Google {
             folders.insert(0, "INBOX".into());
@@ -678,7 +678,6 @@ impl<S: Read + Write> Imap<S> {
             }
             folders.dedup();
         }
-        let mut all = 0;
         let mut left = most;
         for folder in folders {
             let there = self.select(&folder)?;
@@ -706,7 +705,6 @@ impl<S: Read + Write> Imap<S> {
             if matches!(want, Want::Large(_)) {
                 uids.reverse();
             }
-            all += uids.len();
             uids.truncate(left);
             left -= uids.len();
             for some in uids.chunks(400) {
@@ -718,21 +716,28 @@ impl<S: Read + Write> Imap<S> {
                 let mut entries: HashMap<u32, Entry> = self.read(&replies, &keys).into_iter().map(|e| (e.uid, e)).collect();
                 let found = fetches(&replies).filter_map(|f| {
                     let entry = entries.remove(&uid(f)?)?;
+                    let size: u64 = f.get("RFC822.SIZE")?.str().parse().ok()?;
+                    let at = when(f.get("INTERNALDATE")?.str())?;
+                    // Some servers answer a search with more than was asked for, so each is checked.
+                    let starred = f.get("FLAGS").is_some_and(|l| l.list().iter().any(|f| f.str().eq_ignore_ascii_case("\\Flagged")));
+                    if match want { Want::Large(n) => size <= *n, Want::Old(_, before) => starred || at >= *before } {
+                        return None;
+                    }
                     let said = message::read(body(f)?).unwrap_or_default();
                     Some(Light {
                         account: self.account.clone(),
                         entry,
                         folder: folder.clone(),
                         validity: there.validity,
-                        at: when(f.get("INTERNALDATE")?.str())?,
-                        size: f.get("RFC822.SIZE")?.str().parse().ok()?,
+                        at,
+                        size,
                         name: if said.name.is_empty() { said.address.clone() } else { said.name },
                         address: said.address,
                         subject: said.subject,
                         list: said.extra.leave.is_some(),
                     })
                 }).collect();
-                with(found, all);
+                with(found);
             }
         }
         Ok(())
@@ -749,6 +754,35 @@ impl<S: Read + Write> Imap<S> {
             done(some);
         }
         Ok(())
+    }
+
+    /// Moves what `bin` took back to the folders it came from, and says what was still there to move.
+    pub fn unbin(&mut self, some: &[Light]) -> Result<Vec<i64>> {
+        let trash = self.trash()?;
+        if self.select(&trash)?.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let mut uids = self.search("ALL")?;
+        uids.sort_unstable();
+        // They went in last, so they're among the newest there.
+        let newest = uids.split_off(uids.len().saturating_sub(some.len() * 2 + 500));
+        let from: HashMap<i64, &str> = some.iter().map(|l| (l.entry.id, l.folder.as_str())).collect();
+        let mut to: HashMap<&str, Vec<u32>> = HashMap::new();
+        let mut back = Vec::new();
+        for part in newest.chunks(500) {
+            for e in self.entries_of(part)? {
+                if let Some(folder) = from.get(&e.id) {
+                    to.entry(folder).or_default().push(e.uid);
+                    back.push(e.id);
+                }
+            }
+        }
+        for (folder, uids) in to {
+            for part in uids.chunks(250) {
+                self.shift(part, folder)?;
+            }
+        }
+        Ok(back)
     }
 
     fn sent(&mut self) -> Result<Option<String>> {

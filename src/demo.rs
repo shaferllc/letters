@@ -232,7 +232,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
                 }
             })
             .collect();
-        s.surveyed(&who, &want, some, 363, true);
+        s.surveyed(&who, &want, some, true);
         s.room.unfold("beans@harbor.test");
     }),
     ("sweep", |s| {
