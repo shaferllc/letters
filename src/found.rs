@@ -14,6 +14,11 @@ const MOST: usize = 3;
 const APPOINTMENTS: &str = "appointment, reservation, your booking, your visit";
 const BILLS: &str = "bill is ready, invoice, payment due, amount due, statement is ready, payment reminder";
 
+/// Whether a message is an answer or was passed on, so what it quotes isn't its own.
+fn is_answer(subject: &str) -> bool {
+    subject.split_once(':').is_some_and(|(k, _)| ["re", "fw", "fwd", "aw"].contains(&k.trim().to_lowercase().as_str()))
+}
+
 fn says(words: &str, subject: &str) -> bool {
     let subject = subject.to_lowercase();
     words.split(", ").any(|w| subject.contains(w))
@@ -29,6 +34,14 @@ impl App {
         let recent: Vec<Mail> = self.store.lately(1500).unwrap_or_default().into_iter()
             .filter(|m| m.received > now - 60 * DAY && !self.is_mine(&m.account, &m.address) && !self.is_blocked(&m.address) && !self.suspects.contains_key(&m.id))
             .collect();
+        // 0.27.1 took people answering a form for the form. Those lists go, and real ones are found again.
+        if self.store.setting("lists mended").is_none() {
+            for l in self.lists.iter().filter(|l| l.auto.contains('@')) {
+                self.store.drop_list(l.n).ok();
+            }
+            self.lists = self.store.lists().unwrap_or_default();
+            self.store.set_setting("lists mended", "1").ok();
+        }
         let mut out: Vec<List> = Vec::new();
         let kept = |m: &Mail| self.lists.iter().any(|l| l.takes(&m.address, &m.subject));
 
@@ -50,13 +63,13 @@ impl App {
 
         // Mail that comes in the same shape each time: a website's forms, orders to fill, requests.
         let mut alike: HashMap<(String, String), Vec<&Mail>> = HashMap::new();
-        for m in recent.iter().filter(|m| !kept(m) && !self.leavable.contains(&m.id) && !is_trouble(&m.subject) && !self.invites.contains_key(&m.id)) {
+        for m in recent.iter().filter(|m| !kept(m) && !is_answer(&m.subject) && !self.leavable.contains(&m.id) && !is_trouble(&m.subject) && !self.invites.contains_key(&m.id)) {
             let kind = crate::lists::kind_of(&m.subject);
             if kind.chars().count() >= 3 {
                 alike.entry((m.address.clone(), kind)).or_default().push(m);
             }
         }
-        let mut shapes: Vec<((String, String), Vec<&Mail>)> = alike.into_iter().filter(|(_, m)| m.len() >= 3).collect();
+        let mut shapes: Vec<((String, String), Vec<&Mail>)> = alike.into_iter().filter(|(_, m)| m.iter().map(|m| m.thread).collect::<std::collections::HashSet<_>>().len() >= 3).collect();
         shapes.sort_by_key(|(k, m)| (std::cmp::Reverse(m.len()), k.clone()));
         for ((address, kind), mail) in shapes {
             let bodies: Vec<Vec<(String, String)>> = mail.iter().take(4).map(|m| fields(&self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default())).collect();

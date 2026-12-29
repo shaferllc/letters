@@ -1345,7 +1345,22 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
 fn several(app: &App, t: &Theme) -> El {
     let n = app.meant().len();
     let does = |key: &str, name: &str, strong: bool, id: &'static str| pages::button(t, key, name, strong).on_press(command(id));
+    // What's picked gathers into a stack, the last one on top.
+    let threads = app.meant();
+    let shown: Vec<&Row> = threads.iter().rev().take(5).filter_map(|t| app.rows.iter().find(|r| r.thread == *t)).collect();
+    let stack = el().size(300.0, 128.0).a11y_hidden().children(shown.iter().enumerate().rev().map(|(i, r)| {
+        let lean = [0.0, -0.05, 0.045, -0.085, 0.08][i];
+        row().key(format!("stacked-{}", r.thread)).pin(Some(20.0 + i as f32 * 3.0), Some(26.0 - i as f32 * 5.0), None, None).size(260.0, 76.0).px(14.0).gap(12.0).items_center()
+            .radius(12.0).fill(t.bg).border(1.0, t.edge).shadow(4.0, 14.0, t.shadow).rotate(lean)
+            .transition(rune::Transition::offset(-240.0, 0.0).combined(rune::Transition::opacity()).springs(rune::SpringPair::new(rune::Spring::new(0.38, 0.16), rune::Spring::new(0.2, 0.0))))
+            .offset_motion(rune::Spring::new(0.35, 0.12)).rotate_motion(rune::Spring::new(0.35, 0.12))
+            .child(avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0))
+            .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                .child(text(r.name.clone()).font(font(13.0, 650.0)).color(t.text).truncate().w_full())
+                .child(text(r.subject.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+    }));
     col().w_full().grow(1.0).center().pb(BAR_H).gap(14.0)
+        .child(stack)
         .child(text(format!("{} selected", plural(n, "conversation"))).key("several").font(font(18.0, 600.0)).color(t.text))
         .child(
             row().gap(8.0)

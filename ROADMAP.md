@@ -32,7 +32,7 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] New mail drops into the list and pushes the rest down
 - [x] A sent message goes into an envelope and leaves
 - [ ] Snoozed mail slides off toward the clock, and slides back when it returns
-- [ ] Picked messages gather into a stack you can carry
+- [x] Picked messages gather into a stack
 - [x] Counts roll like an odometer
 - [x] The highlight glides between rows and sidebar items
 - [ ] Opening a conversation grows it out of its row
