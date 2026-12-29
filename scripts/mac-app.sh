@@ -2,15 +2,14 @@
 # Builds dist/Letters.app on a Mac, for this Mac only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --release --locked
+cargo build --profile ship --no-default-features --locked
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=$(cargo metadata --format-version 1 --no-deps | sed 's/.*"target_directory":"\([^"]*\)".*/\1/')
 
 app=dist/Letters.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$target/release/letters" "$app/Contents/MacOS/Letters"
-strip "$app/Contents/MacOS/Letters"
+cp "$target/ship/letters" "$app/Contents/MacOS/Letters"
 swiftc -O -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
 
 # How Google knows Letters. It ships in the app, and stays out of the repository.

@@ -7,9 +7,16 @@ publish = false
 [lib]
 crate-type = ["rlib"]
 
+[features]
+# What tests and pictures of the app need. The app that ships leaves it out, with
+# --no-default-features, which more than halves it.
+default = ["tools"]
+tools = ["rune/default", "rune-kit/default"]
+
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019" }
+miniz_oxide = "0.8"
+rune = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["accessibility", "aat", "animated-icons", "css-grid", "desktop-shell", "icons", "json", "layer-effects", "macos-standard-menus", "metal-backend", "native-file-dialog", "partial-damage", "retained-paint", "spellcheck", "svg", "text-edit", "text-full", "text-selection", "uber-shaders", "virtual-list", "x11"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["menu"] }
 mail-parser = "1.1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 ring = "0.17"
@@ -25,3 +32,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 1
+
+# The app that ships: slower to build, and smaller and quicker for it.
+[profile.ship]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true

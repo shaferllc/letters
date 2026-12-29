@@ -4028,3 +4028,28 @@ fn measure() {
     });
     clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
 }
+
+#[test]
+fn pages_are_kept_packed_and_older_ones_are_packed_once() {
+    let path = std::env::temp_dir().join(format!("letters-packed-{}.db", std::process::id()));
+    std::fs::remove_file(&path).ok();
+    let page = format!("<p>{}</p>", "Grüße, hello again. ".repeat(500));
+    drop(Store::open(&path).unwrap());
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute("INSERT INTO html VALUES (7, ?)", [&page]).unwrap();
+    db.execute("DELETE FROM setting WHERE name = 'pages packed'", []).unwrap();
+    drop(db);
+    let s = Store::open(&path).unwrap();
+    assert_eq!(s.html(7).as_deref(), Some(page.as_str()));
+    assert!(s.has_html(7) && !s.has_html(8) && s.html(8).is_none());
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let (kind, size): (String, usize) = db.query_row("SELECT typeof(html), length(html) FROM html", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert!(kind == "blob" && size * 5 < page.len(), "{kind} {size}");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn what_a_message_answers_is_found_with_an_index() {
+    let s = Store::memory();
+    assert!(s.plan_of_by_message().contains("mail_message"), "{}", s.plan_of_by_message());
+}

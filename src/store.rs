@@ -236,6 +236,13 @@ fn mail(r: &rusqlite::Row<'_>) -> Result<Mail> {
 
 const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, received, seen, bulk, account, link";
 
+/// What a message is called, the way the index that finds one has it. The two have to match.
+const CALLED: &str = "CASE WHEN json_valid(extra) THEN json_extract(extra, '$.message_id') END";
+
+fn packed(page: &str) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec(page.as_bytes(), 6)
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         Self::with(Connection::open(path)?)
@@ -250,6 +257,7 @@ impl Store {
         db.pragma_update(None, "synchronous", "NORMAL").ok();
         // The background run and the app can both have it open.
         db.busy_timeout(std::time::Duration::from_secs(5)).ok();
+        db.set_prepared_statement_cache_capacity(96);
         let columns: i64 = db.query_row(
             "SELECT (SELECT count(*) FROM pragma_table_info('mail')) * 100
                  + (SELECT count(*) FROM pragma_table_info('mail') WHERE name = 'account')",
@@ -264,6 +272,11 @@ impl Store {
             tx.commit()?;
         }
         db.execute_batch(SCHEMA)?;
+        db.execute_batch(&format!(
+            "CREATE INDEX IF NOT EXISTS mail_address ON mail (address, received);
+             CREATE INDEX IF NOT EXISTS mail_thread ON mail (thread);
+             CREATE INDEX IF NOT EXISTS mail_message ON mail ({CALLED});"
+        ))?;
         let s = Self { db };
         // Mail read by an older Letters is fetched and read again, once.
         if s.setting("reader").as_deref() != Some(READER) {
@@ -283,8 +296,24 @@ impl Store {
             tx.commit()?;
             s.set_setting("codes undone", "1")?;
         }
+        // Pages kept as they came, from before 0.29.4. Packed, they take about a fifth of the room.
+        if s.setting("pages packed").is_none() {
+            s.pack_pages()?;
+            s.set_setting("pages packed", "1")?;
+            s.db.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)").ok();
+        }
         s.db.execute("DELETE FROM draft WHERE due IS NULL AND json_extract(what, '$.body') = '' AND json_extract(what, '$.to') = '' AND json_extract(what, '$.subject') = ''", [])?;
         Ok(s)
+    }
+
+    fn pack_pages(&self) -> Result<()> {
+        let ids: Vec<i64> = self.db.prepare("SELECT id FROM html WHERE typeof(html) = 'text'")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        let tx = self.db.unchecked_transaction()?;
+        for id in ids {
+            let page: String = tx.query_row("SELECT html FROM html WHERE id = ?", [id], |r| r.get(0))?;
+            tx.prepare_cached("UPDATE html SET html = ? WHERE id = ?")?.execute(params![packed(&page), id])?;
+        }
+        tx.commit()
     }
 
     /// The inbox, newest first.
@@ -346,7 +375,7 @@ impl Store {
         }
         self.db.execute("DELETE FROM gone WHERE id = ?", [e.id])?;
         if !m.html.is_empty() {
-            self.db.prepare_cached("INSERT OR REPLACE INTO html VALUES (?, ?)")?.execute(params![e.id, m.html])?;
+            self.db.prepare_cached("INSERT OR REPLACE INTO html VALUES (?, ?)")?.execute(params![e.id, packed(&m.html)])?;
         }
         Ok(())
     }
@@ -354,7 +383,8 @@ impl Store {
     /// A message's text, and the names of what is attached to it.
     pub fn body(&self, id: i64) -> Result<Option<(String, Vec<String>)>> {
         self.db
-            .query_row("SELECT body, attachments FROM mail WHERE id = ?", [id], |r| {
+            .prepare_cached("SELECT body, attachments FROM mail WHERE id = ?")?
+            .query_row([id], |r| {
                 let names: String = r.get(1)?;
                 Ok((r.get(0)?, names.lines().map(Into::into).collect()))
             })
@@ -390,6 +420,11 @@ impl Store {
     #[cfg(test)]
     pub fn set_files(&self, id: i64, names: &str) {
         self.db.execute("UPDATE mail SET attachments = ? WHERE id = ?", params![names, id]).expect("it is there");
+    }
+
+    #[cfg(test)]
+    pub fn plan_of_by_message(&self) -> String {
+        self.db.query_row(&format!("EXPLAIN QUERY PLAN SELECT id FROM mail WHERE {CALLED} = 'x' LIMIT 1"), [], |r| r.get(3)).unwrap()
     }
 
     #[cfg(test)]
@@ -476,7 +511,7 @@ impl Store {
         if message.is_empty() {
             return None;
         }
-        self.db.query_row("SELECT id FROM mail WHERE json_valid(extra) AND json_extract(extra, '$.message_id') = ? LIMIT 1", [message], |r| r.get(0)).optional().ok()?
+        self.db.prepare_cached(&format!("SELECT id FROM mail WHERE {CALLED} = ? LIMIT 1")).ok()?.query_row([message], |r| r.get(0)).optional().ok()?
     }
 
     pub fn settings_like(&self, start: &str) -> Vec<(String, String)> {
@@ -647,7 +682,7 @@ impl Store {
     }
 
     pub fn extra(&self, id: i64) -> Extra {
-        let kept: Result<String> = self.db.query_row("SELECT extra FROM mail WHERE id = ?", [id], |r| r.get(0));
+        let kept: Result<String> = self.db.prepare_cached("SELECT extra FROM mail WHERE id = ?").and_then(|mut q| q.query_row([id], |r| r.get(0)));
         kept.ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
 
@@ -666,7 +701,18 @@ impl Store {
     }
 
     pub fn html(&self, id: i64) -> Option<String> {
-        self.db.query_row("SELECT html FROM html WHERE id = ?", [id], |r| r.get(0)).optional().ok()?
+        let read = |r: &rusqlite::Row| {
+            Ok(match r.get_ref(0)? {
+                rusqlite::types::ValueRef::Blob(b) => miniz_oxide::inflate::decompress_to_vec(b).ok().and_then(|b| String::from_utf8(b).ok()),
+                text => text.as_str().ok().map(Into::into),
+            })
+        };
+        self.db.prepare_cached("SELECT html FROM html WHERE id = ?").ok()?.query_row([id], read).optional().ok()??
+    }
+
+    /// Whether a message came as a page.
+    pub fn has_html(&self, id: i64) -> bool {
+        self.db.prepare_cached("SELECT 1 FROM html WHERE id = ?").and_then(|mut q| q.exists([id])).unwrap_or(false)
     }
 
     /// Notes who moved what. Returns its number.
@@ -709,7 +755,7 @@ impl Store {
 
     /// Whether a sender's mail is never spam: they were said not to be, or have been written to.
     pub fn is_trusted(&self, address: &str) -> bool {
-        self.db.query_row("SELECT 1 FROM trusted WHERE address = ?", [address], |_| Ok(())).is_ok()
+        self.db.prepare_cached("SELECT 1 FROM trusted WHERE address = ?").and_then(|mut q| q.exists([address])).unwrap_or(false)
     }
 
     pub fn trust(&self, address: &str, on: bool) -> Result<()> {
@@ -769,7 +815,7 @@ impl Store {
 
     /// Whether there's mail from a sender from before a time.
     pub fn wrote_before(&self, address: &str, at: i64) -> bool {
-        self.db.query_row("SELECT 1 FROM mail WHERE address = ? AND received < ? AND id NOT IN (SELECT id FROM gone) LIMIT 1", params![address, at], |_| Ok(())).is_ok()
+        self.db.prepare_cached("SELECT 1 FROM mail WHERE address = ? AND received < ? AND id NOT IN (SELECT id FROM gone) LIMIT 1").and_then(|mut q| q.exists(params![address, at])).unwrap_or(false)
     }
 
     /// People and places that are familiar: written to, or heard from often. With the names they go by.
@@ -811,7 +857,7 @@ impl Store {
     pub fn reread(&self, id: i64, m: &Parsed) -> Result<()> {
         self.db.execute("UPDATE mail SET body = ?, snippet = ?, bulk = ?, attachments = ?, extra = ? WHERE id = ?", params![m.body, snippet(&m.body), m.bulk, m.attachments.join("\n"), json(&m.extra), id])?;
         if !m.html.is_empty() {
-            self.db.execute("INSERT OR REPLACE INTO html VALUES (?, ?)", params![id, m.html])?;
+            self.db.execute("INSERT OR REPLACE INTO html VALUES (?, ?)", params![id, packed(&m.html)])?;
         }
         Ok(())
     }
@@ -1226,7 +1272,7 @@ impl Store {
     }
 
     pub fn setting(&self, name: &str) -> Option<String> {
-        self.db.query_row("SELECT value FROM setting WHERE name = ?", [name], |r| r.get(0)).optional().ok()?
+        self.db.prepare_cached("SELECT value FROM setting WHERE name = ?").ok()?.query_row([name], |r| r.get(0)).optional().ok()?
     }
 
     pub fn set_setting(&self, name: &str, value: &str) -> Result<()> {

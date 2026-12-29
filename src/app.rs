@@ -1414,7 +1414,7 @@ impl App {
     pub fn letter_of(&self, mail: Mail) -> Option<Letter> {
         let (body, attachments) = self.store.body(mail.id).ok()??;
         let code = crate::codes::find(&mail.subject, &body);
-        Some(Letter { extra: self.store.extra(mail.id), has_html: self.store.html(mail.id).is_some(), mail, body, attachments, code })
+        Some(Letter { extra: self.store.extra(mail.id), has_html: self.store.has_html(mail.id), mail, body, attachments, code })
     }
 
     /// Reads the open conversation, oldest message first.
@@ -1437,7 +1437,15 @@ impl App {
         stale.iter().for_each(|id| drop(self.webs.remove(id)));
         self.over = None;
         self.mark = None;
-        self.made = letters.iter().filter(|l| l.has_html && self.store.html(l.mail.id).is_some_and(|h| crate::web::is_made(&h))).map(|l| l.mail.id).collect();
+        self.made.clear();
+        self.has_table = false;
+        for l in letters.iter().filter(|l| l.has_html) {
+            let Some(page) = self.store.html(l.mail.id) else { continue };
+            if crate::web::is_made(&page) {
+                self.made.insert(l.mail.id);
+            }
+            self.has_table = self.has_table || crate::cells::biggest(&page).is_some();
+        }
         self.naming = None;
         self.read_again(&letters);
         self.strange = letters.iter().filter_map(|l| Some((l.mail.id, self.looks_like(&l.mail)?))).collect();
@@ -1445,7 +1453,6 @@ impl App {
         self.within = if looking.is_empty() { HashMap::new() } else {
             letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &looking)?))).collect()
         };
-        self.has_table = letters.iter().any(|l| l.has_html && self.store.html(l.mail.id).is_some_and(|h| crate::cells::biggest(&h).is_some()));
         self.letters = letters;
         self.draw_pages();
         self.look_at_day();
