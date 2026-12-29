@@ -195,7 +195,7 @@ impl App {
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn open_ai_now(&mut self) {
         self.page = Page::Ai;
         self.read_uses();

@@ -355,7 +355,7 @@ impl Store {
         self.db.execute("UPDATE mail SET attachments = ? WHERE id = ?", params![names, id]).expect("it is there");
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn set_thread(&self, id: i64, thread: i64) {
         self.db.execute("UPDATE mail SET thread = ? WHERE id = ?", [thread, id]).expect("it is there");
     }
