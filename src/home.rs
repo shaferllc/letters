@@ -28,6 +28,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(mailboxes(app, t))
         .child(words(t, d.told(), 21.0, 700.0).mb(8.0));
     let of = app.today_of.as_deref();
+    if app.is_all_clear() && of.is_none() {
+        body = body.child(row().w_full().justify_center().py(10.0).child(crate::scene::all_clear(t, at, 520.0)));
+    }
     let n = app.count(of);
     if n > 0 {
         body = body.child(
@@ -436,7 +439,8 @@ pub fn news(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(list(&all, !new || all.len() > 1))
         .child(row().mt(10.0).gap(8.0)
             .child(button(t, "news-done", "Done", true).on_press(go("today")))
-            .child(button(t, "look-for-update", u.doing.unwrap_or("Check for Updates"), false).on_press(go("look-for-update"))));
+            .child(button(t, "look-for-update", u.doing.unwrap_or("Check for Updates"), false).on_press(go("look-for-update")))
+            .child(button(t, "road", "Roadmap", false).on_press(go("road"))));
     wide(t, kit, "page", body, 680.0)
 }
 

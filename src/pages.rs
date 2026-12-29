@@ -64,6 +64,7 @@ pub fn button(t: &Theme, key: &str, name: &str, strong: bool) -> El {
         .radius(7.0)
         .fill(if strong { t.accent } else { t.field })
         .press(t.press)
+        .press_scale(0.96)
         .child(text(name.to_string()).font(font(13.0, 600.0)).color(if strong { t.on_accent } else { t.text }))
 }
 

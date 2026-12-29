@@ -20,7 +20,7 @@ use crate::pick::How;
 use crate::provider::Kind;
 use crate::store::Change;
 use crate::web::{self, Web};
-use crate::theme::{hue, Theme, font, icons, leaded, theme};
+use crate::theme::{hue, Theme, font, icons, leaded, theme_of};
 use crate::welcome::welcome;
 
 pub const BAR_H: f32 = 52.0;
@@ -37,7 +37,7 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
         "dark" => true,
         _ => cx.system_dark(),
     };
-    let t = theme(dark);
+    let t = theme_of(dark, &app.prefs.look, &app.prefs.accent);
     let mut kit = Kit::neutral(dark);
     kit.c.bg_accent = t.accent;
     (t, kit, if cx.env().scale >= 1.5 { 0.5 } else { 1.0 })
@@ -64,16 +64,23 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return crate::settings::view(app, cx);
     }
     cx.keyboard_focus_only();
+    match app.prefs.motion.as_str() {
+        "none" => cx.reduced_motion(true),
+        "all" => cx.reduced_motion(false),
+        _ => {}
+    }
     let (t, kit, hair) = look(app, cx);
     let mut root = row().w_full().h_full().fill(t.bg);
     if app.setting_up() {
         return root.child(welcome(app, &t));
     }
+    let alone = app.alone && matches!(app.page, Page::Read | Page::Write);
+    let listed = !alone && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road);
     root = root
-        .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
-        .child(el().w(hair).h_full().fill(t.edge))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate)).then(|| conversations(app, &t, &kit, hair)))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate)).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!alone).then(|| sidebar(app, &t, &kit, cx.titlebar_inset())))
+        .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children(listed.then(|| conversations(app, &t, &kit, hair)))
+        .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -88,10 +95,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Person => crate::home::person(app, &t, &kit, hair),
             Page::Subs => crate::home::subs(app, &t, &kit, hair),
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
+            Page::Road => crate::road::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
+    }
+    if app.flying.is_some() {
+        root = root.child(crate::scene::flight(&t, app.flights));
     }
     if app.bar.is_some() {
         root = root.child(pages::bar(app, &t));
@@ -123,6 +134,7 @@ pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ico
         .radius(7.0)
         .hover(t.hover)
         .press(t.press)
+        .press_scale(0.9)
         .child(icon(glyph, 18.0).color(t.soft))
         .on_press(command(id))
 }
@@ -142,7 +154,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -305,8 +317,13 @@ fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize
                 .truncate()
                 .grow(1.0),
         )
-        .children((count > 0).then(|| text(count.to_string()).font(font(12.0, 400.0)).color(if on { t.accent } else { t.soft })));
-    if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
+        .children((count > 0).then(|| crate::scene::rolling(count, font(12.0, 400.0), if on { t.accent } else { t.soft })));
+    if on { behind(e, "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) }
+}
+
+/// Puts the gliding highlight behind what's in a row.
+fn behind(e: El, name: &str, fill: rune::Color, radius: f32) -> El {
+    e.child(crate::scene::glide(name, fill, radius).paint_order(-1))
 }
 
 fn account(app: &App, t: &Theme, a: &Account) -> El {
@@ -679,7 +696,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(col().w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
+            .child(col().key(format!("rows-{}", app.lists_shown)).transition(rune::Transition::none()).w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
                 app.lines.len(),
                 row_h(app, false),
                 |s: &App, i| Cow::Borrowed(match &s.lines[i] {
@@ -743,13 +760,13 @@ fn tabs(app: &App, t: &Theme) -> El {
             .items_center()
             .radius(7.0)
             .child(text(tab.name()).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }))
-            .children((n > 0 && tab != Tab::All).then(|| text(n.to_string()).font(font(11.5, 400.0)).color(if on { t.accent } else { t.soft })))
+            .children((n > 0 && tab != Tab::All).then(|| crate::scene::rolling(n, font(11.5, 400.0), if on { t.accent } else { t.soft })))
             .on_press(move |s: &mut App, tx: &mut Tx| s.turn_tab(tab, tx))
             .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
                 s.turn_tab(tab, tx);
                 clear_menu(s, at, tx);
             });
-        if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
+        if on { behind(e, "tab", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) }
     }));
     row().w_full().h(34.0).pl(10.0).pr(8.0).items_center().child(list).children((!app.rows.is_empty()).then(|| {
         icon_button(t, "clear", "Clear This Tab", &icons::MORE).size(26.0, 26.0).on_press(|s: &mut App, tx: &mut Tx| clear_menu(s, "clear", tx))
@@ -983,9 +1000,10 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 pick_for_row(s, &threads, &account, &address, picked, tx);
             });
         });
-    let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
+    let tint = t.accent.alpha(if t.dark { 0.2 } else { 0.11 });
+    let e = if picked { e.fill(tint) } else if on { behind(e, "row", tint, 8.0) } else { e.hover(t.hover) };
     let key = r.key.clone();
-    let row = el().w_full().h(row_h(app, own)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
+    let row = el().w_full().h(row_h(app, own)).transition(crate::scene::row_moves()).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
         .on_pointer_move(move |s: &mut App, _| s.point(Target::Row(thread)))
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
@@ -1248,11 +1266,17 @@ pub fn clock(t: &LocalTime) -> String {
 // The conversation being read
 
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg);
+    let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg)
+        // What someone opened is there at once.
+        .instant_changes();
     if !app.picked.is_empty() {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(several(app, t));
     }
     let Some(last) = app.letters.last() else {
+        if app.is_all_clear() && app.shelf == Shelf::Inbox {
+            return main.child(el().w_full().h(BAR_H).window_drag())
+                .child(col().w_full().grow(1.0).center().pb(BAR_H).child(crate::scene::all_clear(t, now(), 440.0)));
+        }
         return main.child(el().w_full().h(BAR_H).window_drag()).child(
             col().w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
                 .child(picture(t, &icons::LETTER))

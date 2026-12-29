@@ -72,6 +72,8 @@ pub enum Page {
     Ai,
     /// Who's allowed and who isn't.
     Gate,
+    /// The way to 1.0.
+    Road,
 }
 
 /// What a notice offers to take back.
@@ -282,6 +284,14 @@ pub struct App {
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
     pub lock: crate::lock::Lock,
+    pub road: crate::road::Road,
+    /// How many times another list has been shown. That one is just there, with nothing moving.
+    pub lists_shown: usize,
+    /// Only the message shows, without the sidebar and the list.
+    pub alone: bool,
+    /// The envelope leaving, until when, and how many have.
+    pub flying: Option<Option<f64>>,
+    pub flights: usize,
     /// Whether a message's files are being read now. One at a time.
     pub reading_inside: bool,
     /// What the allow and block lists say, and the page of them.
@@ -495,6 +505,11 @@ impl App {
             leaving: false,
             jot: crate::jot::Jot::default(),
             lock: crate::lock::Lock::default(),
+            road: crate::road::Road::default(),
+            lists_shown: 0,
+            alone: false,
+            flying: None,
+            flights: 0,
             reading_inside: false,
             lists_say: HashMap::new(),
             deck: crate::gate::Deck::default(),
@@ -1337,7 +1352,7 @@ impl App {
     pub fn show(&mut self, thread: i64, tx: &mut Tx) {
         if self.open != Some(thread) {
             tx.scroll_to_instant(READER, 0.0, 0.0);
-            tx.instant();
+            tx.animated();
         }
         self.save_writing();
         self.writing = None;
@@ -1442,7 +1457,8 @@ impl App {
         self.list();
         tx.scroll_to_instant(LIST, 0.0, 0.0);
         tx.blur();
-        tx.instant();
+        tx.animated();
+        self.lists_shown += 1;
     }
 
     /// Takes conversations out of the inbox. They stay in the archive.
@@ -1618,6 +1634,7 @@ impl App {
     }
 
     pub fn command(&mut self, id: &str, tx: &mut Tx) {
+        tx.animated();
         // Locked, the menus don't do anything but unlock.
         if self.lock.on {
             return self.unlock();
@@ -1687,6 +1704,7 @@ impl App {
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
             "gate" => self.open_gate(tx),
+            "focus" => self.alone = !self.alone && matches!(self.page, Page::Read | Page::Write),
             "lock" => {
                 self.lock_now();
             }
@@ -1712,6 +1730,7 @@ impl App {
             }
             "subs" => self.open_subs(tx),
             "ai" => self.open_ai(tx),
+            "road" => self.open_road(tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
                 let who = self.letters.iter().rev().map(|l| &l.mail).find(|m| !self.is_mine(&m.account, &m.address)).map(|m| m.address.clone());
@@ -1794,6 +1813,8 @@ impl App {
 
     /// Keys pressed anywhere but in a text field.
     pub fn key(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
+        // Keys do things at once. What moves only shows where it went.
+        tx.animated();
         if self.lock.on {
             if matches!(e.key, Key::Enter) {
                 self.unlock();
@@ -1826,7 +1847,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1846,6 +1867,7 @@ impl App {
                 self.stop_looking();
             }
             Key::Escape if self.is_aslide() => self.slide_back(),
+            Key::Escape if self.alone => self.alone = false,
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),
             Key::Text(t) => match t.as_str() {
@@ -1898,7 +1920,8 @@ impl App {
         let time = self.poll_time(tx);
         let ended = self.poll_notice(clock, tx);
         let dealt = self.poll_deck(clock, tx);
-        typed || ended || time || dealt
+        let left = self.poll_flight(clock, tx);
+        typed || ended || time || dealt || left
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.

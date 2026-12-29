@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.27.0 - 2026-12-28
+
+- **Roadmap:** everything planned up to 1.0, in Letters. Mark things off one at a time, or right-click one to do it next. It's under View, and in ⌘K.
+- **Movement:** archived mail slides out and the list closes up, new mail drops in, highlights glide, counts roll, and a sent message leaves in an envelope. Nothing waits for it. Settings has a calm mode.
+- **An empty inbox** shows a desert that keeps the hour and the season.
+- **Looks:** Paper, Midnight, Desert and High Contrast, with eight accent colors. They're in Settings, under General.
+- **Only the message:** ⇧⌘E hides the sidebar and the list. Press it again to bring them back.
+
 ## 0.26.1 - 2026-12-28
 
 - **Reading attachments:** one file at a time, and a picture no longer waits forever when macOS's own text reader is stuck.

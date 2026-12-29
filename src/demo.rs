@@ -104,6 +104,31 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing { looks: true, ..Writing::new(d, "Tom Shafer".into()) });
         s.page = Page::Write;
     }),
+    ("clear", |s| {
+        *s = two();
+        s.mail.clear();
+        s.rows.clear();
+        s.lines.clear();
+        s.page = Page::Read;
+    }),
+    ("flight", |s| {
+        *s = two();
+        s.fly();
+    }),
+    ("road", |s| {
+        *s = two();
+        s.page = Page::Road;
+        s.road.stages = crate::road::stages(include_str!("../ROADMAP.md"));
+    }),
+    ("look-desert", |s| {
+        *s = inbox();
+        s.prefs.look = "desert".into();
+    }),
+    ("look-midnight", |s| {
+        *s = inbox();
+        s.prefs.look = "midnight".into();
+        s.prefs.accent = "teal".into();
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;

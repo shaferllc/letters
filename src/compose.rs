@@ -584,7 +584,10 @@ impl App {
         self.done_writing(tx);
         match later {
             Some(at) => self.queue_until(draft, &format!("Goes to {first} on {}", crate::ui::moment(at)), at),
-            None => self.queue(draft, &format!("Sending to {first}…")),
+            None => {
+                self.queue(draft, &format!("Sending to {first}…"));
+                self.fly();
+            }
         }
     }
 

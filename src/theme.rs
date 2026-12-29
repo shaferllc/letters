@@ -70,6 +70,51 @@ pub fn theme(dark: bool) -> Theme {
     }
 }
 
+/// The looks there are. The first keeps the word older versions wrote nothing for.
+pub const LOOKS: [(&str, &str); 5] = [("", "Standard"), ("paper", "Paper"), ("midnight", "Midnight"), ("desert", "Desert"), ("contrast", "High Contrast")];
+
+/// Accent colours: the word, the name, and the colour in light and in dark.
+pub const ACCENTS: [(&str, &str, u32, u32); 8] = [
+    ("", "Blue", 0x2459C9, 0x6EA0FF),
+    ("violet", "Violet", 0x6B41C9, 0xB49BFF),
+    ("pink", "Pink", 0xB02A78, 0xFF8FC7),
+    ("red", "Red", 0xBC2F2A, 0xFF8D84),
+    ("orange", "Orange", 0xA44A08, 0xFFA45C),
+    ("green", "Green", 0x25733F, 0x6FD08F),
+    ("teal", "Teal", 0x0F6F78, 0x5CCAD3),
+    ("graphite", "Graphite", 0x4A5361, 0xB4BDCB),
+];
+
+/// The colours for a look and an accent.
+pub fn theme_of(dark: bool, look: &str, accent: &str) -> Theme {
+    let c = Color::srgb;
+    let mut t = theme(dark);
+    let (bg, side, list, field, edge) = match (look, dark) {
+        ("paper", false) => (0xFFFDF8, 0xF3EDE1, 0xFAF6EC, 0x4A351010, 0xE4DAC7),
+        ("paper", true) => (0x1E1B17, 0x27231D, 0x221F1A, 0xFFF3DF12, 0x3A342B),
+        ("midnight", false) => (0xFFFFFF, 0xE7EBF7, 0xF5F7FD, 0x14235012, 0xD3DAEC),
+        ("midnight", true) => (0x05070F, 0x0B0F1D, 0x080B16, 0xAFC2FF17, 0x1B2238),
+        ("desert", false) => (0xFFFBF7, 0xF6E6D9, 0xFCF3EB, 0x6B2F1012, 0xEBD3C2),
+        ("desert", true) => (0x1D1517, 0x2A1E20, 0x23191B, 0xFFE0D014, 0x3F2E2E),
+        ("contrast", false) => (0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x00000014, 0x6B7280),
+        ("contrast", true) => (0x000000, 0x000000, 0x000000, 0xFFFFFF26, 0x9CA3AF),
+        _ => (0, 0, 0, 0, 0),
+    };
+    if edge != 0 {
+        (t.bg, t.side, t.list, t.field, t.edge) = (c(bg), c(side), c(list), Color::srgba(field), c(edge));
+    }
+    if look == "contrast" {
+        (t.text, t.soft, t.faint) = if dark { (c(0xFFFFFF), c(0xE5E7EB), c(0xD1D5DB)) } else { (c(0x000000), c(0x1F2937), c(0x374151)) };
+    }
+    // The desert comes with its own, until someone picks another.
+    let accent = if accent.is_empty() && look == "desert" { "orange" } else { accent };
+    if let Some((_, _, light, night)) = ACCENTS.iter().find(|(w, ..)| *w == accent) {
+        t.accent = c(if dark { *night } else { *light });
+        t.on_accent = if dark { c(0x10131A) } else { c(0xFFFFFF) };
+    }
+    t
+}
+
 /// The colours initials are set on. White reads on all of them.
 pub fn hue(n: usize) -> Color {
     const HUES: [u32; 8] = [0x2F6BD8, 0x7A4FD0, 0xB23A84, 0xB5452F, 0x93640A, 0x3C7D3A, 0x16787C, 0x55627A];
@@ -98,6 +143,7 @@ pub mod icons {
     }
 
     icons! {
+        SENT r#"<path d="M3 5.500h14v9.500H3zM3.400 6l6.600 5 6.600-5"/>"#
         ARCHIVE r#"<path d="M3 4.5h14v3H3zM4.2 7.5v7.2a1.3 1.3 0 0 0 1.3 1.3h9a1.3 1.3 0 0 0 1.3-1.3V7.5M8 10.5h4"/>"#
         SEARCH r#"<circle cx="9" cy="9" r="5.2"/><path d="M12.9 12.9L17 17"/>"#
         REFRESH r#"<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.4h-3.4"/>"#
@@ -145,5 +191,37 @@ pub mod icons {
         CHEVRON r#"<path d="M8 5.500l4.500 4.500L8 14.500"/>"#
         BELL r#"<path d="M5 13.500V9a5 5 0 0 1 10 0v4.500l1.300 1.500H3.700zM8.500 17h3"/>"#
         LETTER r#"<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3.2 6l6.8 5 6.8-5"/>"#
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bright(c: Color) -> f32 {
+        // Colours are kept as light, not as the numbers they're written in.
+        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    }
+
+    fn apart(a: Color, b: Color) -> f32 {
+        let (a, b) = (bright(a), bright(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn words_can_be_read_in_every_look_and_accent() {
+        for dark in [false, true] {
+            for (look, name) in LOOKS {
+                for (accent, ..) in ACCENTS {
+                    let t = theme_of(dark, look, accent);
+                    for bg in [t.bg, t.side, t.list] {
+                        assert!(apart(t.text, bg) >= 7.0, "{name} {dark} text");
+                        assert!(apart(t.soft, bg) >= 4.5, "{name} {dark} soft {}", apart(t.soft, bg));
+                        assert!(apart(t.accent, bg) >= 4.5, "{name} {dark} {accent} {}", apart(t.accent, bg));
+                    }
+                    assert!(apart(t.on_accent, t.accent) >= 4.5, "{name} {dark} {accent} on");
+                }
+            }
+        }
     }
 }

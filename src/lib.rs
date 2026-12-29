@@ -59,7 +59,9 @@ mod promise;
 mod provider;
 mod quiet;
 mod receipts;
+mod road;
 mod rules;
+mod scene;
 mod settings;
 mod setup;
 mod shelf;
@@ -178,6 +180,8 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),
         gap("View"),
+        item!("View", "Roadmap", "road", ""),
+        item!("View", "Only the Message, or Everything", "focus", "cmd+shift+e"),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("View", "Find Anything…", "bar", "cmd+k"),
         item!("Message", "Reply", "reply", "cmd+shift+r"),

@@ -3292,3 +3292,39 @@ fn locked_it_shows_and_does_nothing() {
     w.with(|s, _| s.asked_to_unlock(true));
     assert!(!w.rt.state.lock.on);
 }
+
+#[test]
+fn the_roadmap_is_marked_off_one_at_a_time() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("road", tx));
+    let next = |w: &Window| w.rt.state.road.next().unwrap().1.to_string();
+    let first = next(&w);
+    w.click("road-done");
+    assert!(w.rt.state.road.is_done(&first) && next(&w) != first);
+    // It's kept, and can be taken back.
+    w.with(|s, tx| s.command("today", tx));
+    w.with(|s, tx| s.command("road", tx));
+    assert!(w.rt.state.road.is_done(&first));
+    w.with(|s, _| s.mark_road(&first));
+    assert_eq!(next(&w), first);
+    let later = w.rt.state.road.stages[4].items[2].0.clone();
+    w.with(|s, _| s.want_next(&later));
+    assert_eq!(next(&w), later);
+}
+
+#[test]
+fn a_message_leaves_in_an_envelope_and_the_view_can_be_only_the_message() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| s.fly());
+    w.frames(2);
+    assert!(w.rt.find("envelope-1").is_some());
+    w.frames(120);
+    assert!(w.rt.state.flying.is_none() && w.rt.find("envelope-1").is_none());
+    w.with(|s, tx| s.show(1001, tx));
+    w.with(|s, tx| s.command("focus", tx));
+    w.frames(60);
+    assert!(w.rt.find("all-senders").is_none() && w.rt.find("reply").is_some());
+    w.with(|s, tx| s.command("focus", tx));
+    w.frames(60);
+    assert!(w.rt.find("all-senders").is_some());
+}

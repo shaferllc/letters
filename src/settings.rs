@@ -176,11 +176,28 @@ impl Set<'_> {
         }
     }
 
+    /// Accent colours, as dots.
+    fn accents(&self) -> El {
+        let t = self.t;
+        let now = &self.app.prefs.accent;
+        self.line("Accent", crate::theme::ACCENTS.iter().find(|(w, ..)| w == now).map_or("", |(_, n, ..)| n), row().gap(8.0).children(crate::theme::ACCENTS.iter().map(|(word, name, light, night)| {
+            let on = word == now;
+            let c = rune::Color::srgb(if t.dark { *night } else { *light });
+            el().key(format!("accent-{word}")).role("radio").label(format!("Accent: {name}")).help(*name).focusable(true).size(26.0, 26.0).center().radius(13.0)
+                .border(2.0, if on { c } else { c.alpha(0.0) })
+                .child(el().size(18.0, 18.0).radius(9.0).fill(c).scale(if on { 0.88 } else { 1.0 }))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.accent = (*word).into(), tx))
+        })))
+    }
+
     fn general(&self) -> El {
         let p = &self.app.prefs;
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("theme", "Appearance", "", &p.theme, &[("system", "Match Mac"), ("light", "Light"), ("dark", "Dark")], |p, v| p.theme = v.into()),
+                self.choose("look", "Look", "", &p.look, &crate::theme::LOOKS, |p, v| p.look = v.into()),
+                self.accents(),
+                self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
                 self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else { "roomy" }, &[("roomy", "Roomy"), ("compact", "Compact")], |p, v| p.compact = v == "compact"),
                 self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
                 self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Everything Else"), ("tab-all", "All")], |p, v| p.tab = v.into()),

@@ -100,6 +100,11 @@ pub struct Prefs {
     pub inside: bool,
     /// Whether read messages in a long conversation start folded.
     pub folds: bool,
+    /// The look and the accent colour. The words are in `theme.rs`.
+    pub look: String,
+    pub accent: String,
+    /// How much moves: all, or none for only fades. Empty follows the Mac.
+    pub motion: String,
     /// When the window locks. The words are in `lock.rs`.
     pub lock: String,
     /// Whether offers are put away once they've ended.
@@ -155,6 +160,9 @@ impl Default for Prefs {
             strict: true,
             checks: true,
             anywhere: "ctrl+alt+m".into(),
+            look: String::new(),
+            accent: String::new(),
+            motion: String::new(),
             lock: String::new(),
             expires: true,
             rich: true,
