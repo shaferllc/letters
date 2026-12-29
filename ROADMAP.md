@@ -96,19 +96,19 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.30: Writing
 
-- [ ] Reply by filling in blanks: Letters pulls out the questions and you answer each
+- [x] Reply by filling in blanks: Letters pulls out the questions and you answer each
 - [ ] Mark up a pasted screenshot: arrow, box, blur, crop
 - [ ] Drag pictures into the text, not only as attachments
 - [ ] Large files as links from your own iCloud or server
 - [ ] Send when they usually read
-- [ ] Templates with subject, people and attachments
-- [ ] One message to many people, each sent alone
+- [x] Templates with subject, people and attachments
+- [x] One message to many people, each sent alone
 - [ ] Several drafts open in their own windows
 - [ ] Tables and checklists while writing
 - [ ] Emoji and GIF picker
 - [ ] Dictate, on this Mac
-- [ ] Tone check: too long, too sharp, missing the ask
-- [ ] Signature per account and per person
+- [x] Tone check: too long, too sharp, missing the ask
+- [x] Signature per account and per person
 - [ ] Away message where the mail service supports it
 
 ## 0.31: People

@@ -15,6 +15,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Delete and block** (⇧D) deletes what a sender has in the inbox and blocks them, and Undo takes both back.
 - **Help and tutorials** (?) from `HELP.md`. Tests fail if a command or a key is missing from it.
 - **Two-minute sweep:** one message at a time against a clock, or straight through what’s new.
+- **Writing help:** answer their questions one by one, templates with files, one message to several people with each getting their own, and a signature for one person.
 - **Make Room** finds the largest mail by sender, cleans out old offers and lists with a preview first, and finds duplicates.
 - **Your Week** looks back on what came, what’s never opened and which lists kept sending. Any category can arrive at set hours.
 - **Piles:** Reply Later (Q), answered in one sitting, and Set Aside (D).

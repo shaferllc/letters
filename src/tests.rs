@@ -4083,6 +4083,7 @@ fn pages_are_kept_packed_and_older_ones_are_packed_once() {
 fn what_a_message_answers_is_found_with_an_index() {
     let s = Store::memory();
     assert!(s.plan_of_by_message().contains("mail_message"), "{}", s.plan_of_by_message());
+    assert!(s.plan_of_leavable().contains("mail_leave"), "{}", s.plan_of_leavable());
 }
 
 /// Puts a survey in and gives the page its question back, the way the page's own button does.
@@ -4220,4 +4221,92 @@ fn mail_comes_back_out_of_the_trash_to_where_it_belongs() {
     let c = c.lock().unwrap();
     assert_eq!((c.subjects("Sent Messages"), c.subjects("Archive"), c.subjects("Deleted Messages")), (vec!["My invoice"], vec!["Hers"], vec!["Rubbish"]));
     assert_eq!(w.rt.state.room.found.len(), 1);
+}
+
+#[test]
+fn what_they_asked_is_answered_one_by_one() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| {
+        let m = crate::message::Parsed {
+            name: "Priya".into(), address: "priya@a.test".into(), subject: "Launch".into(), body: "Can you send the logo files? Also, when does the launch start?".into(),
+            extra: crate::message::Extra { message_id: "q1@a.test".into(), ..Default::default() }, ..Default::default()
+        };
+        let e = crate::imap::Entry { uid: 0, id: 950, key: "950".into(), thread: 950, link: String::new(), seen: false };
+        s.store.add(demo::GMAIL, &e, crate::app::now(), &m, true).unwrap();
+        s.refresh();
+        s.show(950, tx);
+        s.command("reply", tx);
+    });
+    w.click("blanks");
+    w.keys("They’re on their way\n");
+    w.keys("Thursday\n");
+    let body = w.rt.state.writing.as_ref().unwrap().body.text.to_string();
+    assert_eq!(body, "> Can you send the logo files?\n\nThey’re on their way\n\n> Also, when does the launch start?\n\nThursday");
+    assert!(w.rt.find("blanks").is_none());
+}
+
+#[test]
+fn one_message_goes_to_each_alone_and_all_come_back_at_once() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| s.command("write", tx));
+    w.with(|s, _| {
+        let d = s.writing.as_mut().unwrap();
+        d.to = rune::TextEdit::new("\"Ann Lee\" <ann@a.test>, bo@b.test, \"Cy Roe\" <cy@c.test>");
+        d.subject = rune::TextEdit::new("Hello {name}");
+        d.body = rune::TextEdit::new("Hi {name}, are you in?");
+    });
+    w.frames(2);
+    w.click("apart");
+    w.with(|s, _| s.writing.as_mut().unwrap().cc = rune::TextEdit::new("dee@d.test"));
+    w.with(|s, tx| s.send(tx));
+    assert!(w.rt.state.writing.as_ref().unwrap().trouble.as_ref().unwrap().contains("no one to copy"));
+    w.with(|s, _| s.writing.as_mut().unwrap().cc = rune::TextEdit::new(""));
+    w.with(|s, tx| s.send(tx));
+    let s = &w.rt.state;
+    assert!(s.writing.is_none(), "{:?}", s.writing.as_ref().map(|w| (&w.trouble, &w.notes)));
+    let went: Vec<_> = s.outbox.iter().map(|(id, _)| s.store.draft(*id).unwrap()).collect();
+    assert_eq!(went.iter().map(|d| d.body.as_str()).collect::<Vec<_>>(), ["Hi Ann, are you in?", "Hi there, are you in?", "Hi Cy, are you in?"]);
+    assert!(went.iter().all(|d| crate::compose::people(&d.to).unwrap().len() == 1 && !d.apart && d.cc.is_empty()));
+    assert!(s.outbox[2].1 > s.outbox[1].1 && s.outbox[1].1 > s.outbox[0].1, "a few seconds apart");
+
+    // The first has gone when it's called back, so only the others are left on it.
+    let first = went[0].id;
+    w.with(|s, tx| {
+        s.outbox.retain(|(id, _)| *id != first);
+        s.store.drop_draft(first).unwrap();
+        s.unsend(tx);
+    });
+    let s = &w.rt.state;
+    assert!(s.outbox.is_empty());
+    let d = &s.writing.as_ref().unwrap().draft;
+    assert_eq!((d.to.as_str(), d.body.as_str(), d.apart), ("bo@b.test, \"Cy Roe\" <cy@c.test>", "Hi {name}, are you in?", true));
+    assert_eq!(s.store.drafts().unwrap().len(), 1);
+}
+
+#[test]
+fn a_person_can_have_a_signature_of_their_own_and_a_template_starts_a_message() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| {
+        s.store.set_setting(&format!("signature {}", demo::GMAIL), "Tom Shafer\nStudio").unwrap();
+        s.command("write", tx);
+        let d = s.writing.as_mut().unwrap();
+        d.to = rune::TextEdit::new("ann@a.test");
+        d.subject = rune::TextEdit::new("Weekly update");
+        d.body = rune::TextEdit::new("Here’s where we are.");
+    });
+    w.frames(2);
+    w.click("sign-for");
+    w.with(|s, _| s.writing.as_mut().unwrap().signing = Some(rune::TextEdit::new("T.")));
+    w.frames(1);
+    w.click("keep-signing");
+    let of = |s: &App, to: &str| s.signed(&crate::compose::Draft { from: demo::GMAIL.into(), to: to.into(), ..Default::default() });
+    assert_eq!((of(&w.rt.state, "ann@a.test"), of(&w.rt.state, "bo@b.test")), ("T.".into(), "Tom Shafer\nStudio".into()));
+    assert_eq!(of(&w.rt.state, "ann@a.test, bo@b.test"), "Tom Shafer\nStudio", "two people get the usual one");
+    w.with(|s, tx| {
+        s.command("keep-template", tx);
+        s.stop_writing(tx);
+        s.use_template("template 0001", tx);
+    });
+    let d = w.rt.state.writing.as_ref().unwrap();
+    assert_eq!((d.to.text.as_ref(), d.subject.text.as_ref(), d.body.text.as_ref()), ("ann@a.test", "Weekly update", "Here’s where we are."));
 }

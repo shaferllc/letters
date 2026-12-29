@@ -321,10 +321,21 @@ It goes while Letters is open. To have it go when Letters is closed, turn on Loo
 [Show Me](drafts)
 
 ### Before it goes
-When you press Send, Letters looks for a file you mentioned and didn’t attach, an account that person doesn’t know you by, a misspelled name, or a question you left open. If it finds something it says so, and pressing Send again sends it anyway. It asks about a missing subject too. The checks are made on this Mac.
+When you press Send, Letters looks for a file you mentioned and didn’t attach, an account that person doesn’t know you by, a misspelled name, or a question you left open. It also mentions a message that may sound sharp, runs long, or says it has a question and doesn’t ask it. If it finds something it says so, and pressing Send again sends it anyway. Settings, Writing can turn off the part about tone. It asks about a missing subject too. The checks are made on this Mac.
 
 ### Go back to an earlier version
 The hourglass at the top of a message lists how it was before. One is kept every couple of minutes, and whenever you cut a lot at once.
+
+### Answer what they asked, one by one
+Reply to someone who asked more than one thing, and a box above the message says how many. Answer One by One lists each question with a line for your answer. Return goes to the next. Put in the Message writes each question with your answer under it, and leaves out any you skipped. The questions are found on this Mac.
+
+### Templates
+The box at the top of a message holds your templates. Save This as a Template keeps the people, subject, words and files of what you’re writing, under its subject. Picking one later fills in what’s empty and adds its words. {name} stays as it is until you change it, or until you send to each alone.
+[Try It](write)
+
+### One message to several people, each alone
+Put two or more people in To, and Send to Each Alone appears under them. Each gets a message of their own, sees no one else’s address, and {name} becomes their first name. Copies go a few seconds apart, for up to 30 people. Undo calls back every one that hasn’t gone, and leaves one message to whoever is left.
+[Try It](write)
 
 ### Saved replies
 Type / while writing to put one in. The arrows and Return choose. To make one, write it, type / and choose Save this as a reply, or add it in Settings, Writing. {name} becomes the first name of whoever it’s to.
@@ -342,6 +353,7 @@ After you send something like “I’ll send it Friday”, Letters offers to rem
 
 ### Your name and signature
 Settings, Accounts has a name and a signature for each account. Leave Out, under a message, sends that one without the signature.
+A message to one person offers Another for them, beside the signature. What you write there goes under everything you send that person, from any account. Leave it empty for no signature, or type the usual one to go back.
 [Show Me](settings-accounts)
 
 ## Today
@@ -537,6 +549,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Time to call a message back:** 5 to 30 seconds.
 - **Tell me if no one answers:** what new messages start with.
 - **New messages go from:** when you have more than one account.
+- **Mention the tone too:** says when a message may sound sharp, runs long, or doesn’t ask what it says it will.
 - **Look over messages first**
 - **Write from any app:** the keys for the small window.
 - **Formatting**
@@ -669,6 +682,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
+- **Templates, Save as a Template** and **Answer Their Questions:** for the message you’re writing.
 - **Make Room:** large mail, old mail, duplicates and what’s in the trash.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.

@@ -120,13 +120,14 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let Some(w) = &app.writing else { return el().grow(1.0) };
     let id = w.draft.id;
     let bar = row()
-        .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New Message" } else { "Reply" }).grow(1.0))
+        .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
         .child(
             button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
                 .on_press(go("write-for-me")),
         )
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
+        .child(crate::ui::icon_button(t, "templates", "Templates", &icons::BOX))
         .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
         .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
@@ -192,6 +193,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .on_press(move |s: &mut App, tx: &mut Tx| s.take_suggestion(&pick, tx)),
         );
     }
+    body = body.children(crate::pen::apart(app, t));
     body = body
         .child(line("Cc", vec![field(t, "cc", "Cc", "", &w.cc, |s| &mut writing(s).cc, "subject")]))
         .child(line("From", vec![
@@ -212,6 +214,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
         }))
         .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
+        .children(crate::pen::blanks(app, t))
         .children(app.prefs.rich.then(|| tools(t, w.looks)))
         .child(if w.looks { looks(t, &w.body.text).min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 }).pt(16.0) } else {
             text_input(&w.body, leaded(14.0, 400.0, 22.0))
@@ -230,12 +233,39 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx))
         })
         .children(slash_menu(app, t));
-    let sign = app.signature(&w.draft.from);
-    if !sign.is_empty() {
+    let only = App::only_to(&w.to.text);
+    let theirs = only.as_ref().and_then(|(_, a)| app.signature_for(a));
+    let own = theirs.is_some();
+    let sign = theirs.unwrap_or_else(|| app.signature(&w.draft.from));
+    let who = only.map(|(n, a)| if n.is_empty() { a } else { crate::pen::first_name(&n) });
+    if let Some((e, who)) = w.signing.as_ref().zip(who.as_ref()) {
+        body = body.child(col().w_full().gap(8.0).mt(10.0)
+            .child(text(format!("Signature for {who}")).font(font(12.5, 600.0)).color(t.soft))
+            .child(col().w_full().px(10.0).py(8.0).radius(8.0).fill(t.field).child(
+                text_input(e, leaded(13.5, 400.0, 20.0)).key("signing").label(format!("Signature for {who}")).placeholder("No signature for them", t.faint).w_full().min_h(60.0).color(t.text)
+                    .caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
+                    .on_edit_opt(|s: &mut App| s.writing.as_mut().and_then(|w| w.signing.as_mut()))
+                    .on_submit(|s: &mut App, _: &mut Tx| {
+                        if let Some(e) = s.writing.as_mut().and_then(|w| w.signing.as_mut()) {
+                            e.insert("\n");
+                        }
+                    })))
+            .child(row().gap(8.0)
+                .child(button(t, "keep-signing", "Keep for Them", true).on_press(|s: &mut App, tx: &mut Tx| s.keep_signing(tx)))
+                .child(button(t, "no-signing", "Cancel", false).on_press(|s: &mut App| writing(s).signing = None))));
+    } else if !sign.is_empty() || own {
         let out = w.draft.unsigned;
         body = body.child(
             row().w_full().gap(12.0).mt(8.0)
-                .child(text(if out { "No signature".to_string() } else { sign }).key("signed").font(leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().grow(1.0).min_w(0.0))
+                .child(text(if out || sign.is_empty() { "No signature".to_string() } else { sign.clone() }).key("signed").font(leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().grow(1.0).min_w(0.0))
+                .children(who.filter(|_| !out).map(|who| {
+                    let now = sign.clone();
+                    text(if own { format!("Change for {who}") } else { format!("Another for {who}") }).key("sign-for").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            writing(s).signing = Some(rune::TextEdit::new(now.clone()));
+                            tx.focus("signing", false);
+                        })
+                }))
                 .child(text(if out { "Add Signature" } else { "Leave Out" }).key("unsign").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
                     .on_press(move |s: &mut App| {
                         writing(s).draft.unsigned = !out;

@@ -239,6 +239,10 @@ const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, rec
 /// What a message is called, the way the index that finds one has it. The two have to match.
 const CALLED: &str = "CASE WHEN json_valid(extra) THEN json_extract(extra, '$.message_id') END";
 
+/// What's kept about a message that came from a list, or with an invitation. Also as the indexes have it.
+const LEAVES: &str = "instr(extra, '\"leave\":{') > 0";
+const INVITES: &str = "instr(extra, '\"event\":{') > 0";
+
 fn packed(page: &str) -> Vec<u8> {
     miniz_oxide::deflate::compress_to_vec(page.as_bytes(), 6)
 }
@@ -275,7 +279,9 @@ impl Store {
         db.execute_batch(&format!(
             "CREATE INDEX IF NOT EXISTS mail_address ON mail (address, received);
              CREATE INDEX IF NOT EXISTS mail_thread ON mail (thread);
-             CREATE INDEX IF NOT EXISTS mail_message ON mail ({CALLED});"
+             CREATE INDEX IF NOT EXISTS mail_message ON mail ({CALLED});
+             CREATE INDEX IF NOT EXISTS mail_leave ON mail (id) WHERE inbox AND {LEAVES};
+             CREATE INDEX IF NOT EXISTS mail_event ON mail (id) WHERE inbox AND {INVITES};"
         ))?;
         let s = Self { db };
         // Mail read by an older Letters is fetched and read again, once.
@@ -420,6 +426,11 @@ impl Store {
     #[cfg(test)]
     pub fn set_files(&self, id: i64, names: &str) {
         self.db.execute("UPDATE mail SET attachments = ? WHERE id = ?", params![names, id]).expect("it is there");
+    }
+
+    #[cfg(test)]
+    pub fn plan_of_leavable(&self) -> String {
+        self.db.query_row(&format!("EXPLAIN QUERY PLAN SELECT id FROM mail WHERE inbox AND {LEAVES}"), [], |r| r.get(3)).unwrap()
     }
 
     #[cfg(test)]
@@ -648,7 +659,7 @@ impl Store {
     }
 
     pub fn invited(&self) -> Result<Vec<i64>> {
-        let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"event\":{%'")?;
+        let mut q = self.db.prepare_cached(&format!("SELECT id FROM mail WHERE inbox AND {INVITES}"))?;
         q.query_map([], |r| r.get(0))?.collect()
     }
 
@@ -677,7 +688,7 @@ impl Store {
     }
 
     pub fn leavable(&self) -> Result<std::collections::HashSet<i64>> {
-        let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"leave\":{%'")?;
+        let mut q = self.db.prepare_cached(&format!("SELECT id FROM mail WHERE inbox AND {LEAVES}"))?;
         q.query_map([], |r| r.get(0))?.collect()
     }
 

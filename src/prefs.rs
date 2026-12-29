@@ -108,6 +108,8 @@ pub struct Prefs {
     pub strict: bool,
     /// Whether messages are looked over before they go.
     pub checks: bool,
+    /// Whether the look over a message is about how it comes across too.
+    pub tone: bool,
     /// The shortcut that opens a new message from any app.
     pub anywhere: String,
     /// Whether the words in attachments are read, for searching.
@@ -182,6 +184,7 @@ impl Default for Prefs {
             door: true,
             strict: true,
             checks: true,
+            tone: true,
             anywhere: "ctrl+alt+m".into(),
             look: String::new(),
             accent: String::new(),

@@ -392,6 +392,8 @@ pub struct App {
     pub contacts: Vec<(String, String)>,
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
+    /// Copies of one message to several people, for calling them all back.
+    pub batch: Option<crate::pen::Batch>,
     pub everywhere: Option<Everywhere>,
     /// Claude's briefs, by mailbox. The one with no name is of them all.
     pub briefs: HashMap<String, Brief>,
@@ -620,6 +622,7 @@ impl App {
             to_copy: None,
             contacts: Vec::new(),
             outbox: Vec::new(),
+            batch: None,
             everywhere: None,
             briefs: Self::kept_briefs(&store),
             briefing: Vec::new(),
@@ -1916,6 +1919,9 @@ impl App {
                 self.lock_now();
             }
             "earlier" => self.show_earlier(tx),
+            "templates" => self.template_menu(tx),
+            "keep-template" => self.keep_template(),
+            "blanks" => self.open_blanks(tx),
             "digest" => self.shelve(Shelf::Digest, tx),
             "clear-digest" => self.clear_digest(None),
             "mute" => {

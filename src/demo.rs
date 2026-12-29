@@ -211,6 +211,25 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Week;
         s.look_back(now());
     }),
+    ("blanks", |s| {
+        *s = two();
+        let m = Parsed { name: "Priya Raman".into(), address: "priya@northfork.test".into(), subject: "Launch week".into(), body: "Hi Tom,\n\nCan you send the logo files? When does the launch start? And is Dana joining the call on Friday?\n\nPriya".into(), extra: crate::message::Extra { message_id: "b@x".into(), ..Default::default() }, ..Parsed::default() };
+        let e = Entry { uid: 0, id: 711, key: "711".into(), thread: 711, link: String::new(), seen: true };
+        s.store.add(GMAIL, &e, now() - 400, &m, true).unwrap();
+        s.store.set_setting(&format!("signature {GMAIL}"), "Tom Shafer").unwrap();
+        s.refresh();
+        let d = crate::compose::Draft { from: GMAIL.into(), to: "\"Priya Raman\" <priya@northfork.test>".into(), subject: "Re: Launch week".into(), answers: "b@x".into(), ..Default::default() };
+        let asked = s.asked_in(&d);
+        let blanks = ["They’re in the shared folder.", "", ""].map(TextEdit::new).to_vec();
+        s.writing = Some(crate::compose::Writing { asked, blanks, ..crate::compose::Writing::new(d, "Tom".into()) });
+        s.page = Page::Write;
+    }),
+    ("apart", |s| {
+        *s = two();
+        let d = crate::compose::Draft { from: GMAIL.into(), to: "ann@a.test, bo@b.test, cy@c.test".into(), subject: "Saturday".into(), body: "Hi {name},\n\nAre you in for Saturday?".into(), apart: true, ..Default::default() };
+        s.writing = Some(crate::compose::Writing::new(d, "Tom".into()));
+        s.page = Page::Write;
+    }),
     ("room", |s| {
         *s = newsletters();
         s.page = Page::Room;

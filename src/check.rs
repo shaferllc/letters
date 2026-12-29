@@ -82,7 +82,7 @@ fn gist(s: &str) -> Vec<String> {
 }
 
 /// What they asked in their own words, leaving out what they were answering.
-fn questions(body: &str) -> Vec<String> {
+pub fn questions(body: &str) -> Vec<String> {
     let own = crate::claude::own_words(body);
     let mut out: Vec<String> = Vec::new();
     for line in own.lines().map(str::trim).filter(|l| !l.starts_with('>') && !l.contains("://")) {
@@ -127,7 +127,10 @@ impl App {
         if d.files.is_empty() && !d.forwards && promises_file(&d.body) {
             out.push(Note { text: "It says something is attached, and nothing is.".into(), fix: Some(Fix::Attach) });
         }
-        if d.body.contains("{name}") {
+        if !d.forwards && self.prefs.tone {
+            out.extend(crate::pen::tone(&d.body).into_iter().map(|text| Note { text, fix: None }));
+        }
+        if d.body.contains("{name}") && !d.apart {
             out.push(Note { text: "It still says {name}.".into(), fix: None });
         }
         let to = people(&d.to).unwrap_or_default();

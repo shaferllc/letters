@@ -434,6 +434,9 @@ impl Set<'_> {
                 })));
         }
         lines.push(self.flips("checks", "Look over messages first", "Brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it", p.checks, |p, on| p.checks = on));
+        if p.checks {
+            lines.push(self.flips("tone", "Mention the tone too", "Says when a message may sound sharp, runs long, or says it has a question and doesn’t ask it. Worked out on this Mac", p.tone, |p, on| p.tone = on));
+        }
         lines.push(self.choose("anywhere", "Write from any app", self.app.jot.trouble.as_deref().unwrap_or("Opens a small window for a new message, wherever you are"), &p.anywhere, &crate::jot::KEYS, |p, v| p.anywhere = v.into()));
         lines.push(self.flips("rich", "Formatting", "Bold, links and lists while you write, with **marks** or the buttons. A message with none still goes as plain text", p.rich, |p, on| p.rich = on));
         lines.push(self.flips("promises", "Notice promises", "When you write something like “I’ll send it Friday”, Letters offers to remind you", p.promises, |p, on| p.promises = on));

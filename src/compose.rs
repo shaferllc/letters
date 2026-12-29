@@ -48,6 +48,8 @@ pub struct Draft {
     pub later: i64,
     /// Copies of what goes with it.
     pub files: Vec<PathBuf>,
+    /// Whether each person it's to gets one of their own.
+    pub apart: bool,
     /// What went wrong last time.
     pub trouble: String,
 }
@@ -80,6 +82,11 @@ pub struct Writing {
     pub looks: bool,
     /// When a version was last kept.
     pub kept_at: i64,
+    /// What the message it answers asks, and an answer to each while they're being filled in.
+    pub asked: Vec<String>,
+    pub blanks: Vec<TextEdit>,
+    /// The signature for one person, while it's being changed.
+    pub signing: Option<TextEdit>,
 }
 
 impl Writing {
@@ -95,6 +102,9 @@ impl Writing {
             notes: Vec::new(),
             looks: false,
             kept_at: now(),
+            asked: Vec::new(),
+            blanks: Vec::new(),
+            signing: None,
             draft,
         }
     }
@@ -222,14 +232,17 @@ impl App {
 
     /// What goes under this message. An answer to an invitation is the calendar's to word.
     pub fn signed(&self, d: &Draft) -> String {
-        if d.unsigned || !d.calendar.is_empty() { String::new() } else { self.signature(&d.from) }
+        if d.unsigned || !d.calendar.is_empty() { String::new() } else {
+            Self::only_to(&d.to).and_then(|(_, a)| self.signature_for(&a)).unwrap_or_else(|| self.signature(&d.from))
+        }
     }
 
     fn start_writing(&mut self, draft: Draft, focus: &'static str, tx: &mut Tx) {
         self.save_writing();
         let name = self.my_name(&draft.from);
         self.contacts = self.store.contacts().unwrap_or_default();
-        self.writing = Some(Writing::new(draft, name));
+        let asked = self.asked_in(&draft);
+        self.writing = Some(Writing { asked, ..Writing::new(draft, name) });
         self.page = Page::Write;
         self.read_drafts();
         tx.focus(focus, false);
@@ -556,8 +569,16 @@ impl App {
         }
         let Some(w) = &mut self.writing else { return };
         let checked = people(&w.draft.to).and_then(|to| {
-            people(&w.draft.cc)?;
-            if to.is_empty() { Err("Add who it’s to.".into()) } else { Ok(()) }
+            let cc = people(&w.draft.cc)?;
+            if to.is_empty() {
+                Err("Add who it’s to.".into())
+            } else if w.draft.apart && to.len() > 1 && !cc.is_empty() {
+                Err("Each gets their own, so there’s no one to copy. Move the people in Cc to To, or turn off Send to Each Alone.".to_string())
+            } else if w.draft.apart && to.len() > crate::pen::MOST_APART {
+                Err(format!("That’s {} people. Letters sends to each alone for up to {}. More than that needs a mailing service, or yours may take it for junk.", to.len(), crate::pen::MOST_APART))
+            } else {
+                Ok(())
+            }
         });
         if let Err(why) = checked {
             w.trouble = Some(why);
@@ -584,6 +605,26 @@ impl App {
         let to = (!draft.answers.is_empty() && !draft.forwards).then_some(self.open).flatten();
         let first = people(&draft.to).ok().and_then(|p| p.first().map(|(_, a)| a.clone())).unwrap_or_default();
         self.done_writing(tx);
+        let several = people(&draft.to).map_or(0, |p| p.len());
+        if draft.apart && several > 1 {
+            let whole = draft.clone();
+            match self.send_apart(draft, later.unwrap_or_else(|| now() + self.prefs.wait)) {
+                Ok(n) => {
+                    let what = later.map_or_else(|| format!("Sending to {n} people, each alone…"), |at| format!("Goes to {n} people, each alone, on {}", crate::ui::moment(at)));
+                    self.say_with(&what, Undo::Send);
+                    if later.is_none() {
+                        self.fly();
+                    }
+                }
+                Err(why) => {
+                    if whole.id != 0 {
+                        self.edit_draft(whole.id, tx);
+                    }
+                    self.say(&why);
+                }
+            }
+            return;
+        }
         match later {
             Some(at) => self.queue_until(draft, &format!("Goes to {first} on {}", crate::ui::moment(at)), at),
             None => {
@@ -618,6 +659,11 @@ impl App {
         let near = |(id, _): &(i64, i64)| self.store.draft(*id).is_some_and(|d| d.later == 0);
         let Some(i) = (if just { self.outbox.len().checked_sub(1) } else { self.outbox.iter().rposition(near) }) else { return false };
         let (id, _) = self.outbox.remove(i);
+        if let Some(keep) = self.call_back_batch(id) {
+            self.notice = None;
+            self.edit_draft(keep, tx);
+            return true;
+        }
         let Some(d) = self.store.draft(id) else { return false };
         self.notice = None;
         if d.calendar.is_empty() {
