@@ -34,6 +34,7 @@ mod gist;
 mod groups;
 mod google;
 mod heads;
+mod help;
 mod health;
 mod home;
 mod imap;
@@ -80,6 +81,7 @@ mod thread;
 mod tidy;
 mod tls;
 mod today;
+mod tour;
 mod ui;
 mod updates;
 mod web;
@@ -208,6 +210,9 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Quick Look at the Files", "look", "cmd+y"),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
+        item!("Help", "Letters Help", "help", ""),
+        item!("Help", "Tutorials", "tutorials", ""),
+        item!("Help", "Keyboard Shortcuts", "keys", ""),
     ]
 }
 

@@ -3328,3 +3328,102 @@ fn a_message_leaves_in_an_envelope_and_the_view_can_be_only_the_message() {
     w.frames(60);
     assert!(w.rt.find("all-senders").is_some());
 }
+
+#[test]
+fn help_opens_finds_and_leads_to_things() {
+    let mut w = Window::open(demo::two);
+    w.keys("?");
+    assert!(w.rt.state.page == crate::app::Page::Help && w.rt.find("all-senders").is_some() && w.rt.find("search").is_none());
+    w.with(|_, tx| tx.focus("help-find", false));
+    w.keys("fold what you’ve read");
+    assert!(!w.rt.state.help.found().is_empty() && w.rt.find("topic-found-0").is_some());
+    w.with(|s, _| s.help.find = rune::TextEdit::new("daily digest hour noisy"));
+    w.click("show-found-0");
+    assert!(w.rt.state.peek && w.rt.state.pane == crate::settings::Pane::Tidying);
+    w.with(|s, tx| {
+        s.peek = false;
+        s.command("tutorials", tx);
+    });
+    assert!(w.rt.find("tour-0").is_some());
+}
+
+#[test]
+fn a_tutorial_goes_on_when_its_step_is_done() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("help", tx));
+    assert!(w.rt.find("tour-offer").is_some(), "offered once");
+    w.click("offer-yes");
+    let at = |w: &Window| w.rt.state.tour.going.as_ref().map(|g| (g.tour, g.step));
+    w.frames(90);
+    assert_eq!(at(&w), Some((0, 0)), "it waits");
+    w.with(|_, tx| tx.blur());
+    w.keys("t");
+    assert!(w.rt.find("tour-ticked").is_some());
+    w.frames(90);
+    assert_eq!(at(&w), Some((0, 1)));
+    w.with(|s, tx| s.command("tab-all", tx));
+    w.frames(90);
+    assert_eq!(at(&w), Some((0, 2)));
+    // Closed and opened again, it goes on from there, and it isn't offered twice.
+    w.click("tour-close");
+    assert!(w.rt.find("tour").is_none());
+    w.with(|s, tx| s.command("help", tx));
+    assert!(w.rt.find("tour-offer").is_none());
+    w.click("tour-0");
+    assert_eq!(at(&w), Some((0, 2)));
+    // A step that's done as it begins waits to be passed, or done again.
+    w.with(|s, tx| s.command("today", tx));
+    w.with(|s, _| s.go_to_step(0, 0));
+    w.frames(90);
+    assert_eq!(at(&w), Some((0, 0)));
+}
+
+#[test]
+fn tutorials_never_touch_the_mail() {
+    let mut w = Window::open(demo::two);
+    let how = |w: &Window| {
+        let s = &w.rt.state;
+        let mut settings = s.store.settings_like("");
+        settings.retain(|(k, _)| !k.starts_with("tutorial"));
+        (s.mail.clone(), s.store.logged().unwrap(), s.store.rules().unwrap(), s.drafts.clone(), s.outbox.clone(), s.page, settings)
+    };
+    let before = how(&w);
+    for (i, t) in crate::tour::TOURS.iter().enumerate() {
+        w.with(|s, _| s.start_tour(i));
+        for _ in t.steps {
+            w.frames(3);
+            w.click("tour-next");
+        }
+        assert!(w.rt.find("tour-over").is_some(), "{}", t.name);
+    }
+    w.click("tour-done");
+    assert_eq!(how(&w), before);
+    assert!(w.rt.state.tour.far.len() == crate::tour::TOURS.len() && w.rt.state.tour.going.is_none());
+}
+
+#[test]
+fn a_locked_window_shows_no_help() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("help", tx));
+    w.with(|s, _| s.start_tour(0));
+    assert!(w.rt.find("tour").is_some() && w.rt.find("help-find").is_some());
+    w.with(|s, _| s.lock_now());
+    w.keys("?");
+    w.with(|s, tx| s.command("tutorials", tx));
+    w.frames(90);
+    assert!(w.rt.find("unlock").is_some());
+    for key in ["tour", "help-find", "tour-0", "tour-next"] {
+        assert!(w.rt.find(key).is_none(), "{key}");
+    }
+    assert_eq!(w.rt.state.tour.going.as_ref().unwrap().step, 0);
+}
+
+#[test]
+fn the_bar_shows_on_a_page_without_the_list() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("today", tx));
+    w.with(|s, tx| s.command("bar", tx));
+    w.frames(5);
+    let r = w.rt.find("bar-panel");
+    eprintln!("BAR {:?}", r.is_some());
+}

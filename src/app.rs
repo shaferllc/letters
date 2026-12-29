@@ -74,6 +74,8 @@ pub enum Page {
     Gate,
     /// The way to 1.0.
     Road,
+    /// How everything works.
+    Help,
 }
 
 /// What a notice offers to take back.
@@ -285,6 +287,8 @@ pub struct App {
     pub jot: crate::jot::Jot,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
+    pub help: crate::help::Help,
+    pub tour: crate::tour::Tours,
     /// How many times another list has been shown. That one is just there, with nothing moving.
     pub lists_shown: usize,
     /// Only the message shows, without the sidebar and the list.
@@ -506,6 +510,8 @@ impl App {
             jot: crate::jot::Jot::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
+            help: crate::help::Help::default(),
+            tour: crate::tour::Tours::default(),
             lists_shown: 0,
             alone: false,
             flying: None,
@@ -1028,7 +1034,11 @@ impl App {
             Some(old) => *old = account,
             None => self.accounts.push(account),
         }
+        let first = self.accounts.len() == 1;
         self.setup_done(tx);
+        if first {
+            self.offer_tour();
+        }
         match saved {
             Ok(_) => self.say(&format!("Signed in to {}", who.email)),
             Err(e) => self.say(&format!("The Keychain didn’t save your sign-in: {e}")),
@@ -1731,6 +1741,8 @@ impl App {
             "subs" => self.open_subs(tx),
             "ai" => self.open_ai(tx),
             "road" => self.open_road(tx),
+            "help" | "tutorials" => self.open_help(tx),
+            "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
                 let who = self.letters.iter().rev().map(|l| &l.mail).find(|m| !self.is_mine(&m.account, &m.address)).map(|m| m.address.clone());
@@ -1798,7 +1810,11 @@ impl App {
             "search" => tx.focus("search", false),
             "inbox" => self.choose(None, tx),
             "add-account" => self.add_account(tx),
-            _ => {}
+            other => {
+                if let Some(pane) = other.strip_prefix("settings-").and_then(crate::settings::pane_of) {
+                    self.open_settings_at(pane, tx);
+                }
+            }
         }
     }
 
@@ -1841,13 +1857,17 @@ impl App {
         if tx.text_focused() {
             return false;
         }
+        if matches!(&e.key, Key::Text(t) if t == "?") {
+            self.open_help(tx);
+            return true;
+        }
         if self.page == Page::Gate {
             return self.gate_key(e, tx);
         }
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1921,7 +1941,8 @@ impl App {
         let ended = self.poll_notice(clock, tx);
         let dealt = self.poll_deck(clock, tx);
         let left = self.poll_flight(clock, tx);
-        typed || ended || time || dealt || left
+        let toured = self.poll_tour(clock, tx);
+        typed || ended || time || dealt || left || toured
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.

@@ -43,7 +43,8 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 40] = [
+pub const KEYS: [(&str, &str); 41] = [
+    ("Letters Help", "?"),
     ("Categorize", "L"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
@@ -56,6 +57,11 @@ const KEYS: [(&str, &str); 40] = [
     ("Send", "⌘Return"), ("Send later", "⌘⇧Return"), ("Attach files", "⌘⇧A"), ("Tabs", "⌘1 to ⌘4"), ("Drafts", "⌘⇧D"),
     ("Check for mail", "⌘R"), ("Archive everything listed", "⌘⇧E"), ("Open on the web", "O"), ("Settings", "⌘,"),
 ];
+
+/// The part of Settings a word stands for.
+pub fn pane_of(word: &str) -> Option<Pane> {
+    PANES.iter().find(|(_, w, ..)| *w == word).map(|(p, ..)| *p)
+}
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.lock.on {

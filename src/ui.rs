@@ -75,7 +75,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return root.child(welcome(app, &t));
     }
     let alone = app.alone && matches!(app.page, Page::Read | Page::Write);
-    let listed = !alone && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road);
+    let listed = !alone && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help);
     root = root
         .children((!alone).then(|| sidebar(app, &t, &kit, cx.titlebar_inset())))
         .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
@@ -96,8 +96,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Subs => crate::home::subs(app, &t, &kit, hair),
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
             Page::Road => crate::road::page(app, &t, &kit, hair),
+            Page::Help => crate::help::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         });
+    root = root.children(crate::tour::card(app, &t));
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
     }
@@ -154,7 +156,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -1280,7 +1282,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(
             col().w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
                 .child(picture(t, &icons::LETTER))
-                .child(text("Choose a conversation to read").font(font(14.0, 400.0)).color(t.soft)),
+                .child(text("Choose a conversation to read").font(font(14.0, 400.0)).color(t.soft))
+                .children(crate::tour::offer(app, t).map(|o| o.w(420.0).mt(16.0))),
         );
     };
     let address = last.mail.address.clone();

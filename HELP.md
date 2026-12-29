@@ -1,0 +1,628 @@
+# Letters Help
+
+What the Help page in Letters shows. `src/help.rs` reads it: `##` begins an area, `###` a topic, and a link alone on a line is a button for a command in `src/app.rs`. A test checks that every command, key, menu item and setting is in here.
+
+## Start here
+
+### What Letters is
+Letters shows the mail in your Gmail, iCloud and Proton accounts in one window. The mail stays with those services. Letters keeps a copy on this Mac, so it opens at once and can be searched without the internet.
+What you do in Letters happens at the service too: archive something here and it’s archived on your phone. A few things are only in Letters, and other apps don’t know about them: snoozing, categories, checklists, pins, muting, the daily digest and who gets in.
+
+### Around the window
+- **On the left:** Today, your inbox, the places mail is kept apart, your checklists, categories you made, and your accounts. A number is how many are there. Some lines only show when they have something in them, such as Snoozed, Maybe Junk and Drafts.
+- **In the middle:** the list of conversations, with a search box above it.
+- **On the right:** the conversation you’re reading.
+- **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail.
+Today, Files, Who Gets In and a few others use the middle and the right together.
+**Only the Message, or Everything** in the View menu (⌘⇧E) hides the left side and the list while you read or write. Press it again, or Esc, to bring them back.
+[Show Me](inbox)
+
+### Find anything
+Press ⌘K and start typing. It finds commands, categories, checklists, accounts, mail from someone, everything with a person, and lets you write to them. The last two lines search all your mail for what you typed, or put it to Claude as a question.
+The arrows move through the lines, Return takes one and Esc closes it. It opens over the list, so go to your inbox first if you’re on a page without one.
+
+### Find help
+Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
+[Show Me](tutorials)
+
+## Accounts
+
+### Add an account
+Choose Add Account in the File menu (⌘⇧N), or the + beside Accounts. Type your address and press Continue. Letters works out who runs the mail, including for your own domain and work addresses.
+It works with Gmail and Google Workspace, iCloud, and Proton. It can’t read Outlook, Yahoo or other services. If it can’t tell who runs an address, it asks you to choose.
+If the Spark app is on this Mac, Use my addresses from Spark lists the addresses it has. It never gives Letters a password.
+[Try It](add-account)
+
+### Gmail and Google Workspace in the browser
+- Type your address and press Continue. Your browser opens at Google.
+- Choose the same account there and allow Letters to use its mail. Letters never sees your password.
+- If Google warns that it hasn’t verified the app, choose Advanced, then Go to Letters.
+Google’s key is kept in your Mac’s Keychain. You can take it back in your Google Account at any time. Removing the account in Letters gives it back too.
+If a copy of Letters doesn’t have what Google needs to know it, setup walks you through making it once.
+
+### Gmail with an app password
+On the Google page in setup, choose Use an app password.
+- Turn on 2-Step Verification in your Google Account if it isn’t on.
+- Open Google’s app passwords page from the button in setup. Name it Letters and choose Create.
+- Google shows 16 letters once. Paste them into Letters yourself.
+Your usual Google password won’t work here. A company can turn app passwords off for work accounts. Then sign in with the browser.
+
+### iCloud and your own domain at iCloud
+iCloud needs an app-specific password, which works only for Letters.
+- Open your Apple Account page from the button in setup. Choose Sign-In and Security, then App-Specific Passwords.
+- Make one named Letters, and paste it into Letters yourself.
+For an address at your own domain, Letters tries that address first. If Apple refuses it, setup asks for the @icloud.com address on the same account. That’s only for signing in, and your mail still shows your own address.
+Changing your Apple Account password cancels these passwords, so Letters asks for a new one.
+
+### Proton
+Proton keeps mail encrypted, so other apps read it through Proton Mail Bridge, Proton’s own app. It needs a paid Proton plan.
+- Install Bridge, open it and sign in to it. Leave it running, or Letters can’t get your mail.
+- In Bridge, choose your account, then Mailbox Details, and copy the password there. It isn’t your Proton password.
+- Paste it into Letters yourself.
+If Bridge joins your addresses, add the main one and mail to the others comes with it. The others are listed in Settings, Accounts, and you can write from any of them.
+
+### More than one account
+All Inboxes shows them together. Press an account on the left to see only that one. Today has a button for each along the top.
+Right-click an account, or All Inboxes, for its Today and brief, clearing it, marking it all read, its junk and checking for mail. An account’s own menu also has New Message From Here, Copy Address, opening it on the web, Account Settings, Sign In Again and Remove Account.
+
+### Sign in again, or remove an account
+A red dot beside an account means its password stopped working. Press Sign in again at the bottom left, or right-click the account.
+Remove Account takes away the copy of its mail on this Mac and its password. The mail itself stays with the service. If something you did hasn’t reached the service yet, the menu says how many changes would be lost.
+[Show Me](settings-accounts)
+
+## Read
+
+### The tabs
+- **People** (⌘1) is mail a person wrote.
+- **Invites** (⌘2) is calendar invitations.
+- **Everything Else** (⌘3) is what companies, lists and programs send, grouped by category.
+- **All** (⌘4) is all of it.
+If someone is in the wrong tab, right-click their mail, choose From, then Show In. Settings, Junk and Tidying lists the ones you moved.
+The ⋯ beside the tabs, or a right-click on one, archives, deletes or marks read everything in it, or everything in it from one sender.
+[Show Me](tab-people)
+
+### Read a conversation
+Press one in the list, or use J and K or the arrows. Opening it marks it read, unless you turn that off in Settings.
+In a conversation of three or more messages, the ones you’ve read shrink to a line. Press a line to open it. A rule marks where the new ones start, and text that only repeats an earlier message is put away.
+The buttons along the top are reply, reply all, forward, archive, delete, snooze, mark as unread and open on the web. Sum Up and Unsubscribe show when they fit. The ⋯ has more for that sender.
+
+### Formatting and pictures
+Newsletters, receipts and notices are shown as they were designed. Mail from people is plain text. Show Formatting and Show as Text switch between the two.
+Pictures aren’t loaded, because loading one tells the sender you looked. Press Load Pictures for one message, or turn them on for all in Settings, Privacy. Pictures too small to see are always taken out, and so are scripts and forms. Junk and suspected junk never load any.
+[Show Me](settings-reading)
+
+### Copy text and follow links
+Drag across words to select them, double-click a word, or press three times for a paragraph. ⌘C copies. Right-click for Copy, Copy Whole Message, Copy Link and Open Link.
+Pointing at a link in a designed message shows where it goes before you press it.
+
+### Open files that came with a message
+Press a file for Quick Look, Open, Save to Downloads, or Save All to Downloads when there are several. Space (⌘Y) previews what’s attached to the open conversation, and closes the preview again.
+Files that could run a program aren’t opened or previewed. You can only save them.
+
+### All your files in one place
+Files, on the left, lists what’s attached to the mail kept on this Mac. Search by name, sender or subject, or show only PDFs, pictures or documents. Look Through All My Mail searches your mail services for older ones.
+[Show Me](files)
+
+### Everything with one person
+Press someone’s name in a message, or I, for every conversation, file, promise and event with them. The same page can write to them, show their mail in the inbox, notify you about them, or look through all your mail for more.
+
+### Who really sent a message
+Press H to see its headers: who sent it, whether the SPF, DKIM and DMARC checks passed, each server it came through and how long that took. Press it again to close them.
+Letters warns you when a familiar name writes from a new address, or a site’s name could pass for one that writes to you often. If you know it’s them, press It’s Really Them.
+
+### Invitations
+The newest version of an event is on top, with Accept, Maybe and Decline when it asks for an answer. Your answer is mail to the organizer, and waits like any message so you can call it back. Add to Calendar opens it in your calendar app.
+Show my calendar for that day puts what else is on beside it, and says what it runs into. macOS asks you first. Letters only looks, and keeps nothing.
+Invitations are archived a day after the event, and cancelled ones once you’ve read them.
+[Show Me](tab-invites)
+
+### Sign-in codes
+A code that just came is above the list and in the notification. Press either to copy it, or use ⌘⇧C. Its email is archived once you copy it. Settings, Junk and Tidying can keep it, or archive old ones after a day.
+Codes come straight in, even from someone new.
+
+### Open a message on the web
+O opens it at Gmail. For iCloud and Proton it opens your mail there, since they can’t be sent to one message.
+
+## Clear the inbox
+
+### Archive, delete and undo
+E archives: the message leaves the inbox and stays findable. Delete moves it to the trash at your mail service. Gmail and iCloud empty theirs after about 30 days.
+Z takes back the last thing you did, and again for the one before.
+Activity, in the View menu, lists everything archived, deleted or marked as junk, by you, a rule, an agent or Letters itself. Each line has an Undo.
+[Show Me](activity)
+
+### Clear it a sender at a time
+Clear the Inbox (P or ⌘⇧P) goes through whoever has the most mail first and leaves people for last. Choose for all their mail at once:
+- **K** keeps it. The right arrow and Space do too.
+- **E** archives it.
+- **D** deletes it.
+- **U** unsubscribes, and archives what’s here.
+- **A** archives it, now and from now on.
+- **!** sends it to junk, now and from now on.
+- **N** keeps it, and doesn’t ask about them again.
+- **Return** opens the newest to read.
+Z or the left arrow goes back a step. Esc stops.
+[Try It](pass)
+
+### Keys on what you point at
+Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
+Settings, Reading can turn this off, so keys act on the open conversation.
+
+### Swipe
+With two fingers on a trackpad, move across a conversation in the list. To the right shows archive and read or unread. To the left shows delete and snooze. A long swipe does the outer one. Settings, Reading changes what a long swipe does. Swiping doesn’t work in Junk or with a mouse wheel.
+[Show Me](settings-reading)
+
+### Pick several
+⌘-click adds one, and ⇧-click adds everything in between. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
+
+### Right-click
+Right-click a conversation for everything you can do with it: reply, archive, delete, mute, pin, mark, snooze, change its category, add it to Manifest, copy the address, mark as junk, unsubscribe and open on the web.
+Under From there’s more for the sender: everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me and Show Only Their Mail.
+Group headings, tabs, accounts, and categories you made have menus of their own.
+
+### Snooze
+S puts a conversation away until later today, tomorrow, Monday, a week, a month, or a day you pick. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
+It’s only hidden in Letters. Your other devices still show it. Snoozed, on the left, lists what’s waiting, and a right-click brings one back now.
+[Show Me](snoozed)
+
+### Pin
+Full stop keeps a conversation at the top of the list, above any sorting or grouping. Nothing archives it by itself. Press it again to let it go.
+
+### Mute
+N archives a conversation and keeps it quiet: new answers go to the archive too, unless one says your name. Press N on it again to undo that. Settings, Junk and Tidying can unmute them all.
+
+### Unsubscribe
+The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
+
+### Group and sort
+G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date or account, groups again inside each, and sorts the groups and what’s in them. Everything Else keeps an arrangement of its own.
+Press a heading to fold it. Fold All Groups and Open All Groups are in the View menu.
+
+## Find mail
+
+### Search
+/ or ⌘F goes to the search box. What you type is looked for in senders, subjects, the text of messages and the names and words of files. Every word has to be there.
+Search all your mail, under the box, or ⌘⇧F, asks your mail services too, so it finds what’s been archived. It brings back up to 40 messages from each folder it looks in, the newest first.
+[Show Me](search)
+
+### Search inside files
+Letters reads the words in PDFs, documents, scans and photos from the last two years of mail, on this Mac. When a search finds something in a file, the message shows the part it found. Only the words are kept. Settings, Privacy turns it off and forgets them.
+[Show Me](settings-privacy)
+
+### Categories
+Mail that isn’t from a person sorts itself into Orders, Deliveries, Bills, Travel, Sign-ins, Systems, Social, Newsletters, Offers and Updates. It’s worked out on this Mac.
+L, or the category under a sender’s name, changes it for everything from them, or for only this message. New Category makes your own. Those are listed on the left and show what you’ve archived too. Right-click one there to remove it. Its mail stays.
+Each category can be archived by itself after a day, a week or a month. Deliveries, Social and Offers start at a week, and the rest stay. Settings, Categories changes that.
+[Show Me](settings-sorting)
+
+## Write and send
+
+### What sends mail, and what doesn’t
+Only you send mail. These are the only things in Letters that do:
+- **Send,** on a message you wrote, or at the time you chose with Send Later.
+- **Accept, Maybe and Decline** on an invitation.
+- **Unsubscribe,** when a list only takes an email.
+Each waits 10 seconds first, and Z or Undo stops it. Settings, Writing makes that 5, 20 or 30 seconds.
+Claude and other agents can leave drafts and can’t send them. Rules only archive. If Letters closes before a message goes, it’s back in Drafts and isn’t sent until you send it.
+
+### Write a message
+C or ⌘N starts one. R answers the sender, A answers everyone, and F passes a message on with its files. An answer goes from the address it came to. For a new message, press From to choose another. The start of a name offers people you’ve had mail with.
+Everything you type is kept in Drafts as you go. Close keeps it there, and the trash button throws it away.
+⌘Return sends it.
+[Try It](write)
+
+### Formatting
+Select words and use the buttons above the message, ⌘B or ⌘I. Or type the marks: two stars on each side for bold, one on each side for italic, and - at the start of a line for a list. Link and Code have buttons too. Preview shows how it will look.
+A message with no formatting goes as plain text. Settings, Writing turns formatting off.
+
+### Attach files
+The paper clip or ⌘⇧A chooses files, up to 18 MB in all. ⌘V attaches a screenshot or files you copied. Letters keeps its own copies until the message goes, so you can move the originals.
+
+### Call a message back
+After you press Send, a note stays at the bottom for as long as you can stop it. Press Undo in it, or Z when you aren’t typing. The message opens again as you left it.
+
+### Send later
+⌘⇧Return, or the clock beside Send, picks a time. It waits in Drafts under Going later, where Don’t Send takes it back.
+It goes while Letters is open. To have it go when Letters is closed, turn on Look in every 5 minutes in Settings, General. Otherwise it goes the next time you open Letters.
+[Show Me](drafts)
+
+### Before it goes
+When you press Send, Letters looks for a file you mentioned and didn’t attach, an account that person doesn’t know you by, a misspelled name, or a question you left open. If it finds something it says so, and pressing Send again sends it anyway. It asks about a missing subject too. The checks are made on this Mac.
+
+### Go back to an earlier version
+The hourglass at the top of a message lists how it was before. One is kept every couple of minutes, and whenever you cut a lot at once.
+
+### Saved replies
+Type / while writing to put one in. The arrows and Return choose. To make one, write it, type / and choose Save this as a reply, or add it in Settings, Writing. {name} becomes the first name of whoever it’s to.
+[Show Me](settings-writing)
+
+### Write from any app
+⌃⌥M opens a small window for a new message, wherever you are. New Message in the menu bar does too. Open in Letters moves it to the big window, for files and formatting. Settings, Writing changes the keys or turns them off.
+[Try It](jot)
+
+### Know when no one answers
+Under a message you’re writing, Tell me if no one answers in takes 2 days, 4 days or a week. If nobody has by then, it’s on Today under No answer yet, where you can write again or stop waiting.
+
+### Promises
+After you send something like “I’ll send it Friday”, Letters offers to remind you. Press Remind Me, and it’s on Today and in a notification at 8 that morning. For today, it’s later the same day. Settings, Writing turns it off.
+
+### Your name and signature
+Settings, Accounts has a name and a signature for each account. Leave Out, under a message, sends that one without the signature.
+[Show Me](settings-accounts)
+
+## Today
+
+### What’s on Today
+Today opens first. T or ⌘T goes there. It’s worked out on this Mac, and what has nothing to say doesn’t show.
+- **Waiting on you:** people whose last message you haven’t answered, from the last three weeks. Reply answers right there.
+- **Still waiting for an answer:** people who asked you something up to two months ago, in mail that has left the inbox. Answers from other apps count. Done takes one off.
+- **Waiting to get in:** new senders, with Let In and Block.
+- **You said you would:** promises you asked to be reminded of.
+- **Coming up:** bills and events in the next two weeks, and bills that are late.
+- **Your apps:** a dot for each app your alerts watch, and what’s down since when. It’s Fixed clears one until there’s another alert.
+- **Something broke:** errors and failures from the last two days.
+- **No answer yet:** what you sent and asked to hear about.
+- **On its way:** deliveries, with Track when there’s a number.
+- **Today’s digest:** mail from the senders you put in it.
+[Show Me](today)
+
+### The daily digest
+Mail from senders you choose stays out of the inbox and comes together once a day on Today, where you can archive it all at once. Right-click someone, choose From, then Put in the Daily Digest. Settings, Junk and Tidying lists who’s in it, suggests noisy senders, and sets the hour. Mail that came since then is under Digest on the left.
+[Show Me](settings-tidying)
+
+### Subscriptions
+What renews, about when, what it costs a year and what went up, worked out from your receipts. Leave Out takes away something that isn’t one. Look Through a Year of Mail searches your mail services for more.
+[Show Me](subs)
+
+### Receipts
+Receipts and invoices are saved as PDFs in a Receipts folder in your home folder, by year and month, with a list of vendors, dates and amounts for each year that opens in Numbers or Excel. Settings, Junk and Tidying changes the folder, adds older ones, or turns it off.
+[Show Me](settings-tidying)
+
+### Add mail to Manifest
+B puts a message on a board in the Manifest app as something to do. Letters picks the board its subject names, or where that sender’s last one went, and asks when it can’t tell. Manifest has to be on this Mac.
+
+## Who gets in, and junk
+
+### Let people in
+Mail from someone who isn’t on your allow list waits in Who Gets In, and on Today, until you decide. Drag a card right to let them in or left to block them, or use the arrow keys. Down puts one off, and Return opens the message.
+Sign-in codes, invitations and answers to you come straight in. So does anyone you’ve written to. Nothing moves at your mail service while someone waits, so your other devices still show it.
+A card can be for one address or for everyone at a company. See as a List shows them as mail, and Let Everyone In lets in all who are waiting.
+[Show Me](gate)
+
+### The allow and block lists
+Under the cards on Who Gets In are Allowed and Blocked. Type an address, or a place like shop.com, to add it. The x takes someone off, so they wait again. Mail from someone blocked goes to Junk.
+Letters also points out senders whose mail you keep deleting unread, to block or keep.
+To have everyone come in, or only first messages wait, change Who gets in under Settings, Junk and Tidying.
+[Show Me](gate)
+
+### Junk
+Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. Not Junk puts mail back and trusts its sender.
+Letters moves mail there by itself only when it’s sure. Delete All moves what’s there to the trash. When the folder holds more than is listed, it asks whether to empty all of it.
+[Show Me](junk)
+
+### Maybe Junk
+Mail Letters suspects but isn’t sure about waits here, with the reasons on each message. Choose Mark as Junk or Not Junk. It’s on the left only when there’s something in it. Settings, Junk and Tidying says how much to suspect, and whether to move it all to Junk.
+[Show Me](suspects)
+
+## Rules and checklists
+
+### Rules
+A rule archives mail for you: from a sender or everyone at a place, when it says certain words, unless it says others, as it comes in or after some days. The form says how much of your inbox it takes before you save it. Rules never delete or send.
+Always Archive, in a sender’s menu, makes one in a press. Settings, Rules lists them all. Removing a rule doesn’t bring back what it archived. Activity does.
+[Try It](new-rule)
+
+### Checklists
+A checklist is fed by mail that comes in the same shape each time, such as a form on your website or alerts from a program. Each message is an item with its details and links. Ticking it archives the mail.
+Say who the mail is from, or words in its subject. If the messages have labelled lines, choose which one names each item and which to show. A list can count items with the same name as one, and can hold calendar invitations. Start With Errors and Alerts fills it in for you.
+Removing a list leaves its mail where it is.
+[Try It](new-list)
+
+### What Letters tidies by itself
+- **Categories** are archived when they’ve stayed as long as you said.
+- **Offers** are archived the day after their last day.
+- **Alerts that fixed themselves:** “X is back up” is archived with the mail about X being down, and ticked off its checklist.
+- **Invitations** go a day after the event.
+- **Codes** go once you’ve copied them.
+None of these touch what’s pinned, or what you’ve put back once. All of it is in Activity, with an Undo.
+[Show Me](settings-tidying)
+
+## Claude
+
+### What goes to Claude
+Nothing, until you ask. These use the Claude Code on this Mac, with every tool turned off, so all that can come back is text. They count toward your Claude usage.
+- **Brief Me,** on Today: the last four days of one mailbox or of all of them. For people’s mail that’s the start of each message, and for the rest only senders and subjects.
+- **Ask Your Mail,** the box on Today: your question with the sender, subject and first words of up to 700 messages. Then the text of up to 14 of those, to answer from.
+- **Sum Up** (M), on a long conversation: that conversation.
+- **Write With Claude,** in a message: what you’ve typed, what you’re answering and a few emails you’ve sent, for your tone. It writes a draft, and you send it or don’t.
+Turning on a brief each morning asks Claude for you once a day while Letters is open. Settings, Claude has that and the model.
+[Show Me](settings-claude)
+
+### AI Activity
+Every question Letters put to Claude is here with exactly what was sent and what came back, how long it took and how much it used. What agents read, archived and drafted is here too. It’s kept on this Mac only. The texts go after 30 days, and Clear This List empties it.
+[Show Me](ai)
+
+### Connect Claude or another agent
+Letters can be used by Claude Code and other agents on this Mac. In Terminal:
+    claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/Letters mcp
+An agent can list and read mail, archive it, put it back, snooze it, read your checklists and leave drafts. It can’t send or delete, and it never sees a password. What it archives can be undone.
+
+## Privacy
+
+### What stays on this Mac
+Your mail is in Letters’ own folder, which other people who use this Mac can’t open. It isn’t encrypted by Letters. Passwords and Google’s keys are in the Keychain.
+Letters has no server of its own. It talks to:
+- your mail services
+- a company’s website, once, to get its logo. Company logos in Settings, Privacy turns that off
+- GitHub, to look for a new version
+- a list’s website, when you press Unsubscribe
+- a sender’s website, when you load pictures or open a link
+- Claude, when you ask, or if you turned on the morning brief
+[Show Me](settings-privacy)
+
+### Lock Letters
+⌃⌘L locks the window. Touch ID or your Mac’s password opens it. It can also lock when you’ve been away, or when Letters opens. While it’s locked, the menu bar and notifications don’t say who wrote.
+Set when it locks in Settings, Privacy.
+[Show Me](settings-privacy)
+
+### Backups
+Each day Letters keeps a copy of your settings, rules, checklists and what the junk filter learned, for two weeks. Mail and passwords aren’t in it. Go Back To, in Settings, Privacy, returns to one, and keeps how things were.
+[Show Me](settings-privacy)
+
+## While you’re away
+
+### With no internet
+You can read, search what’s kept here, archive, delete, snooze and write. The bottom left says what’s wrong. Letters tries again by itself, and sends your changes when it’s connected.
+A message can’t be sent without a connection. It goes back to Drafts with the reason, and Letters doesn’t try it again by itself.
+
+### With the window closed
+Closing the window leaves Letters running in the menu bar, so mail and notifications keep coming. The menu there has how many are unread, the newest of them, the latest code and New Message. Settings, General can turn the menu bar off, and then closing the window quits.
+[Show Me](settings-general)
+
+### After you quit
+Nothing happens until you open Letters again, unless you turn on Look in every 5 minutes in Settings, General. Then macOS runs it for a moment to follow your rules, notify you and send what you set for later. It doesn’t make briefs.
+[Show Me](settings-general)
+
+### Notifications
+You hear about sign-in codes, mail and invitations from people, errors, and bills three days before they’re due. Settings, Notifications turns each on or off, and keeps it quiet from 10 PM to 7 AM.
+For one sender, right-click their mail, choose From, then Notify Me.
+[Show Me](settings-notices)
+
+### New versions
+Letters looks a few times a day with this Mac’s GitHub sign-in, and says when one is ready. Press it at the bottom left, then Update and Reopen. Nothing is put in until you do. What’s New lists what changed, and Roadmap what’s planned.
+[Show Me](news)
+
+## Settings, one by one
+
+### General
+- **Appearance:** light, dark, or the same as your Mac.
+- **Look** and **Accent:** five looks and eight colors.
+- **Movement:** Calm keeps the fades and drops the rest.
+- **List:** Compact shows more at once, without previews.
+- **Open on Today:** otherwise Letters opens on your mail.
+- **First tab:** the one the inbox starts on.
+- **Show Letters in the menu bar:** and keep running when the window closes.
+- **Count:** which unread conversations the number is for.
+- **Show the count on the Dock icon**
+- **Look for new versions**
+- **Look in every 5 minutes:** after you quit.
+[Show Me](settings-general)
+
+### Accounts
+- **Your name on messages** and **Signature,** for each account.
+- **Other addresses,** for Proton: the ones you can also write from.
+- **Sign In Again** and **Remove this account**
+[Show Me](settings-accounts)
+
+### Reading
+- **Text size:** for messages shown as text.
+- **Keys act on the message you point at**
+- **Mark as read when opened**
+- **After archiving or deleting:** open the next one, or go back to the list.
+- **Fold what you’ve read:** in longer conversations.
+- **Show people’s mail as designed**
+- **To the right** and **To the left:** what a long swipe does.
+[Show Me](settings-reading)
+
+### Writing
+- **Time to call a message back:** 5 to 30 seconds.
+- **Tell me if no one answers:** what new messages start with.
+- **New messages go from:** when you have more than one account.
+- **Look over messages first**
+- **Write from any app:** the keys for the small window.
+- **Formatting**
+- **Notice promises**
+- **Saved replies**
+[Show Me](settings-writing)
+
+### Notifications in Settings
+- **Sign-in codes, People, Errors** and **Bills**
+- **Quiet from 10 PM to 7 AM:** only sign-in codes come through.
+- **Senders you always hear about:** Stop takes one off.
+[Show Me](settings-notices)
+
+### Categories in Settings
+How long each category stays in the inbox, and the senders you sorted yourself. Forget lets Letters decide again.
+[Show Me](settings-sorting)
+
+### Junk and Tidying
+- **Who gets in:** only people you allow, anyone who’s written before, or everyone.
+- **Archive sign-in codes**
+- **Put away alerts that fixed themselves**
+- **Put offers away once they end**
+- **Clear out old invitations**
+- **Make it up at:** the hour of the daily digest. Below it is who’s in it, and Unmute All.
+- **Save receipts as PDFs,** the folder for them, and Add Older Ones.
+- **Move junk for me:** when it’s sure, any suspect, or never.
+- **Suspect mail:** less, normal or more.
+- Senders that go straight to Junk, and senders you moved to a tab.
+[Show Me](settings-tidying)
+
+### Rules and Activity
+Rules lists your rules. Activity has What Moved, with an Undo for each, and Live Server Activity. When you’ve corrected Letters, Copy List copies what it got wrong, to help make the guesses better.
+[Show Me](rules)
+
+### Privacy in Settings
+- **Lock Letters**
+- **Load pictures in email**
+- **Company logos**
+- **Search inside attachments**
+- **Your calendar beside invitations**
+- **Photos from Contacts:** macOS asks you first. They stay on this Mac.
+- **On this Mac:** shows the folder your mail is in.
+- **Backups**
+[Show Me](settings-privacy)
+
+### Claude in Settings
+- **Make a brief each morning**
+- **One for each mailbox:** instead of one for all of them.
+- **Make it at:** from 5 to 9 in the morning, or as soon after as Letters is open.
+- **Model:** for everything Letters asks Claude.
+[Show Me](settings-claude)
+
+## Every key
+
+### Keys, one by one
+These work when you aren’t typing. Settings, Shortcuts has the same list.
+- **?:** Letters Help
+- **T or ⌘T:** Today
+- **J and K, or the arrows:** next and previous conversation
+- **/ or ⌘F:** search
+- **⌘⇧F:** search all your mail
+- **⌘K:** find anything
+- **⌘1 to ⌘4:** the tabs
+- **C or ⌘N:** new message
+- **R:** reply
+- **A:** reply all
+- **F:** forward
+- **⌘Return:** send
+- **⌘⇧Return:** send later
+- **⌘⇧A:** attach files
+- **/:** saved replies, while writing
+- **⌘B and ⌘I:** bold and italic, while writing
+- **⌃⌥M:** a new message in a small window, from any app
+- **E:** archive
+- **Delete:** move to the trash
+- **Z:** undo, or call a message back
+- **S:** snooze
+- **U:** mark as unread
+- **!:** junk, or not junk while pointing at it in Junk
+- **.:** pin to the top, or not
+- **N:** mute, or not
+- **L:** categorize
+- **M:** sum up a conversation with Claude
+- **I:** everything with this person
+- **B:** add to Manifest
+- **H or ⌘⇧H:** show headers
+- **O:** open on the web
+- **Space:** Quick Look at the files
+- **X:** pick what you’re pointing at
+- **Pointing at a message in the list:** E, Delete, S, U and others act on it
+- **⌘-click, or ⇧-click for a run:** select several
+- **⌘A:** select all
+- **G or ⌘G:** group by sender, or don’t
+- **P or ⌘⇧P:** clear the inbox, sender by sender
+- **⌘⇧C:** copy a sign-in code
+- **⌘⇧D:** drafts
+- **⌘R:** check for mail
+- **⌘⇧L:** live server activity
+- **⌘⇧E:** only the message, or everything
+- **⌃⌘L:** lock Letters
+- **⌘,:** Settings
+- **Esc:** close, let go or go back
+In the Message menu, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete deletes, ⌘U marks as unread, ⌘⇧Z puts back, ⌘L categorizes, ⌘I shows everything with a person, ⌘B adds to Manifest, ⌘Y previews files and ⌘⇧O opens on the web. ⌘⇧N adds an account.
+[Show Me](keys)
+
+### Everything ⌘K can do
+- **New Message:** starts one. **Reply, Reply All** and **Forward** answer or pass on the open one.
+- **Archive, Delete, Mark as Read, Mark as Unread** and **Mark as Junk:** for the open conversation, or the ones you’ve picked.
+- **Unsubscribe:** stops the list the open message is from.
+- **Undo:** takes back the last thing you did.
+- **Mute or Unmute, Pin or Unpin** and **Categorize:** for the open conversation.
+- **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
+- **Add to Manifest:** puts it on a board.
+- **Sum Up With Claude:** sums the open conversation up.
+- **Send Later:** picks a time for the message you’re writing.
+- **Check for Mail:** looks now.
+- **Copy Sign-In Code:** copies the newest.
+- **All Mail:** your inboxes, all together.
+- **People, Invites, Everything Else** and **All:** the tabs.
+- **Group by Sender:** or stops.
+- **Snoozed, Maybe Junk, Junk** and **Drafts:** where mail is kept apart.
+- **Today, Files, Subscriptions, AI Activity** and **Who Gets In:** their pages.
+- **Clear the Inbox:** a sender at a time.
+- **Brief Me:** asks Claude for a brief.
+- **Rules, New Rule** and **New Checklist:** see them or make one.
+- **Activity** and **Live Server Activity:** what moved, and what’s being said to the servers.
+- **Settings** and **Add Account**
+- **Sender Logos, On or Off** and **Photos From Contacts, On or Off:** the pictures beside senders.
+- **Only the Message, or Everything:** hides the rest while you read.
+- **Lock Letters:** until you unlock it.
+- **What’s New, Check for Updates** and **Roadmap:** this version, the next one and what’s planned.
+- **Letters Help, Tutorials** and **Keyboard Shortcuts:** help.
+
+### What’s in the menus
+- **Letters:** Settings…, What’s New and Check for Updates…
+- **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
+- **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
+- **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers and Open on the Web.
+- **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
+Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
+
+## Fix a problem
+
+### Mail I expected isn’t in the inbox
+Look in these, in order:
+- **The other tabs.** All (⌘4) has everything in the inbox.
+- **Who Gets In.** Someone who isn’t on your list waits there.
+- **Maybe Junk** and **Junk.**
+- **Digest** and **Snoozed.**
+- **Activity,** for what a rule or Letters archived. Undo puts it back.
+- **Search all your mail,** which asks your mail services.
+A filter at your mail service can also keep mail out of the inbox.
+[Show Me](activity)
+
+### An account won’t connect
+Press the line at the bottom left to see what each server answered.
+- **Sign in again:** the password stopped working. iCloud cancels app-specific passwords when you change your Apple Account password.
+- **You appear to be offline:** check the internet connection. Letters tries again by itself.
+- **Proton Mail Bridge isn’t running:** open Bridge and check that it’s signed in.
+[Show Me](live)
+
+### Google won’t let me sign in
+- **Gmail didn’t accept that:** use an app password, not your usual one, or sign in with the browser.
+- **Google says the company doesn’t allow it:** only its Google administrator can allow Letters.
+- **Gmail wouldn’t open the account:** try again, and choose the same address in the browser as you typed in Letters.
+- **All Mail is hidden from mail apps:** in Gmail’s settings, under Labels, turn on Show in IMAP for All Mail. Archiving needs it.
+
+### A message didn’t send
+It’s in Drafts, with the reason in red. Open it, put that right and press Send.
+If it says it may have been sent, the connection dropped at the last moment. Look in your Sent folder on the web before you send it again.
+Proton sends through Bridge. If another app is using Bridge’s port, change the SMTP port in Bridge’s settings.
+[Show Me](drafts)
+
+### I archived or deleted something by mistake
+Press Z right away, or open Activity and press Undo beside it. After a deleted message has gone from your service’s trash, it can’t be brought back.
+[Show Me](activity)
+
+### A message looks wrong
+Try Show Formatting or Show as Text under the sender’s name, and Load Pictures if it’s full of gaps. O opens it on the web.
+
+### Keys do nothing
+Keys such as E and J only work when you aren’t typing in a box. Press Esc or a conversation first. If a key acts on the wrong message, the mouse is resting on another one. Settings, Reading turns that off.
+
+### No notifications
+Look at Settings, Notifications, and whether it’s set to be quiet at night. Then allow Letters under Notifications in your Mac’s System Settings. After you quit Letters, they only come if it looks in every 5 minutes.
+[Show Me](settings-notices)
+
+### Claude doesn’t answer
+Brief Me, Sum Up, Ask Your Mail and Write With Claude need Claude Code on this Mac, signed in. AI Activity shows what went wrong with each.
+[Show Me](ai)
+
+### Contacts or calendar don’t show
+macOS asks once whether Letters may look. If you said no, allow it in your Mac’s System Settings, under Privacy & Security, then turn it on again in Settings, Privacy.
+[Show Me](settings-privacy)
+
+### Letters won’t update
+Updates need the GitHub tool, gh, signed in on this Mac. Letters checks that a new version is whole and signed by the same person, and leaves it out if it isn’t. If a message is about to go, wait a minute and try again.
+[Show Me](news)

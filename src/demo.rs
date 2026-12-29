@@ -120,6 +120,35 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Road;
         s.road.stages = crate::road::stages(include_str!("../ROADMAP.md"));
     }),
+    ("help", |s| {
+        *s = two();
+        s.page = Page::Help;
+        s.help.areas = crate::help::areas(crate::help::FILE);
+        s.help.open.insert("Around the window".into());
+        s.tour.far = [("first".to_string(), 6), ("clear".to_string(), 2)].into();
+        s.offer_tour();
+    }),
+    ("help-find", |s| {
+        *s = two();
+        s.page = Page::Help;
+        s.help.areas = crate::help::areas(crate::help::FILE);
+        s.help.find = TextEdit::new("agent");
+        s.help.open.insert("Connect Claude or another agent".into());
+    }),
+    ("tour", |s| {
+        *s = two();
+        s.start_tour(0);
+        s.go_to_step(0, 3);
+    }),
+    ("tour-over", |s| {
+        *s = two();
+        s.start_tour(1);
+        s.go_to_step(1, crate::tour::TOURS[1].steps.len());
+    }),
+    ("offer", |s| {
+        *s = two();
+        s.offer_tour();
+    }),
     ("look-desert", |s| {
         *s = inbox();
         s.prefs.look = "desert".into();
