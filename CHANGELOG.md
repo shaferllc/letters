@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.27.3 - 2026-12-28
+
+- **Checklists that make themselves** no longer mistake people answering or forwarding a form for the form. Any made that way are taken off.
+- **Picked messages** gather into a stack.
+
 ## 0.27.2 - 2026-12-28
 
 - **Delete and block:** ⇧D, or the crossed circle beside Delete. It blocks who wrote last and deletes what they have in your inbox. A person's page can delete everything from them. Undo takes it back.

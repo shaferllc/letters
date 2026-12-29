@@ -3357,6 +3357,10 @@ fn checklists_make_themselves_and_stay_gone_once_removed() {
             s.store.add(demo::GMAIL, &e, now - i * 86_400, &m, true).unwrap();
             put(s, 1990 + i, "alerts@apps.test", "Exception: Timeout", i * 3600, true);
             put(s, 2990 + i, "billing@power.test", "Your bill is ready", i * 86_400 * 9, true);
+            // People answering a form quote it, and aren't one.
+            let m = crate::message::Parsed { name: "Mel".into(), address: "mel@guide.test".into(), subject: format!("Fw: Doctor Directory change: {name}"), body: format!("Listing: {name}\nCity: Mesa\nPhone: 555-010{i}\n"), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: 890 + i, key: (890 + i).to_string(), thread: 890 + i, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, now - i * 86_400, &m, true).unwrap();
             // The same person writing often isn't a form.
             put(s, 3990 + i, "jo@people.test", "Question: about lunch", i * 86_400, false);
         }
@@ -3365,7 +3369,7 @@ fn checklists_make_themselves_and_stay_gone_once_removed() {
         for name in ["Errors", "Bills to Pay", "City Guide Change Request"] {
             assert!(made.iter().any(|m| m == name) || s.find_lists(now).iter().any(|m| m == name), "{name}: {made:?}");
         }
-        assert!(!s.lists.iter().any(|l| l.address.contains("jo@people.test")));
+        assert!(!s.lists.iter().any(|l| l.address.contains("jo@people.test") || l.address.contains("mel@")));
         let l = s.lists.iter().find(|l| l.name == "City Guide Change Request").cloned().unwrap();
         assert_eq!((l.title.as_str(), s.left_on(l.n)), ("Listing", 3));
         let n = s.lists.len();
