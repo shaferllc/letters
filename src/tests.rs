@@ -858,15 +858,18 @@ fn right_click(w: &mut Window, key: &str) -> Vec<String> {
     w.rt.secondary_down(x, y);
     w.rt.secondary_up(x, y);
     w.rt.frame(1.0 / 60.0);
-    let menu = w.rt.state.menu.as_ref().map(|r| r.menu().clone()).expect("no menu opened");
+    // A Mac shows its own menu. Elsewhere the app draws one.
+    let menu = w.rt.popup_menu().cloned().or_else(|| w.rt.state.menu.as_ref().map(|r| r.menu().clone())).expect("no menu opened");
     let mut ids = Default::default();
     assert_eq!(menu.validate(&mut ids), Ok(()));
     let ids = ids.into_iter().collect();
-    w.with(|s, tx| {
-        s.menu = None;
-        tx.resolve_popup_menu(None::<&str>);
-    });
+    if w.rt.state.menu.take().is_some() {
+        w.with(|_, tx| tx.resolve_popup_menu(None::<&str>));
+    } else {
+        w.rt.resolve_popup(None).unwrap();
+    }
     w.frames(2);
+    assert!(w.rt.popup_menu().is_none());
     ids
 }
 
