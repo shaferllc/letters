@@ -1755,6 +1755,8 @@ impl App {
 
     pub fn command(&mut self, id: &str, tx: &mut Tx) {
         tx.animated();
+        // Choosing something from a menu is instead of the wheel.
+        self.wheel = None;
         // Locked, the menus don't do anything but unlock.
         if self.lock.on {
             return self.unlock();
