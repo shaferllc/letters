@@ -22,7 +22,7 @@ pub struct Slide {
 }
 
 impl Slide {
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn at(key: &str, x: f32) -> Self {
         Self { key: key.into(), x, held: false }
     }
