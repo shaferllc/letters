@@ -119,8 +119,8 @@ pub fn answer(said: &str) -> Result<Value, String> {
 
 impl App {
     /// What Claude is shown: recent mail from people with some of its text, and the rest by sender.
-    pub fn brief_mail(&self, now: i64) -> String {
-        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now));
+    pub fn brief_mail(&self, account: Option<&str>, now: i64) -> String {
+        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now) && account.is_none_or(|a| a == m.account));
         let people: Vec<Value> = new()
             .filter(|m| !m.bulk && !self.is_mine(&m.account, &m.address))
             .take(MOST)
@@ -139,24 +139,40 @@ impl App {
         json!({"today": format!("{:04}-{:02}-{:02}", t.year, t.month, t.day), "messages": people, "automated": bulk}).to_string()
     }
 
+    /// Has Claude sum up the mailbox Today is showing, or all of them.
     pub fn make_brief(&mut self) {
-        if self.briefing {
+        self.brief_for(self.today_of.clone());
+    }
+
+    /// The brief of a mailbox, or of all of them, while it's fresh.
+    pub fn brief_of(&self, account: Option<&str>) -> Option<&Brief> {
+        self.briefs.get(account.unwrap_or_default()).filter(|b| now() - b.at < 86_400)
+    }
+
+    pub fn is_briefing(&self, account: Option<&str>) -> bool {
+        self.briefing.iter().any(|b| b == account.unwrap_or_default())
+    }
+
+    fn brief_for(&mut self, account: Option<String>) {
+        let key = account.clone().unwrap_or_default();
+        if self.briefing.contains(&key) {
             return;
         }
-        self.briefing = true;
+        self.briefing.push(key.clone());
         self.brief_trouble = None;
-        let mail = self.brief_mail(now());
+        let mail = self.brief_mail(account.as_deref(), now());
+        let which = account.map_or_else(String::new, |a| format!(" This is only their {a} mailbox."));
         let model = self.prefs.model.clone();
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
-                let done = ask(&format!("{ASK}\n\n{mail}"), &shape(), &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
-                handle.update(move |app, _| app.briefed(done));
+                let done = ask(&format!("{ASK}{which}\n\n{mail}"), &shape(), &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+                handle.update(move |app, _| app.briefed(&key, done));
             });
         }
     }
 
-    pub fn briefed(&mut self, done: Result<Brief, String>) {
-        self.briefing = false;
+    pub fn briefed(&mut self, key: &str, done: Result<Brief, String>) {
+        self.briefing.retain(|b| b != key);
         match done {
             Ok(mut b) => {
                 b.at = now();
@@ -165,11 +181,28 @@ impl App {
                 b.answer.retain(here);
                 b.due.retain(here);
                 b.archive.retain(|i| self.mail.iter().any(|m| m.address == i.sender));
-                self.store.set_setting("brief", &serde_json::to_string(&b).unwrap_or_default()).ok();
-                self.brief = Some(b);
+                self.briefs.insert(key.into(), b);
+                self.store.set_setting("briefs", &serde_json::to_string(&self.briefs).unwrap_or_default()).ok();
+                if self.page == crate::app::Page::Today {
+                    self.look_at_today();
+                }
             }
             Err(why) => self.brief_trouble = Some(why),
         }
+    }
+
+    pub fn kept_briefs(store: &crate::store::Store) -> std::collections::HashMap<String, Brief> {
+        let all = store.setting("briefs").and_then(|b| serde_json::from_str(&b).ok());
+        // 0.17 had one, for everything.
+        all.unwrap_or_else(|| store.setting("brief").and_then(|b| serde_json::from_str(&b).ok()).map(|b| (String::new(), b)).into_iter().collect())
+    }
+
+    /// The mailboxes that get a brief each morning. The one with no name is all of them together.
+    pub fn morning_briefs(&self) -> Vec<String> {
+        if !self.daily_brief() {
+            return Vec::new();
+        }
+        if self.prefs.each_brief && self.accounts.len() > 1 { self.accounts.iter().map(|a| a.email.clone()).collect() } else { vec![String::new()] }
     }
 
     pub fn daily_brief(&self) -> bool {
@@ -183,9 +216,13 @@ impl App {
             let t = LocalTime::at(at * 1000);
             (t.year, t.month, t.day)
         };
-        let made = self.brief.as_ref().is_some_and(|b| day(b.at) == day(now));
-        if i64::from(hour.hour) >= self.prefs.hour && !made && !self.briefing && self.brief_trouble.is_none() && self.daily_brief() {
-            self.make_brief();
+        if i64::from(hour.hour) < self.prefs.hour || self.brief_trouble.is_some() || !self.briefing.is_empty() {
+            return;
+        }
+        // One at a time, so three mailboxes don't mean three Claudes at once.
+        let due = self.morning_briefs().into_iter().find(|k| self.briefs.get(k).is_none_or(|b| day(b.at) != day(now)));
+        if let Some(k) = due {
+            self.brief_for((!k.is_empty()).then_some(k));
         }
     }
 }

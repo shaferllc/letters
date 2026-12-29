@@ -120,7 +120,7 @@ impl App {
         if self.prefs.codes != "day" {
             return 0;
         }
-        let spared = self.store.spared().unwrap_or_default();
+        let spared = self.kept_put();
         let old = self.mail.iter().filter(|m| m.bulk && m.received < now - 86_400 && !spared.contains(&m.id) && self.open != Some(m.thread));
         let ids: Vec<i64> = old.filter(|m| find(&m.subject, &m.snippet).is_some()).map(|m| m.id).collect();
         if !ids.is_empty() {

@@ -112,6 +112,7 @@ pub struct Row {
     pub back: bool,
     /// What the headings over it say already.
     pub under: crate::groups::Under,
+    pub pinned: bool,
 }
 
 /// Someone with mail in the inbox.
@@ -291,8 +292,16 @@ pub struct App {
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
     pub everywhere: Option<Everywhere>,
-    pub brief: Option<Brief>,
-    pub briefing: bool,
+    /// Claude's briefs, by mailbox. The one with no name is of them all.
+    pub briefs: HashMap<String, Brief>,
+    pub briefing: Vec<String>,
+    /// The mailbox Today is about, or all of them.
+    pub today_of: Option<String>,
+    /// What Claude made of a long conversation, and which one it's reading.
+    pub gists: HashMap<i64, crate::gist::Gist>,
+    pub reading: Option<i64>,
+    /// Conversations kept at the top.
+    pub pins: Vec<i64>,
     pub brief_trouble: Option<String>,
     pub background: bool,
     /// The address whose mail is listed, or everyone's.
@@ -437,8 +446,12 @@ impl App {
             contacts: Vec::new(),
             outbox: Vec::new(),
             everywhere: None,
-            brief: store.setting("brief").and_then(|b| serde_json::from_str(&b).ok()),
-            briefing: false,
+            briefs: Self::kept_briefs(&store),
+            briefing: Vec::new(),
+            today_of: None,
+            gists: HashMap::new(),
+            reading: None,
+            pins: Vec::new(),
             brief_trouble: None,
             background: crate::background::is_on(),
             store,
@@ -488,6 +501,7 @@ impl App {
         self.placed = Self::kept_tabs(s);
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
+        self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.read_promises();
     }
 
@@ -1076,10 +1090,15 @@ impl App {
                 sort: if self.shelf == Shelf::Junk { None } else { self.sort_of(m) },
                 back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
                 under: crate::groups::Under::default(),
+                pinned: false,
             });
         }
         // One that was snoozed comes back to the top, as if it had just come in.
         rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
+        // What's pinned stays on top, in whatever order the rest is.
+        for r in &mut rows {
+            r.pinned = self.pins.contains(&r.thread);
+        }
         if self.is_tabbed() {
             self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
             rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
@@ -1507,6 +1526,12 @@ impl App {
             "send-later" => crate::ui::ask_when_to_send(self, tx),
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
+            "gist" => self.make_gist(),
+            "pin" => {
+                if let Some(t) = self.open {
+                    self.pin(t);
+                }
+            }
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
             "tab-people" | "tab-invites" | "tab-rest" | "tab-all" => {
                 self.turn_tab(Tab::of(id).unwrap_or_default(), tx);
@@ -1586,6 +1611,8 @@ impl App {
                 "t" => self.open_today(tx),
                 "p" => self.start_pass(tx),
                 "h" => self.command("headers", tx),
+                "." => self.command("pin", tx),
+                "m" => self.command("gist", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
             },

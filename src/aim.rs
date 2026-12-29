@@ -71,6 +71,7 @@ impl App {
                 "u" => "mark",
                 "!" => "junk",
                 "x" => "pick",
+                "." => "pin",
                 "r" => "reply",
                 "a" => "reply-all",
                 "f" => "forward",
@@ -109,6 +110,7 @@ impl App {
             ("snooze", _) if self.shelf == Shelf::Junk => {}
             ("snooze", _) => ui::snooze_from(self, t, threads, tx),
             ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
+            ("pin", Target::Row(t)) => self.pin(*t),
             ("open", Target::Group(key)) => self.fold(key),
             ("open", Target::Row(t)) => self.show(*t, tx),
             // Only one message can be answered at a time.

@@ -64,6 +64,8 @@ impl App {
 
     /// Moves messages to junk on the filter's word alone.
     pub fn auto_junk(&mut self, ids: &[i64]) {
+        let ids: Vec<i64> = ids.iter().copied().filter(|i| !self.mail.iter().any(|m| m.id == *i && self.pins.contains(&m.thread))).collect();
+        let ids = ids.as_slice();
         if ids.is_empty() {
             return;
         }

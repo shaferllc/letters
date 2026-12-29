@@ -805,6 +805,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .items_center()
                         .child(text(if own { r.subject.clone() } else { r.name.clone() }).font(font(13.0, strong)).color(t.text).truncate())
                         .children(count)
+                        .children(r.pinned.then(|| icon(&icons::PIN, 13.0).color(t.accent)))
                         .child(el().grow(1.0))
                         .child(text(match app.asleep.get(&r.thread) {
                             Some(at) if !r.back => format!("Until {}", when(*at)),
@@ -939,6 +940,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .separator();
     if here {
         menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
+        menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
         menu = mark_and_snooze(app, menu, &[thread]).separator();
     } else if app.junk.iter().any(|m| m.thread == thread) {
         menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete")).separator();
@@ -1031,6 +1033,7 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
             s.report_spam(threads, tx);
         }
         "not-spam" => s.not_spam(threads),
+        "pin" => threads.iter().for_each(|t| s.pin(*t)),
         "read" => s.mark(threads, true),
         "unread" => s.mark(threads, false),
         "wake" => s.snooze_all(threads, None, tx),
@@ -1132,6 +1135,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!here && !own).then(|| icon_button(t, "to-inbox", "Move to Inbox", &icons::INBOX)))
         .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
+        .children((app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
+            pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Has Claude sum up this conversation (M)").on_press(command("gist"))
+        }))
         .children(list.then(|| {
             let name = if app.leaving { "Unsubscribing…" } else { "Unsubscribe" };
             pages::button(t, "unsubscribe", name, false).on_press(command("unsubscribe"))
@@ -1177,6 +1183,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .selectable(true)
                 .w_full(),
         )
+        .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(shown.iter().enumerate().map(|(i, l)| letter(app, t, l, i > 0, hair, web)));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
         col()
@@ -1188,6 +1195,21 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(page)
             .scroll_bar(kit),
     )
+}
+
+/// A conversation in short, above it.
+fn gist(t: &Theme, g: &crate::gist::Gist) -> El {
+    let part = |name: &str, all: &[String]| {
+        (!all.is_empty()).then(|| {
+            col().w_full().gap(3.0)
+                .child(text(name.to_string()).font(font(12.5, 700.0)).color(t.accent))
+                .children(all.iter().map(|s| row().w_full().gap(8.0).child(text("•").font(leaded(13.0, 400.0, 19.5)).color(t.soft)).child(text(s.clone()).font(leaded(13.0, 400.0, 19.5)).color(t.text).wrap().grow(1.0).min_w(0.0).selectable(true))))
+        })
+    };
+    col().key("the-gist").w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.accent.alpha(if t.dark { 0.13 } else { 0.07 }))
+        .child(text(g.said.clone()).font(leaded(14.0, 500.0, 21.0)).color(t.text).wrap().w_full().selectable(true))
+        .children(part("Settled", &g.decided))
+        .children(part("Still open", &g.open))
 }
 
 /// Lets a word too long for any line break, with a mark that takes no room.

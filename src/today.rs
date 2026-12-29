@@ -112,6 +112,14 @@ impl App {
         tx.scroll_to_instant("page", 0.0, 0.0);
     }
 
+    /// Shows one mailbox's day, or every one's.
+    pub fn today_for(&mut self, account: Option<String>, tx: &mut Tx) {
+        self.today_of = account;
+        self.quick = None;
+        self.look_at_today();
+        tx.scroll_to_instant("page", 0.0, 0.0);
+    }
+
     pub fn look_at_today(&mut self) {
         let now = now();
         if now - self.today.looked >= FRESH {
@@ -125,7 +133,11 @@ impl App {
         let mut seen: HashSet<i64> = HashSet::new();
         let mut waiting: Vec<Mail> = Vec::new();
         let going = self.being_answered();
-        for m in self.mail.iter().filter(|m| m.received > now - WAITS && !self.is_aside(m, now)) {
+        let of = self.today_of.clone().filter(|o| self.accounts.iter().any(|a| a.email == *o));
+        self.today_of.clone_from(&of);
+        let mine = |m: &Mail| of.as_ref().is_none_or(|o| *o == m.account);
+        let from = |id: i64| of.is_none() || self.store.get(id).ok().flatten().is_some_and(|m| mine(&m));
+        for m in self.mail.iter().filter(|m| mine(m) && m.received > now - WAITS && !self.is_aside(m, now)) {
             if !seen.insert(m.thread) || self.tab_of(m) != Tab::People || self.is_mine(&m.account, &m.address) {
                 continue;
             }
@@ -144,14 +156,14 @@ impl App {
         waiting.truncate(MOST);
 
         let mut soon: Vec<Soon> = Vec::new();
-        for b in &self.bills {
+        for b in self.bills.iter().filter(|b| from(b.id)) {
             if let Some(d) = b.due.map(|d| d.div_euclid(86_400) - day).filter(|d| (-LATE..=AHEAD).contains(d)) {
                 soon.push(Soon { id: b.id, days: d, order: 0, title: b.name.clone(), about: b.amount.clone().unwrap_or_else(|| "A bill".into()), bill: true });
             }
         }
         let mut events: HashSet<&str> = HashSet::new();
         // The newest word on an event is the one that counts, and mail is newest first.
-        for (id, i) in self.mail.iter().filter_map(|m| self.invites.get(&m.id).map(|i| (m.id, i))) {
+        for (id, i) in self.mail.iter().filter(|m| mine(m)).filter_map(|m| self.invites.get(&m.id).map(|i| (m.id, i))) {
             if !events.insert(&i.uid) || i.cancelled || i.is_past(now) {
                 continue;
             }
@@ -163,7 +175,7 @@ impl App {
             }
         }
         // What the brief found that this didn't.
-        if let Some(b) = self.brief.as_ref().filter(|b| now - b.at < 86_400) {
+        if let Some(b) = self.brief_of(of.as_deref()) {
             for i in &b.due {
                 if let Some(m) = i.id.parse().ok().and_then(|id: i64| self.mail.iter().find(|m| m.id == id)).filter(|m| soon.iter().all(|s| s.id != m.id)) {
                     soon.push(Soon { id: m.id, days: AHEAD, order: i64::MAX, title: m.name.clone(), about: i.text.clone(), bill: false });
@@ -173,14 +185,14 @@ impl App {
         soon.sort_by_key(|s| (s.days, s.order));
 
         let mut trouble: Vec<(Mail, usize)> = Vec::new();
-        for m in self.mail.iter().filter(|m| m.received > now - TROUBLE && !self.is_aside(m, now) && self.tab_of(m) != Tab::People && is_trouble(&m.subject)) {
+        for m in self.mail.iter().filter(|m| mine(m) && m.received > now - TROUBLE && !self.is_aside(m, now) && self.tab_of(m) != Tab::People && is_trouble(&m.subject)) {
             match trouble.iter_mut().find(|(t, _)| t.address == m.address && alike(&t.subject) == alike(&m.subject)) {
                 Some((_, n)) => *n += 1,
                 None => trouble.push((m.clone(), 1)),
             }
         }
         trouble.truncate(MOST);
-        let boxes = self.boxes.iter().filter(|b| b.state != "Delivered").take(MOST).cloned().collect();
+        let boxes = self.boxes.iter().filter(|b| b.state != "Delivered" && from(b.id)).take(MOST).cloned().collect();
         let midnight = now - here.rem_euclid(86_400);
         let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).map(|l| l.ids.len()).sum();
         let owed = self.promises.iter().filter(|p| p.due <= now).count();

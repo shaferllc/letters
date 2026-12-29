@@ -180,7 +180,7 @@ impl App {
 
     /// Archives what has been in the inbox for as long as its category stays there.
     pub fn tidy(&mut self, now: i64) -> usize {
-        let spared = self.store.spared().unwrap_or_default();
+        let spared = self.kept_put();
         let ids: Vec<i64> = (self.mail.iter())
             .filter(|m| !spared.contains(&m.id) && self.open != Some(m.thread) && !self.asleep.contains_key(&m.thread) && !self.watched.contains(&m.address) && !self.lasting.contains(&m.address))
             .filter(|m| !self.suspects.contains_key(&m.id))

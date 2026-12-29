@@ -1,10 +1,12 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.17.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.18.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
-- **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too.
+- **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too. With more than one account, pick one along the top for its own day and its own brief.
+- **Summaries:** Sum Up (M) on a long conversation gives what it's about, what's settled and what's still open.
+- **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
 - **Reply from Today** under what someone wrote, with the same 10 seconds to call it back.
 - **Alerts that fixed themselves** are put away: "X is back up" and the mail about X being down are archived together and ticked off their checklist. If it broke again since, the new alert stays.
 - **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
@@ -66,7 +68,7 @@ pictures too small to see, which only report that you looked, are always dropped
 ## Claude
 
 The brief, Ask Your Mail and Write With Claude all run the Claude Code on this Mac with every tool off, and only
-when you ask. Each page says what it sends. The brief gives the last four days of your inbox to the Claude Code on this Mac, with every tool turned off, so all
+when you ask. Each page says what it sends. The brief gives the last four days of one mailbox, or of them all, to the Claude Code on this Mac, with every tool turned off, so all
 that can come back is text. It counts toward your Claude usage, and only runs when you ask or turn on the
 morning one.
 
@@ -114,6 +116,8 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Command-Return | Send |
 | Command-Shift-Return | Send later |
 | Command-comma | Settings |
+| M | Sum up the conversation |
+| Full stop | Pin to the top, or not |
 | T, P, H, G | Today, clear the inbox, headers, group by sender |
 | Command-1 to 4 | People, invites, everything else, all |
 | Command-K | Find anything |
@@ -162,7 +166,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
-| `src/brief.rs`, `src/claude.rs` | What Claude is asked, and how |
+| `src/brief.rs`, `src/claude.rs`, `src/gist.rs` | What Claude is asked, and how |
 | `src/money.rs` | Bills and deliveries |
 | `src/tabs.rs`, `src/slide.rs` | The tabs, and swipes |
 | `src/invites.rs` | Which invitations are still to come |

@@ -65,7 +65,7 @@ impl App {
         if !self.prefs.invites {
             return 0;
         }
-        let spared = self.store.spared().unwrap_or_default();
+        let spared = self.kept_put();
         // What each cancellation takes with it, when it came, and whether it's for a whole series.
         let mut off: HashMap<&str, (i64, bool)> = HashMap::new();
         for m in &self.mail {

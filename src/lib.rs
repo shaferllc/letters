@@ -19,6 +19,7 @@ mod demo;
 mod event;
 mod faces;
 mod files;
+mod gist;
 mod groups;
 mod heads;
 mod home;
@@ -165,6 +166,8 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Not Junk", "not-spam", ""),
         gap("Message"),
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
+        item!("Message", "Sum Up With Claude", "gist", ""),
+        item!("Message", "Pin to the Top, or Not", "pin", ""),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
     ]

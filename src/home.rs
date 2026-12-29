@@ -25,21 +25,23 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let (d, at) = (&app.today, now());
     let mut body = col().gap(8.0)
         .child(text(crate::today::date(at)).font(font(13.0, 600.0)).color(t.soft))
+        .children(mailboxes(app, t))
         .child(words(t, d.told(), 21.0, 700.0).mb(8.0));
-    let n = app.count(None);
+    let of = app.today_of.as_deref();
+    let n = app.count(of);
     if n > 0 {
         body = body.child(
             row().w_full().px(16.0).py(12.0).gap(12.0).items_center().radius(12.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.08 }))
                 .child(icon(&icons::INBOX, 19.0).color(t.accent))
-                .child(text(format!("{} in your inbox", plural(n, "message"))).font(font(14.0, 600.0)).color(t.text).grow(1.0))
-                .child(button(t, "see-inbox", "Open Inbox", false).on_press(go("inbox")))
+                .child(text(if let Some(o) = of { format!("{} in {}", plural(n, "message"), app.short(o)) } else { format!("{} in your inbox", plural(n, "message")) }).font(font(14.0, 600.0)).color(t.text).grow(1.0))
+                .child(button(t, "see-inbox", "Open Inbox", false).on_press(|s: &mut App, tx: &mut Tx| s.choose(s.today_of.clone(), tx)))
                 .child(button(t, "start-pass", "Clear It (P)", true).on_press(go("pass"))),
         );
     }
     body = asking(app, t, hair, body);
-    let brief = app.brief.as_ref().filter(|b| at - b.at < 86_400);
+    let brief = app.brief_of(of);
     if let Some(b) = brief {
-        body = body.child(title(t, &icons::SUN, "Brief").child(text(when(b.at)).font(font(12.5, 400.0)).color(t.soft)))
+        body = body.child(title(t, &icons::SUN, &of.map_or("Brief".to_string(), |o| format!("Brief for {}", app.short(o)))).child(text(when(b.at)).font(font(12.5, 400.0)).color(t.soft)))
             .child(words(t, b.summary.clone(), 14.5, 450.0).selectable(true));
     }
     if !d.waiting.is_empty() {
@@ -129,9 +131,27 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(14.0));
     }
     body = body.child(row().w_full().mt(22.0).gap(12.0).items_center()
-        .child(button(t, "make-brief", if app.briefing { "Reading your mail…" } else if brief.is_some() { "New Brief" } else { "Brief Me" }, false).on_press(go("make-brief")))
-        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of your inbox and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac."))));
+        .child(button(t, "make-brief", if app.is_briefing(of) { "Reading your mail…" } else if brief.is_some() { "New Brief" } else { "Brief Me" }, false).on_press(go("make-brief")))
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of this mailbox, or all of them under All, and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac."))));
     wide(t, kit, "page", body, 760.0)
+}
+
+/// Whose day it is, when there's more than one mailbox. A dot marks one with a fresh brief.
+fn mailboxes(app: &App, t: &Theme) -> Option<El> {
+    if app.accounts.len() < 2 {
+        return None;
+    }
+    let one = |name: String, email: Option<String>| {
+        let on = app.today_of == email;
+        let e = row().key(format!("today-{}", email.as_deref().unwrap_or("all"))).role("tab").label(name.clone()).focusable(true).h(28.0).px(12.0).gap(6.0).items_center().radius(7.0)
+            .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text }))
+            .children(app.brief_of(email.as_deref()).is_some().then(|| el().size(5.0, 5.0).radius(2.5).fill(if on { t.on_accent } else { t.accent })))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.today_for(email.clone(), tx));
+        if on { e.fill(t.accent) } else { e.fill(t.field).hover(t.hover) }
+    };
+    Some(row().key("today-mailboxes").role("tablist").w_full().gap(6.0).mb(6.0).flex_wrap()
+        .child(one("All".into(), None))
+        .children(app.accounts.iter().map(|a| one(app.short(&a.email), Some(a.email.clone())))))
 }
 
 /// What someone wrote, with a place to answer under it.

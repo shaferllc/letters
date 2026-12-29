@@ -154,13 +154,16 @@ impl App {
             _ => {}
         }
         self.hidden.clear();
+        // A stable sort, so each part keeps its order.
+        rows.sort_by_key(|r| !r.pinned);
         if p.group == "none" {
             self.lines = (0..rows.len()).map(Line::Row).collect();
             self.rows = rows;
             return;
         }
         let now = now();
-        let all: Vec<usize> = (0..rows.len()).collect();
+        let pinned: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].pinned).collect();
+        let all: Vec<usize> = (0..rows.len()).filter(|i| !rows[*i].pinned).collect();
         let (mut lines, mut placed): (Vec<Line>, Vec<usize>) = (Vec::new(), Vec::new());
         let mut hidden = HashSet::new();
         let mut said: Vec<Under> = vec![Under::default(); rows.len()];
@@ -186,6 +189,11 @@ impl App {
                 folded,
             })
         };
+        // What's pinned is above every group.
+        for i in &pinned {
+            lines.push(Line::Row(placed.len()));
+            placed.push(*i);
+        }
         let mut add = |part: &Part, shown: bool, lines: &mut Vec<Line>| {
             for i in &part.rows {
                 if shown {

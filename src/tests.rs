@@ -1130,7 +1130,7 @@ fn what_icloud_sends_is_filed_as_sent() {
 #[test]
 fn a_brief_shows_claude_only_recent_mail_and_points_only_at_mail_here() {
     let mut w = Window::open(demo::inbox);
-    let shown = w.rt.state.brief_mail(crate::app::now());
+    let shown = w.rt.state.brief_mail(None, crate::app::now());
     assert!(shown.contains("The directory templates") && !shown.contains("Both are quick"), "not one's own");
     assert!(!shown.contains("Final hours"), "lists go by subject alone");
     let item = |id: &str, sender: &str| crate::brief::Item { id: id.into(), sender: sender.into(), text: "x".into() };
@@ -1140,13 +1140,108 @@ fn a_brief_shows_claude_only_recent_mail_and_points_only_at_mail_here() {
         ..Default::default()
     };
     w.with(|s, tx| {
-        s.briefed(Ok(b));
+        s.briefed("", Ok(b));
         s.command("brief", tx);
     });
-    let b = w.rt.state.brief.as_ref().unwrap();
+    let b = w.rt.state.brief_of(None).unwrap();
     assert_eq!((b.answer.len(), b.archive.len()), (1, 1));
     assert_eq!(w.rt.state.page, crate::app::Page::Today);
     assert!(w.rt.state.today.waiting.iter().all(|m| m.thread != 1001), "you had the last word there");
+}
+
+#[test]
+fn each_mailbox_has_its_own_day_and_brief() {
+    let mut w = Window::open(demo::two);
+    let (one, other) = (w.rt.state.accounts[0].email.clone(), w.rt.state.accounts[1].email.clone());
+    let all = w.rt.state.brief_mail(None, crate::app::now());
+    let mine = w.rt.state.brief_mail(Some(&one), crate::app::now());
+    let theirs = w.rt.state.brief_mail(Some(&other), crate::app::now());
+    assert!(all.contains("The directory templates") && mine.contains("The directory templates") && !theirs.contains("The directory templates"));
+
+    w.with(|s, tx| s.command("today", tx));
+    let every = w.rt.state.today.waiting.len();
+    w.click(&format!("today-{one}"));
+    assert_eq!(w.rt.state.today_of.as_deref(), Some(one.as_str()));
+    assert!(w.rt.state.today.waiting.iter().all(|m| m.account == one));
+    let first = w.rt.state.today.waiting.len();
+    w.click(&format!("today-{other}"));
+    assert!(w.rt.state.today.waiting.iter().all(|m| m.account == other));
+    assert_eq!(first + w.rt.state.today.waiting.len(), every);
+
+    // Clearing from here leaves the other mailbox alone.
+    let total = w.rt.state.mail.iter().filter(|m| m.account == one).count();
+    w.with(|s, tx| s.start_pass(tx));
+    while !w.rt.state.pass_mail().is_empty() {
+        assert!(w.rt.state.pass_mail().iter().all(|m| m.account == other));
+        w.with(|s, tx| s.pass_does("archive", tx));
+    }
+    assert_eq!(w.rt.state.mail.iter().filter(|m| m.account == one).count(), total);
+
+    let b = crate::brief::Brief { summary: "Just this one".into(), ..Default::default() };
+    let key = one.clone();
+    w.with(move |s, _| s.briefed(&key, Ok(b)));
+    assert!(w.rt.state.brief_of(None).is_none() && w.rt.state.brief_of(Some(&other)).is_none());
+    assert_eq!(w.rt.state.brief_of(Some(&one)).unwrap().summary, "Just this one");
+    assert_eq!(App::kept_briefs(&w.rt.state.store).len(), 1, "it's there after a restart");
+
+    // Each morning there's one for all, or one apiece.
+    w.with(|s, _| s.store.set_setting("daily brief", "on").unwrap());
+    assert_eq!(w.rt.state.morning_briefs(), [""]);
+    w.with(|s, _| s.prefs.each_brief = true);
+    assert_eq!(w.rt.state.morning_briefs(), [one.clone(), other]);
+
+    // Removing the account goes back to them all.
+    w.with(move |s, tx| {
+        s.today_of = Some("gone@z.test".into());
+        s.command("today", tx);
+    });
+    assert!(w.rt.state.today_of.is_none());
+}
+
+#[test]
+fn the_brief_from_before_there_were_several_is_kept() {
+    let s = Store::memory();
+    s.set_setting("brief", r#"{"at": 5, "summary": "Old"}"#).unwrap();
+    assert_eq!(App::kept_briefs(&s)[""].summary, "Old");
+}
+
+#[test]
+fn what_is_pinned_stays_on_top_through_sorting_and_grouping() {
+    let mut w = Window::open(demo::inbox);
+    let last = w.rt.state.rows.last().unwrap().thread;
+    w.with(move |s, _| s.pin(last));
+    assert_eq!((w.rt.state.rows[0].thread, w.rt.state.rows[0].pinned), (last, true));
+    for by in ["sender", "date", "none"] {
+        w.with(move |s, tx| s.arrange_by("group", by, tx));
+        assert_eq!(w.rt.state.rows[0].thread, last, "{by}");
+        assert!(matches!(w.rt.state.lines[0], crate::groups::Line::Row(0)), "{by}");
+        let mut all: Vec<i64> = w.rt.state.rows.iter().map(|r| r.thread).collect();
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), n, "{by}: none twice");
+    }
+    w.with(|s, tx| s.arrange_by("order", "oldest", tx));
+    assert_eq!(w.rt.state.rows[0].thread, last);
+    // Nothing tidies it away, however old it gets.
+    w.with(|s, _| {
+        s.tidy(crate::app::now() + 400 * 86_400);
+    });
+    assert!(w.rt.state.mail.iter().any(|m| m.thread == last));
+    w.with(move |s, _| s.pin(last));
+    assert!(w.rt.state.rows.iter().all(|r| !r.pinned));
+}
+
+#[test]
+fn a_summary_shows_until_someone_writes_again() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1001, tx));
+    let n = w.rt.state.letters.len();
+    let g = crate::gist::Gist { said: "In short".into(), ..Default::default() };
+    w.with(move |s, _| s.got_gist(1001, n, Ok(g)));
+    assert!(w.rt.find("the-gist").is_some() && w.rt.find("gist").is_none());
+    w.with(|s, _| s.gists.get_mut(&1001).unwrap().messages -= 1);
+    assert!(w.rt.find("the-gist").is_none(), "one that's out of date isn't shown");
 }
 
 #[test]

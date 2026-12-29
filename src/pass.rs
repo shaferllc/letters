@@ -9,6 +9,8 @@ use crate::tabs::Tab;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pass {
+    /// The one mailbox being cleared, or all of them.
+    pub of: Option<String>,
     /// Whose mail to go through, and how far it has got.
     pub who: Vec<String>,
     pub at: usize,
@@ -51,7 +53,8 @@ impl App {
     pub fn start_pass(&mut self, tx: &mut Tx) {
         let (skip, now) = (settled(self), now());
         let mut who: Vec<(String, usize, bool)> = Vec::new();
-        for m in self.mail.iter().filter(|m| !self.is_aside(m, now) && !skip.contains(&m.address) && !self.is_mine(&m.account, &m.address)) {
+        let of = if self.page == Page::Today { self.today_of.clone() } else { self.only.clone() };
+        for m in self.mail.iter().filter(|m| of.as_ref().is_none_or(|o| *o == m.account) && !self.is_aside(m, now) && !skip.contains(&m.address) && !self.is_mine(&m.account, &m.address)) {
             let person = self.tab_of(m) != Tab::Rest;
             match who.iter_mut().find(|(a, ..)| *a == m.address) {
                 Some(w) => {
@@ -64,14 +67,14 @@ impl App {
         who.sort_by_key(|(_, n, person)| (*person, std::cmp::Reverse(*n)));
         self.turn_to(Page::Pass, tx);
         self.stop_pointing();
-        self.pass = Pass { who: who.into_iter().map(|(a, ..)| a).collect(), ..Pass::default() };
+        self.pass = Pass { of, who: who.into_iter().map(|(a, ..)| a).collect(), ..Pass::default() };
     }
 
     /// The mail being decided on, newest first. Nothing once it's over.
     pub fn pass_mail(&self) -> Vec<&Mail> {
         let Some(who) = self.pass.who.get(self.pass.at) else { return Vec::new() };
         let now = now();
-        self.mail.iter().filter(|m| m.address == *who && !self.is_aside(m, now)).collect()
+        self.mail.iter().filter(|m| m.address == *who && self.pass.of.as_ref().is_none_or(|o| *o == m.account) && !self.is_aside(m, now)).collect()
     }
 
     pub fn pass_can_leave(&self) -> bool {

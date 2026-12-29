@@ -292,7 +292,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("brief", |s| {
         *s = two();
         let item = |id: &str, sender: &str, text: &str| Item { id: id.into(), sender: sender.into(), text: text.into() };
-        s.brief = Some(Brief {
+        s.briefs.insert(String::new(), Brief {
             at: now(),
             summary: "Priya is waiting on two fixes before Thursday’s launch, and Dana needs to know about dinner.".into(),
             answer: vec![item("1", "", "Wants the map overlap fixed and doctors sorted by specialty"), item("5", "", "Asking if you’ll come to dinner on the 5th")],
@@ -301,6 +301,31 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         });
         s.look_at_today();
         s.page = Page::Today;
+    }),
+    ("brief-one", |s| {
+        *s = two();
+        let item = |id: &str, text: &str| Item { id: id.into(), sender: String::new(), text: text.into() };
+        s.today_of = Some(GMAIL.into());
+        s.briefs.insert(GMAIL.into(), Brief {
+            at: now(),
+            summary: "Only the Gmail side: Priya is waiting on two fixes before Thursday’s launch.".into(),
+            answer: vec![item("1", "Wants the map overlap fixed and doctors sorted by specialty")],
+            ..Brief::default()
+        });
+        s.look_at_today();
+        s.page = Page::Today;
+    }),
+    ("gist", |s| {
+        *s = inbox();
+        s.pin(1001);
+        s.open = Some(1001);
+        s.list();
+        s.gists.insert(1001, crate::gist::Gist {
+            said: "Priya checked the directory templates before Thursday’s launch and found two things to fix. You said both are quick.".into(),
+            decided: vec!["Launch stays on Thursday".into()],
+            open: vec!["Tom: fix the map overlapping the listings".into(), "Tom: sort doctors by specialty".into()],
+            messages: s.letters.len(),
+        });
     }),
     ("two", |s| {
         *s = two();

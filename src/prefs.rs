@@ -88,6 +88,8 @@ pub struct Prefs {
     /// The hour the daily brief is made.
     pub hour: i64,
     pub model: String,
+    /// Whether each mailbox gets a morning brief of its own.
+    pub each_brief: bool,
 }
 
 impl Default for Prefs {
@@ -127,6 +129,7 @@ impl Default for Prefs {
             stays: std::collections::HashMap::new(),
             hour: 6,
             model: "sonnet".into(),
+            each_brief: false,
         }
     }
 }

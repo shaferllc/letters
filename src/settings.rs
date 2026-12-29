@@ -43,7 +43,8 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 33] = [
+const KEYS: [(&str, &str); 35] = [
+    ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
     ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
@@ -576,8 +577,9 @@ impl Set<'_> {
                 self.line("Make a brief each morning", "What’s waiting, what’s coming up and what could go", self.switch("daily-brief", "Make a brief each morning", daily, move |s, _| {
                     s.store.set_setting("daily brief", if daily { "off" } else { "on" }).ok();
                 })),
+                self.flips("each-brief", "One for each mailbox", "Instead of one for all of them. Each counts toward your Claude usage", p.each_brief, |p, on| p.each_brief = on),
                 self.choose("hour", "Make it at", "", &p.hour.to_string(), &[("5", "5 AM"), ("6", "6 AM"), ("7", "7 AM"), ("8", "8 AM"), ("9", "9 AM")], |p, v| p.hour = v.parse().unwrap_or(6)),
-                self.choose("model", "Model", "For the brief, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
+                self.choose("model", "Model", "For briefs, summaries, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
             ]))
             .child(text("These use the Claude Code on this Mac and count toward your Claude usage. Claude gets no tools, so it can’t send, delete or look anywhere else.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
     }

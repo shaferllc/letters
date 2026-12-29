@@ -41,7 +41,7 @@ impl App {
         if !self.prefs.closes {
             return 0;
         }
-        let spared = self.store.spared().unwrap_or_default();
+        let spared = self.kept_put();
         let ups: Vec<(Mail, String)> = (self.mail.iter())
             .filter(|m| m.received > now - BACK && !spared.contains(&m.id) && self.open != Some(m.thread) && !self.suspects.contains_key(&m.id))
             .filter_map(|m| state(&m.subject).filter(|(up, _)| *up).map(|(_, what)| (m.clone(), what)))

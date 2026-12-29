@@ -67,7 +67,7 @@ impl App {
         let spared = self.store.spared().unwrap_or_default();
         let inbox = self.store.inbox().unwrap_or_default();
         let mut out = Vec::new();
-        for m in inbox.iter().filter(|m| m.account == account && !spared.contains(&m.id) && !self.suspects.contains_key(&m.id)) {
+        for m in inbox.iter().filter(|m| m.account == account && !self.pins.contains(&m.thread) && !spared.contains(&m.id) && !self.suspects.contains_key(&m.id)) {
             let new = came.contains(&m.id);
             let mut text: Option<String> = None;
             let hit = rules.iter().any(|r| {
