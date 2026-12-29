@@ -186,17 +186,17 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     let snoozed = app.snoozed();
     let mut shelves = Vec::new();
     if snoozed > 0 || app.shelf == Shelf::Snoozed {
-        shelves.push(side_row(t, "snoozed", &icons::CLOCK, "Snoozed", snoozed, app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
+        shelves.push(side_row(t, "snoozed", &icons::CLOCK, "Snoozed", snoozed, app.page == Page::Read && app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
     }
     for (shelf, id, glyph, name, pile) in [(Shelf::Later, "show-later", &icons::REPLY, "Reply Later", Pile::Later), (Shelf::Aside, "show-aside", &icons::BOX, "Set Aside", Pile::Aside)] {
         let n = app.in_pile(pile);
         if n > 0 || app.shelf == shelf {
-            shelves.push(side_row(t, id, glyph, name, n, app.shelf == shelf).on_press(command(id)));
+            shelves.push(side_row(t, id, glyph, name, n, app.page == Page::Read && app.shelf == shelf).on_press(command(id)));
         }
     }
     let suspected = app.suspected();
     if suspected > 0 || app.shelf == Shelf::Suspects {
-        shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
+        shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.page == Page::Read && app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
     let callers = app.callers(None).len();
     shelves.push(side_row(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || (app.shelf == Shelf::Door && app.page == Page::Read)).on_press(command("gate")));
