@@ -1,6 +1,6 @@
 //! A made-up inbox, for tests and for looking at the window without an account.
 
-#[cfg(debug_assertions)]
+#[cfg(any(test, debug_assertions))]
 use rune::TextEdit;
 use rune::credentials::Credentials;
 
@@ -10,11 +10,11 @@ use crate::event;
 use crate::message::{Extra, Leave, Parsed};
 use crate::lists::List;
 use crate::provider::Kind;
-#[cfg(debug_assertions)]
+#[cfg(any(test, debug_assertions))]
 use crate::{app::Page, brief::{Brief, Item}, compose::{Draft, Writing}, lists::ListForm, rules::Rule, setup::Step};
 use crate::store::Store;
 
-#[cfg(debug_assertions)]
+#[cfg(any(test, debug_assertions))]
 pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("welcome", |s| *s = App::with(Store::memory(), Credentials::memory())),
     ("spark", |s| {
