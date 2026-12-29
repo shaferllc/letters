@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !(self.alone && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room)
     }
 }
 
@@ -79,7 +79,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         "all" => cx.reduced_motion(false),
         _ => {}
     }
-    app.room.set(cx.window_size());
+    app.space.set(cx.window_size());
     let (t, kit, hair) = look(app, cx);
     let mut root = row().w_full().h_full().fill(t.bg);
     if app.setting_up() {
@@ -113,6 +113,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Issue => crate::reading::issue(app, &t, &kit, hair),
             Page::Together => crate::reading::together(app, &t, &kit, hair),
             Page::Week => crate::week::page(app, &t, &kit, hair),
+            Page::Room => crate::room::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -178,7 +179,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));

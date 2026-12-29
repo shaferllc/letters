@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.29.4 - 2026-12-29
+
+- **Make Room:** the largest mail across your accounts, by sender. It’s in the Go menu. [Try It](room)
+- **Clean out old mail:** offers, social updates or mailing lists older than you say, from a whole account. You see the list first, and nothing goes until you’ve said yes twice. [Try It](room)
+- **Duplicates:** messages that came twice, with one of each to keep. [Try It](room)
+- **Smaller:** the app takes 34 MB, down from 47. The mail it keeps takes about a third of the room it did, because pages are packed.
+- **Faster:** with a full inbox of 2,200 messages, every archive, delete and check used to take a second and a half to work out. It takes a sixteenth of a second now.
+
 ## 0.29.3 - 2026-12-29
 
 - **Two-minute sweep:** a clock, one message at a time, one key for each, and a tally at the end. [Try It](help-The two-minute sweep)

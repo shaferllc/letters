@@ -211,6 +211,30 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Week;
         s.look_back(now());
     }),
+    ("room", |s| {
+        *s = newsletters();
+        s.page = Page::Room;
+        s.room.tab = crate::room::Tab::Old;
+        let who = s.accounts[0].email.clone();
+        let want = crate::imap::Want::Old(crate::imap::Kinds::Offers, now() - 365 * 86_400);
+        s.look_for_old();
+        s.room.expect(want.clone());
+        let mut id = 0;
+        let some = [("Stackyard Deals", "deals@stackyard.test", 214, 88_000), ("Northwind Outfitters", "hello@northwind.test", 96, 141_000), ("Parcel Club", "news@parcelclub.test", 41, 64_000), ("Harbor Coffee", "beans@harbor.test", 12, 52_000)]
+            .into_iter()
+            .flat_map(|(name, address, n, size)| (0..n).map(move |i| (name, address, i, size)))
+            .map(|(name, address, i, size)| {
+                id += 1;
+                crate::imap::Light {
+                    account: who.clone(), folder: "All".into(), validity: 1, at: now() - (400 + i) * 86_400, size, name: name.into(), address: address.into(),
+                    subject: ["Last chance: 30% off", "New arrivals this week", "Your picks are back"][i as usize % 3].into(), list: true,
+                    entry: crate::imap::Entry { uid: id as u32, id: 90_000 + id, key: String::new(), thread: 0, link: String::new(), seen: true },
+                }
+            })
+            .collect();
+        s.surveyed(&who, &want, some, 363, true);
+        s.room.unfold("beans@harbor.test");
+    }),
     ("sweep", |s| {
         *s = newsletters();
         s.page = Page::Sweep;
@@ -910,6 +934,13 @@ pub fn newsletters() -> App {
 
 /// One more message, for a scene that needs a lot of them.
 #[cfg(any(test, debug_assertions))]
+#[cfg(test)]
+pub fn put_body(s: &App, id: i64, name: &str, from: &str, subject: &str, body: &str, at: i64) {
+    let m = crate::message::Parsed { name: name.into(), address: from.into(), subject: subject.into(), body: body.into(), bulk: true, ..Default::default() };
+    let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+    s.store.add(GMAIL, &e, at, &m, true).unwrap();
+}
+
 fn put_at(s: &App, id: i64, name: &str, from: &str, subject: &str, at: i64, bulk: bool) {
     let m = crate::message::Parsed { name: name.into(), address: from.into(), subject: subject.into(), body: "Hi".into(), bulk, ..Default::default() };
     let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };

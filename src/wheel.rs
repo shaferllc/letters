@@ -87,13 +87,13 @@ impl App {
         self.unpick();
         self.slide_back();
         tx.blur();
-        self.wheel = Some(Wheel { at: within(at, self.room.get()), thread, hot: None, held });
+        self.wheel = Some(Wheel { at: within(at, self.space.get()), thread, hot: None, held });
     }
 
     /// Opens it from the keyboard: on what's pointed at, or on what's open.
     pub fn wheel_here(&mut self, tx: &mut Tx) {
         let pointed = self.pointed_row();
-        let room = self.room.get();
+        let room = self.space.get();
         match (pointed, self.open.filter(|_| self.page == Page::Read)) {
             (Some(t), _) => self.open_wheel(t, self.pointer_at, false, tx),
             (None, Some(t)) => self.open_wheel(t, (room.0 * 0.72, room.1 * 0.45), false, tx),

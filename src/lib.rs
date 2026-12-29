@@ -65,6 +65,7 @@ mod cells;
 mod reading;
 mod receipts;
 mod road;
+mod room;
 mod rules;
 mod scene;
 mod settings;
@@ -218,6 +219,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Files", "files", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
+        item!("Go", "Make Room", "room", ""),
         gap("Go"),
         item!("Go", "Who Gets In", "gate", ""),
         item!("Go", "Rules", "rules", ""),

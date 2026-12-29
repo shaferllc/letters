@@ -710,6 +710,48 @@ impl Store {
         self.db.prepare_cached("SELECT html FROM html WHERE id = ?").ok()?.query_row([id], read).optional().ok()??
     }
 
+    /// Messages kept here more than once: with one name, or word for word within ten minutes. The one
+    /// to keep comes first in each: in the inbox if any is, and the earliest.
+    pub fn copies(&self) -> Result<Vec<Vec<Mail>>> {
+        const LEFT: &str = "id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk) AND address NOT IN (SELECT email FROM accounts)";
+        let mut sets: Vec<Vec<i64>> = Vec::new();
+        let mut words: Vec<Vec<i64>> = Vec::new();
+        for (by_words, sql) in [
+            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND {CALLED} != '' GROUP BY {CALLED} HAVING count(*) > 1"),
+            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND length(body) >= 40 GROUP BY address, subject, body HAVING count(*) > 1"),
+        ].iter().enumerate() {
+            for ids in self.db.prepare(sql)?.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>>>()? {
+                let ids: Vec<i64> = ids.split(',').filter_map(|i| i.parse().ok()).collect();
+                if by_words == 1 {
+                    // An alert that says the same every day isn't a copy. Two at once are.
+                    let all = self.some(&ids)?;
+                    let near = all.chunk_by(|a, b| a.received - b.received <= 600).filter(|c| c.len() > 1);
+                    words.extend(near.map(|c| c.iter().map(|m| m.id).collect::<Vec<_>>()));
+                    continue;
+                }
+                sets.push(ids);
+            }
+        }
+        for ids in words {
+            match sets.iter_mut().find(|s| ids.iter().any(|i| s.contains(i))) {
+                Some(s) => {
+                    let more: Vec<i64> = ids.into_iter().filter(|i| !s.contains(i)).collect();
+                    s.extend(more);
+                }
+                None => sets.push(ids),
+            }
+        }
+        let inbox: std::collections::HashSet<i64> = self.db.prepare("SELECT id FROM mail WHERE inbox")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        let mut out = Vec::new();
+        for ids in sets {
+            let mut all = self.some(&ids)?;
+            all.sort_by_key(|m| (!inbox.contains(&m.id), m.received, m.id));
+            out.push(all);
+        }
+        out.sort_by_key(|all| std::cmp::Reverse(all[0].received));
+        Ok(out)
+    }
+
     /// Whether a message came as a page.
     pub fn has_html(&self, id: i64) -> bool {
         self.db.prepare_cached("SELECT 1 FROM html WHERE id = ?").and_then(|mut q| q.exists([id])).unwrap_or(false)

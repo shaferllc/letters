@@ -195,6 +195,40 @@ pub struct Entry {
     pub seen: bool,
 }
 
+/// What to look for across a whole account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Want {
+    /// Messages over this many bytes.
+    Large(u64),
+    /// One kind of mail from before a time, leaving out what's starred.
+    Old(Kinds, i64),
+}
+
+/// The kinds of old mail that can be cleaned out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kinds {
+    Offers,
+    Social,
+    Lists,
+}
+
+/// A message found by its headers alone, and where it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Light {
+    pub account: String,
+    pub entry: Entry,
+    pub folder: String,
+    /// What the folder's numbers are good for. When it changes, they mean other messages.
+    pub validity: u32,
+    pub at: i64,
+    pub size: u64,
+    pub name: String,
+    pub address: String,
+    pub subject: String,
+    /// Whether it came from a mailing list.
+    pub list: bool,
+}
+
 /// A message as fetched.
 #[derive(Debug)]
 pub struct Fetched {
@@ -217,6 +251,9 @@ pub struct Imap<S: Read + Write> {
 
 /// The header lines that name a message.
 const NAMING: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]";
+/// What a list shows of a message, and what names it.
+const HEADING: &str = "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT LIST-UNSUBSCRIBE LIST-ID PRECEDENCE)]";
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /// How many of the archive's newest messages to look through when a search doesn't find one.
 const LOOK_BACK: u32 = 500;
 /// How often to look up from waiting for news.
@@ -626,6 +663,90 @@ impl<S: Read + Write> Imap<S> {
             let newest = uids.split_off(uids.len().saturating_sub(most));
             let entries = self.entries_of(&newest)?;
             with(self, entries)?;
+        }
+        Ok(())
+    }
+
+    /// Goes through a whole account for `want`, by headers alone. `with` gets them a few hundred at a
+    /// time, with how many there are.
+    pub fn survey(&mut self, want: &Want, most: usize, mut with: impl FnMut(Vec<Light>, usize)) -> Result<()> {
+        let mut folders = vec![self.archive()?];
+        if self.kind != Kind::Google {
+            folders.insert(0, "INBOX".into());
+            if matches!(want, Want::Large(_)) {
+                folders.extend(self.sent()?);
+            }
+            folders.dedup();
+        }
+        let mut all = 0;
+        let mut left = most;
+        for folder in folders {
+            let there = self.select(&folder)?;
+            if there.exists == 0 || left == 0 {
+                continue;
+            }
+            let mut uids = self.search(&match want {
+                Want::Large(n) => format!("LARGER {n}"),
+                Want::Old(kinds, before) => {
+                    let d = rune::LocalTime::at(before * 1000);
+                    if self.kind == Kind::Google {
+                        let what = match kinds {
+                            Kinds::Offers => "promotions",
+                            Kinds::Social => "social",
+                            Kinds::Lists => "forums",
+                        };
+                        format!("X-GM-RAW {}", quote(&format!("before:{}/{:02}/{:02} -is:starred category:{what}", d.year, d.month, d.day)))
+                    } else {
+                        format!("BEFORE {}-{}-{} UNFLAGGED", d.day, MONTHS[(d.month as usize).clamp(1, 12) - 1], d.year)
+                    }
+                }
+            })?;
+            uids.sort_unstable();
+            // The oldest go first when cleaning out, and the newest when looking for what's large.
+            if matches!(want, Want::Large(_)) {
+                uids.reverse();
+            }
+            all += uids.len();
+            uids.truncate(left);
+            left -= uids.len();
+            for some in uids.chunks(400) {
+                let google = if self.kind == Kind::Google { "X-GM-MSGID X-GM-THRID " } else { "" };
+                let replies = self.run(&format!("UID FETCH {} (UID RFC822.SIZE FLAGS INTERNALDATE {google}{HEADING})", set(some)))?;
+                let keys: HashMap<u32, String> = if self.kind == Kind::Google { HashMap::new() } else {
+                    fetches(&replies).filter_map(|f| Some((uid(f)?, message::key(body(f)?)))).collect()
+                };
+                let mut entries: HashMap<u32, Entry> = self.read(&replies, &keys).into_iter().map(|e| (e.uid, e)).collect();
+                let found = fetches(&replies).filter_map(|f| {
+                    let entry = entries.remove(&uid(f)?)?;
+                    let said = message::read(body(f)?).unwrap_or_default();
+                    Some(Light {
+                        account: self.account.clone(),
+                        entry,
+                        folder: folder.clone(),
+                        validity: there.validity,
+                        at: when(f.get("INTERNALDATE")?.str())?,
+                        size: f.get("RFC822.SIZE")?.str().parse().ok()?,
+                        name: if said.name.is_empty() { said.address.clone() } else { said.name },
+                        address: said.address,
+                        subject: said.subject,
+                        list: said.extra.leave.is_some(),
+                    })
+                }).collect();
+                with(found, all);
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves messages a survey found to the trash. Refuses when a folder's numbers have changed.
+    pub fn bin(&mut self, folder: &str, validity: u32, uids: &[u32], mut done: impl FnMut(&[u32])) -> Result<()> {
+        let trash = self.trash()?;
+        if self.select(folder)?.validity != validity {
+            return Err(Error::Refused("The mailbox changed since Letters looked, so nothing more was moved. Look again first.".into()));
+        }
+        for some in uids.chunks(250) {
+            self.shift(some, &trash)?;
+            done(some);
         }
         Ok(())
     }

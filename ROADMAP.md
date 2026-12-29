@@ -11,7 +11,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [ ] One accent color per account
-- [ ] A smaller, faster app with every minor release
+- [x] A smaller, faster app with every minor release
 - [x] A wheel: a radial menu for doing things with a message
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized
@@ -85,12 +85,12 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Reply later: mark now, then answer them all in one sitting
 - [x] Delivery times: any category can arrive at 7 AM, noon, 5 PM or 8 PM
 - [x] Power through new mail, top to bottom, without touching the list
-- [ ] Duplicate finder
-- [ ] Storage view: the largest mail and files, by sender
+- [x] Duplicate finder
+- [x] Storage view: the largest mail and files, by sender
 - [x] Unsubscribe report: who kept sending afterward
 - [x] Undo a whole day
 - [x] A cover you can pull over mail you’ve already seen
-- [ ] Clean out old mail: “offers older than a year” across an account, with a preview
+- [x] Clean out old mail: “offers older than a year” across an account, with a preview
 - [x] A weekly look back: what came, what you answered, what you never open
 
 ## 0.30: Writing

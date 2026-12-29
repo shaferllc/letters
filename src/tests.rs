@@ -105,6 +105,13 @@ impl Server for Cloud {
                     out.push(format!("* 1 FETCH (UID {uid} FLAGS (\\Seen))").into_bytes());
                 }
             }
+            ["UID", "FETCH", set, "(UID", "RFC822.SIZE", ..] => {
+                for uid in uids(set) {
+                    let (raw, ..) = &here[&uid];
+                    let top = format!("{}\r\n\r\n", raw.split("\r\n\r\n").next().unwrap());
+                    out.push(literal(format!("* 1 FETCH (UID {uid} RFC822.SIZE {} FLAGS () INTERNALDATE \"01-Dec-2020 08:00:00 -0700\" BODY[HEADER.FIELDS (FROM)]", raw.len()), &top));
+                }
+            }
             ["UID", "FETCH", set, rest @ ..] => {
                 for uid in uids(set) {
                     let Some((raw, ..)) = here.get(&uid) else { continue };
@@ -120,6 +127,15 @@ impl Server for Cloud {
                 for (n, (uid, (raw, ..))) in here.iter().enumerate().filter(|(n, _)| wanted.contains(&(*n as u32 + 1))) {
                     out.push(literal(format!("* {} FETCH (UID {uid} BODY[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]", n + 1), &head(raw)));
                 }
+            }
+            ["UID", "SEARCH", "LARGER", n] => {
+                let n: usize = n.parse().unwrap();
+                let found: Vec<String> = here.iter().filter(|(_, (raw, ..))| raw.len() > n).map(|(u, _)| u.to_string()).collect();
+                out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["UID", "SEARCH", "BEFORE", _, "UNFLAGGED"] => {
+                self.log.push(line.into());
+                out.push(format!("* SEARCH {}", here.keys().map(ToString::to_string).collect::<Vec<_>>().join(" ")).into_bytes());
             }
             ["UID", "SEARCH", "OR", ..] | ["UID", "SEARCH", "CHARSET", ..] => {
                 self.log.push(line.into());
@@ -233,6 +249,20 @@ impl Server for Gmail {
                 }
             }
             ["CAPABILITY"] => out.push(b"* CAPABILITY IMAP4rev1 MOVE X-GM-EXT-1".to_vec()),
+            ["UID", "SEARCH", "LARGER", n] => {
+                assert_eq!(folder, "[Gmail]/Alle Nachrichten");
+                let n: usize = n.parse().unwrap();
+                let found: Vec<String> = self.all.iter().filter(|(_, (raw, _))| raw.len() > n).map(|(id, _)| (*id as u32 + ALL).to_string()).collect();
+                out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["UID", "FETCH", set, "(UID", "RFC822.SIZE", ..] => {
+                for uid in uids(set) {
+                    let id = uid - ALL;
+                    let raw = &self.all[&i64::from(id)].0;
+                    let top = format!("{}\r\n\r\n", raw.split("\r\n\r\n").next().unwrap());
+                    out.push([format!("* 1 FETCH (X-GM-THRID {id} X-GM-MSGID {id} UID {uid} RFC822.SIZE {} FLAGS () INTERNALDATE \"01-Dec-2020 08:00:00 -0700\" BODY[HEADER.FIELDS (FROM)] {{{}}}\r\n{top}", raw.len(), top.len()).as_bytes(), b")"].concat());
+                }
+            }
             ["UID", "SEARCH", ..] if line.contains("X-GM-RAW") => {
                 assert_eq!(folder, "[Gmail]/Alle Nachrichten");
                 self.log.push(line.into());
@@ -4052,4 +4082,97 @@ fn pages_are_kept_packed_and_older_ones_are_packed_once() {
 fn what_a_message_answers_is_found_with_an_index() {
     let s = Store::memory();
     assert!(s.plan_of_by_message().contains("mail_message"), "{}", s.plan_of_by_message());
+}
+
+/// Puts a survey in and gives the page its question back, the way the page's own button does.
+fn look_for_old(w: &mut Window, kinds: crate::imap::Kinds) -> crate::imap::Want {
+    w.with(|s, tx| s.open_room(tx));
+    w.click("room-tab-1");
+    w.with(|s, _| {
+        s.room.kinds = kinds;
+        s.look_for_old();
+    });
+    crate::imap::Want::Old(kinds, crate::app::now() - 365 * 86_400)
+}
+
+#[test]
+fn old_offers_are_listed_first_and_go_only_after_a_second_yes() {
+    let g = gmail();
+    for i in 10..15 {
+        g.lock().unwrap().deliver(i, "Deals <deals@b.test>", "Old sale", "category:promotions");
+    }
+    g.lock().unwrap().deliver(20, "Shop <shop@c.test>", "Your order has shipped", "category:promotions");
+    g.lock().unwrap().deliver(21, "Priya <priya@a.test>", "A sale I liked", "category:promotions");
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    w.with(|s, _| s.store.trust("priya@a.test", true).unwrap());
+    let want = look_for_old(&mut w, crate::imap::Kinds::Offers);
+    w.with(|s, _| s.room.expect(want.clone()));
+    w.jobs.push(Job::Survey(want));
+    w.sync(&g, PASSWORD);
+    let asked = g.lock().unwrap().log.iter().find(|l| l.contains("category:promotions")).cloned().unwrap();
+    assert!(asked.contains("before:") && asked.contains("-is:starred"), "{asked}");
+    let r = &w.rt.state.room;
+    assert_eq!((r.found.len(), r.picked.len(), r.spared), (5, 5, 2), "an order and someone they write to are left out");
+    assert!(r.found.iter().all(|l| l.address == "deals@b.test" && l.size > 0 && l.subject == "Old sale"));
+
+    let some: Vec<_> = r.found.clone();
+    w.with(|s, _| s.bin_picked());
+    assert_eq!(w.rt.state.room.moving, 0, "nothing goes without a yes");
+    w.with(|s, _| {
+        // One stays.
+        s.room.picked.remove(&s.room.found[0].entry.id);
+        s.room.sure = true;
+        s.bin_picked();
+    });
+    w.jobs.push(Job::Bin(some[1..].to_vec()));
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().trash.len(), 4);
+    assert_eq!(w.rt.state.room.found.len(), 1);
+    assert!(w.subjects().iter().filter(|s| **s == "Old sale").count() == 1, "they're gone from here too: {:?}", w.subjects());
+}
+
+#[test]
+fn large_mail_is_found_and_numbers_from_another_time_move_nothing() {
+    let c = cloud();
+    c.lock().unwrap().folders.insert("Deleted Messages".into(), BTreeMap::new());
+    c.lock().unwrap().deliver("Message-ID: <big@x.test>\r\n", "Dana <dana@a.test>", "Photos", &"x".repeat(1_200_000));
+    let mut w = with_cloud(&c);
+    w.sync_cloud(&c);
+    w.with(|s, tx| s.open_room(tx));
+    let want = crate::imap::Want::Large(1_000_000);
+    w.with(|s, _| s.room.expect(want.clone()));
+    w.jobs.push(Job::Survey(want));
+    w.sync_cloud(&c);
+    let found = w.rt.state.room.found.clone();
+    assert_eq!(found.iter().map(|l| l.subject.as_str()).collect::<Vec<_>>(), ["Photos"]);
+    assert!(w.rt.state.room.picked.is_empty(), "nothing is picked for them");
+    let mut stale = found.clone();
+    stale[0].validity += 1;
+    w.jobs.push(Job::Bin(stale));
+    w.sync_cloud(&c);
+    assert!(c.lock().unwrap().subjects("Deleted Messages").is_empty(), "the numbers mean something else by now");
+    w.jobs.push(Job::Bin(found));
+    w.sync_cloud(&c);
+    assert_eq!(c.lock().unwrap().subjects("Deleted Messages"), ["Photos"]);
+}
+
+#[test]
+fn a_message_that_came_twice_keeps_one() {
+    let mut w = Window::open(signed_in);
+    let body = "The same words, long enough to be told from a short thank-you note.";
+    w.with(|s, _| {
+        for (id, at) in [(901, 1_000), (902, 1_060), (903, 90_000)] {
+            demo::put_body(s, id, "Harbor News", "news@harbor.test", "This week", body, at);
+        }
+        s.refresh();
+    });
+    w.with(|s, tx| s.open_room(tx));
+    w.click("room-tab-2");
+    let ids: Vec<Vec<i64>> = w.rt.state.room.twice.iter().map(|a| a.iter().map(|m| m.id).collect()).collect();
+    assert_eq!(ids, [[901, 902]], "one a day later with the same words is another message");
+    w.click("copies-0");
+    assert!(w.rt.state.room.twice.is_empty());
+    assert!(w.rt.state.store.get(901).unwrap().is_some_and(|m| w.rt.state.mail.iter().any(|x| x.id == m.id)));
+    assert!(w.rt.state.mail.iter().all(|m| m.id != 902));
 }

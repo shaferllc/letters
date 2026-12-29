@@ -90,6 +90,8 @@ pub enum Page {
     Together,
     /// The week, looked back on.
     Week,
+    /// Large mail, old mail and duplicates.
+    Room,
     /// One message at a time.
     Sweep,
 }
@@ -238,10 +240,11 @@ pub struct App {
     pub wheel: Option<crate::wheel::Wheel>,
     /// Where the pointer last was over the list, and how big the window is.
     pub pointer_at: (f32, f32),
-    pub room: std::cell::Cell<(f32, f32)>,
+    pub space: std::cell::Cell<(f32, f32)>,
     /// What's typed to find a setting.
     pub setting_find: TextEdit,
     pub week: crate::week::Week,
+    pub room: crate::room::Room,
     pub sweep: crate::sweep::Sweep,
     /// How many conversations are under the cover.
     pub covered: usize,
@@ -519,9 +522,10 @@ impl App {
             with_pictures: HashSet::new(),
             wheel: None,
             pointer_at: (0.0, 0.0),
-            room: std::cell::Cell::new((1200.0, 780.0)),
+            space: std::cell::Cell::new((1200.0, 780.0)),
             setting_find: TextEdit::default(),
             week: crate::week::Week::default(),
+            room: Default::default(),
             sweep: crate::sweep::Sweep::default(),
             covered: 0,
             own_colors: HashSet::new(),
@@ -852,6 +856,10 @@ impl App {
         }
         // Left over from an account since removed or signed in to again.
         if let Some(i) = self.accounts.iter().position(|a| a.run == run) {
+            if let News::Brought(a) = &news {
+                let email = self.accounts[i].email.clone();
+                return self.brought(&email, a, tx);
+            }
             self.take(i, news);
         }
     }
@@ -928,6 +936,10 @@ impl App {
                     .together(|s| changes.iter().try_for_each(|e| s.sent(e.id, e.change)))
                     .ok();
             }
+            News::Surveyed(want, some, all, last) => self.surveyed(&email, &want, some, all, last),
+            News::Binned(ids, last) => self.binned(&email, &ids, last),
+            // The window has to turn to it, so `hear` does this one.
+            News::Brought(_) => {}
             News::Whole(id, raw) => self.got_files(id, raw),
             News::Head(id, raw) => self.got_heads(id, raw),
             News::Samples(sent) => {
@@ -1927,6 +1939,7 @@ impl App {
             "clips" => self.open_clips(tx),
             "issue" => self.open_issue(tx),
             "week" => self.open_week(tx),
+            "room" => self.open_room(tx),
             "sweep" | "power" => self.start_sweep(id == "sweep", tx),
             "cover" => {
                 let on = !self.prefs.cover;
@@ -2085,7 +2098,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

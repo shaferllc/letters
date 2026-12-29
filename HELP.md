@@ -252,6 +252,13 @@ Your Week, in the Go menu, looks back on the last seven days: how much came each
 Lists you left shows every list you’ve unsubscribed from in Letters since 0.29.2. A list gets ten days to stop. After that it says Stopped, or how much it’s still sending, with Block beside it. It’s counted on this Mac, from the mail Letters has kept.
 [Show Me](week)
 
+### Make room
+Make Room, in the Go menu, has three parts. Large Mail lists every message over 1 MB in your accounts, by sender, the most room first. Press a sender to see each message, and a message to read it.
+Old Mail cleans out one kind of mail from one account: offers, social updates or mailing lists, older than six months to five years. See What’s There only looks. Then everything it found is listed by sender, already picked, and you take the tick off whatever should stay. Starred mail is never in it. Neither is mail from people you write to, or about orders, deliveries, bills or travel.
+Duplicates lists messages you got more than once, such as a newsletter that goes to two of your addresses. Keep One leaves the first and moves the others to the trash. Put Back undoes it.
+Nothing goes until you press Move to Trash twice. It stays in your mail service’s trash for about a month. Letters lists up to 10,000 messages in a folder at once, so for more than that, look again afterward. With iCloud and Proton, Letters tells the kinds apart itself, from the sender and the subject.
+[Show Me](room)
+
 ### Mail at set hours
 Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM instead of as it comes. Until then its mail isn’t in the inbox and doesn’t notify you. Today says how many are coming and when, and See Them Now shows them early. People, sign-in codes and senders you always hear about never wait.
 [Show Me](settings-sorting)
@@ -661,6 +668,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
+- **Make Room:** large mail, old mail and duplicates.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
@@ -691,7 +699,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

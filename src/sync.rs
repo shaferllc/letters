@@ -4,7 +4,7 @@
 //! change shows at once, is written down, and is sent when there is a connection.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use std::time::Duration;
 use rune::AppHandle;
 
 use crate::app::App;
-use crate::imap::{self, Entry, Error, Imap, Patient};
+use crate::imap::{self, Entry, Error, Imap, Light, Patient, Want};
 use crate::message::{self, Parsed};
 use crate::provider::{self, Kind};
 use crate::store::{Change, Edit};
@@ -29,6 +29,8 @@ const JUNK: usize = 150;
 const MOST: usize = 400_000;
 /// How many messages to fetch at a time, so the list fills in as they come.
 const BATCH: usize = 15;
+/// How many messages a look through a whole account lists at once. The rest come with the next look.
+const SURVEYS: usize = 10_000;
 
 pub enum Job {
     /// Look for mail now.
@@ -52,6 +54,12 @@ pub enum Job {
     Wrote,
     /// Get one message's headers.
     Head(i64, String),
+    /// Go through the whole account by headers alone.
+    Survey(Want),
+    /// Move messages a survey found to the trash.
+    Bin(Vec<Light>),
+    /// Get one message a survey found, to read it here.
+    Bring(Light),
 }
 
 /// What has piled up to do.
@@ -67,6 +75,9 @@ struct Todo {
     empty: bool,
     wrote: bool,
     heads: Vec<(i64, String)>,
+    survey: Vec<Want>,
+    bin: Vec<Light>,
+    bring: Vec<Light>,
 }
 
 impl Todo {
@@ -76,6 +87,9 @@ impl Todo {
             Job::Send(changes) => self.changes.extend(changes),
             // Only the latest search still matters.
             Job::Find(words) => self.find = Some(words),
+            Job::Survey(want) => self.survey.push(want),
+            Job::Bin(some) => self.bin.extend(some),
+            Job::Bring(one) => self.bring.push(one),
             Job::Gather(words) => self.gather.push(words),
             Job::Keep(raw) => self.keep.push(raw),
             Job::Whole(id, key) => self.whole.push((id, key)),
@@ -117,6 +131,11 @@ pub enum News {
     Wrote(Vec<String>, Vec<String>),
     /// How many went to the trash when junk was emptied.
     Emptied(usize),
+    /// Some of what a survey found, how many there are, and whether that was the last of it.
+    Surveyed(Want, Vec<Light>, usize, bool),
+    /// Messages a survey found that are in the trash now, and whether that's all of them.
+    Binned(Vec<i64>, bool),
+    Brought(Arrived),
     /// Finished looking.
     Done,
     /// Will try again by itself.
@@ -349,6 +368,40 @@ fn round<S: Read + Write>(
             tell(News::Junked(arrived));
         }
         tell(News::Junk(there, all));
+        imap.select("INBOX")?;
+    }
+    while !todo.bring.is_empty() {
+        let one = todo.bring.remove(0);
+        if imap.select(&one.folder)?.validity == one.validity {
+            fetch(imap, account, &[one.entry])?.into_iter().for_each(|a| tell(News::Brought(a)));
+        }
+        imap.select("INBOX")?;
+    }
+    if !todo.bin.is_empty() {
+        // Taken off the list first: moving mail to the trash is never tried again by itself.
+        let all = std::mem::take(&mut todo.bin);
+        let mut places: Vec<(&str, u32)> = all.iter().map(|l| (l.folder.as_str(), l.validity)).collect();
+        places.sort_unstable();
+        places.dedup();
+        let mut went = Ok(());
+        for (folder, validity) in places {
+            let ids: HashMap<u32, i64> = all.iter().filter(|l| l.folder == folder && l.validity == validity).map(|l| (l.entry.uid, l.entry.id)).collect();
+            let mut uids: Vec<u32> = ids.keys().copied().collect();
+            uids.sort_unstable();
+            went = went.and_then(|()| imap.bin(folder, validity, &uids, |some| tell(News::Binned(some.iter().map(|u| ids[u]).collect(), false))));
+        }
+        tell(News::Binned(Vec::new(), true));
+        went?;
+        imap.select("INBOX")?;
+    }
+    for want in std::mem::take(&mut todo.survey) {
+        let mut n = 0;
+        let looked = imap.survey(&want, SURVEYS, |some, all| {
+            n = all;
+            tell(News::Surveyed(want.clone(), some, all, false));
+        });
+        tell(News::Surveyed(want.clone(), Vec::new(), n, true));
+        looked?;
         imap.select("INBOX")?;
     }
     for words in todo.find.take().into_iter().chain(std::mem::take(&mut todo.gather)) {
