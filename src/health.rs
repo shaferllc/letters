@@ -57,7 +57,7 @@ impl App {
             seen.push(what);
             let up = *up || hand.get(what).is_some_and(|at| *at >= m.received);
             let name = crate::board::named(&m.subject, &self.boards).cloned().unwrap_or_else(|| m.name.clone());
-            let thing = Thing { what: what.clone(), up, at: m.received, id: m.id, subject: m.subject.clone() };
+            let thing = Thing { what: what.clone(), up, at: m.received, id: m.id, subject: crate::board::item(&m.subject) };
             match out.iter_mut().find(|h| h.name == name) {
                 Some(h) => h.things.push(thing),
                 None => out.push(Health { name, things: vec![thing] }),

@@ -573,6 +573,7 @@ impl App {
             app.apply_look(tx);
             app.set_menu_bar();
             app.back_up_if_due();
+            app.learn_boards();
             let new = app.is_new_version() && !app.setting_up();
             if new {
                 app.open_news(tx);

@@ -68,7 +68,7 @@ pub fn named<'a>(text: &str, boards: &'a [String]) -> Option<&'a String> {
 }
 
 /// A subject as the name of something to do.
-fn item(subject: &str) -> String {
+pub fn item(subject: &str) -> String {
     let mut s = subject.trim();
     loop {
         let was = s;
@@ -93,13 +93,30 @@ impl App {
             let got = tool("list_boards", &json!({}));
             handle.update(move |app, tx| match got {
                 Ok(v) => {
-                    app.boards = v.as_array().into_iter().flatten().filter_map(|b| b["name"].as_str().map(Into::into)).collect();
-                    app.store.set_setting("boards", &json!(app.boards).to_string()).ok();
+                    app.keep_boards(&v);
                     then(app, tx);
                 }
                 Err(e) => app.say(&format!("Couldn’t reach Manifest: {e}")),
             });
         });
+    }
+
+    /// Learns the names of the boards the first time, which say which app an alert is about.
+    pub fn learn_boards(&mut self) {
+        let Some(handle) = self.handle.clone().filter(|_| self.boards.is_empty() && std::path::Path::new(TOOL).exists()) else { return };
+        std::thread::spawn(move || {
+            // Nobody asked, so nothing is said if it doesn't work.
+            let Ok(v) = tool("list_boards", &json!({})) else { return };
+            handle.update(move |app, _| {
+                app.keep_boards(&v);
+                app.look_at_today();
+            });
+        });
+    }
+
+    fn keep_boards(&mut self, v: &Value) {
+        self.boards = v.as_array().into_iter().flatten().filter_map(|b| b["name"].as_str().map(Into::into)).collect();
+        self.store.set_setting("boards", &json!(self.boards).to_string()).ok();
     }
 
     fn placed_on(&self) -> serde_json::Map<String, Value> {

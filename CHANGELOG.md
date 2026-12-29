@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.21.1 - 2026-12-28
+
+- **Your apps** go by the names of your boards in Manifest, so each app has a dot of its own.
+
 ## 0.21.0 - 2026-12-28
 
 - **Categorize:** press L, or the category under a sender’s name, to put everything from them in one, or only that message. Make your own categories too. They’re listed on the left and keep what you archive.
