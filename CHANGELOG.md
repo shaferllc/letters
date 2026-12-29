@@ -9,7 +9,7 @@
 - **Your week beside your mail:** turn it on in the View menu. [Try It](help-Your week beside your mail)
 - **Reminders:** send a conversation to Apple’s Reminders. [Try It](help-Reminders)
 - **Snooze until they write again.** It’s in the Snooze menu.
-- **Fixed:** people could show as left off a conversation when they weren’t.
+- **Fixed:** a note you added only to yourself made everyone show as left off the conversation.
 
 ## 0.32.1 - 2026-12-29
 
