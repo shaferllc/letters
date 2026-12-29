@@ -9,6 +9,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A REST API, so other apps and scripts can use Letters
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
+- [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [x] A wheel: a radial menu for doing things with a message
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized
