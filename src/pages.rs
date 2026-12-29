@@ -222,8 +222,9 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .no_focus_ring()
                 .on_edit(|s: &mut App| &mut writing(s).body)
                 // Return starts a new line. Sending takes a button or ⌘Return.
-                .on_submit(|s: &mut App, _: &mut Tx| writing(s).body.insert("\n")),
-        );
+                .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx)),
+        )
+        .children(slash_menu(app, t));
     let sign = app.signature(&w.draft.from);
     if !sign.is_empty() {
         let out = w.draft.unsigned;
@@ -260,6 +261,27 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(text(quoted).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap().w_full());
     }
     page(t, kit, hair, bar, body)
+}
+
+/// The replies that fit what follows a slash.
+pub fn slash_menu(app: &App, t: &Theme) -> Option<El> {
+    use crate::snips::Offer;
+    let all = app.offers();
+    if all.is_empty() {
+        return None;
+    }
+    let at = app.slash_at.min(all.len() - 1);
+    Some(col().key("slash").role("menu").w_full().max_w(460.0).px(5.0).py(5.0).radius(10.0).fill(t.bg).shadow(3.0, 14.0, t.shadow).border(1.0, t.edge).children(all.into_iter().enumerate().map(|(i, o)| {
+        let (name, about) = match o {
+            Offer::Put(s) => (s.name, s.text.lines().next().unwrap_or_default().to_string()),
+            Offer::Keep => ("Save this as a reply".to_string(), "Keeps what you’ve written so far".to_string()),
+        };
+        let e = row().key(format!("slash-{i}")).role("menuitem").label(name.clone()).w_full().h(32.0).px(10.0).gap(10.0).items_center().radius(6.0)
+            .child(text(name).font(font(13.0, 600.0)).color(t.text).truncate())
+            .child(text(about).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.take_offer(i, tx));
+        if i == at { e.fill(t.accent.alpha(if t.dark { 0.24 } else { 0.13 })) } else { e.hover(t.hover) }
+    })))
 }
 
 /// The draft being edited. Its fields are only on screen while there is one.

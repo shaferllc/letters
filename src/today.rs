@@ -67,6 +67,10 @@ pub struct Today {
     /// Trouble, with how many times it was said.
     pub trouble: Vec<(Mail, usize)>,
     pub boxes: Vec<Delivery>,
+    /// How many alerts put themselves away today.
+    pub fixed: usize,
+    /// How many promises are due.
+    pub owed: usize,
     pub looked: i64,
 }
 
@@ -77,6 +81,9 @@ impl Today {
         let n = self.waiting.len() + self.more;
         if n > 0 {
             out.push(format!("{n} {} waiting on you", if n == 1 { "person is" } else { "people are" }));
+        }
+        if self.owed > 0 {
+            out.push(format!("{} to keep", plural(self.owed, "promise")));
         }
         let bills = self.soon.iter().filter(|s| s.bill).count();
         if bills > 0 {
@@ -117,6 +124,7 @@ impl App {
         // Someone waits when the last word in a conversation is theirs and hasn't been answered.
         let mut seen: HashSet<i64> = HashSet::new();
         let mut waiting: Vec<Mail> = Vec::new();
+        let going = self.being_answered();
         for m in self.mail.iter().filter(|m| m.received > now - WAITS && !self.is_aside(m, now)) {
             if !seen.insert(m.thread) || self.tab_of(m) != Tab::People || self.is_mine(&m.account, &m.address) {
                 continue;
@@ -126,7 +134,8 @@ impl App {
             if notice && !self.store.is_trusted(&m.address) && !format!("{} {}", m.subject, m.snippet).contains('?') {
                 continue;
             }
-            if !self.store.is_answered(&self.store.extra(m.id).message_id) {
+            let message = self.store.extra(m.id).message_id;
+            if !self.store.is_answered(&message) && !going.contains(&message) {
                 waiting.push(m.clone());
             }
         }
@@ -172,7 +181,10 @@ impl App {
         }
         trouble.truncate(MOST);
         let boxes = self.boxes.iter().filter(|b| b.state != "Delivered").take(MOST).cloned().collect();
-        self.today = Today { waiting, more, soon, trouble, boxes, looked: self.today.looked };
+        let midnight = now - here.rem_euclid(86_400);
+        let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).map(|l| l.ids.len()).sum();
+        let owed = self.promises.iter().filter(|p| p.due <= now).count();
+        self.today = Today { fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
     }
 }
 

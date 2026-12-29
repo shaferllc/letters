@@ -2276,3 +2276,150 @@ fn a_huge_mailbox_stays_quick() {
     time("archive one", &mut |s| { s.change(&[10_001], Change::Archive); s.refresh(); });
     time("menu bar", &mut |s| { s.shown_in_menu_bar(); });
 }
+
+#[test]
+fn alerts_that_fixed_themselves_are_put_away() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        s.handle = None;
+        put(s, 701, "status@site.test", "Bilge queue is down", 3600, true);
+        put(s, 702, "status@site.test", "Bilge queue is back up", 60, true);
+        put(s, 703, "status@site.test", "Web is down", 30, true);
+        put(s, 704, "status@site.test", "Web is back up", 900, true);
+        put(s, 705, "other@site.test", "Mail is back up", 60, true);
+        s.store.set_list(&crate::lists::List { name: "Errors".into(), says: "is down".into(), ..Default::default() }).unwrap();
+        s.lists = s.store.lists().unwrap();
+        s.refresh();
+        s.feed_lists();
+        let n = s.lists[0].n;
+        assert_eq!(s.left_on(n), 2);
+        assert_eq!(s.close_fixed(crate::app::now()), 2);
+        let here = |s: &App, id: i64| s.mail.iter().any(|m| m.id == id);
+        assert!(!here(s, 701) && !here(s, 702) && here(s, 703) && here(s, 704) && here(s, 705), "only what's fixed, and what answers nothing stays");
+        assert_eq!(s.left_on(n), 1, "and it's ticked off its checklist");
+        s.look_at_today();
+        assert_eq!(s.today.fixed, 2);
+        // Brought back, it stays.
+        s.unarchive(&[701, 702]);
+        assert_eq!(s.close_fixed(crate::app::now()), 0);
+    });
+}
+
+#[test]
+fn someone_waiting_is_answered_without_leaving_today() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        let m = crate::message::Parsed { name: "Sam Ito".into(), address: "sam@people.test".into(), subject: "Saturday".into(), body: "Are you coming?".into(), extra: crate::message::Extra { message_id: "q@people.test".into(), ..Default::default() }, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id: 710, key: "710".into(), thread: 710, link: String::new(), seen: false };
+        s.store.add(demo::GMAIL, &e, crate::app::now(), &m, true).unwrap();
+        s.store.set_setting("reply 0001", "Coming\nCount me in, {name}!").unwrap();
+        s.refresh();
+        s.command("today", tx);
+    });
+    let i = w.rt.state.today.waiting.iter().position(|m| m.id == 710).unwrap();
+    w.click(&format!("quick-{i}"));
+    w.keys("Yes. /com");
+    assert_eq!(w.rt.state.offers().len(), 1);
+    w.keys("\n");
+    assert_eq!(w.rt.state.quick.as_ref().unwrap().1.text, "Yes. Count me in, Sam!");
+    w.click("send-quick");
+    assert_eq!((w.rt.state.outbox.len(), w.rt.state.page), (1, crate::app::Page::Today));
+    assert!(w.rt.state.today.waiting.iter().all(|m| m.id != 710), "it's off the list while it goes");
+    let d = w.rt.state.store.draft(w.rt.state.outbox[0].0).unwrap();
+    assert_eq!((d.to.as_str(), d.answers.as_str(), d.subject.as_str()), ("sam@people.test", "q@people.test", "Re: Saturday"));
+    w.click("undo");
+    assert!(w.rt.state.outbox.is_empty() && w.rt.state.writing.is_some(), "called back, it opens to change");
+}
+
+#[test]
+fn a_slash_puts_in_a_saved_reply_or_saves_one() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("r");
+    w.keys("Thanks for the update on this /sa");
+    assert_eq!(w.rt.state.offers(), [crate::snips::Offer::Keep]);
+    w.keys("\n");
+    assert_eq!(w.rt.state.snips()[0].text, "Thanks for the update on this");
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().body.text, "Thanks for the update on this ");
+    w.keys("/th");
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert!(w.rt.state.offers().is_empty() && w.rt.state.writing.is_some(), "Escape closes only the menu");
+    w.with(|s, tx| s.command("settings", tx));
+    w.with(|s, _| s.pane = crate::settings::Pane::Writing);
+    w.click("new-reply");
+    w.keys("Late\nRunning ten minutes late.");
+    w.click("save-editing");
+    assert_eq!(w.rt.state.snips().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Thanks for the update on", "Late"]);
+}
+
+#[test]
+fn a_promise_is_offered_kept_and_brought_up() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        let d = crate::compose::Draft { from: demo::GMAIL.into(), to: "sam@people.test".into(), subject: "Re: Plans".into(), body: "Sure. I’ll send it tomorrow.".into(), ..Default::default() };
+        let id = s.store.add_draft(&d).unwrap();
+        s.posted(id, Ok(()), Vec::new());
+        assert!(s.notice.as_ref().is_some_and(|n| n.text.contains("I’ll send it tomorrow")));
+        s.command("today", tx);
+    });
+    w.click("undo");
+    assert_eq!(w.rt.state.promises.len(), 1);
+    let (n, due) = (w.rt.state.promises[0].n, w.rt.state.promises[0].due);
+    w.with(|s, _| {
+        s.tell_promises(due - 1);
+        assert_eq!(s.store.setting("promises told"), None);
+        s.tell_promises(due);
+        assert_eq!(s.store.setting("promises told"), Some(format!("[{n}]")));
+    });
+    w.click(&format!("promise-done-{n}"));
+    assert!(w.rt.state.promises.is_empty());
+}
+
+#[test]
+fn receipts_are_saved_by_month_with_a_list() {
+    let mut w = Window::open(demo::inbox);
+    let dir = std::env::temp_dir().join(format!("letters-receipts-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    w.with(|s, tx| {
+        let at = dir.to_string_lossy().into_owned();
+        s.prefer(|p| p.receipts_dir = at, tx);
+        let m = crate::message::Parsed { name: "Acme/Co".into(), address: "billing@acme.test".into(), subject: "Your receipt from Acme".into(), body: "Total $20.00".into(), attachments: vec!["Receipt.pdf".into()], bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id: 720, key: "720".into(), thread: 720, link: String::new(), seen: true };
+        s.store.add(demo::GMAIL, &e, 1_798_506_000, &m, true).unwrap();
+        s.refresh();
+        s.add_older_receipts();
+        assert_eq!(s.store.receipts().unwrap().iter().filter(|r| r.id == 720).count(), 1);
+        let raw = b"MIME-Version: 1.0\r\nSubject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi\r\n--b\r\nContent-Type: application/pdf; name=Receipt.pdf\r\nContent-Disposition: attachment; filename=Receipt.pdf\r\n\r\n%PDF-1.4 x\r\n--b--\r\n";
+        s.wanted.push((720, crate::files::Want::Receipt));
+        s.got_files(720, Some(raw.to_vec()));
+        let r = s.store.receipts().unwrap().into_iter().find(|r| r.id == 720).unwrap();
+        assert_eq!((r.state, r.files.len()), (crate::receipts::SAVED, 1));
+        assert!(r.files[0].starts_with("2026/12 December/2026-12-2") && r.files[0].ends_with("Acme-Co $20.00.pdf"), "{:?}", r.files);
+        assert!(dir.join(&r.files[0]).exists());
+        let list = std::fs::read_to_string(dir.join("2026/Receipts 2026.csv")).unwrap();
+        assert!(list.contains("\"Acme/Co\",\"20.00\",\"Your receipt from Acme\""));
+    });
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn files_are_found_by_name_sender_and_kind() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        for (id, name, bulk) in [(731, "Lease 2027.pdf", false), (732, "logo.png", true), (733, "budget.xlsx", false)] {
+            let m = crate::message::Parsed { name: "Nora".into(), address: "nora@a.test".into(), subject: "Papers".into(), attachments: vec![name.into()], bulk, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, crate::app::now() - id, &m, false).unwrap();
+        }
+    });
+    w.click("files");
+    w.keys("nora");
+    assert_eq!(w.rt.state.found_files().iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Lease 2027.pdf", "budget.xlsx"]);
+    w.click("files-pdfs");
+    assert_eq!(w.rt.state.found_files().len(), 1);
+    w.click("filed-0");
+    assert_eq!(w.rt.state.wanted, [(731, crate::files::Want::Open("Lease 2027.pdf".into()))]);
+    w.click("filed-mail-0");
+    assert_eq!(w.rt.state.page, crate::app::Page::Read);
+}

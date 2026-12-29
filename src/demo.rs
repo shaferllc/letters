@@ -89,6 +89,34 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.look_at_today();
         s.page = Page::Today;
     }),
+    ("quick", |s| {
+        *s = two();
+        let m = Parsed { name: "Sam Ito".into(), address: "sam@people.test".into(), subject: "Saturday’s hike".into(), body: "Are you still in for Saturday? We’re meeting at the trailhead at 7.\n\nSam".into(), extra: crate::message::Extra { message_id: "q@x".into(), ..Default::default() }, ..Parsed::default() };
+        let e = Entry { uid: 0, id: 710, key: "710".into(), thread: 710, link: String::new(), seen: false };
+        s.store.add(GMAIL, &e, now() - 400, &m, true).unwrap();
+        s.store.set_setting("reply 0001", "Thanks\nThanks, {name}. Got it, and I’ll be in touch.").unwrap();
+        s.store.set_setting("reply 0002", "Change request\nThanks, {name}. That change is live now. Take a look when you get a minute.").unwrap();
+        s.store.set_promise(&crate::promise::Promise { said: "I’ll send the proposal Friday".into(), to: "priya@northfork.test".into(), due: now() - 60, ..Default::default() }).unwrap();
+        s.read_promises();
+        s.refresh();
+        let mut e = TextEdit::new("Count me in. /");
+        e.focus = e.text.len();
+        e.anchor = e.focus;
+        e.focused = true;
+        s.quick = Some((710, e));
+        s.look_at_today();
+        s.page = Page::Today;
+    }),
+    ("files", |s| {
+        *s = two();
+        for (id, who, name, subject) in [(731, "Nora Bell", "Lease 2027.pdf", "New lease to sign"), (732, "Anthropic, PBC", "Receipt-1000-0001.pdf", "Your receipt from Anthropic"), (733, "Priya Raman", "dining-page.png", "Listing pages for January"), (734, "Desert Power", "budget.xlsx", "Q1 numbers")] {
+            let m = Parsed { name: who.into(), address: format!("a{id}@x.test"), subject: subject.into(), attachments: vec![name.into()], ..Parsed::default() };
+            let e = Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
+            s.store.add(GMAIL, &e, now() - (id - 730) * 90_000, &m, false).unwrap();
+        }
+        s.read_shelf();
+        s.page = Page::Files;
+    }),
     ("pass", |s| {
         *s = two();
         let who = ["deals@stackyard.test", "hello@homefinder.test", "a4@x.test"].map(String::from).to_vec();

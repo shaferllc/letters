@@ -106,7 +106,7 @@ pub struct Store {
 }
 
 /// The tables that go in a backup.
-const KEPT: [&str; 9] = ["accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss"];
+const KEPT: [&str; 11] = ["accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
@@ -136,6 +136,8 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS follow (message TEXT PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS head (id INTEGER PRIMARY KEY, raw TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS answered (message TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS promise (n INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS receipt (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, vendor TEXT NOT NULL, amount TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL, files TEXT NOT NULL, state INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -365,6 +367,66 @@ impl Store {
             self.db.execute("INSERT OR IGNORE INTO answered VALUES (?)", [message])?;
         }
         Ok(())
+    }
+
+    /// Things someone said they'd do and wants to be reminded of, soonest first.
+    pub fn promises(&self) -> Result<Vec<crate::promise::Promise>> {
+        let mut q = self.db.prepare("SELECT n, what, due FROM promise ORDER BY due")?;
+        let all: Vec<(i64, String, i64)> = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(n, what, due)| Some(crate::promise::Promise { n, due, ..serde_json::from_str(&what).ok()? })).collect())
+    }
+
+    pub fn set_promise(&self, p: &crate::promise::Promise) -> Result<()> {
+        self.db.execute("INSERT INTO promise (what, due) VALUES (?, ?)", params![json(p), p.due])?;
+        Ok(())
+    }
+
+    pub fn drop_promise(&self, n: i64) -> Result<()> {
+        self.db.execute("DELETE FROM promise WHERE n = ?", [n])?;
+        Ok(())
+    }
+
+    /// The message with a Message-ID.
+    pub fn by_message(&self, message: &str) -> Option<i64> {
+        if message.is_empty() {
+            return None;
+        }
+        self.db.query_row("SELECT id FROM mail WHERE json_valid(extra) AND json_extract(extra, '$.message_id') = ? LIMIT 1", [message], |r| r.get(0)).optional().ok()?
+    }
+
+    pub fn settings_like(&self, start: &str) -> Vec<(String, String)> {
+        let all = self.db.prepare("SELECT name, value FROM setting WHERE substr(name, 1, length(?1)) = ?1 ORDER BY name").and_then(|mut q| {
+            q.query_map([start], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>>>()
+        });
+        all.unwrap_or_default()
+    }
+
+    pub fn receipts(&self) -> Result<Vec<crate::receipts::Receipt>> {
+        let mut q = self.db.prepare("SELECT id, at, vendor, amount, subject, account, files, state FROM receipt ORDER BY at DESC")?;
+        q.query_map([], |r| {
+            let files: String = r.get(6)?;
+            Ok(crate::receipts::Receipt { id: r.get(0)?, at: r.get(1)?, vendor: r.get(2)?, amount: r.get(3)?, subject: r.get(4)?, account: r.get(5)?, files: files.lines().map(Into::into).collect(), state: r.get(7)? })
+        })?.collect()
+    }
+
+    pub fn set_receipt(&self, r: &crate::receipts::Receipt) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO receipt VALUES (?, ?, ?, ?, ?, ?, ?, ?)", params![r.id, r.at, r.vendor, r.amount, r.subject, r.account, r.files.join("\n"), r.state])?;
+        Ok(())
+    }
+
+    /// Has another go at the ones that didn't work.
+    pub fn retry_receipts(&self) -> Result<()> {
+        self.db.execute("UPDATE receipt SET state = 0 WHERE state = 2", [])?;
+        Ok(())
+    }
+
+    /// Mail with files, newest first, with their names.
+    pub fn with_files(&self) -> Result<Vec<(Mail, Vec<String>)>> {
+        let sql = format!("SELECT {COLUMNS}, attachments FROM mail WHERE attachments != '' AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC");
+        self.db.prepare(&sql)?.query_map([], |r| {
+            let names: String = r.get(12)?;
+            Ok((mail(r)?, names.lines().map(Into::into).collect()))
+        })?.collect()
     }
 
     pub fn miss(&self, m: &crate::misses::Miss) -> Result<()> {

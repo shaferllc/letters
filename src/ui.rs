@@ -66,8 +66,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root = root
         .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
         .child(el().w(hair).h_full().fill(t.edge))
-        .children((!matches!(app.page, Page::Today | Page::Pass)).then(|| conversations(app, &t, &kit, hair)))
-        .children((!matches!(app.page, Page::Today | Page::Pass)).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files)).then(|| conversations(app, &t, &kit, hair)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files)).then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -77,6 +77,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::ListForm => pages::list_form(app, &t, &kit, hair),
             Page::Today => crate::home::today(app, &t, &kit, hair),
             Page::Pass => crate::home::pass(app, &t, &kit, hair),
+            Page::Files => crate::home::files(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -130,7 +131,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx));
     let snoozed = app.snoozed();
     let mut shelves = Vec::new();
@@ -141,7 +142,8 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if suspected > 0 || app.shelf == Shelf::Suspects {
         shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
-    shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk).on_press(command("junk")));
+    shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk && app.page != Page::Files).on_press(command("junk")));
+    shelves.push(side_row(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files).on_press(command("files")));
     let kept = app.drafts.len() + app.scheduled.len();
     if kept > 0 || app.page == Page::Drafts {
         shelves.push(side_row(t, "drafts", &icons::DRAFT, "Drafts", kept, app.page == Page::Drafts).on_press(command("drafts")));
@@ -1570,13 +1572,13 @@ fn notice(t: &Theme, what: &str, undo: Undo) -> El {
         .child(text(what.to_string()).font(font(13.0, 500.0)).color(ink));
     if undo != Undo::Nothing {
         pill = pill.child(
-            text("Undo")
+            text(if undo == Undo::Promise { "Remind Me" } else { "Undo" })
                 .key("undo")
                 .role("button")
                 .focusable(true)
                 .font(font(13.0, 700.0))
                 .color(rune::Color::srgb(0x9CC0FF))
-                .on_press(|s: &mut App, tx: &mut Tx| s.undo(tx)),
+                .on_press(move |s: &mut App, tx: &mut Tx| if undo == Undo::Promise { s.keep_promise() } else { s.undo(tx) }),
         );
     }
     pill

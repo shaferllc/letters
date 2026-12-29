@@ -1,10 +1,16 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.16.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.17.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
 - **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too.
+- **Reply from Today** under what someone wrote, with the same 10 seconds to call it back.
+- **Alerts that fixed themselves** are put away: "X is back up" and the mail about X being down are archived together and ticked off their checklist. If it broke again since, the new alert stays.
+- **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
+- **Promises:** after you send something like "I'll send it Friday", Letters offers to remind you that morning.
+- **Receipts** are saved as PDFs in `~/Receipts` by year and month, with a CSV of vendor, date and amount for each year.
+- **Files:** every attachment in the mail kept here, searchable by name, sender and subject.
 - **Clear the inbox** (P) goes through it a sender at a time: keep, archive, delete, unsubscribe, always archive, junk, or never ask again. Z goes back a step.
 - **Tabs** for people, invites and everything else, which groups itself by category. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
 - **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
@@ -148,6 +154,8 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/groups.rs`, `src/aim.rs` | Grouping and sorting the list, and keys on what's pointed at |
 | `src/menubar.rs` | The menu bar item and Dock count |
 | `src/today.rs`, `src/pass.rs`, `src/home.rs` | Today and clearing the inbox, and how they look |
+| `src/closes.rs`, `src/promise.rs`, `src/snips.rs` | Alerts that fixed themselves, promises, saved replies |
+| `src/receipts.rs`, `src/shelf.rs` | Receipts, and the list of files |
 | `src/heads.rs`, `src/wire.rs` | Headers, and the live server activity |
 | `src/misses.rs`, `src/backup.rs` | Corrections, and daily backups |
 | `src/files.rs` | Attachments |

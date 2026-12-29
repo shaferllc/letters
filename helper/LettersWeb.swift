@@ -70,12 +70,14 @@ func faces(_ folder: String, _ size: Int) -> Int32 {
 let args = CommandLine.arguments
 if args.count == 5 && args[1] == "icon" { exit(shrink(args[2], args[3], Int(args[4]) ?? 96)) }
 if args.count == 4 && args[1] == "faces" { exit(faces(args[2], Int(args[3]) ?? 96)) }
-if args.count != 5 { exit(2) }
-let html: String = (try? String(contentsOfFile: args[1], encoding: .utf8)) ?? ""
-let width: Double = Double(args[3]) ?? 680
-let scale: Double = Double(args[4]) ?? 2
-let folder = URL(fileURLWithPath: args[2])
-let tallest = 6000.0
+/// LettersWeb pdf <page.html> <out.pdf>: the page on sheets of letter paper.
+let paper: String? = args.count == 4 && args[1] == "pdf" ? args[3] : nil
+if args.count != 5 && paper == nil { exit(2) }
+let html: String = (try? String(contentsOfFile: paper == nil ? args[1] : args[2], encoding: .utf8)) ?? ""
+let width: Double = paper == nil ? Double(args[3]) ?? 680 : 680
+let scale: Double = paper == nil ? Double(args[4]) ?? 2 : 2
+let folder = URL(fileURLWithPath: paper == nil ? args[2] : "/")
+let tallest = paper == nil ? 6000.0 : 14000.0
 let step = 1500.0
 
 final class Drawer: NSObject, WKNavigationDelegate {
@@ -108,6 +110,55 @@ final class Drawer: NSObject, WKNavigationDelegate {
     func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { exit(3) }
     func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { exit(3) }
 
+    /// Cuts the page into sheets between lines, never through one.
+    @MainActor func sheets(_ out: String, _ height: Double) async {
+        let config = WKPDFConfiguration()
+        config.rect = CGRect(x: 0, y: 0, width: width, height: height)
+        guard let data = try? await web.pdf(configuration: config), let from = CGDataProvider(data: data as CFData),
+              let whole = CGPDFDocument(from)?.page(at: 1) else { exit(5) }
+        let look = """
+        (() => {
+          const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walk.nextNode()) && out.length < 6000) {
+            if (!n.data.trim()) continue;
+            const r = document.createRange(); r.selectNodeContents(n);
+            for (const b of r.getClientRects()) out.push([b.top, b.bottom]);
+          }
+          for (const i of document.images) { const b = i.getBoundingClientRect(); if (b.height < 400) out.push([b.top, b.bottom]); }
+          return out;
+        })()
+        """
+        let lines = ((try? await web.evaluateJavaScript(look)) as? [[Double]] ?? []).filter { $0.count == 2 && $0[1] > $0[0] }
+        let sheet = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let margin = 36.0
+        let k = (612 - margin * 2) / width
+        let room = (792 - margin * 2) / k
+        var box = sheet
+        guard let context = CGContext(URL(fileURLWithPath: out) as CFURL, mediaBox: &box, nil) else { exit(6) }
+        var y = 0.0
+        while y < height - 1 {
+            var end = min(y + room, height)
+            if end < height {
+                // Back up to where no line is, unless that leaves the sheet half empty.
+                var up = end
+                while let hit = lines.first(where: { $0[0] < up && $0[1] > up }), hit[0] > y + room / 2 { up = hit[0] - 0.5 }
+                if !lines.contains(where: { $0[0] < up && $0[1] > up }) { end = up }
+            }
+            context.beginPDFPage(nil)
+            context.saveGState()
+            context.clip(to: CGRect(x: margin, y: 792 - margin - (end - y) * k, width: 612 - margin * 2, height: (end - y) * k))
+            context.translateBy(x: margin, y: 792 - margin - (height - y) * k)
+            context.scaleBy(x: k, y: k)
+            context.drawPDFPage(whole)
+            context.restoreGState()
+            context.endPDFPage()
+            y = end
+        }
+        context.closePDF()
+        exit(0)
+    }
+
     @MainActor func draw() async {
         let measure = "Math.max(document.body.scrollHeight, document.documentElement.getBoundingClientRect().height)"
         guard let full = try? await web.evaluateJavaScript(measure) as? Double else { exit(4) }
@@ -115,6 +166,7 @@ final class Drawer: NSObject, WKNavigationDelegate {
         web.setFrameSize(NSSize(width: width, height: height))
         window.setContentSize(NSSize(width: width, height: height))
         try? await Task.sleep(nanoseconds: 150_000_000)
+        if let out = paper { await sheets(out, height) }
         let find = """
         Array.from(document.querySelectorAll('a[href]')).slice(0, 400).flatMap(a =>
           Array.from(a.querySelectorAll('img').length ? [a, ...a.querySelectorAll('img')] : [a]).flatMap(e => Array.from(e.getClientRects()))

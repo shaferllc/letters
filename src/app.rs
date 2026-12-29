@@ -56,6 +56,8 @@ pub enum Page {
     Today,
     /// Clearing the inbox a sender at a time.
     Pass,
+    /// Every file that came by mail.
+    Files,
 }
 
 /// What a notice offers to take back.
@@ -64,6 +66,8 @@ pub enum Undo {
     Nothing,
     Archive,
     Send,
+    /// Offers to bring up what was promised.
+    Promise,
 }
 
 /// A move that can be taken back, and its place in the log.
@@ -217,6 +221,19 @@ pub struct App {
     /// The category being looked at.
     pub sort: Option<Sort>,
     pub today: crate::today::Today,
+    /// An answer being written on Today, and the message it's to.
+    pub quick: Option<(i64, TextEdit)>,
+    /// Where the slash menu is, and a slash it was closed for.
+    pub slash_at: usize,
+    pub slash_off: Option<usize>,
+    pub promises: Vec<crate::promise::Promise>,
+    /// One that has just been noticed.
+    pub offered: Option<crate::promise::Promise>,
+    pub filed: Vec<crate::shelf::Filed>,
+    pub files_find: TextEdit,
+    pub files_sort: crate::shelf::Sort,
+    /// Accounts still looking for files.
+    pub files_waiting: usize,
     pub pass: crate::pass::Pass,
     /// The headers on screen.
     pub heads: Option<crate::heads::Heads>,
@@ -374,6 +391,15 @@ impl App {
             sorted: Self::kept_sorts(&store),
             sort: None,
             today: crate::today::Today::default(),
+            quick: None,
+            slash_at: 0,
+            slash_off: None,
+            promises: Vec::new(),
+            offered: None,
+            filed: Vec::new(),
+            files_find: TextEdit::new(""),
+            files_sort: crate::shelf::Sort::default(),
+            files_waiting: 0,
             pass: crate::pass::Pass::default(),
             heads: None,
             lasting: Vec::new(),
@@ -462,6 +488,7 @@ impl App {
         self.placed = Self::kept_tabs(s);
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
+        self.read_promises();
     }
 
     /// Called once the window is up.
@@ -651,6 +678,12 @@ impl App {
                         Ok(())
                     })
                     .ok();
+                if last {
+                    self.files_waiting = self.files_waiting.saturating_sub(1);
+                }
+                if self.page == Page::Files {
+                    self.read_shelf();
+                }
                 if let Some(e) = self.everywhere.as_mut().filter(|e| e.words == words) {
                     if last {
                         e.waiting = e.waiting.saturating_sub(1);
@@ -702,6 +735,8 @@ impl App {
                 self.clear_invites(now());
                 self.clear_codes(now());
                 self.tidy(now());
+                self.close_fixed(now());
+                self.look_for_receipts();
                 self.sweep_suspects();
                 self.junk_if_due(&email, now());
                 self.look_for_logos();
@@ -1090,15 +1125,17 @@ impl App {
         self.pool().iter().filter(|m| m.thread == thread).map(|m| m.id).collect()
     }
 
+    /// A message with everything it takes to show it or answer it.
+    pub fn letter_of(&self, mail: Mail) -> Option<Letter> {
+        let (body, attachments) = self.store.body(mail.id).ok()??;
+        let code = crate::codes::find(&mail.subject, &body);
+        Some(Letter { extra: self.store.extra(mail.id), has_html: self.store.html(mail.id).is_some(), mail, body, attachments, code })
+    }
+
     /// Reads the open conversation, oldest message first.
     fn load(&mut self) {
         let mut letters: Vec<Letter> = (self.open_ids().into_iter())
-            .filter_map(|id| {
-                let mail = self.pool().iter().find(|m| m.id == id)?.clone();
-                let (body, attachments) = self.store.body(id).ok()??;
-                let code = crate::codes::find(&mail.subject, &body);
-                Some(Letter { mail, body, attachments, extra: self.store.extra(id), has_html: self.store.html(id).is_some(), code })
-            })
+            .filter_map(|id| self.letter_of(self.pool().iter().find(|m| m.id == id)?.clone()))
             .collect();
         letters.reverse();
         if self.prefs.pictures {
@@ -1182,6 +1219,7 @@ impl App {
             self.stop_writing(tx);
         }
         self.page = page;
+        self.quick = None;
         self.close_reader();
         tx.blur();
     }
@@ -1407,6 +1445,7 @@ impl App {
             "write" => self.write_new(tx),
             "reply" => self.reply(false, tx),
             "reply-all" => self.reply(true, tx),
+            "send" if self.quick.is_some() => self.send_quick(tx),
             "send" => self.send(tx),
             "stop-writing" => self.stop_writing(tx),
             "to-inbox" => self.move_to_inbox(),
@@ -1418,6 +1457,7 @@ impl App {
             "new-list" => self.edit_list(List::default(), tx),
             "today" | "brief" | "money" | "ask" | "unanswered" => self.open_today(tx),
             "pass" => self.start_pass(tx),
+            "files" => self.open_files_page(tx),
             "headers" => {
                 if let Some(id) = self.letters.last().map(|l| l.mail.id) {
                     self.show_heads(id);
@@ -1497,13 +1537,20 @@ impl App {
         if self.bar.is_some() {
             return self.bar_key(&e.key, tx);
         }
+        if self.slash_key(&e.key, tx) {
+            return true;
+        }
+        if e.key == Key::Escape && self.quick.take().is_some() {
+            tx.blur();
+            return true;
+        }
         if tx.text_focused() {
             return false;
         }
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if self.page != Page::Today && self.page != Page::Pass && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1595,6 +1642,7 @@ impl App {
             }
             if self.handle.is_some() {
                 self.tell_bills();
+                self.tell_promises(now);
                 self.brief_if_due(now);
             }
         }
@@ -1609,7 +1657,11 @@ impl App {
 
     fn poll_notice(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(n) = &mut self.notice else { return false };
-        let lasts = if n.undo == Undo::Send { self.prefs.wait as f64 } else { NOTICE };
+        let lasts = match n.undo {
+            Undo::Send => self.prefs.wait as f64,
+            Undo::Promise => 15.0,
+            _ => NOTICE,
+        };
         let until = *n.until.get_or_insert(clock + lasts);
         if clock >= until {
             self.notice = None;

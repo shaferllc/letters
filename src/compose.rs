@@ -289,6 +289,40 @@ impl App {
         }
     }
 
+    /// Opens a place to answer someone on Today, under what they wrote.
+    pub fn quick_reply(&mut self, id: i64, tx: &mut Tx) {
+        if self.quick.as_ref().is_some_and(|(q, _)| *q == id) {
+            self.quick = None;
+            return tx.blur();
+        }
+        self.quick = Some((id, TextEdit::new("")));
+        self.contacts = self.store.contacts().unwrap_or_default();
+        tx.focus("quick", false);
+    }
+
+    pub fn send_quick(&mut self, tx: &mut Tx) {
+        let Some((id, e)) = &self.quick else { return };
+        let body = e.text.trim().to_string();
+        if body.is_empty() {
+            return self.say("Write something first");
+        }
+        let Some(l) = self.store.get(*id).ok().flatten().and_then(|m| self.letter_of(m)) else { return };
+        let draft = self.answer(&l, false, &body);
+        if let Err(why) = people(&draft.to).and_then(|to| if to.is_empty() { Err("There’s no address to answer.".into()) } else { Ok(()) }) {
+            return self.say(&why);
+        }
+        self.quick = None;
+        tx.blur();
+        let who = l.mail.name.clone();
+        self.queue(draft, &format!("Sending to {who}…"));
+        self.look_at_today();
+    }
+
+    /// The messages that answers on their way out are to.
+    pub fn being_answered(&self) -> Vec<String> {
+        self.outbox.iter().filter_map(|(id, _)| self.store.draft(*id)).map(|d| d.answers).filter(|a| !a.is_empty()).collect()
+    }
+
     /// Passes the open message on, with its files.
     pub fn forward(&mut self, tx: &mut Tx) {
         let Some(l) = self.letters.last() else { return };
@@ -586,7 +620,7 @@ impl App {
                 if let Some(a) = a.filter(|a| a.kind == Kind::Apple) {
                     a.tell(Job::Keep(raw));
                 }
-                self.say("Sent");
+                self.sent_with_promise(&d);
             }
             Err(e) => {
                 let why = match e {

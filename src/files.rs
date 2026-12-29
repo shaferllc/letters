@@ -20,6 +20,8 @@ pub enum Want {
     SaveAll,
     /// Add them to the draft that forwards the message.
     Forward,
+    /// Keep it with the receipts.
+    Receipt,
 }
 
 /// Kinds of file that run when opened. These can be saved, and then it's up to the person.
@@ -34,7 +36,7 @@ pub fn runs(name: &str) -> bool {
 }
 
 /// A name that is only a name, whatever the sender wrote.
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     let name: String = name.chars().map(|c| if c.is_control() || matches!(c, '/' | ':' | '\\') { '-' } else { c }).collect();
     let name = name.trim().trim_start_matches('.').trim();
     let name: String = name.chars().take(180).collect();
@@ -42,7 +44,7 @@ fn plain(name: &str) -> String {
 }
 
 /// The files in a message, with their names.
-fn files(raw: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub fn files(raw: &[u8]) -> Vec<(String, Vec<u8>)> {
     let Some(m) = MessageParser::default().parse(raw) else { return Vec::new() };
     (m.attachments()).filter_map(|a| Some((a.attachment_name()?.to_string(), a.decoded().into_owned()))).collect()
 }
@@ -54,7 +56,7 @@ fn free(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Writes a file that came by mail, marked as downloaded so macOS checks it before it can run.
-fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = free(dir, &plain(name));
     std::fs::write(&path, bytes)?;
@@ -87,6 +89,13 @@ impl App {
     pub fn got_files(&mut self, id: i64, raw: Option<Vec<u8>>) {
         let wants: Vec<Want> = self.wanted.iter().filter(|(w, _)| *w == id).map(|(_, w)| w.clone()).collect();
         self.wanted.retain(|(w, _)| *w != id);
+        let (receipts, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| *w == Want::Receipt);
+        if !receipts.is_empty() {
+            self.got_receipt(id, raw.as_deref());
+        }
+        if wants.is_empty() {
+            return;
+        }
         let Some(raw) = raw else { return self.say("That message isn’t on the server any more") };
         let files = files(&raw);
         for want in wants {
@@ -113,6 +122,7 @@ impl App {
                 let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
                 Some(format!("Saved {} to Downloads", plural(n, "file")))
             }
+            Want::Receipt => None,
             Want::Forward => {
                 let dir = self.outgoing();
                 let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();

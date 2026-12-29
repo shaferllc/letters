@@ -11,6 +11,7 @@ mod bar;
 mod bridge;
 mod brief;
 mod claude;
+mod closes;
 mod codes;
 mod compose;
 #[cfg(any(test, debug_assertions))]
@@ -35,12 +36,16 @@ mod pages;
 mod pass;
 mod pick;
 mod prefs;
+mod promise;
 mod provider;
+mod receipts;
 mod rules;
 mod settings;
 mod setup;
+mod shelf;
 mod slide;
 mod smtp;
+mod snips;
 mod sorts;
 mod spam;
 mod store;
@@ -139,6 +144,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Maybe Junk", "suspects", ""),
         gap("View"),
         item!("View", "Clear the Inbox", "pass", "cmd+shift+p"),
+        item!("View", "Files", "files", ""),
         item!("View", "Rules", "rules", ""),
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),

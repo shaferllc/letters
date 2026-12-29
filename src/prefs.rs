@@ -67,6 +67,13 @@ pub struct Prefs {
     pub invites: bool,
     /// Whether nothing but sign-in codes is told from 10 PM to 7 AM.
     pub quiet: bool,
+    /// Whether alerts about what fixed itself are put away.
+    pub closes: bool,
+    /// Whether promises with a day in them are noticed.
+    pub promises: bool,
+    /// Whether receipts are saved, and where. Nowhere means a folder of their own at home.
+    pub receipts: bool,
+    pub receipts_dir: String,
     pub menu_bar: bool,
     /// What the number in the menu bar counts: people, all or none.
     pub counts: String,
@@ -108,6 +115,10 @@ impl Default for Prefs {
             codes: "used".into(),
             invites: true,
             quiet: false,
+            closes: true,
+            promises: true,
+            receipts: true,
+            receipts_dir: String::new(),
             menu_bar: true,
             counts: "people".into(),
             badge: true,

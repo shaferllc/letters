@@ -178,6 +178,24 @@ pub fn safe(html: &str, pictures: bool) -> String {
     )
 }
 
+/// A page for a message that's only text.
+pub fn plain_page(subject: &str, body: &str) -> String {
+    let plain = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    safe(&format!("<h2 style=\"font-size:18px\">{}</h2><div style=\"white-space:pre-wrap\">{}</div>", plain(subject), plain(body)), false)
+}
+
+/// A page made into a PDF.
+pub fn pdf(html: &str) -> Option<Vec<u8>> {
+    let dir = std::env::temp_dir().join(format!("letters-pdf-{}-{:?}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos()));
+    std::fs::create_dir_all(&dir).ok()?;
+    let (page, out) = (dir.join("page.html"), dir.join("page.pdf"));
+    std::fs::write(&page, html).ok()?;
+    let done = Command::new(helper()?).arg("pdf").args([&page, &out]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let bytes = std::fs::read(&out).ok().filter(|b| b.starts_with(b"%PDF"));
+    std::fs::remove_dir_all(&dir).ok();
+    done.ok().filter(std::process::ExitStatus::success).and(bytes)
+}
+
 fn draw(html: &str, dir: &Path) -> Option<Page> {
     let helper = helper()?;
     std::fs::create_dir_all(dir).ok()?;

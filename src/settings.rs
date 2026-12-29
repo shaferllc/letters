@@ -43,8 +43,8 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 32] = [
-    ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
+const KEYS: [(&str, &str); 33] = [
+    ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
@@ -315,7 +315,23 @@ impl Set<'_> {
                         .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.from.clone_from(&value), tx))
                 })));
         }
-        col().w_full().gap(8.0).child(self.card(lines)).child(text("Names and signatures are under Accounts.").font(font(12.5, 400.0)).color(self.t.soft).pl(2.0))
+        lines.push(self.flips("promises", "Notice promises", "When you write something like “I’ll send it Friday”, Letters offers to remind you", p.promises, |p, on| p.promises = on));
+        let mut saved: Vec<El> = self.app.snips().into_iter().map(|s| self.kept(s.key, &s.name, "Its name\nThe reply. {name} becomes who you’re writing to", true)).collect();
+        if let Some((key, _)) = self.app.editing.as_ref().filter(|(k, _)| k.starts_with("reply ") && self.app.store.setting(k).is_none_or(|v| v.is_empty())) {
+            saved.push(self.kept(key.clone(), "New reply", "Its name\nThe reply. {name} becomes who you’re writing to", true));
+        }
+        if saved.is_empty() {
+            saved.push(self.line("None yet", "Type / while writing to put one in, or to save what you’ve written", el()));
+        }
+        let new = button(self.t, "new-reply", "New Reply", false).on_press(|s: &mut App, tx: &mut Tx| {
+            s.editing = Some((s.next_snip(), TextEdit::new("")));
+            tx.focus("editing", false);
+            tx.scroll_into_view_in("settings-body", "save-editing");
+        });
+        col().w_full().gap(8.0).child(self.card(lines))
+            .child(row().w_full().items_center().child(self.head("Saved replies").grow(1.0)).child(new))
+            .child(self.card(saved))
+            .child(text("Names and signatures are under Accounts.").font(font(12.5, 400.0)).color(self.t.soft).pl(2.0))
     }
 
     fn notices(&self) -> El {
@@ -347,7 +363,32 @@ impl Set<'_> {
         let mut out = col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
+                self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
+            ]))
+            .child(self.head("Receipts"))
+            .child(self.card(vec![
+                self.flips("receipts", "Save receipts as PDFs", "Receipts and invoices go in a folder by year and month, with a list of the vendor, date and amount that opens in Numbers or Excel", p.receipts, |p, on| p.receipts = on),
+                self.line("Folder", &app.receipts_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(), row().gap(8.0)
+                    .child(button(t, "receipts-choose", "Choose…", false).on_press(|s: &mut App, tx: &mut Tx| s.choose_receipts_dir(tx)))
+                    .child(button(t, "receipts-show", "Show", false).on_press(|s: &mut App| {
+                        if let Some(d) = s.receipts_dir() {
+                            std::fs::create_dir_all(&d).ok();
+                            std::process::Command::new("/usr/bin/open").arg(d).status().ok();
+                        }
+                    }))),
+                {
+                    let all = app.store.receipts().unwrap_or_default();
+                    let n = |state: i64| all.iter().filter(|r| r.state == state).count();
+                    let mut said = format!("{} saved", n(crate::receipts::SAVED));
+                    if n(crate::receipts::WAITING) > 0 {
+                        said += &format!(", {} to go", n(crate::receipts::WAITING));
+                    }
+                    if n(crate::receipts::FAILED) > 0 {
+                        said += &format!(", {} didn’t work", n(crate::receipts::FAILED));
+                    }
+                    self.line("Earlier receipts", &format!("{said}. New ones are saved as they come"), button(t, "receipts-older", "Add Older Ones", false).on_press(|s: &mut App| s.add_older_receipts()))
+                },
             ]))
             .child(self.head("Junk"))
             .child(self.card(vec![

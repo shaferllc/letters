@@ -47,12 +47,31 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             // What they want, when the brief worked it out.
             let said = brief.and_then(|b| b.answer.iter().find(|x| x.id == m.id.to_string())).map_or_else(|| m.subject.clone(), |x| x.text.clone());
             let about = words(t, said.clone(), 13.0, if m.seen { 400.0 } else { 600.0 });
-            opens(t, line(app, t, format!("waiting-{i}"), &m.address, &m.name, &when(m.received), about), m.id, format!("{}: {said}", m.name))
+            let id = m.id;
+            let on = app.quick.as_ref().is_some_and(|(q, _)| *q == id);
+            let l = line(app, t, format!("waiting-{i}"), &m.address, &m.name, &when(m.received), about)
+                .child(col().h_full().justify_center().child(button(t, &format!("quick-{i}"), if on { "Cancel" } else { "Reply" }, false).on_press(move |s: &mut App, tx: &mut Tx| s.quick_reply(id, tx))));
+            let l = opens(t, l, id, format!("{}: {said}", m.name));
+            if on { col().w_full().child(l).children(quick(app, t, id)) } else { l }
         });
         body = body.child(title(t, &icons::REPLY, "Waiting on you")).child(group(t, hair, lines.collect()));
         if d.more > 0 {
             body = body.child(row().child(button(t, "more-people", &format!("{} More", d.more), false).on_press(go("tab-people"))));
         }
+    }
+    if !app.promises.is_empty() {
+        let lines = app.promises.iter().map(|p| {
+            let (n, open) = (p.n, p.n);
+            let due = p.due <= at;
+            row().key(format!("promise-{n}")).w_full().px(14.0).py(11.0).gap(12.0).items_center()
+                .child(col().key(format!("promise-open-{n}")).role("button").label(format!("Open: {}", p.said)).focusable(true).grow(1.0).min_w(0.0).gap(1.0)
+                    .child(words(t, format!("“{}”", p.said), 13.5, 600.0))
+                    .child(text(format!("To {}", p.to)).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())
+                    .on_press(move |s: &mut App, tx: &mut Tx| s.open_promise(open, tx)))
+                .child(text(if due { "Now".to_string() } else { crate::ui::moment(p.due) }).font(font(12.5, 600.0)).color(if due { t.danger } else { t.soft }))
+                .child(button(t, &format!("promise-done-{n}"), "Done", due).on_press(move |s: &mut App| s.done_promise(n)))
+        });
+        body = body.child(title(t, &icons::TICK, "You said you would")).child(group(t, hair, lines.collect()));
     }
     if !d.soon.is_empty() {
         let lines = d.soon.iter().enumerate().map(|(i, s)| {
@@ -75,6 +94,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             opens(t, line(app, t, format!("trouble-{i}"), &m.address, &m.name, &aside, about), m.id, m.subject.clone())
         });
         body = body.child(title(t, &icons::BUG, "Something broke")).child(group(t, hair, lines.collect()));
+    }
+    if d.fixed > 0 {
+        body = body.child(soft(t, format!("{} fixed themselves today and {} put away.", plural(d.fixed, "alert"), if d.fixed == 1 { "was" } else { "were" })).mt(if d.trouble.is_empty() { 18.0 } else { 4.0 }));
     }
     if !app.unanswered.is_empty() {
         let lines = app.unanswered.iter().enumerate().map(|(i, (m, d))| {
@@ -110,6 +132,74 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(button(t, "make-brief", if app.briefing { "Reading your mail…" } else if brief.is_some() { "New Brief" } else { "Brief Me" }, false).on_press(go("make-brief")))
         .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of your inbox and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac."))));
     wide(t, kit, "page", body, 760.0)
+}
+
+/// What someone wrote, with a place to answer under it.
+fn quick(app: &App, t: &Theme, id: i64) -> Option<El> {
+    let (_, e) = app.quick.as_ref()?;
+    let said = app.store.body(id).ok().flatten().map(|(b, _)| crate::claude::own_words(&b)).unwrap_or_default();
+    let said: String = said.chars().take(1500).collect();
+    Some(
+        col().key("quick-reply").w_full().pl(60.0).pr(14.0).pb(14.0).gap(10.0)
+            .children((!said.trim().is_empty()).then(|| words(t, said, 13.0, 400.0).selectable(true)))
+            .child(col().w_full().px(12.0).py(9.0).radius(9.0).fill(t.bg).child(
+                text_input(e, leaded(13.5, 400.0, 20.0)).key("quick").label("Your answer").placeholder("Write your answer. Type / for a saved one", t.faint)
+                    .w_full().min_h(64.0).color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
+                    .on_edit(|s: &mut App| &mut s.quick.as_mut().expect("an answer is open").1)
+                    .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx))))
+            .children(crate::pages::slash_menu(app, t))
+            .child(row().gap(8.0)
+                .child(button(t, "send-quick", "Send", true).help("Send (⌘Return)").on_press(|s: &mut App, tx: &mut Tx| s.send_quick(tx)))
+                .child(button(t, "quick-more", "Open in Full", false).on_press(move |s: &mut App, tx: &mut Tx| {
+                    let typed = s.quick.take().map(|(_, e)| e.text.clone()).unwrap_or_default();
+                    s.open_task(id, tx);
+                    s.reply(false, tx);
+                    if let Some(w) = s.writing.as_mut().filter(|_| !typed.trim().is_empty()) {
+                        w.body = rune::TextEdit::new(typed);
+                    }
+                }))),
+    )
+}
+
+pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    use crate::shelf::Sort;
+    let found = app.found_files();
+    let find = row().w_full().h(40.0).px(13.0).gap(9.0).items_center().radius(10.0).fill(t.field)
+        .child(icon(&icons::SEARCH, 17.0).color(t.soft))
+        .child(text_input(&app.files_find, font(14.5, 400.0)).key("files-find").label("Find a file")
+            .placeholder("Name, sender or subject", t.faint).on_edit(|s: &mut App| &mut s.files_find).single_line().color(t.text)
+            .caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().grow(1.0).h_full()
+            .on_submit(|s: &mut App, _: &mut Tx| s.find_files_everywhere()));
+    let kinds = row().w_full().gap(6.0).items_center().children(Sort::EACH.into_iter().map(|(k, name)| {
+        let on = app.files_sort == k;
+        let e = el().key(format!("files-{}", name.to_lowercase())).role("tab").label(name).focusable(true).h(28.0).px(12.0).center().radius(7.0)
+            .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text })).on_press(move |s: &mut App| s.files_sort = k);
+        if on { e.fill(t.accent) } else { e.fill(t.field).hover(t.hover) }
+    })).child(el().grow(1.0)).child(text(plural(found.len(), "file")).font(font(12.5, 400.0)).color(t.soft));
+    let lines: Vec<El> = found.iter().take(200).enumerate().map(|(i, f)| {
+        let (id, open, save, name) = (f.id, f.name.clone(), f.name.clone(), f.name.clone());
+        let runs = crate::files::runs(&f.name);
+        row().key(format!("filed-{i}")).role("button").label(format!("{name} from {}", f.who)).focusable(true).w_full().px(14.0).py(10.0).gap(14.0).items_center().hover(t.hover).press(t.press)
+            .child(el().size(34.0, 34.0).center().radius(8.0).fill(t.accent.alpha(if t.dark { 0.18 } else { 0.1 })).child(
+                text(name.rsplit_once('.').map(|(_, e)| e.chars().take(4).collect::<String>().to_uppercase()).unwrap_or_else(|| "?".into())).font(font(9.5, 800.0)).color(t.accent)))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(text(f.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                .child(text(format!("{} · {}", f.who, f.subject)).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+            .child(text(when(f.received)).font(font(12.5, 400.0)).color(t.soft))
+            .child(button(t, &format!("filed-save-{i}"), "Save", false).on_press(move |s: &mut App| s.fetch_files(id, crate::files::Want::Save(save.clone()))))
+            .child(button(t, &format!("filed-mail-{i}"), "Message", false).on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx)))
+            .on_press(move |s: &mut App| s.fetch_files(id, if runs { crate::files::Want::Save(open.clone()) } else { crate::files::Want::Open(open.clone()) }))
+    }).collect();
+    let mut body = col().gap(12.0).child(text("Files").font(font(21.0, 700.0)).color(t.text)).child(find).child(kinds);
+    body = if lines.is_empty() {
+        body.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::ui::picture(t, &icons::CLIP)).child(text("Nothing matches here").key("no-files").font(font(14.0, 400.0)).color(t.soft)))
+    } else {
+        body.child(group(t, hair, lines))
+    };
+    body = body.child(row().w_full().gap(12.0).items_center().mt(6.0)
+        .child(button(t, "files-everywhere", if app.files_waiting > 0 { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.find_files_everywhere()))
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, "This list is from the mail kept on this Mac. Older files are still with your mail services."))));
+    wide(t, kit, "page", body, 820.0)
 }
 
 /// The box to ask about mail, and the answer.
