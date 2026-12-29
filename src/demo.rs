@@ -48,6 +48,27 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
+    ("activity", |s| {
+        *s = two();
+        let ids: Vec<i64> = s.mail.iter().filter(|m| m.address == "deals@stackyard.test").map(|m| m.id).collect();
+        s.put(ids, crate::store::Change::Trash, "You");
+        s.put(vec![11], crate::store::Change::Archive, "A rule");
+        s.put(vec![4], crate::store::Change::Archive, "An agent");
+        s.store.set_undone(3).unwrap();
+        s.refresh();
+        s.activity = s.store.logged().unwrap();
+        s.page = Page::Activity;
+    }),
+    ("suspect", |s| {
+        *s = two();
+        s.store.set_verdict(7, Some("It calls itself Saguaro Vet Clinic but it’s from gmail.com, and it says “update your payment”")).unwrap();
+        s.suspects = s.store.verdicts().unwrap();
+        s.shelf = crate::app::Shelf::Suspects;
+        s.open = Some(1007);
+        s.refresh();
+        s.letters.clear();
+        s.list();
+    }),
     ("several", |s| {
         *s = two();
         s.picked = s.rows[1..4].iter().map(|r| r.key.clone()).collect();
@@ -174,6 +195,7 @@ fn filled(accounts: &[(&str, Kind)]) -> App {
             bulk: *bulk,
             root: String::new(),
             extra: extra(*id, account),
+            html: String::new(),
         };
         let e = Entry { uid: 0, id: *id, key: id.to_string(), thread: *thread, link: format!("{thread:x}"), seen: *seen };
         store.add(account, &e, now() - ago * 60, &m, true).unwrap();

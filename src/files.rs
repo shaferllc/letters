@@ -1,0 +1,203 @@
+//! What's attached to messages, coming and going.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use mail_parser::MessageParser;
+use rune::{FileDialogOptions, Tx};
+
+use crate::app::{App, folder, plural};
+use crate::sync::Job;
+
+/// The most to send, which is what both services take once it's encoded.
+const MOST: u64 = 18 << 20;
+
+/// What to do with a message's files once they're here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Want {
+    Open(String),
+    Save(String),
+    SaveAll,
+    /// Add them to the draft that forwards the message.
+    Forward,
+}
+
+/// Kinds of file that run when opened. These can be saved, and then it's up to the person.
+const RUNS: [&str; 24] = [
+    "app", "command", "sh", "zsh", "bash", "tool", "pkg", "mpkg", "dmg", "iso", "scpt", "applescript", "workflow", "terminal", "jar",
+    "py", "rb", "pl", "exe", "webloc", "inetloc", "fileloc", "mobileconfig", "html",
+];
+
+pub fn runs(name: &str) -> bool {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    RUNS.contains(&ext.as_str())
+}
+
+/// A name that is only a name, whatever the sender wrote.
+fn plain(name: &str) -> String {
+    let name: String = name.chars().map(|c| if c.is_control() || matches!(c, '/' | ':' | '\\') { '-' } else { c }).collect();
+    let name = name.trim().trim_start_matches('.').trim();
+    let name: String = name.chars().take(180).collect();
+    if name.is_empty() { "file".into() } else { name }
+}
+
+/// The files in a message, with their names.
+fn files(raw: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let Some(m) = MessageParser::default().parse(raw) else { return Vec::new() };
+    (m.attachments()).filter_map(|a| Some((a.attachment_name()?.to_string(), a.decoded().into_owned()))).collect()
+}
+
+/// A path in `dir` that nothing has yet.
+fn free(dir: &Path, name: &str) -> PathBuf {
+    let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
+    (1..).map(|n| dir.join(if n == 1 { name.to_string() } else { format!("{stem} {n}{ext}") })).find(|p| !p.exists()).unwrap_or_default()
+}
+
+/// Writes a file that came by mail, marked as downloaded so macOS checks it before it can run.
+fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let path = free(dir, &plain(name));
+    std::fs::write(&path, bytes)?;
+    if cfg!(target_os = "macos") {
+        Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", "0083;00000000;Letters;"]).arg(&path).status().ok();
+    }
+    Ok(path)
+}
+
+fn downloads() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("HOME")?).join("Downloads"))
+}
+
+impl App {
+    /// Gets a message's files from the server, to do something with.
+    pub fn fetch_files(&mut self, id: i64, want: Want) {
+        let Ok(Some((account, key))) = self.store.place(id) else { return };
+        if let Want::Open(name) = &want {
+            if runs(name) {
+                return self.say("Files like that can run programs, so Letters only saves them");
+            }
+        }
+        self.wanted.push((id, want));
+        if let Some(a) = self.accounts.iter().find(|a| a.email == account) {
+            a.tell(Job::Whole(id, key));
+        }
+        self.say("Getting the file…");
+    }
+
+    pub fn got_files(&mut self, id: i64, raw: Option<Vec<u8>>) {
+        let wants: Vec<Want> = self.wanted.iter().filter(|(w, _)| *w == id).map(|(_, w)| w.clone()).collect();
+        self.wanted.retain(|(w, _)| *w != id);
+        let Some(raw) = raw else { return self.say("That message isn’t on the server any more") };
+        let files = files(&raw);
+        for want in wants {
+            self.do_with(&files, want);
+        }
+    }
+
+    fn do_with(&mut self, files: &[(String, Vec<u8>)], want: Want) {
+        let named = |n: &str| files.iter().find(|(f, _)| crate::message::tidy(f) == n);
+        let said = match want {
+            Want::Open(name) => {
+                let dir = folder().map(|d| d.join("opened"));
+                let path = named(&name).zip(dir).and_then(|((n, b), d)| put(&d, n, b).ok());
+                match path.map(|p| Command::new("/usr/bin/open").arg(p).spawn()) {
+                    Some(Ok(_)) => None,
+                    _ => Some(format!("{name} didn’t open")),
+                }
+            }
+            Want::Save(name) => {
+                let saved = named(&name).zip(downloads()).and_then(|((n, b), d)| put(&d, n, b).ok());
+                Some(saved.map_or_else(|| format!("{name} couldn’t be saved"), |p| format!("Saved {} to Downloads", shown(&p))))
+            }
+            Want::SaveAll => {
+                let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
+                Some(format!("Saved {} to Downloads", plural(n, "file")))
+            }
+            Want::Forward => {
+                let dir = self.outgoing();
+                let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();
+                let whole = paths.len() == files.len();
+                if let Some(w) = &mut self.writing {
+                    w.files.extend(paths);
+                }
+                self.save_writing();
+                Some(if whole { "The files are attached".into() } else { "Some of the files couldn’t be attached".to_string() })
+            }
+        };
+        match said {
+            Some(s) => self.say(&s),
+            None => self.notice = None,
+        }
+    }
+
+    /// Where copies of a draft's files are kept until it goes.
+    fn outgoing(&self) -> Option<PathBuf> {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+        Some(folder()?.join("outgoing").join(n.to_string()))
+    }
+
+    /// Asks which files to attach.
+    pub fn attach(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions { title: "Attach".into(), ..FileDialogOptions::default() };
+        tx.open_files(options, |s: &mut Self, picked, _| {
+            if let Ok(Some(paths)) = picked {
+                s.attach_files(&paths);
+            }
+        });
+    }
+
+    /// Copies files to go with the draft, so changing or removing the originals does no harm.
+    pub fn attach_files(&mut self, paths: &[PathBuf]) {
+        let had: u64 = self.writing.iter().flat_map(|w| &w.files).filter_map(|p| Some(p.metadata().ok()?.len())).sum();
+        let new: u64 = paths.iter().filter_map(|p| Some(p.metadata().ok()?.len())).sum();
+        if had + new > MOST {
+            return self.say("That’s more than 18 MB, which mail services won’t take");
+        }
+        let Some(dir) = self.outgoing() else { return };
+        for p in paths.iter().filter(|p| p.is_file()) {
+            let to = dir.join(shown(p));
+            let copied = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(p, &to));
+            match (copied, &mut self.writing) {
+                (Ok(_), Some(w)) => w.files.push(to),
+                _ => self.say(&format!("{} couldn’t be attached", shown(p))),
+            }
+        }
+        self.save_writing();
+    }
+
+    pub fn detach(&mut self, i: usize) {
+        if let Some(w) = self.writing.as_mut().filter(|w| i < w.files.len()) {
+            forget(&[w.files.remove(i)]);
+        }
+        self.save_writing();
+    }
+}
+
+/// Removes copies that aren't needed any more.
+pub fn forget(files: &[PathBuf]) {
+    for f in files.iter().filter(|f| f.components().any(|c| c.as_os_str() == "outgoing")) {
+        std::fs::remove_file(f).ok();
+        if let Some(dir) = f.parent() {
+            std::fs::remove_dir(dir).ok();
+        }
+    }
+}
+
+pub fn shown(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_from_strangers_stay_names() {
+        assert_eq!(plain("../../.ssh/config"), "-..-.ssh-config");
+        assert_eq!(plain("a/b:c\u{0}.pdf"), "a-b-c-.pdf");
+        assert_eq!(plain("..."), "file");
+        assert!(runs("Invoice.PDF.command") && runs("x.html") && !runs("Invoice.pdf") && !runs("photo"));
+        let raw = b"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi\r\n--b\r\nContent-Type: text/csv; name=a.csv\r\nContent-Disposition: attachment; filename=a.csv\r\nContent-Transfer-Encoding: base64\r\n\r\nMSwy\r\n--b--\r\n";
+        assert_eq!(files(raw), [("a.csv".to_string(), b"1,2".to_vec())]);
+    }
+}

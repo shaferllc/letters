@@ -36,6 +36,10 @@ pub enum Job {
     Find(String),
     /// File a message that was just sent.
     Keep(Vec<u8>),
+    /// Get one message whole, with what's attached.
+    Whole(i64, String),
+    /// Get some of what this person has sent lately.
+    Samples,
 }
 
 /// What has piled up to do.
@@ -44,6 +48,8 @@ struct Todo {
     changes: Vec<Edit>,
     find: Option<String>,
     keep: Vec<Vec<u8>>,
+    whole: Vec<(i64, String)>,
+    samples: bool,
 }
 
 impl Todo {
@@ -54,6 +60,8 @@ impl Todo {
             // Only the latest search still matters.
             Job::Find(words) => self.find = Some(words),
             Job::Keep(raw) => self.keep.push(raw),
+            Job::Whole(id, key) => self.whole.push((id, key)),
+            Job::Samples => self.samples = true,
         }
     }
 }
@@ -75,6 +83,9 @@ pub enum News {
     /// Messages a search found outside the inbox, and whether that's all of them.
     Found(String, Vec<Arrived>, bool),
     Sent(Vec<Edit>),
+    /// A message with what's attached, or nothing if the server no longer has it.
+    Whole(i64, Option<Vec<u8>>),
+    Samples(Vec<Parsed>),
     /// Finished looking.
     Done,
     /// Will try again by itself.
@@ -267,6 +278,17 @@ fn round<S: Read + Write>(
         imap.keep_sent(raw)?;
         todo.keep.remove(0);
     }
+    while let Some((id, key)) = todo.whole.first().cloned() {
+        let raw = imap.whole(&key, id)?;
+        todo.whole.remove(0);
+        tell(News::Whole(id, raw));
+        imap.select("INBOX")?;
+    }
+    if std::mem::take(&mut todo.samples) {
+        let sent = imap.sent_lately(25, 60_000)?;
+        tell(News::Samples(sent.iter().filter_map(|f| message::read(&f.raw)).collect()));
+        imap.select("INBOX")?;
+    }
     if let Some(words) = todo.find.take() {
         let looked = imap.look(&words, FINDS, |imap, found| {
             let new: Vec<Entry> = found.into_iter().collect();
@@ -322,29 +344,62 @@ fn send<S: Read + Write>(imap: &mut Imap<S>, changes: &[Edit], inbox: &[Entry]) 
     let read = last(&[Change::Read, Change::Unread]);
     imap.mark_seen(&uids(&read, Change::Read), true)?;
     imap.mark_seen(&uids(&read, Change::Unread), false)?;
-
-    let moves = last(&[Change::Archive, Change::Unarchive]);
-    let archive = uids(&moves, Change::Archive);
-    let back: Vec<&&Edit> = (moves.iter())
-        .filter(|e| e.change == Change::Unarchive && inbox.iter().all(|i| i.id != e.id))
-        .collect();
-    if archive.is_empty() && back.is_empty() {
-        return Ok(());
-    }
-    // Everything at Gmail is always in All Mail, so moving there only takes it out of the inbox.
-    let folder = imap.archive()?;
-    imap.shift(&archive, &folder)?;
-    if !back.is_empty() {
-        let there = imap.select(&folder)?;
-        let mut found = Vec::new();
-        for e in back {
-            found.extend(imap.find(&e.key, there)?);
+    let moves: Vec<&Edit> = {
+        let mut out: Vec<&Edit> = Vec::new();
+        for e in changes.iter().filter(|e| e.change.moves()) {
+            out.retain(|o| o.id != e.id);
+            out.push(e);
         }
-        if imap.kind == Kind::Google {
-            imap.copy_to(&found, "INBOX")?;
-        } else {
-            imap.shift(&found, "INBOX")?;
+        out
+    };
+    for (change, place) in [(Change::Archive, 0), (Change::Trash, 1), (Change::Junk, 2)] {
+        let going: Vec<&&Edit> = moves.iter().filter(|e| e.change == change).collect();
+        if going.is_empty() {
+            continue;
+        }
+        // Everything at Gmail is always in All Mail, so moving there only takes it out of the inbox.
+        let to = folder(imap, place)?;
+        let ids: HashSet<i64> = going.iter().map(|e| e.id).collect();
+        let here: Vec<u32> = inbox.iter().filter(|e| ids.contains(&e.id)).map(|e| e.uid).collect();
+        imap.shift(&here, &to)?;
+        // One that wasn't in the inbox is in the archive.
+        let away: Vec<&&&Edit> = going.iter().filter(|e| place > 0 && inbox.iter().all(|i| i.id != e.id)).collect();
+        if !away.is_empty() {
+            let archive = imap.archive()?;
+            carry(imap, &archive, &away.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), &to)?;
+            imap.select("INBOX")?;
+        }
+    }
+    for (change, place) in [(Change::Unarchive, 0), (Change::Untrash, 1), (Change::Unjunk, 2)] {
+        let back = moves.iter().filter(|e| e.change == change && inbox.iter().all(|i| i.id != e.id));
+        let keys: Vec<&str> = back.map(|e| e.key.as_str()).collect();
+        if !keys.is_empty() {
+            let from = folder(imap, place)?;
+            carry(imap, &from, &keys, "INBOX")?;
         }
     }
     Ok(())
+}
+
+fn folder<S: Read + Write>(imap: &mut Imap<S>, place: u8) -> imap::Result<String> {
+    match place {
+        0 => imap.archive(),
+        1 => imap.trash(),
+        _ => imap.junk(),
+    }
+}
+
+/// Finds messages in a folder by their keys and moves them.
+fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &str) -> imap::Result<()> {
+    let there = imap.select(from)?;
+    let mut found = Vec::new();
+    for key in keys {
+        found.extend(imap.find(key, there)?);
+    }
+    // All Mail keeps everything, so mail comes back from there by being put in the inbox as well.
+    if imap.kind == Kind::Google && to == "INBOX" && imap.archive()? == from {
+        imap.copy_to(&found, to)
+    } else {
+        imap.shift(&found, to)
+    }
 }

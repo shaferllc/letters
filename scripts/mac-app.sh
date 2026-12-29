@@ -11,6 +11,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$target/release/letters" "$app/Contents/MacOS/Letters"
 strip "$app/Contents/MacOS/Letters"
+swiftc -O -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
 
 set=$(mktemp -d)/icon.iconset
 mkdir "$set"
@@ -40,6 +41,6 @@ PLIST
 # Signed with a certificate, updates keep their access to the Keychain. Without one, macOS takes each
 # build for a new app and asks again. LETTERS_SIGN picks another certificate, and - means none.
 found=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -1)
-codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$app"
+for part in "$app/Contents/MacOS/LettersWeb" "$app"; do codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$part"; done
 codesign --verify --strict "$app"
 du -sh "$app"

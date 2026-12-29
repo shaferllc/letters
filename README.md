@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.7.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.8.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -16,16 +16,24 @@ A small, native mail app for Gmail and iCloud on the Mac. Personal project, vers
 - New mail as it arrives, with notifications for the senders you choose.
 - **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
 - An MCP server, so Claude can read, archive, snooze and leave drafts.
-- Messages show as plain text, so tracking pictures never load. Nothing deletes mail.
-
-Not here yet: attachments in what you send, forwarding, and pictures.
+- **Delete** moves mail to the trash on Gmail or iCloud, which empty it after about 30 days.
+- **Activity** lists everything archived, deleted or marked as spam, and who did it, with an undo for each.
+- **Suspected spam** waits in a place of its own with the reasons. Nothing moves on the server until you say.
+- **Pages** drawn as they were designed, with scripts off and pictures only when you ask.
+- **Attachments** to open, save, send and forward.
 
 ## What sends mail
 
 Only you do. Send, the three answers to an invitation, and unsubscribing from a list that only takes mail
 each send one message, after 10 seconds in which Z or Undo stops it. If Letters closes before then, the
-message goes back to Drafts. Agents can leave drafts and have no way to send them. If the connection drops as
+message goes back to Drafts. Agents can leave drafts and have no way to send or delete. If the connection drops as
 a message is handed over, Letters says it may have gone and doesn't try again by itself.
+
+## Pages
+
+A separate helper draws a message with the Mac's own web engine and hands Letters a picture of it. Scripts,
+forms and frames are taken out. Until you press Load Pictures nothing in the page can reach the internet, and
+pictures too small to see, which only report that you looked, are always dropped.
 
 ## The brief
 
@@ -77,9 +85,11 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Command-Return | Send |
 | Command-click, Shift-click | Select one more, or everything in between |
 | Shift-Up, Shift-Down, Command-A | Select from the keyboard |
-| E or Delete | Archive |
+| F | Forward |
+| E | Archive |
+| Delete | Move to the trash |
 | S | Snooze |
-| Z | Call back a message, or undo an archive |
+| Z | Call back a message, or undo the last move |
 | U | Mark as unread |
 | O | Open on the web |
 | / | Search |
@@ -104,6 +114,9 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/tidy.rs`, `src/rules.rs` | Rules, snoozing and unsubscribing |
 | `src/lists.rs` | Checklists |
 | `src/compose.rs`, `src/smtp.rs` | Writing and sending |
+| `src/spam.rs` | The spam filter |
+| `src/files.rs` | Attachments |
+| `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
 | `src/brief.rs` | The brief |

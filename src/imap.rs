@@ -2,7 +2,7 @@
 //!
 //! Every reply is read whole and turned into a tree of values, so the rest of the app never sees
 //! the wire. Nothing here can lose mail. The one command that removes anything, in `shift`, names
-//! only messages the server has just said it copied to the archive.
+//! only messages the server has just said it copied somewhere else.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -349,19 +349,27 @@ impl<S: Read + Write> Imap<S> {
         Ok(self.can.as_ref().is_some_and(|c| c.iter().any(|x| x == what)))
     }
 
-    /// Where archived mail goes. Its name depends on the account's language.
-    pub fn archive(&mut self) -> Result<String> {
-        let folders = self.run("LIST \"\" \"*\"")?;
-        let folders: Vec<&Vec<Value>> = (folders.iter())
+    fn folders(&mut self) -> Result<Vec<(String, Vec<String>)>> {
+        let all = self.run("LIST \"\" \"*\"")?;
+        Ok((all.iter())
             .filter(|f| f.len() > 3 && f[0].str().eq_ignore_ascii_case("LIST"))
-            .collect();
-        let marked = |mark: &str| {
-            (folders.iter())
-                .find(|f| f[1].list().iter().any(|a| a.str().eq_ignore_ascii_case(mark)))
-                .map(|f| f[3].str().to_string())
-        };
+            .map(|f| (f[3].str().to_string(), f[1].list().iter().map(|a| a.str().to_string()).collect()))
+            .collect())
+    }
+
+    /// The name of the folder for something, which depends on the account's language. `names` are
+    /// what it's called when the server doesn't mark it.
+    fn folder(&mut self, mark: &str, names: &[&str]) -> Result<Option<String>> {
+        let all = self.folders()?;
+        let marked = all.iter().find(|(_, marks)| marks.iter().any(|m| m.eq_ignore_ascii_case(mark)));
+        let named = || names.iter().find_map(|n| all.iter().find(|(f, _)| f.eq_ignore_ascii_case(n)));
+        Ok(marked.or_else(named).map(|(f, _)| f.clone()))
+    }
+
+    /// Where archived mail goes.
+    pub fn archive(&mut self) -> Result<String> {
         match self.kind {
-            Kind::Google => marked("\\All").ok_or_else(|| {
+            Kind::Google => self.folder("\\All", &[])?.ok_or_else(|| {
                 Error::Refused(
                     "Gmail is hiding All Mail. In Gmail’s settings, under Labels, turn on \
                      “Show in IMAP” for All Mail."
@@ -369,8 +377,7 @@ impl<S: Read + Write> Imap<S> {
                 )
             }),
             Kind::Apple => {
-                let named = folders.iter().map(|f| f[3].str()).find(|n| n.eq_ignore_ascii_case("Archive"));
-                if let Some(name) = marked("\\Archive").or(named.map(Into::into)) {
+                if let Some(name) = self.folder("\\Archive", &["Archive"])? {
                     return Ok(name);
                 }
                 // iCloud makes this folder the first time someone archives, so it may not be there.
@@ -378,6 +385,16 @@ impl<S: Read + Write> Imap<S> {
                 Ok("Archive".into())
             }
         }
+    }
+
+    pub fn trash(&mut self) -> Result<String> {
+        let found = self.folder("\\Trash", &["Deleted Messages", "Trash", "[Gmail]/Trash"])?;
+        found.ok_or_else(|| Error::Refused(format!("{} is hiding its trash from mail apps.", self.kind.name())))
+    }
+
+    pub fn junk(&mut self) -> Result<String> {
+        let found = self.folder("\\Junk", &["Junk", "Spam", "[Gmail]/Spam"])?;
+        found.ok_or_else(|| Error::Refused(format!("{} is hiding its spam folder from mail apps.", self.kind.name())))
     }
 
     pub fn select(&mut self, folder: &str) -> Result<Selected> {
@@ -504,13 +521,36 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn sent(&mut self) -> Result<Option<String>> {
-        let folders = self.run("LIST \"\" \"*\"")?;
-        let named = |want: &str| {
-            let mut all = folders.iter().filter(|f| f.len() > 3);
-            all.find(|f| f[3].str().eq_ignore_ascii_case(want) || f[1].list().iter().any(|a| a.str().eq_ignore_ascii_case(want)))
-                .map(|f| f[3].str().to_string())
+        self.folder("\\Sent", &["Sent Messages", "Sent"])
+    }
+
+    /// The newest messages this person has sent, whole up to `most` bytes.
+    pub fn sent_lately(&mut self, count: u32, most: usize) -> Result<Vec<Fetched>> {
+        let Some(folder) = self.sent()? else { return Ok(Vec::new()) };
+        let n = self.select(&folder)?.exists;
+        if n == 0 {
+            return Ok(Vec::new());
+        }
+        let replies = self.run(&format!("FETCH {}:{n} (UID)", n.saturating_sub(count - 1).max(1)))?;
+        let uids: Vec<u32> = fetches(&replies).filter_map(uid).collect();
+        self.fetch(&uids, most)
+    }
+
+    /// One whole message, from the inbox or failing that the archive.
+    pub fn whole(&mut self, key: &str, id: i64) -> Result<Option<Vec<u8>>> {
+        let inbox = self.select("INBOX")?;
+        let here = self.entries(inbox)?.into_iter().find(|e| e.id == id).map(|e| e.uid);
+        let at = match here {
+            Some(uid) => Some(uid),
+            None => {
+                let folder = self.archive()?;
+                let there = self.select(&folder)?;
+                self.find(key, there)?
+            }
         };
-        Ok(named("\\Sent").or_else(|| named("Sent Messages")).or_else(|| named("Sent")))
+        let Some(at) = at else { return Ok(None) };
+        let replies = self.run(&format!("UID FETCH {at} (UID BODY.PEEK[])"))?;
+        Ok(fetches(&replies).find_map(|f| Some(body(f)?.to_vec())))
     }
 
     /// Files a message that was just sent.
@@ -560,7 +600,7 @@ impl<S: Read + Write> Imap<S> {
         }
         // iCloud can't move. It can copy and say which messages it copied, and then remove those
         // from here by number. Without both, or without its word, the messages stay where they are.
-        let refuse = || Error::Refused("iCloud didn’t confirm the archive, so the mail was left alone.".into());
+        let refuse = || Error::Refused("iCloud didn’t confirm the move, so the mail was left alone.".into());
         if !self.can("UIDPLUS")? {
             return Err(refuse());
         }

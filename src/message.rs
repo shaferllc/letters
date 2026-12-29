@@ -20,6 +20,8 @@ pub struct Parsed {
     /// The Message-ID its conversation began with, as far as it says.
     pub root: String,
     pub extra: Extra,
+    /// Its HTML with the pictures it carries put in place, when it has any worth showing.
+    pub html: String,
 }
 
 /// What a message says that only matters once it's open.
@@ -33,6 +35,12 @@ pub struct Extra {
     pub references: Vec<String>,
     pub leave: Option<Leave>,
     pub event: Option<Event>,
+    /// The sites its links go to.
+    pub sites: Vec<String>,
+    /// What the mail service found out about who sent it: checks that failed, such as `dmarc`.
+    pub failed: Vec<String>,
+    /// Whether the mail service itself called it spam, or a bulk service's marks are missing.
+    pub flagged: bool,
 }
 
 /// The ways a mailing list gives to stop its mail.
@@ -67,6 +75,7 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
         attachments: m.attachments().filter_map(|a| a.attachment_name().map(tidy)).collect(),
         bulk: m.list_unsubscribe().is_some() || automatic(&m, &address),
         extra: extra(&m),
+        html: page(&m),
         root: (m.references().and_then(|l| l.first().map(|id| id.to_string())))
             .or_else(|| m.in_reply_to().and_then(|l| l.first().map(|id| id.to_string())))
             .or_else(|| m.message_id().map(Into::into))
@@ -92,8 +101,54 @@ fn extra(m: &mail_parser::Message<'_>) -> Extra {
             &header(m, "List-Unsubscribe").unwrap_or_default(),
             &header(m, "List-Unsubscribe-Post").unwrap_or_default(),
         ),
+        sites: sites(m),
+        failed: failed(m),
+        flagged: header(m, "X-Spam-Flag").is_some_and(|v| v.eq_ignore_ascii_case("yes")),
         event: calendar.and_then(|p| event::read(&p.text().map_or_else(|| String::from_utf8_lossy(&p.decoded()).into_owned(), |t| t.into_owned()))),
     }
+}
+
+/// The message's HTML, with pictures that came inside it written into it.
+fn page(m: &mail_parser::Message<'_>) -> String {
+    const MOST: usize = 3 << 20;
+    let Some(part) = m.html_body().next().filter(|p| p.is_content_type("text", "html")) else {
+        // Some senders put HTML where the plain text should be.
+        let text = m.body_text(0).unwrap_or_default();
+        let start: String = text.trim_start().chars().take(9).collect::<String>().to_lowercase();
+        return if start.starts_with("<!doctype") || start.starts_with("<html") { text.into_owned() } else { String::new() };
+    };
+    let mut html = part.text().map(|t| t.into_owned()).unwrap_or_default();
+    for p in m.parts() {
+        let (Some(id), Some(kind)) = (p.content_id(), p.content_type()) else { continue };
+        let kind = format!("{kind:?}").to_lowercase();
+        let Some(kind) = ["png", "jpeg", "gif", "webp"].into_iter().find(|k| kind.contains(k)) else { continue };
+        let from = format!("cid:{}", id.trim_matches(['<', '>']));
+        if html.contains(&from) && html.len() < MOST {
+            html = html.replace(&from, &format!("data:image/{kind};base64,{}", crate::smtp::base64(&p.decoded())));
+        }
+    }
+    html
+}
+
+/// The sites a message's links go to, once each.
+fn sites(m: &mail_parser::Message<'_>) -> Vec<String> {
+    let text = m.body_html(0).or_else(|| m.body_text(0)).unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for rest in text.split("://").skip(1) {
+        let host: String = rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '.' | '-')).collect();
+        let host = host.to_lowercase();
+        if host.contains('.') && !out.contains(&host) && out.len() < 40 {
+            out.push(host);
+        }
+    }
+    out
+}
+
+/// The checks on the sender that the receiving service says failed. Only its own word counts,
+/// which is the first such header, since a sender can write others below it.
+fn failed(m: &mail_parser::Message<'_>) -> Vec<String> {
+    let said = header(m, "Authentication-Results").unwrap_or_default().to_lowercase();
+    ["dmarc", "spf", "dkim"].into_iter().filter(|c| said.contains(&format!("{c}=fail"))).map(Into::into).collect()
 }
 
 /// A header line's value as it came, with its folds undone.

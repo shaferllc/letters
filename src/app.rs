@@ -16,7 +16,7 @@ use crate::message::Extra;
 use crate::provider::{Kind, domain};
 use crate::rules::Rule;
 use crate::setup::Setup;
-use crate::store::{Change, Edit, Mail, Store};
+use crate::store::{Change, Edit, Logged, Mail, Store};
 use crate::sync::{self, Arrived, Job, Login, News};
 use crate::tidy::RuleForm;
 
@@ -35,6 +35,8 @@ pub enum Shelf {
     #[default]
     Inbox,
     Snoozed,
+    /// What looks like spam and hasn't been called either way.
+    Suspects,
 }
 
 /// What the right side shows.
@@ -49,6 +51,7 @@ pub enum Page {
     Brief,
     Tasks,
     ListForm,
+    Activity,
 }
 
 /// What a notice offers to take back.
@@ -57,6 +60,13 @@ pub enum Undo {
     Nothing,
     Archive,
     Send,
+}
+
+/// A move that can be taken back, and its place in the log.
+pub struct Step {
+    ids: Vec<i64>,
+    change: Change,
+    logged: i64,
 }
 
 pub struct Notice {
@@ -114,6 +124,7 @@ pub struct Letter {
     pub body: String,
     pub attachments: Vec<String>,
     pub extra: Extra,
+    pub has_html: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,7 +179,19 @@ pub struct App {
     pub asleep: HashMap<i64, i64>,
     /// Senders whose mail makes a notification.
     pub watched: Vec<String>,
+    /// Why each suspected message looks like spam.
+    pub suspects: HashMap<i64, String>,
     pub shelf: Shelf,
+    /// Pages drawn for the open conversation, whether each message is shown as one, and which
+    /// have been allowed their pictures.
+    pub webs: HashMap<i64, crate::web::Web>,
+    pub designed: HashMap<i64, bool>,
+    pub with_pictures: HashSet<i64>,
+    /// The link under the pointer, and the message it's in.
+    pub over: Option<(i64, String)>,
+    /// Files asked for that haven't come yet.
+    pub wanted: Vec<(i64, crate::files::Want)>,
+    pub activity: Vec<Logged>,
     pub page: Page,
     /// Whether automatic mail is gathered up under people's.
     pub people_first: bool,
@@ -199,7 +222,7 @@ pub struct App {
     /// What just happened, and when to stop saying so.
     pub notice: Option<Notice>,
     /// The messages each archive took, last one last.
-    undo: Vec<Vec<i64>>,
+    undo: Vec<Step>,
     /// When the snoozed and the waiting were last looked at.
     looked: i64,
     pub menu: Option<PopupMenuRequest>,
@@ -250,7 +273,14 @@ impl App {
             list_form: ListForm::default(),
             asleep: store.asleep().unwrap_or_default(),
             watched: store.watched().unwrap_or_default(),
+            suspects: store.verdicts().unwrap_or_default(),
             shelf: Shelf::Inbox,
+            webs: HashMap::new(),
+            designed: HashMap::new(),
+            with_pictures: HashSet::new(),
+            over: None,
+            wanted: Vec::new(),
+            activity: Vec::new(),
             page: Page::Read,
             people_first: store.setting("people first").as_deref() != Some("off"),
             leaving: false,
@@ -467,6 +497,8 @@ impl App {
                     .together(|s| changes.iter().try_for_each(|e| s.sent(e.id, e.change)))
                     .ok();
             }
+            News::Whole(id, raw) => self.got_files(id, raw),
+            News::Samples(_) => {}
             News::Done => {
                 self.accounts[i].status = Status::Checked(now());
                 if self.apply_rules(&email, &[], now()) > 0 {
@@ -500,12 +532,14 @@ impl App {
                     // An answer to something snoozed wakes it.
                     if was.is_none() {
                         s.set_asleep(a.entry.thread, None)?;
+                        s.set_verdict(id, crate::spam::judge(s, id, &a.parsed).as_deref())?;
                     }
                 }
                 Ok(())
             })
             .ok();
         self.asleep = self.store.asleep().unwrap_or_default();
+        self.suspects = self.store.verdicts().unwrap_or_default();
         let new: Vec<&Arrived> = arrived.iter().filter(|a| !before.contains_key(&a.entry.id)).collect();
         let ids: Vec<i64> = new.iter().map(|a| a.entry.id).collect();
         // Before the rules, which may archive it.
@@ -513,7 +547,7 @@ impl App {
         self.apply_rules(email, &ids, now());
         self.refresh();
         for a in new {
-            let here = self.mail.iter().any(|m| m.id == a.entry.id);
+            let here = self.mail.iter().any(|m| m.id == a.entry.id && !self.is_aside(m, now()));
             if here && !a.entry.seen && a.received > now() - FRESH && self.watched.contains(&a.parsed.address) {
                 notify(a);
             }
@@ -564,8 +598,8 @@ impl App {
         let mut out = (HashSet::new(), HashSet::new());
         for e in self.store.waiting(account).unwrap_or_default() {
             match e.change {
-                Change::Archive | Change::Unarchive => out.0.insert(e.id),
-                Change::Read | Change::Unread => out.1.insert(e.id),
+                c if c.moves() => out.0.insert(e.id),
+                _ => out.1.insert(e.id),
             };
         }
         out
@@ -579,10 +613,12 @@ impl App {
         let done = self.store.together(|s| {
             for id in ids {
                 match change {
-                    Change::Archive => s.set_inbox(*id, false)?,
-                    Change::Unarchive => s.set_inbox(*id, true)?,
                     Change::Read => s.set_seen(*id, true)?,
                     Change::Unread => s.set_seen(*id, false)?,
+                    to => {
+                        s.set_inbox(*id, to.to_inbox())?;
+                        s.set_gone(*id, matches!(to, Change::Trash | Change::Junk))?;
+                    }
                 }
                 s.wait(*id, change)?;
             }
@@ -613,9 +649,11 @@ impl App {
         self.notice = Some(Notice { text: what.into(), undo, until: None });
     }
 
-    /// Adds a step that can be undone.
-    pub fn remember(&mut self, ids: Vec<i64>) {
-        self.undo.push(ids);
+    /// Moves messages, notes who did it, and lets it be undone.
+    pub fn put(&mut self, ids: Vec<i64>, change: Change, who: &str) {
+        self.change(&ids, change);
+        let logged = self.store.log(now(), who, change, &ids).unwrap_or_default();
+        self.undo.push(Step { ids, change, logged });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
@@ -638,7 +676,7 @@ impl App {
     fn correspondents(&self, only: Option<&String>) -> Vec<Correspondent> {
         let mut senders: HashMap<&str, (usize, &str)> = HashMap::new();
         let now = now();
-        for m in (self.mail.iter()).filter(|m| only.is_none_or(|o| *o == m.account) && !self.is_asleep(m.thread, now)) {
+        for m in (self.mail.iter()).filter(|m| only.is_none_or(|o| *o == m.account) && !self.is_aside(m, now)) {
             // The newest message gives the name.
             senders.entry(&m.address).or_insert((0, &m.name)).0 += 1;
         }
@@ -664,7 +702,16 @@ impl App {
     /// How many messages are in the inbox and not snoozed, in one account or all.
     pub fn count(&self, account: Option<&str>) -> usize {
         let now = now();
-        (self.mail.iter()).filter(|m| account.is_none_or(|a| m.account == a) && !self.is_asleep(m.thread, now)).count()
+        (self.mail.iter()).filter(|m| account.is_none_or(|a| m.account == a) && !self.is_aside(m, now)).count()
+    }
+
+    /// Whether a message is kept out of the inbox's list, snoozed or suspected.
+    pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
+        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id)
+    }
+
+    pub fn suspected(&self) -> usize {
+        self.mail.iter().filter(|m| self.suspects.contains_key(&m.id)).count()
     }
 
     pub fn snoozed(&self) -> usize {
@@ -694,7 +741,14 @@ impl App {
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
             .filter(|m| found.as_ref().is_none_or(|f| f.contains(&m.id)))
             // A search finds what's snoozed too.
-            .filter(|m| found.is_some() || self.is_asleep(m.thread, now) == (self.shelf == Shelf::Snoozed))
+            .filter(|m| {
+                found.is_some()
+                    || match self.shelf {
+                        Shelf::Inbox => !self.is_aside(m, now),
+                        Shelf::Snoozed => self.is_asleep(m.thread, now),
+                        Shelf::Suspects => self.suspects.contains_key(&m.id),
+                    }
+            })
             .map(|m| m.thread)
             .collect();
         let mut rows: Vec<Row> = Vec::new();
@@ -779,11 +833,14 @@ impl App {
             .filter_map(|id| {
                 let mail = self.pool().iter().find(|m| m.id == id)?.clone();
                 let (body, attachments) = self.store.body(id).ok()??;
-                Some(Letter { mail, body, attachments, extra: self.store.extra(id) })
+                Some(Letter { mail, body, attachments, extra: self.store.extra(id), has_html: self.store.html(id).is_some() })
             })
             .collect();
         letters.reverse();
+        self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
+        self.over = None;
         self.letters = letters;
+        self.draw_pages();
     }
 
     pub fn show(&mut self, thread: i64, tx: &mut Tx) {
@@ -832,6 +889,8 @@ impl App {
     }
 
     pub fn close_reader(&mut self) {
+        self.webs.clear();
+        self.over = None;
         self.open = None;
         self.letters.clear();
     }
@@ -876,34 +935,51 @@ impl App {
 
     /// Takes conversations out of the inbox. They stay in the archive.
     pub fn archive(&mut self, threads: &[i64], tx: &mut Tx) {
+        self.go(threads, Change::Archive, tx);
+    }
+
+    /// Moves conversations out: to the archive, the trash or the spam folder.
+    pub fn go(&mut self, threads: &[i64], change: Change, tx: &mut Tx) {
         let threads: HashSet<i64> = threads.iter().copied().collect();
-        let ids: Vec<i64> =
-            self.mail.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
+        // Only what's in the inbox can be archived. What a search found can go to the trash too.
+        let from = if change == Change::Trash { self.pool() } else { &self.mail };
+        let ids: Vec<i64> = from.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
         if ids.is_empty() {
             return;
         }
         // Reading goes on with the conversation after the one that went.
         let going: Vec<i64> = threads.iter().copied().collect();
         let next = self.open.filter(|t| threads.contains(t)).and_then(|_| self.after(&going));
-        self.change(&ids, Change::Archive);
-        self.remember(ids);
+        self.put(ids, change, "You");
         for t in &threads {
             self.store.set_asleep(*t, None).ok();
         }
         self.asleep = self.store.asleep().unwrap_or_default();
         self.refresh();
-        self.say_with(&format!("Archived {}", plural(threads.len(), "conversation")), Undo::Archive);
+        let n = plural(threads.len(), "conversation");
+        let what = match change {
+            Change::Trash => format!("Moved {n} to the trash"),
+            Change::Junk => format!("Moved {n} to spam"),
+            _ => format!("Archived {n}"),
+        };
+        self.say_with(&what, Undo::Archive);
         if let Some(next) = next {
             self.show(next, tx);
         }
+    }
+
+    /// Moves what's picked, or the open conversation, to the trash.
+    pub fn delete(&mut self, tx: &mut Tx) {
+        let threads = self.meant();
+        self.unpick();
+        self.go(&threads, Change::Trash, tx);
     }
 
     /// Archives single messages for an agent, as one step to undo. Returns how many there were.
     pub fn archive_messages(&mut self, ids: &[i64]) -> usize {
         let ids: Vec<i64> = self.mail.iter().map(|m| m.id).filter(|id| ids.contains(id)).collect();
         if !ids.is_empty() {
-            self.change(&ids, Change::Archive);
-            self.remember(ids.clone());
+            self.put(ids.clone(), Change::Archive, "An agent");
             self.refresh();
             self.say_with(&format!("An agent archived {}", plural(ids.len(), "message")), Undo::Archive);
         }
@@ -928,9 +1004,9 @@ impl App {
         if self.unsend(tx) {
             return;
         }
-        let Some(ids) = self.undo.pop() else { return };
-        self.store.spare(&ids).ok();
-        self.change(&ids, Change::Unarchive);
+        let Some(step) = self.undo.pop() else { return };
+        self.reverse(&step.ids, step.change, step.logged);
+        let ids = step.ids;
         self.refresh();
         self.notice = None;
         let back: HashSet<i64> = ids.iter().copied().collect();
@@ -939,6 +1015,26 @@ impl App {
         if let Some(t) = thread.filter(|t| ids.len() == 1 && self.rows.iter().any(|r| r.thread == *t)) {
             self.show(t, tx);
         }
+    }
+
+    /// Takes a move back, and what it taught the spam filter.
+    fn reverse(&mut self, ids: &[i64], change: Change, logged: i64) {
+        self.store.spare(ids).ok();
+        self.change(ids, change.back());
+        self.store.set_undone(logged).ok();
+        if change == Change::Junk {
+            self.learn(ids, true, -1);
+        }
+    }
+
+    /// Takes back one line of the activity.
+    pub fn undo_logged(&mut self, n: i64) {
+        let Some(l) = self.activity.iter().find(|l| l.n == n && !l.undone).cloned() else { return };
+        self.undo.retain(|s| s.logged != n);
+        self.reverse(&l.ids, l.change, n);
+        self.activity = self.store.logged().unwrap_or_default();
+        self.refresh();
+        self.say(&format!("{} back in the inbox", plural(l.ids.len(), "message")));
     }
 
     /// Puts messages back in the inbox.
@@ -1030,6 +1126,22 @@ impl App {
             "new-rule" => self.edit_rule(Rule::default(), tx),
             "new-list" => self.edit_list(List::default(), tx),
             "brief" => self.turn_to(Page::Brief, tx),
+            "activity" => {
+                self.turn_to(Page::Activity, tx);
+                self.activity = self.store.logged().unwrap_or_default();
+            }
+            "delete" => self.delete(tx),
+            "suspects" => self.shelve(Shelf::Suspects, tx),
+            "spam" => {
+                let threads = self.meant();
+                self.report_spam(&threads, tx);
+            }
+            "not-spam" => {
+                let threads = self.meant();
+                self.not_spam(&threads);
+            }
+            "forward" => self.forward(tx),
+            "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
             "people" => {
@@ -1069,13 +1181,15 @@ impl App {
             Key::Escape if !self.picked.is_empty() => self.unpick(),
             Key::Command(c) if *c == 'z' => self.undo(tx),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
-            Key::Backspace | Key::Delete => self.archive_open(tx),
+            Key::Backspace | Key::Delete => self.delete(tx),
             Key::Text(t) => match t.as_str() {
                 "j" => self.step(1, tx),
                 "k" => self.step(-1, tx),
                 "e" => self.archive_open(tx),
                 "z" => self.undo(tx),
                 "u" => self.mark_unread(),
+                "#" => self.delete(tx),
+                "f" => self.forward(tx),
                 "r" => self.reply(false, tx),
                 "a" => self.reply(true, tx),
                 "c" => self.write_new(tx),

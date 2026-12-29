@@ -67,7 +67,7 @@ impl App {
         let spared = self.store.spared().unwrap_or_default();
         let inbox = self.store.inbox().unwrap_or_default();
         let mut out = Vec::new();
-        for m in inbox.iter().filter(|m| m.account == account && !spared.contains(&m.id)) {
+        for m in inbox.iter().filter(|m| m.account == account && !spared.contains(&m.id) && !self.suspects.contains_key(&m.id)) {
             let new = came.contains(&m.id);
             let mut text: Option<String> = None;
             let hit = rules.iter().any(|r| {
@@ -89,8 +89,12 @@ impl App {
                 out.push(m.id);
             }
         }
-        self.change(&out, Change::Archive);
-        out.len()
+        let n = out.len();
+        if n > 0 {
+            self.change(&out, Change::Archive);
+            self.store.log(now, "A rule", Change::Archive, &out).ok();
+        }
+        n
     }
 
     pub fn is_ruled(&self, account: &str, address: &str) -> bool {
@@ -182,9 +186,8 @@ impl App {
         if takes.is_empty() {
             return self.say("Rule saved");
         }
-        self.change(&takes, Change::Archive);
         let n = takes.len();
-        self.remember(takes);
+        self.put(takes, Change::Archive, "A new rule");
         self.refresh();
         self.say_with(&format!("Rule saved. Archived {}", plural(n, "message")), Undo::Archive);
     }

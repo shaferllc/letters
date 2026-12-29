@@ -87,7 +87,8 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let Some(w) = &app.writing else { return el().grow(1.0) };
     let id = w.draft.id;
     let bar = row()
-        .child(heading(t, if w.draft.answers.is_empty() { "New Message" } else { "Reply" }).grow(1.0))
+        .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New Message" } else { "Reply" }).grow(1.0))
+        .child(button(t, "attach", "Attach", false).on_press(go("attach")))
         .child(button(t, "discard", "Throw Away", false).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Save for Later", false).on_press(go("stop-writing")))
         .child(button(t, "send", "Send", true).help("Send (⌘Return)").on_press(go("send")));
@@ -159,6 +160,14 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             field(t, "from-name", "Your name", "Your name", &w.name, |s| &mut writing(s).name, "subject"),
         ]))
         .child(line("Subject", vec![field(t, "subject", "Subject", "", &w.subject, |s| &mut writing(s).subject, "body")]))
+        .children((!w.files.is_empty()).then(|| {
+            row().w_full().gap(8.0).pt(12.0).wrap().children(w.files.iter().enumerate().map(|(i, f)| {
+                row().h(28.0).pl(10.0).pr(4.0).gap(6.0).items_center().radius(6.0).fill(t.field)
+                    .child(icon(&icons::CLIP, 14.0).color(t.soft))
+                    .child(text(crate::files::shown(f)).font(font(12.0, 500.0)).color(t.text).truncate())
+                    .child(small_close(t, &format!("detach-{i}"), "Take this file off").size(20.0, 20.0).on_press(move |s: &mut App| s.detach(i)))
+            }))
+        }))
         .children(w.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
         }))
@@ -599,5 +608,59 @@ pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(f.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
         }));
+    page(t, kit, hair, bar, body)
+}
+
+// Activity
+
+pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    use crate::store::Change;
+    let bar = row().child(heading(t, "Activity"));
+    let mut body = col().gap(8.0);
+    if app.activity.is_empty() {
+        body = body.child(soft(t, "Everything that gets archived, deleted or marked as spam is listed here, whoever did it, so any of it can be undone."));
+    }
+    for l in &app.activity {
+        let n = l.n;
+        let some = app.store.some(&l.ids[..l.ids.len().min(40)]).unwrap_or_default();
+        let mut names: Vec<&str> = Vec::new();
+        for m in &some {
+            if !names.contains(&m.name.as_str()) {
+                names.push(&m.name);
+            }
+        }
+        let who = match names.as_slice() {
+            [] => "mail that’s no longer kept here".into(),
+            [one] if some.len() == 1 => format!("“{}” from {one}", some[0].subject),
+            [one] => format!("{} from {one}", crate::app::plural(l.ids.len(), "message")),
+            [a, b] => format!("{} from {a} and {b}", crate::app::plural(l.ids.len(), "message")),
+            [a, b, rest @ ..] => format!("{} from {a}, {b} and {} more", crate::app::plural(l.ids.len(), "message"), rest.len()),
+        };
+        let did = match l.change {
+            Change::Trash => "deleted",
+            Change::Junk => "marked as spam",
+            _ => "archived",
+        };
+        let mut line = row()
+            .key(format!("log-{n}"))
+            .w_full()
+            .px(14.0)
+            .py(10.0)
+            .gap(12.0)
+            .items_center()
+            .radius(8.0)
+            .fill(t.field)
+            .child(
+                col().grow(1.0).min_w(0.0).gap(2.0)
+                    .child(words(t, format!("{} {did} {who}", l.who), 13.0, 500.0))
+                    .child(text(moment(l.at)).font(font(12.0, 400.0)).color(t.soft)),
+            );
+        line = if l.undone {
+            line.child(text("Undone").font(font(12.5, 500.0)).color(t.soft))
+        } else {
+            line.child(button(t, &format!("undo-{n}"), "Undo", false).on_press(move |s: &mut App| s.undo_logged(n)))
+        };
+        body = body.child(line);
+    }
     page(t, kit, hair, bar, body)
 }

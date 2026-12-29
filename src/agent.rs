@@ -183,7 +183,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
                 let none = "There’s no message with that id.";
                 let mail = app.store.get(id).map_err(failed)?.ok_or(none)?;
                 let (text, attachments) = app.store.body(id).map_err(failed)?.ok_or(none)?;
-                let letter = Letter { mail, body: text, attachments, extra: app.store.extra(id) };
+                let letter = Letter { mail, body: text, attachments, extra: app.store.extra(id), has_html: false };
                 app.answer(&letter, args["reply_all"].as_bool().unwrap_or(false), &body)
             } else {
                 let to = args["to"].as_str().unwrap_or_default();

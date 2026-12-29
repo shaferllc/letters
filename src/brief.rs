@@ -115,7 +115,7 @@ pub fn read(said: &str) -> Result<Brief, String> {
 impl App {
     /// What Claude is shown: recent mail from people with some of its text, and the rest by sender.
     pub fn brief_mail(&self, now: i64) -> String {
-        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_asleep(m.thread, now));
+        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now));
         let people: Vec<Value> = new()
             .filter(|m| !m.bulk && !self.is_mine(&m.account, &m.address))
             .take(MOST)

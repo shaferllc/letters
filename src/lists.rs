@@ -113,7 +113,7 @@ impl App {
         let on = self.store.listed().unwrap_or_default();
         let mail = self.store.inbox().unwrap_or_default();
         for l in &self.lists {
-            for m in mail.iter().filter(|m| l.takes(&m.address, &m.subject) && !on.contains(&(l.n, m.id))) {
+            for m in mail.iter().filter(|m| l.takes(&m.address, &m.subject) && !on.contains(&(l.n, m.id)) && !self.suspects.contains_key(&m.id)) {
                 self.store.put_on_list(l.n, m.id).ok();
             }
         }
@@ -200,7 +200,11 @@ impl App {
             self.store.spare(ids).ok();
             ids.iter().copied().filter(|id| self.mail.iter().all(|m| m.id != *id)).collect()
         };
-        self.change(&here, if done { Change::Archive } else { Change::Unarchive });
+        if done && !here.is_empty() {
+            self.put(here, Change::Archive, "A checklist");
+        } else {
+            self.change(&here, Change::Unarchive);
+        }
         self.refresh();
         self.count_lists();
     }

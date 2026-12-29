@@ -36,32 +36,45 @@ pub struct Mail {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Change {
     Archive,
+    /// Back to the inbox, from wherever it is.
     Unarchive,
     Read,
     Unread,
+    Trash,
+    Untrash,
+    Junk,
+    Unjunk,
 }
 
 impl Change {
+    const ALL: [Self; 8] = [
+        Self::Archive, Self::Unarchive, Self::Read, Self::Unread, Self::Trash, Self::Untrash, Self::Junk, Self::Unjunk,
+    ];
+
     fn code(self) -> i64 {
-        match self {
-            Self::Archive => 0,
-            Self::Unarchive => 1,
-            Self::Read => 2,
-            Self::Unread => 3,
-        }
+        Self::ALL.iter().position(|c| *c == self).unwrap_or_default() as i64
     }
 
     fn from_code(n: i64) -> Option<Self> {
-        [Self::Archive, Self::Unarchive, Self::Read, Self::Unread].into_iter().find(|c| c.code() == n)
+        Self::ALL.get(usize::try_from(n).ok()?).copied()
     }
 
-    /// The change that this one replaces when both wait.
-    fn opposite(self) -> Self {
+    /// Whether it's about where a message is, and not whether it's read.
+    pub fn moves(self) -> bool {
+        !matches!(self, Self::Read | Self::Unread)
+    }
+
+    /// Whether it leaves the message in the inbox.
+    pub fn to_inbox(self) -> bool {
+        matches!(self, Self::Unarchive | Self::Untrash | Self::Unjunk)
+    }
+
+    /// The change that takes a move back.
+    pub fn back(self) -> Self {
         match self {
-            Self::Archive => Self::Unarchive,
-            Self::Unarchive => Self::Archive,
-            Self::Read => Self::Unread,
-            Self::Unread => Self::Read,
+            Self::Trash => Self::Untrash,
+            Self::Junk => Self::Unjunk,
+            _ => Self::Unarchive,
         }
     }
 }
@@ -75,7 +88,18 @@ pub struct Edit {
 }
 
 /// Goes up when messages are read differently.
-const READER: &str = "2";
+const READER: &str = "3";
+
+/// A move someone or something made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Logged {
+    pub n: i64,
+    pub at: i64,
+    pub who: String,
+    pub change: Change,
+    pub ids: Vec<i64>,
+    pub undone: bool,
+}
 
 pub struct Store {
     db: Connection,
@@ -98,6 +122,12 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS draft (id INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER, changed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS list (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS item (list INTEGER NOT NULL, id INTEGER NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (list, id));
+    CREATE TABLE IF NOT EXISTS gone (id INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS html (id INTEGER PRIMARY KEY, html TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS log (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, change INTEGER NOT NULL, ids TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS verdict (id INTEGER PRIMARY KEY, why TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS trusted (address TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS token (word TEXT PRIMARY KEY, spam INTEGER NOT NULL, ham INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -256,6 +286,10 @@ impl Store {
                 snippet(&m.body), received, e.seen, m.bulk, inbox, m.body,
                 m.attachments.join("\n"), json(&m.extra)
             ])?;
+        self.db.execute("DELETE FROM gone WHERE id = ?", [e.id])?;
+        if !m.html.is_empty() {
+            self.db.prepare_cached("INSERT OR REPLACE INTO html VALUES (?, ?)")?.execute(params![e.id, m.html])?;
+        }
         Ok(())
     }
 
@@ -271,7 +305,7 @@ impl Store {
 
     /// The messages whose sender, subject or text has every word in `query`.
     pub fn search(&self, query: &str, everywhere: bool) -> Result<Vec<i64>> {
-        let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "1" } else { "inbox" });
+        let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
         let words: Vec<String> = (query.split_whitespace())
             .map(|w| {
                 sql += " AND (name || ' ' || address || ' ' || subject || ' ' || body) LIKE ? ESCAPE '\\'";
@@ -298,6 +332,89 @@ impl Store {
             .collect()
     }
 
+    /// Notes that a message is in the trash or junk, or no longer is.
+    pub fn set_gone(&self, id: i64, gone: bool) -> Result<()> {
+        let sql = if gone { "INSERT OR IGNORE INTO gone VALUES (?)" } else { "DELETE FROM gone WHERE id = ?" };
+        self.db.prepare_cached(sql)?.execute([id])?;
+        Ok(())
+    }
+
+    pub fn html(&self, id: i64) -> Option<String> {
+        self.db.query_row("SELECT html FROM html WHERE id = ?", [id], |r| r.get(0)).optional().ok()?
+    }
+
+    /// Notes who moved what. Returns its number.
+    pub fn log(&self, at: i64, who: &str, change: Change, ids: &[i64]) -> Result<i64> {
+        self.db.execute("INSERT INTO log (at, who, change, ids) VALUES (?, ?, ?, ?)", params![at, who, change.code(), json(&ids)])?;
+        // Half a year is plenty to look back on.
+        self.db.execute("DELETE FROM log WHERE at < ?", [at - 183 * 86_400])?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub fn logged(&self) -> Result<Vec<Logged>> {
+        let all: Vec<(i64, i64, String, i64, String, bool)> =
+            (self.db.prepare("SELECT n, at, who, change, ids, undone FROM log ORDER BY n DESC LIMIT 200")?)
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+                .collect::<Result<_>>()?;
+        Ok((all.into_iter())
+            .filter_map(|(n, at, who, c, ids, undone)| {
+                Some(Logged { n, at, who, change: Change::from_code(c)?, ids: serde_json::from_str(&ids).ok()?, undone })
+            })
+            .collect())
+    }
+
+    pub fn set_undone(&self, n: i64) -> Result<()> {
+        self.db.execute("UPDATE log SET undone = 1 WHERE n = ?", [n])?;
+        Ok(())
+    }
+
+    /// Why each message is thought to be spam.
+    pub fn verdicts(&self) -> Result<HashMap<i64, String>> {
+        (self.db.prepare("SELECT id, why FROM verdict")?).query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_verdict(&self, id: i64, why: Option<&str>) -> Result<()> {
+        match why {
+            Some(why) => self.db.execute("INSERT OR REPLACE INTO verdict VALUES (?, ?)", params![id, why])?,
+            None => self.db.execute("DELETE FROM verdict WHERE id = ?", [id])?,
+        };
+        Ok(())
+    }
+
+    /// Whether a sender's mail is never spam: they were said not to be, or have been written to.
+    pub fn is_trusted(&self, address: &str) -> bool {
+        self.db.query_row("SELECT 1 FROM trusted WHERE address = ?", [address], |_| Ok(())).is_ok()
+    }
+
+    pub fn trust(&self, address: &str, on: bool) -> Result<()> {
+        let sql = if on { "INSERT OR IGNORE INTO trusted VALUES (?)" } else { "DELETE FROM trusted WHERE address = ?" };
+        self.db.execute(sql, [address])?;
+        Ok(())
+    }
+
+    /// How many messages kept here a sender has sent before one.
+    pub fn sent_before(&self, address: &str, id: i64) -> i64 {
+        let sql = "SELECT count(*) FROM mail WHERE address = ? AND id != ? AND id NOT IN (SELECT id FROM gone)";
+        self.db.query_row(sql, params![address, id], |r| r.get(0)).unwrap_or(0)
+    }
+
+    /// Counts words as seen in spam or in wanted mail. `by` is -1 to take that back.
+    pub fn learn(&self, words: &[String], spam: bool, by: i64) -> Result<()> {
+        let (s, h) = if spam { (by, 0) } else { (0, by) };
+        for w in words {
+            self.db
+                .prepare_cached("INSERT INTO token VALUES (?1, max(?2, 0), max(?3, 0)) ON CONFLICT (word) DO UPDATE SET spam = max(spam + ?2, 0), ham = max(ham + ?3, 0)")?
+                .execute(params![w, s, h])?;
+        }
+        Ok(())
+    }
+
+    /// How often a word was in spam and in wanted mail.
+    pub fn seen(&self, word: &str) -> (i64, i64) {
+        let row = self.db.prepare_cached("SELECT spam, ham FROM token WHERE word = ?");
+        row.and_then(|mut q| q.query_row([word], |r| Ok((r.get(0)?, r.get(1)?)))).unwrap_or((0, 0))
+    }
+
     pub fn set_inbox(&self, id: i64, inbox: bool) -> Result<()> {
         self.db.prepare_cached("UPDATE mail SET inbox = ? WHERE id = ?")?.execute(params![inbox, id])?;
         Ok(())
@@ -308,11 +425,11 @@ impl Store {
         Ok(())
     }
 
-    /// Notes a change to send. One that undoes a change still waiting takes its place.
+    /// Notes a change to send. It takes the place of one of the same kind still waiting.
     pub fn wait(&self, id: i64, change: Change) -> Result<()> {
         self.db
-            .prepare_cached("DELETE FROM waiting WHERE id = ? AND change IN (?, ?)")?
-            .execute(params![id, change.code(), change.opposite().code()])?;
+            .prepare_cached("DELETE FROM waiting WHERE id = ?1 AND (change IN (2, 3)) = ?2")?
+            .execute(params![id, !change.moves()])?;
         self.db
             .prepare_cached("INSERT INTO waiting (id, change) VALUES (?, ?)")?
             .execute(params![id, change.code()])?;
@@ -396,7 +513,7 @@ impl Store {
 
     /// The id, sender and subject of each message kept here that's out of the inbox.
     pub fn archived(&self) -> Result<Vec<(i64, String, String)>> {
-        (self.db.prepare("SELECT id, address, subject FROM mail WHERE NOT inbox")?)
+        (self.db.prepare("SELECT id, address, subject FROM mail WHERE NOT inbox AND id NOT IN (SELECT id FROM gone)")?)
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect()
     }
@@ -562,6 +679,8 @@ impl Store {
         self.together(|s| {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM mail WHERE account = ?",
                 "DELETE FROM rule WHERE json_extract(what, '$.account') = ?",

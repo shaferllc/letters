@@ -17,7 +17,7 @@ use crate::rules::Rule;
 use crate::imap::Imap;
 use crate::provider::{self, Kind};
 use crate::setup::Step;
-use crate::store::Store;
+use crate::store::{Change, Store};
 use crate::sync::{self, Job, News};
 
 /// What Gmail holds: every message, and which are in the inbox under what UID.
@@ -25,6 +25,9 @@ use crate::sync::{self, Job, News};
 struct Gmail {
     all: BTreeMap<i64, (String, bool)>,
     inbox: BTreeMap<u32, i64>,
+    /// What's in the trash and in spam, which All Mail doesn't have.
+    trash: BTreeSet<i64>,
+    spam: BTreeSet<i64>,
     next: u32,
     /// Each command that changed something.
     log: Vec<String>,
@@ -211,6 +214,8 @@ impl Server for Gmail {
             ["LIST", ..] => {
                 out.push(b"* LIST (\\HasNoChildren) \"/\" \"INBOX\"".to_vec());
                 out.push(b"* LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/Alle Nachrichten\"".to_vec());
+                out.push(b"* LIST (\\HasNoChildren \\Trash) \"/\" \"[Gmail]/Papierkorb\"".to_vec());
+                out.push(b"* LIST (\\HasNoChildren \\Junk) \"/\" \"[Gmail]/Spam\"".to_vec());
             }
             ["SELECT", ..] => {
                 *folder = line["SELECT ".len()..].trim_matches('"').into();
@@ -231,6 +236,12 @@ impl Server for Gmail {
                 let all = self.all.iter().filter(|(_, (raw, _))| raw.to_lowercase().contains(&word));
                 let found: Vec<String> = all.map(|(id, _)| (*id as u32 + ALL).to_string()).collect();
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["UID", "FETCH", uid, "(UID", "BODY.PEEK[])"] => {
+                let uid: u32 = uid.parse().unwrap();
+                let id = if folder == "INBOX" { self.inbox[&uid] } else { i64::from(uid - ALL) };
+                let raw = &self.all[&id].0;
+                out.push([format!("* 1 FETCH (UID {uid} BODY[] {{{}}}\r\n{raw}", raw.len()).as_bytes(), b")"].concat());
             }
             ["UID", "FETCH", set, "(UID", "FLAGS", ..] => {
                 for uid in uids(set) {
@@ -255,11 +266,22 @@ impl Server for Gmail {
                 }
             }
             ["UID", "MOVE", set, ..] => {
-                assert_eq!(folder, "INBOX");
-                assert!(line.ends_with("\"[Gmail]/Alle Nachrichten\""), "moved somewhere odd: {line}");
                 self.log.push(line.into());
+                let to = line.rsplit('"').nth(1).unwrap();
                 for uid in uids(set) {
-                    self.inbox.remove(&uid);
+                    let id = if folder == "INBOX" { self.inbox.remove(&uid).unwrap() } else { i64::from(uid - ALL) };
+                    self.inbox.retain(|_, i| *i != id);
+                    self.trash.remove(&id);
+                    self.spam.remove(&id);
+                    match to {
+                        "[Gmail]/Papierkorb" => drop(self.trash.insert(id)),
+                        "[Gmail]/Spam" => drop(self.spam.insert(id)),
+                        "INBOX" => {
+                            self.next += 1;
+                            self.inbox.insert(self.next, id);
+                        }
+                        to => assert_eq!(to, "[Gmail]/Alle Nachrichten"),
+                    }
                 }
             }
             ["UID", "COPY", set, "\"INBOX\""] => {
@@ -272,7 +294,12 @@ impl Server for Gmail {
             }
             ["UID", "SEARCH", "X-GM-MSGID", id] => {
                 let id: i64 = id.parse().unwrap();
-                let found = if self.all.contains_key(&id) { format!(" {}", id as u32 + ALL) } else { String::new() };
+                let there = match folder.as_str() {
+                    "[Gmail]/Papierkorb" => self.trash.contains(&id),
+                    "[Gmail]/Spam" => self.spam.contains(&id),
+                    _ => self.all.contains_key(&id) && !self.trash.contains(&id) && !self.spam.contains(&id),
+                };
+                let found = if there { format!(" {}", id as u32 + ALL) } else { String::new() };
                 out.push(format!("* SEARCH{found}").into_bytes());
             }
             ["UID", "STORE", set, sign, "(\\Seen)"] => {
@@ -1143,4 +1170,128 @@ fn a_new_checklist_can_take_in_archived_mail() {
     w.click("add-older");
     assert_eq!(w.rt.state.left_on(1), 4);
     assert!(w.rt.find("add-older").is_none());
+}
+
+#[test]
+fn delete_moves_to_the_trash_and_can_be_undone() {
+    let (g, c) = (gmail(), cloud());
+    c.lock().unwrap().folders.insert("Deleted Messages".into(), BTreeMap::new());
+    let mut w = with_cloud(&c);
+    w.sync_cloud(&c);
+    w.sync(&g, PASSWORD);
+    w.with(|s, tx| s.show(id(1), tx));
+    w.rt.key(KeyEvent::from(Key::Backspace));
+    w.frames(2);
+    let statement = w.rt.state.rows.iter().find(|r| r.subject == "Statement").unwrap().thread;
+    w.with(|s, tx| s.go(&[statement], Change::Trash, tx));
+    w.sync(&g, PASSWORD);
+    w.sync_cloud(&c);
+    assert_eq!(g.lock().unwrap().trash, [1].into());
+    assert_eq!(g.lock().unwrap().in_inbox(), [2, 3].into());
+    assert_eq!(c.lock().unwrap().subjects("Deleted Messages"), ["Statement"]);
+    assert!(!w.subjects().contains(&"Plans"));
+    assert!(w.rt.state.store.search("noon", true).unwrap().is_empty(), "a search doesn't find what's deleted");
+    w.keys("z");
+    w.keys("z");
+    w.sync(&g, PASSWORD);
+    w.sync_cloud(&c);
+    assert!(g.lock().unwrap().trash.is_empty());
+    assert_eq!(g.lock().unwrap().in_inbox(), [1, 2, 3].into());
+    assert!(c.lock().unwrap().subjects("Deleted Messages").is_empty());
+    assert!(c.lock().unwrap().subjects("INBOX").contains(&"Statement"));
+
+    // Archived mail goes to the trash from the archive.
+    w.with(|s, tx| s.archive(&[id(2)], tx));
+    w.sync(&g, PASSWORD);
+    w.with(|s, _| {
+        s.search = rune::TextEdit::new("sale");
+        s.search_everywhere();
+    });
+    w.with(|s, tx| s.show(id(2), tx));
+    w.click("delete");
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().trash, [2].into());
+    // One archived and then deleted before it's sent only goes to the trash.
+    w.with(|s, tx| {
+        s.search.clear();
+        s.list();
+        s.archive(&[id(3)], tx);
+        s.put(vec![id(3)], Change::Trash, "You");
+    });
+    assert_eq!(w.rt.state.unsent(demo::GMAIL), 1);
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().trash, [2, 3].into());
+}
+
+#[test]
+fn suspected_spam_waits_in_a_place_of_its_own() {
+    let g = gmail();
+    g.lock().unwrap().deliver(7, "PayPal Support <x8841@gmail.com>", "Final warning", "Verify your account now");
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.subjects().len(), 3);
+    assert!(g.lock().unwrap().in_inbox().contains(&7), "nothing moved on the server");
+    w.click("suspects");
+    assert_eq!(w.subjects(), ["Final warning"]);
+    w.with(|s, tx| s.show(id(7), tx));
+    w.click("spam");
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().spam, [7].into());
+    assert_eq!(w.rt.state.store.seen("all mail"), (1, 0));
+    w.keys("z");
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().spam.is_empty() && g.lock().unwrap().in_inbox().contains(&7));
+    assert_eq!(w.rt.state.store.seen("all mail"), (0, 0), "and it forgets what it learned");
+    g.lock().unwrap().deliver(8, "PayPal Support <x8841@gmail.com>", "Final warning", "Verify your account now");
+    w.sync(&g, PASSWORD);
+    w.with(|s, tx| s.command("suspects", tx));
+    w.with(|s, tx| s.show(id(8), tx));
+    w.click("not-spam");
+    w.with(|s, tx| s.command("inbox", tx));
+    assert!(w.rt.state.mail.iter().any(|m| m.id == id(8)) && w.rt.state.suspects.is_empty());
+    assert!(w.rt.state.store.is_trusted("x8841@gmail.com"));
+}
+
+#[test]
+fn activity_lists_every_move_and_undoes_any_of_them() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.archive(&[1003], tx));
+    w.with(|s, tx| s.go(&[1005], Change::Trash, tx));
+    w.with(|s, tx| crate::agent::call(s, "archive", &json!({"ids": ["11"]}), tx)).unwrap();
+    w.with(|s, tx| s.command("activity", tx));
+    let all: Vec<(String, Change)> = w.rt.state.activity.iter().map(|l| (l.who.clone(), l.change)).collect();
+    assert_eq!(all, [("An agent".into(), Change::Archive), ("You".into(), Change::Trash), ("You".into(), Change::Archive)]);
+    w.click("undo-1");
+    assert!(w.rt.state.mail.iter().any(|m| m.id == 3) && w.rt.state.activity[2].undone);
+    assert_eq!(w.rt.state.mail.len(), 11);
+    w.keys("zz");
+    assert_eq!(w.rt.state.mail.len(), 13, "Z takes back the other two and not that one again");
+}
+
+#[test]
+fn a_forwarded_message_waits_for_its_files() {
+    let g = gmail();
+    let raw = "From: Priya <priya@a.test>\r\nTo: tom@example.test\r\nSubject: Plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee it\r\n--b\r\nContent-Type: text/csv; name=a.csv\r\nContent-Disposition: attachment; filename=a.csv\r\n\r\n1,2\r\n--b--\r\n";
+    g.lock().unwrap().all.get_mut(&1).unwrap().0 = raw.into();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    w.with(|s, tx| s.show(id(1), tx));
+    assert_eq!(w.rt.state.letters[0].attachments, ["a.csv"]);
+    w.keys("f");
+    w.with(|s, _| s.writing.as_mut().unwrap().to = rune::TextEdit::new("dana@a.test"));
+    w.click("send");
+    assert!(w.rt.state.outbox.is_empty(), "not before the files are here");
+    w.jobs = vec![Job::Whole(id(1), "1".into())];
+    w.sync(&g, PASSWORD);
+    let files = w.rt.state.writing.as_ref().unwrap().files.clone();
+    assert_eq!(std::fs::read(&files[0]).unwrap(), b"1,2");
+    w.click("send");
+    let d = w.rt.state.store.draft(w.rt.state.outbox[0].0).unwrap();
+    assert!(d.subject == "Fwd: Plans" && d.quoted.contains("From: Priya <priya@a.test>") && d.files == files);
+    w.with(|s, tx| {
+        s.unsend(tx);
+        let n = s.writing.as_ref().unwrap().draft.id;
+        s.discard(n, tx);
+    });
+    assert!(!files[0].exists(), "the copy goes when the draft does");
 }

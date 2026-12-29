@@ -1,6 +1,7 @@
 //! Writing and sending. A message waits ten seconds before it goes, so it can be called back.
 //! Agents can put drafts here. Only the Send button and the answers to an invitation send.
 
+use std::path::PathBuf;
 use std::process::Command;
 
 use mail_builder::MessageBuilder;
@@ -36,6 +37,10 @@ pub struct Draft {
     /// A calendar file, when it answers an invitation, and that invitation's id.
     pub calendar: String,
     pub event: String,
+    /// Whether it passes a message on.
+    pub forwards: bool,
+    /// Copies of what goes with it.
+    pub files: Vec<PathBuf>,
     /// What went wrong last time.
     pub trouble: String,
 }
@@ -43,7 +48,7 @@ pub struct Draft {
 impl Draft {
     /// Whether nothing has been written. An answer comes with its people and subject filled in.
     fn is_blank(&self) -> bool {
-        self.body.trim().is_empty() && (!self.answers.is_empty() || (self.to.is_empty() && self.subject.is_empty()))
+        self.body.trim().is_empty() && self.files.is_empty() && !self.forwards && (!self.answers.is_empty() || (self.to.is_empty() && self.subject.is_empty()))
     }
 }
 
@@ -55,6 +60,7 @@ pub struct Writing {
     pub cc: TextEdit,
     pub subject: TextEdit,
     pub body: TextEdit,
+    pub files: Vec<PathBuf>,
     pub trouble: Option<String>,
 }
 
@@ -66,6 +72,7 @@ impl Writing {
             cc: TextEdit::new(draft.cc.clone()),
             subject: TextEdit::new(draft.subject.clone()),
             body: TextEdit::new(draft.body.clone()),
+            files: draft.files.clone(),
             trouble: (!draft.trouble.is_empty()).then(|| draft.trouble.clone()),
             draft,
         }
@@ -78,6 +85,7 @@ impl Writing {
             cc: self.cc.text.to_string(),
             subject: self.subject.text.to_string(),
             body: self.body.text.to_string(),
+            files: self.files.clone(),
             ..self.draft.clone()
         }
     }
@@ -123,6 +131,20 @@ fn owner() -> String {
     said.and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default().trim().into()
 }
 
+/// What kind of file it is, for the few kinds mail apps show in place.
+fn kind_of(f: &std::path::Path) -> &'static str {
+    match f.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+        Some("pdf") => "application/pdf",
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("txt" | "log") => "text/plain",
+        Some("csv") => "text/csv",
+        Some("zip") => "application/zip",
+        _ => "application/octet-stream",
+    }
+}
+
 fn mime(d: &Draft, name: &str, message_id: &str, now: i64) -> Result<(Vec<String>, Vec<u8>), String> {
     let (to, cc) = (people(&d.to)?, people(&d.cc)?);
     let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
@@ -142,6 +164,10 @@ fn mime(d: &Draft, name: &str, message_id: &str, now: i64) -> Result<(Vec<String
         let mut ids = d.references.clone();
         ids.push(d.answers.clone());
         m = m.references(ids);
+    }
+    for f in &d.files {
+        let bytes = std::fs::read(f).map_err(|_| format!("{} is missing.", crate::files::shown(f)))?;
+        m = m.attachment(kind_of(f), crate::files::shown(f), bytes);
     }
     m = if d.calendar.is_empty() {
         m.text_body(text)
@@ -231,6 +257,28 @@ impl App {
         }
     }
 
+    /// Passes the open message on, with its files.
+    pub fn forward(&mut self, tx: &mut Tx) {
+        let Some(l) = self.letters.last() else { return };
+        let m = &l.mail;
+        let bare = m.subject.trim_start_matches("Fwd: ");
+        let draft = Draft {
+            from: m.account.clone(),
+            subject: format!("Fwd: {bare}"),
+            quoted: format!(
+                "---------- Forwarded message ----------\nFrom: {} <{}>\nDate: {}\nSubject: {}\nTo: {}\n\n{}",
+                m.name, m.address, crate::ui::moment(m.received), m.subject, l.extra.to.join(", "), l.body
+            ),
+            forwards: true,
+            ..Draft::default()
+        };
+        let (id, files) = (m.id, !l.attachments.is_empty());
+        self.start_writing(draft, "to", tx);
+        if files {
+            self.fetch_files(id, crate::files::Want::Forward);
+        }
+    }
+
     pub fn edit_draft(&mut self, id: i64, tx: &mut Tx) {
         self.save_writing();
         let found = self.store.drafts().unwrap_or_default().into_iter().find(|d| d.id == id);
@@ -283,6 +331,9 @@ impl App {
     }
 
     pub fn discard(&mut self, id: i64, tx: &mut Tx) {
+        if let Some(d) = self.store.draft(id) {
+            crate::files::forget(&d.files);
+        }
         self.store.drop_draft(id).ok();
         if self.writing.as_ref().is_some_and(|w| w.draft.id == id) {
             self.done_writing(tx);
@@ -316,6 +367,10 @@ impl App {
     /// The Send button.
     pub fn send(&mut self, tx: &mut Tx) {
         self.save_writing();
+        // A forwarded message waits for its files, so they aren't left behind.
+        if self.wanted.iter().any(|(_, w)| *w == crate::files::Want::Forward) {
+            return self.say("Still getting the files. Try again in a moment");
+        }
         let Some(w) = &mut self.writing else { return };
         let checked = people(&w.draft.to).and_then(|to| {
             people(&w.draft.cc)?;
@@ -403,7 +458,12 @@ impl App {
         let Some(mut d) = self.store.draft(id) else { return };
         match done {
             Ok(()) => {
+                crate::files::forget(&d.files);
                 self.store.drop_draft(id).ok();
+                // Someone written to is someone known.
+                for (_, a) in people(&d.to).into_iter().chain(people(&d.cc)).flatten() {
+                    self.store.trust(&a, true).ok();
+                }
                 // Gmail puts what it sends in Sent by itself. iCloud leaves that to the app.
                 let a = self.accounts.iter().find(|a| a.email == d.from);
                 if let Some(a) = a.filter(|a| a.kind == Kind::Apple) {

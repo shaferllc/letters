@@ -10,9 +10,12 @@ use rune_kit::{Kit, Menu, ScrollBar};
 
 use crate::app::{Account, App, Correspondent, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
+use crate::files::{self, Want};
 use crate::pages;
 use crate::pick::How;
 use crate::provider::Kind;
+use crate::store::Change;
+use crate::web::{self, Web};
 use crate::theme::{Theme, font, icons, leaded, theme};
 use crate::welcome::welcome;
 
@@ -48,6 +51,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Brief => pages::brief(app, &t, &kit, hair),
             Page::Tasks => pages::tasks(app, &t, &kit, hair),
             Page::ListForm => pages::list_form(app, &t, &kit, hair),
+            Page::Activity => pages::activity(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -105,10 +109,15 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if snoozed > 0 || app.shelf == Shelf::Snoozed {
         shelves.push(side_row(t, "snoozed", "Snoozed", snoozed, app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
     }
+    let suspected = app.suspected();
+    if suspected > 0 || app.shelf == Shelf::Suspects {
+        shelves.push(side_row(t, "suspects", "Suspected Spam", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
+    }
     if !app.drafts.is_empty() || app.page == Page::Drafts {
         shelves.push(side_row(t, "drafts", "Drafts", app.drafts.len(), app.page == Page::Drafts).on_press(command("drafts")));
     }
     shelves.push(side_row(t, "rules", "Rules", app.rules.len(), matches!(app.page, Page::Rules | Page::Rule)).on_press(command("rules")));
+    shelves.push(side_row(t, "activity", "Activity", 0, app.page == Page::Activity).on_press(command("activity")));
     shelves.push(side_row(t, "brief", "Brief", 0, app.page == Page::Brief).on_press(command("brief")));
     let accounts = row()
         .w_full()
@@ -376,7 +385,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     let top = row().w_full().h(BAR_H).px(12.0).items_center().window_drag().child(search);
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else { match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Suspected Spam" } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -411,6 +420,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let body = if app.rows.is_empty() {
         let why = if narrowed {
             if app.everywhere.as_ref().is_some_and(|e| e.waiting > 0) { "" } else { "Nothing matches" }
+        } else if app.shelf == Shelf::Suspects {
+            "Nothing looks like spam"
         } else if app.shelf == Shelf::Snoozed {
             "Nothing is snoozed"
         } else if app.status() == Status::Checking {
@@ -583,8 +594,11 @@ fn mark_and_snooze(app: &App, menu: PopupMenu, threads: &[i64]) -> PopupMenu {
 }
 
 fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
-    let menu = PopupMenu::new().item(PopupItem::new("archive", format!("Archive {}", plural(threads.len(), "Conversation"))));
-    mark_and_snooze(app, menu.separator(), threads)
+    let n = plural(threads.len(), "Conversation");
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("archive", format!("Archive {n}")))
+        .item(PopupItem::new("delete", format!("Delete {n}")));
+    mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Report Spam"))
 }
 
 fn row_menu(app: &App, key: &str) -> PopupMenu {
@@ -596,16 +610,23 @@ fn row_menu(app: &App, key: &str) -> PopupMenu {
         menu = menu
             .item(PopupItem::new("reply", "Reply"))
             .item(PopupItem::new("reply-all", "Reply All"))
+            .item(PopupItem::new("forward", "Forward"))
             .separator();
     }
     if here {
-        menu = menu.item(PopupItem::new("archive", if r.group { "Archive All" } else { "Archive" }));
+        menu = menu
+            .item(PopupItem::new("archive", if r.group { "Archive All" } else { "Archive" }))
+            .item(PopupItem::new("delete", if r.group { "Delete All" } else { "Delete" }));
         menu = mark_and_snooze(app, menu, &r.threads).separator();
     } else {
         menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox")).separator();
     }
     menu = menu.submenu(format!("From {}", r.name), sender_menu(app, accounts, &r.address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
     menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
+    if here {
+        let suspected = app.mail.iter().any(|m| r.threads.contains(&m.thread) && app.suspects.contains_key(&m.id));
+        menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Spam") } else { PopupItem::new("spam", "Report Spam") });
+    }
     if !r.group {
         if app.can_leave(r.thread) {
             menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
@@ -626,12 +647,21 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         }
     };
     match picked {
-        "reply" | "reply-all" | "to-inbox" | "web" => opened(s, picked),
+        "reply" | "reply-all" | "forward" | "to-inbox" | "web" => opened(s, picked),
         "leave" => opened(s, "unsubscribe"),
         "archive" => {
             s.unpick();
             s.archive(threads, tx);
         }
+        "delete" => {
+            s.unpick();
+            s.go(threads, Change::Trash, tx);
+        }
+        "spam" => {
+            s.unpick();
+            s.report_spam(threads, tx);
+        }
+        "not-spam" => s.not_spam(threads),
         "read" => s.mark(threads, true),
         "unread" => s.mark(threads, false),
         "wake" => s.snooze_all(threads, None, tx),
@@ -651,9 +681,11 @@ fn several(app: &App, t: &Theme) -> El {
         .child(
             row().gap(8.0)
                 .child(does("archive-picked", "Archive", true, "archive"))
+                .child(does("delete-picked", "Delete", false, "delete"))
                 .child(pages::button(t, "snooze", "Snooze", false).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx)))
-                .child(does("read-picked", "Mark as Read", false, "read"))
-                .child(does("unread-picked", "Mark as Unread", false, "unread"))
+                .child(does("read-picked", "Read", false, "read"))
+                .child(does("unread-picked", "Unread", false, "unread"))
+                .child(does("spam-picked", "Spam", false, "spam"))
                 .child(does("unpick", "Cancel", false, "unpick")),
         )
         .child(text("⌘-click adds one. Shift-click adds everything in between.").font(font(12.5, 400.0)).color(t.soft))
@@ -720,7 +752,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .window_drag()
         .child(icon_button(t, "reply", "Reply (R)", &icons::REPLY))
         .child(icon_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL))
+        .child(icon_button(t, "forward", "Forward (F)", &icons::FORWARD))
         .children(here.then(|| icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE)))
+        .child(icon_button(t, "delete", "Delete (Delete)", &icons::TRASH))
         .children(here.then(|| {
             icon_button(t, "snooze", "Snooze (S)", &icons::CLOCK).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
         }))
@@ -870,18 +904,86 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         }
     }
     if !l.attachments.is_empty() {
-        out = out.child(row().w_full().gap(8.0).pt(10.0).wrap().children(l.attachments.iter().map(|a| {
+        out = out.child(row().w_full().gap(8.0).pt(10.0).wrap().children(l.attachments.iter().enumerate().map(|(i, a)| {
+            let (id, name, many) = (m.id, a.clone(), l.attachments.len() > 1);
+            let key = format!("file-{id:x}-{i}");
+            let anchor = key.clone();
             row()
-                .h(26.0)
-                .px(9.0)
+                .key(key)
+                .role("button")
+                .label(format!("Attachment: {a}"))
+                .focusable(true)
+                .h(28.0)
+                .px(10.0)
                 .gap(5.0)
                 .items_center()
                 .radius(6.0)
                 .fill(t.field)
+                .hover(t.hover)
                 .max_w_full()
                 .child(icon(&icons::CLIP, 14.0).color(t.soft))
                 .child(text(a.clone()).font(font(12.0, 500.0)).color(t.text).truncate())
+                .on_press(move |_: &mut App, tx: &mut Tx| {
+                    let mut menu = PopupMenu::new();
+                    // One that could run a program is only saved.
+                    if !files::runs(&name) {
+                        menu = menu.item(PopupItem::new("open", "Open"));
+                    }
+                    menu = menu.item(PopupItem::new("save", "Save to Downloads"));
+                    if many {
+                        menu = menu.item(PopupItem::new("all", "Save All to Downloads"));
+                    }
+                    let name = name.clone();
+                    tx.popup_menu(menu, anchor.as_str(), move |s: &mut App, picked, _| {
+                        let want = match picked {
+                            Some("open") => Want::Open(name.clone()),
+                            Some("save") => Want::Save(name.clone()),
+                            Some(_) => Want::SaveAll,
+                            None => return,
+                        };
+                        s.fetch_files(id, want);
+                    });
+                })
         })));
+    }
+    if let Some(why) = app.suspects.get(&m.id) {
+        out = out.child(
+            col().key(format!("suspect-{:x}", m.id)).w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.danger.alpha(0.1))
+                .child(text("This looks like spam").font(font(14.0, 600.0)).color(t.text))
+                .child(text(format!("{why}.")).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap().w_full())
+                .child(row().gap(8.0)
+                    .child(pages::button(t, "spam", "Report Spam", true).on_press(command("spam")))
+                    .child(pages::button(t, "not-spam", "Not Spam", false).on_press(command("not-spam")))),
+        );
+    }
+    if l.has_html && web::can_draw() {
+        let (id, on) = (m.id, app.as_designed(m.id, m.bulk));
+        let mut line = row().w_full().gap(16.0).pt(12.0).items_center().child(
+            small_link(t, format!("designed-{id:x}"), if on { "Show as Text" } else { "Show Formatting" })
+                .on_press(move |s: &mut App| s.show_designed(id, !on)),
+        );
+        // Suspected mail never gets to load anything.
+        if on && !app.with_pictures.contains(&id) && !app.suspects.contains_key(&id) {
+            line = line.child(
+                small_link(t, format!("pictures-{id:x}"), "Load Pictures")
+                    .help("Pictures come from the sender, who can tell that you looked")
+                    .on_press(move |s: &mut App| s.show_pictures(id)),
+            );
+        }
+        if let Some((_, url)) = app.over.as_ref().filter(|(o, _)| *o == id) {
+            line = line.child(text(url.clone()).font(font(12.0, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0));
+        }
+        out = out.child(line);
+        if on {
+            match app.webs.get(&id) {
+                Some(Web::Drawn(p)) => return out.child(drawn(app, t, id, p)),
+                Some(Web::Drawing) | None => {
+                    return out.child(text("Drawing the page…").font(font(13.0, 400.0)).color(t.soft).mt(16.0));
+                }
+                // The text is always there to fall back on.
+                Some(Web::Failed) => {}
+            }
+        }
     }
     let long = l.body.len() > LONGEST;
     let body = if long { l.body.get(..l.body.floor_char_boundary(LONGEST)).unwrap_or_default() } else { &l.body };
@@ -903,6 +1005,48 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         words = words.child(line(&format!("The rest is too long to show here. Open it in {web} to read it all.")).color(t.soft));
     }
     out.child(words)
+}
+
+fn small_link(t: &Theme, key: String, name: &str) -> El {
+    text(name.to_string()).key(key).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+}
+
+/// A message's page, as the pieces it was drawn in.
+fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
+    let mut page = col().key(format!("page-{id:x}")).w_full().max_w(web::WIDE).mt(12.0).radius(8.0);
+    let mut top = 0.0;
+    for (i, (pixels, height)) in p.tiles.iter().enumerate() {
+        let from = top;
+        top += height;
+        let on_link = app.over.as_ref().is_some_and(|(o, _)| *o == id);
+        page = page.child(
+            el().key(format!("tile-{id:x}-{i}"))
+                .w_full()
+                .pixels(pixels)
+                .cursor(if on_link { rune::Cursor::Pointer } else { rune::Cursor::Default })
+                .on_pointer_move_local(move |s: &mut App, e, _| {
+                    // The page may be shown narrower than it was drawn.
+                    let k = web::WIDE / e.w.max(1.0);
+                    let (x, y) = (e.x * k, e.y * k + from);
+                    let Some(Web::Drawn(p)) = s.webs.get(&id) else { return };
+                    let link = p.links.iter().rev().find(|l| x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h);
+                    let over = link.map(|l| (id, l.url.clone()));
+                    if s.over != over {
+                        s.over = over;
+                    }
+                })
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    if let Some((_, url)) = s.over.clone().filter(|(o, _)| *o == id) {
+                        tx.open_url(&url).ok();
+                    }
+                }),
+        );
+    }
+    let mut out = col().w_full().child(page);
+    if p.cut {
+        out = out.child(text("The rest is too long to show here").font(font(12.5, 400.0)).color(t.soft).mt(10.0));
+    }
+    out
 }
 
 fn notice(t: &Theme, what: &str, undo: Undo) -> El {

@@ -10,6 +10,7 @@ mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
 mod event;
+mod files;
 mod imap;
 mod lists;
 mod mcp;
@@ -20,6 +21,7 @@ mod provider;
 mod rules;
 mod setup;
 mod smtp;
+mod spam;
 mod store;
 mod sync;
 #[cfg(test)]
@@ -28,6 +30,7 @@ mod theme;
 mod tidy;
 mod tls;
 mod ui;
+mod web;
 mod welcome;
 
 use app::App;
@@ -76,6 +79,7 @@ fn menus() -> Vec<MenuItem<App>> {
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
         item!("Mailbox", "Rules", "rules", ""),
+        item!("Mailbox", "Activity", "activity", ""),
         item!("Mailbox", "New Checklist…", "new-list", ""),
         item!("Mailbox", "Brief", "brief", "cmd+b"),
         MenuItem::separator().menu("Mailbox"),
@@ -86,7 +90,13 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Conversation", "Reply All", "reply-all", ""),
         item!("Conversation", "Send", "send", "cmd+enter"),
         MenuItem::separator().menu("Conversation"),
+        item!("Conversation", "Forward", "forward", "cmd+shift+j"),
+        item!("Conversation", "Attach Files…", "attach", "cmd+shift+a"),
+        MenuItem::separator().menu("Conversation"),
         item!("Conversation", "Archive", "archive", "cmd+e"),
+        item!("Conversation", "Delete", "delete", "cmd+backspace"),
+        item!("Conversation", "Report Spam", "spam", ""),
+        item!("Conversation", "Not Spam", "not-spam", ""),
         item!("Conversation", "Undo Archive", "undo-archive", "cmd+shift+z"),
         item!("Conversation", "Mark as Read", "read", ""),
         item!("Conversation", "Mark as Unread", "unread", "cmd+u"),
