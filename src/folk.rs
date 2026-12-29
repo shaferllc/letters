@@ -313,6 +313,20 @@ impl App {
         self.look_for_lost(now());
     }
 
+    /// Has the servers find older mail about birthdays, and from people who've been let in.
+    pub fn look_for_folk(&mut self) {
+        let known: Vec<String> = (self.store.gate().unwrap_or_default().into_iter())
+            .filter(|e| e.allowed && !e.who.starts_with('@') && e.who.contains('@') && !crate::tabs::is_machine(&e.who) && !e.who.contains([' ', '"', '(']))
+            .map(|e| e.who).filter(|w| !self.accounts.iter().any(|a| self.is_mine(&a.email, w))).take(40).collect();
+        let mut gmail = vec!["birthday".to_string()];
+        if !known.is_empty() {
+            gmail.push(format!("older_than:45d from:({})", known.join(" OR ")));
+        }
+        // Other services are asked one person at a time, so only for a few.
+        let others: Vec<String> = std::iter::once("birthday".to_string()).chain(known.into_iter().take(8)).collect();
+        self.gather(&gmail, &others);
+    }
+
     /// Finds birthdays people mention, and ones they were wished.
     pub fn look_for_days(&mut self) {
         let mut out: Vec<Found> = Vec::new();
@@ -355,7 +369,7 @@ impl App {
     pub fn look_for_lost(&mut self, now: i64) {
         let mut out: Vec<Lost> = Vec::new();
         for (address, name, n, first, last) in self.store.writers().unwrap_or_default() {
-            if n < 4 || crate::tabs::is_machine(&address) || self.accounts.iter().any(|a| self.is_mine(&a.email, &address)) {
+            if n < 3 || crate::tabs::is_machine(&address) || self.accounts.iter().any(|a| self.is_mine(&a.email, &address)) {
                 continue;
             }
             let last = last.max(self.store.last_to(&address).unwrap_or(0));
@@ -587,7 +601,10 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(button(t, &format!("lost-write-{i}"), "Write", false).on_press(move |s: &mut App, tx: &mut Tx| s.write_to(&name, &to, tx)))
         }).collect()));
     }
-    body = body.child(soft(t, "Worked out on this Mac, from the mail it has kept.").mt(8.0));
+    let looking = !app.gathering.is_empty();
+    body = body.child(row().w_full().mt(8.0).gap(12.0).items_center()
+        .child(soft(t, "Worked out on this Mac, from the mail it has kept. Older mail tells it more.").grow(1.0).flex_basis(0.0))
+        .child(button(t, "folk-look", if looking { "Looking…" } else { "Look Through Older Mail" }, false).on_press(|s: &mut App| if s.gathering.is_empty() { s.look_for_folk() })));
     wide(t, kit, "page", body, 760.0)
 }
 

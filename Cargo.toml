@@ -39,3 +39,82 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# Code that seldom runs is built small. What draws, reads mail or looks things up is built fast.
+[profile.ship.package."*"]
+opt-level = "s"
+
+[profile.ship.package.rune-paint]
+opt-level = 3
+
+[profile.ship.package.rune-runtime]
+opt-level = 3
+
+[profile.ship.package.rune-runtime-paint]
+opt-level = 3
+
+[profile.ship.package.rune-layout]
+opt-level = 3
+
+[profile.ship.package.rune-render-core]
+opt-level = 3
+
+[profile.ship.package.rune-render-fx]
+opt-level = 3
+
+[profile.ship.package.rune-text]
+opt-level = 3
+
+[profile.ship.package.rune-text-raster]
+opt-level = 3
+
+[profile.ship.package.rune-text-types]
+opt-level = 3
+
+[profile.ship.package.rune-font]
+opt-level = 3
+
+[profile.ship.package.rune-shape]
+opt-level = 3
+
+[profile.ship.package.rune-image]
+opt-level = 3
+
+[profile.ship.package.rune-vector]
+opt-level = 3
+
+[profile.ship.package.rune-codecs]
+opt-level = 3
+
+[profile.ship.package.rune-deflate]
+opt-level = 3
+
+[profile.ship.package.rune-unicode]
+opt-level = 3
+
+[profile.ship.package.rune-gpu]
+opt-level = 3
+
+[profile.ship.package.rune-el]
+opt-level = 3
+
+[profile.ship.package.miniz_oxide]
+opt-level = 3
+
+[profile.ship.package.memchr]
+opt-level = 3
+
+[profile.ship.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.ship.package.rusqlite]
+opt-level = 3
+
+[profile.ship.package.ring]
+opt-level = 3
+
+[profile.ship.package.mail-parser]
+opt-level = 3
+
+[profile.ship.package.serde_json]
+opt-level = 3

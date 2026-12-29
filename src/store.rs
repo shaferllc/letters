@@ -737,9 +737,9 @@ impl Store {
         Ok(all.into_iter().filter_map(|m| Some((self.body(m.id).ok()??.0, m))).map(|(b, m)| (m, b)).collect())
     }
 
-    /// People written to who've written themselves: address, name, how often, and when first and last.
+    /// People written to, or let in, who've written themselves: address, name, how often, and when first and last.
     pub fn writers(&self) -> Result<Vec<(String, String, i64, i64, i64)>> {
-        let sql = format!("SELECT address, max(name), count(*), min(received), max(received) FROM mail WHERE NOT bulk AND {LEFT} AND address IN (SELECT address FROM trusted) GROUP BY address");
+        let sql = format!("SELECT address, max(name), count(*), min(received), max(received) FROM mail WHERE NOT bulk AND {LEFT} AND (address IN (SELECT address FROM trusted) OR address IN (SELECT who FROM gate WHERE allowed)) GROUP BY address");
         self.db.prepare(&sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect()
     }
 

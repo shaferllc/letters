@@ -411,6 +411,8 @@ People, in the Go menu and under Tools, has your groups, birthdays and who’s b
 - **Groups:** name one, such as Family or a client. Then open someone’s page and press Groups to add them, or everyone at their company. A group has its own place on the left, and can have its own sound and get through quiet hours.
 - **Birthdays and dates:** Letters finds ones people mention, and days you wished someone a happy birthday. Keep the right ones. Today shows them a week ahead, and you get a notification on the day.
 - **It’s been a while:** people you’ve written with who used to write and have stopped.
+
+Birthdays and people who’ve stopped come from the mail kept on this Mac. Look Through Older Mail, at the bottom, asks your mail services for more.
 [Show Me](folk)
 
 ### Notes on a person

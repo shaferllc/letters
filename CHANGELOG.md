@@ -9,6 +9,7 @@
 - **It’s been a while:** who used to write and has stopped. [Try It](folk)
 - **Add to Contacts** with the phone number, title and address from someone’s signature. [Try It](help-Notes on a person)
 - **A pass phrase** you can give a stranger, so their first message comes straight in. [Try It](settings-junk)
+- **A little smaller:** parts of the app that seldom run take less room.
 
 ## 0.30.1 - 2026-12-29
 
