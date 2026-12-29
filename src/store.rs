@@ -614,6 +614,13 @@ impl Store {
         self.db.query_row("SELECT 1 FROM mail WHERE address = ? AND received < ? AND id NOT IN (SELECT id FROM gone) LIMIT 1", params![address, at], |_| Ok(())).is_ok()
     }
 
+    /// People and places that are familiar: written to, or heard from often. With the names they go by.
+    pub fn regulars(&self) -> Result<Vec<(String, String)>> {
+        (self.db.prepare("SELECT max(name), address FROM mail WHERE id NOT IN (SELECT id FROM junk) AND address != ''
+            GROUP BY address HAVING sum(id NOT IN (SELECT id FROM gone)) >= 3 OR address IN (SELECT address FROM trusted) ORDER BY count(*) DESC LIMIT 3000")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
     /// The accounts a person writes to, with how often, the usual one first.
     pub fn writes_to(&self, address: &str) -> Vec<(String, i64)> {
         let read = || -> Result<Vec<(String, i64)>> {
@@ -635,6 +642,20 @@ impl Store {
         let any = words.iter().map(|_| "subject LIKE ?").collect::<Vec<_>>().join(" OR ");
         let sql = format!("SELECT {COLUMNS} FROM mail WHERE received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words.iter().map(|w| format!("%{w}%"))), mail)?.collect()
+    }
+
+    /// Whether everything a message says about itself was kept, which 0.1 didn't do.
+    pub fn is_read_whole(&self, id: i64) -> bool {
+        self.db.query_row("SELECT extra != '' FROM mail WHERE id = ?", [id], |r| r.get(0)).unwrap_or(true)
+    }
+
+    /// Keeps what a message says after reading it once more. Where it is and whether it's read stay as they are.
+    pub fn reread(&self, id: i64, m: &Parsed) -> Result<()> {
+        self.db.execute("UPDATE mail SET body = ?, snippet = ?, bulk = ?, attachments = ?, extra = ? WHERE id = ?", params![m.body, snippet(&m.body), m.bulk, m.attachments.join("\n"), json(&m.extra), id])?;
+        if !m.html.is_empty() {
+            self.db.execute("INSERT OR REPLACE INTO html VALUES (?, ?)", params![id, m.html])?;
+        }
+        Ok(())
     }
 
     /// How many messages kept here a sender has sent before one.

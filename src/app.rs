@@ -43,6 +43,8 @@ pub enum Shelf {
     Junk,
     /// First messages from people, waiting to be let in.
     Door,
+    /// Mail that comes once a day.
+    Digest,
 }
 
 /// What the right side shows.
@@ -319,6 +321,21 @@ pub struct App {
     pub gathering: Vec<String>,
     /// The boards in Manifest, as last heard.
     pub boards: Vec<String>,
+    /// Categories someone made, messages sorted by themselves, and a category being named.
+    pub own_sorts: Vec<String>,
+    pub sorted_one: HashMap<i64, String>,
+    pub naming: Option<crate::sorts::Naming>,
+    /// Messages on screen that were laid out as a page.
+    pub made: HashSet<i64>,
+    /// Messages fetched again because an early version kept only part of them.
+    pub again: HashSet<i64>,
+    /// Conversations that stay quiet, and senders whose mail comes once a day.
+    pub mutes: HashSet<i64>,
+    pub digest: Vec<String>,
+    /// What's odd about who sent the messages on screen.
+    pub strange: HashMap<i64, String>,
+    /// The preview that's up, if one is.
+    pub preview: Option<std::process::Child>,
     /// What to look at before the answer on Today goes.
     pub quick_notes: Vec<crate::check::Note>,
     pub brief_trouble: Option<String>,
@@ -478,6 +495,15 @@ impl App {
             gathering: Vec::new(),
             boards: store.setting("boards").and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default(),
             quick_notes: Vec::new(),
+            own_sorts: Vec::new(),
+            sorted_one: HashMap::new(),
+            naming: None,
+            made: HashSet::new(),
+            again: HashSet::new(),
+            mutes: HashSet::new(),
+            digest: Vec::new(),
+            strange: HashMap::new(),
+            preview: None,
             brief_trouble: None,
             background: crate::background::is_on(),
             store,
@@ -528,6 +554,8 @@ impl App {
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
         self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
+        self.read_quiet();
+        self.read_sorts();
         self.read_promises();
     }
 
@@ -845,6 +873,7 @@ impl App {
         if !ids.is_empty() {
             self.today.looked = 0;
         }
+        self.hush(&ids, now());
         self.apply_rules(email, &ids, now());
         self.refresh();
         for a in new {
@@ -1037,7 +1066,7 @@ impl App {
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
     pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
-        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id)
+        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
     }
 
     pub fn suspected(&self) -> usize {
@@ -1063,8 +1092,11 @@ impl App {
         self.results = match &found {
             Some(_) if self.shelf == Shelf::Junk => Vec::new(),
             Some(ids) if far => self.store.some(&ids.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
+            // One's own category is for keeping things, so it shows what's archived too.
+            None if self.is_kept_sort() => self.sort.map(|s| self.all_in(s)).unwrap_or_default(),
             _ => Vec::new(),
         };
+        let far = far || (self.is_kept_sort() && found.is_none());
         let now = now();
         let pool = if self.shelf == Shelf::Junk { &self.junk } else if far { &self.results } else { &self.mail };
         let wanted: HashSet<i64> = (pool.iter())
@@ -1088,6 +1120,7 @@ impl App {
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
                         Shelf::Junk => true,
                         Shelf::Door => self.held.contains(&m.id),
+                        Shelf::Digest => self.is_digested(&m.address) && !self.suspects.contains_key(&m.id),
                     }
             })
             .map(|m| m.thread)
@@ -1154,7 +1187,12 @@ impl App {
 
     /// The mail being looked through: the inbox, or what a wider search found.
     fn pool(&self) -> &[Mail] {
-        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() { &self.results } else { &self.mail }
+        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() || (self.is_kept_sort() && self.listed.trim().is_empty()) { &self.results } else { &self.mail }
+    }
+
+    /// Whether the list is one of someone's own categories.
+    fn is_kept_sort(&self) -> bool {
+        self.shelf == Shelf::Inbox && matches!(self.sort, Some(crate::sorts::Sort::Own(_)))
     }
 
     /// Looks through everything on the servers for what's in the search box.
@@ -1188,6 +1226,10 @@ impl App {
     }
 
     /// Reads the open conversation, oldest message first.
+    pub fn reload(&mut self) {
+        self.load();
+    }
+
     fn load(&mut self) {
         let mut letters: Vec<Letter> = (self.open_ids().into_iter())
             .filter_map(|id| self.letter_of(self.pool().iter().find(|m| m.id == id)?.clone()))
@@ -1200,6 +1242,10 @@ impl App {
         self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
         self.over = None;
         self.mark = None;
+        self.made = letters.iter().filter(|l| l.has_html && self.store.html(l.mail.id).is_some_and(|h| crate::web::is_made(&h))).map(|l| l.mail.id).collect();
+        self.naming = None;
+        self.read_again(&letters);
+        self.strange = letters.iter().filter_map(|l| Some((l.mail.id, self.looks_like(&l.mail)?))).collect();
         self.letters = letters;
         self.draw_pages();
     }
@@ -1530,6 +1576,25 @@ impl App {
             "delete" => self.delete(tx),
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
+            "digest" => self.shelve(Shelf::Digest, tx),
+            "clear-digest" => self.clear_digest(None),
+            "mute" => {
+                let threads = self.meant();
+                if !threads.is_empty() {
+                    self.mute(&threads, tx);
+                }
+            }
+            "look" => self.quick_look(),
+            "sort" => {
+                if let Some(m) = self.letters.last().map(|l| l.mail.clone()) {
+                    let at = format!("sort-{:x}", m.id);
+                    tx.popup_menu(crate::sorts::whole_menu(self, &m), at.as_str(), move |s: &mut App, picked, tx| {
+                        if let Some(p) = picked {
+                            crate::sorts::picked(s, &m, p, tx);
+                        }
+                    });
+                }
+            }
             "subs" => self.open_subs(tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
@@ -1622,6 +1687,10 @@ impl App {
         if self.slash_key(&e.key, tx) {
             return true;
         }
+        if e.key == Key::Escape && self.naming.take().is_some() {
+            tx.blur();
+            return true;
+        }
         if e.key == Key::Escape && self.quick.take().is_some() {
             tx.blur();
             return true;
@@ -1647,6 +1716,10 @@ impl App {
             Key::Command(c) if *c == 'a' => self.pick_all(tx),
             Key::Escape if !self.picked.is_empty() => self.unpick(),
             Key::Command(c) if *c == 'z' => self.undo(tx),
+            Key::Escape if self.naming.is_some() => self.naming = None,
+            Key::Escape if self.preview.is_some() => {
+                self.stop_looking();
+            }
             Key::Escape if self.is_aslide() => self.slide_back(),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),
@@ -1672,6 +1745,9 @@ impl App {
                 "m" => self.command("gist", tx),
                 "b" => self.command("to-board", tx),
                 "i" => self.command("person", tx),
+                "n" => self.command("mute", tx),
+                "l" => self.command("sort", tx),
+                " " => self.command("look", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
             },

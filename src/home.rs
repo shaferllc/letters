@@ -105,6 +105,33 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         });
         body = body.child(title(t, &icons::CALENDAR, "Coming up")).child(group(t, hair, lines.collect()));
     }
+    if !d.health.is_empty() {
+        let dots = d.health.iter().enumerate().map(|(i, h)| {
+            let up = h.is_up();
+            let id = h.things.iter().find(|x| x.up == up).map_or(0, |x| x.id);
+            let told = format!("{}: {}", h.name, if up { "all up" } else { "something is down" });
+            row().key(format!("app-{i}")).role("button").label(told.clone()).help(told).focusable(true).h(28.0).px(11.0).gap(7.0).items_center().radius(14.0).fill(t.field).hover(t.hover)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(if up { t.good } else { t.danger }))
+                .child(text(h.name.clone()).font(font(13.0, 600.0)).color(t.text))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))
+        }).collect::<Vec<_>>();
+        body = body.child(title(t, &icons::ACTIVITY, "Your apps")).child(row().w_full().gap(8.0).flex_wrap().children(dots));
+        let down = d.health.iter().flat_map(|h| h.things.iter().filter(|x| !x.up).map(move |x| (h, x))).enumerate().map(|(i, (h, x))| {
+            let (what, id, at_board) = (x.what.clone(), x.id, format!("down-board-{i}"));
+            let on = app.on_boards().contains_key(&id.to_string());
+            let l = row().key(format!("down-{i}")).w_full().px(14.0).py(11.0).gap(12.0).items_center()
+                .child(el().size(8.0, 8.0).radius(4.0).fill(t.danger))
+                .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                    .child(text(x.subject.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                    .child(text(format!("{} · since {}", h.name, crate::ui::moment(x.at))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                .children((!on).then(|| button(t, &at_board.clone(), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, at_board.clone()))))
+                .child(button(t, &format!("fixed-{i}"), "It’s Fixed", false).on_press(move |s: &mut App| s.is_fixed(&what)));
+            opens(t, l, id, x.subject.clone())
+        }).collect::<Vec<_>>();
+        if !down.is_empty() {
+            body = body.child(col().w_full().mt(4.0).child(group(t, hair, down)));
+        }
+    }
     if !d.trouble.is_empty() {
         let boards = app.on_boards();
         let lines = d.trouble.iter().enumerate().map(|(i, (m, n))| {
@@ -148,6 +175,26 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             opens(t, l, b.id, format!("{}, {}, {}", b.name, b.state, b.subject))
         });
         body = body.child(title(t, &icons::BOX, "On its way")).child(group(t, hair, lines.collect()));
+    }
+    let bundles = app.bundles(of);
+    if !bundles.is_empty() {
+        let lines = bundles.iter().enumerate().map(|(i, b)| {
+            let (all, gone, id) = (b.address.clone(), b.address.clone(), b.mail[0].id);
+            let one = b.mail.len() == 1;
+            let subjects = b.mail.iter().take(3).map(|m| m.subject.as_str()).collect::<Vec<_>>().join(" · ");
+            let about = text(subjects).font(font(13.0, 400.0)).color(t.soft).truncate().w_full();
+            line(app, t, format!("bundle-{i}"), &b.address, &b.name, &plural(b.mail.len(), "message"), about)
+                .child(row().h_full().items_center().child(button(t, &format!("bundle-done-{i}"), "Archive", false).on_press(move |s: &mut App| s.clear_digest(Some(&gone)))))
+                .role("button").label(format!("{}, {}", b.name, plural(b.mail.len(), "message"))).focusable(true).hover(t.hover).press(t.press)
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    s.command("digest", tx);
+                    s.filter(Some(all.clone()), tx);
+                    if one {
+                        s.open_thread_of(id, tx);
+                    }
+                })
+        }).collect();
+        body = body.child(title(t, &icons::NEWS, "Today’s digest").child(button(t, "clear-digest", "Archive All", false).h(26.0).on_press(go("clear-digest")))).child(group(t, hair, lines));
     }
     if let Some(e) = &app.brief_trouble {
         body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(14.0));

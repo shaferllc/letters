@@ -2690,3 +2690,141 @@ fn an_alert_knows_its_board() {
     s.store.set_setting("boards by sender", r#"{"a@alerts.test":"Bilge"}"#).unwrap();
     assert_eq!(s.board_for(&m("Something is down", "Alerts")).as_deref(), Some("Bilge"), "where the last one went");
 }
+
+#[test]
+fn a_muted_conversation_stays_away_unless_someone_names_you() {
+    let mut w = Window::open(demo::two);
+    let first = w.rt.state.mail[0].clone();
+    w.with(|s, tx| s.mute(&[first.thread], tx));
+    assert!(w.rt.state.is_muted(first.thread) && w.rt.state.mail.iter().all(|m| m.thread != first.thread));
+    // What comes next to it goes the same way.
+    for (id, body, here) in [(9001, "Fine by me", false), (9002, "Tom, what do you think?", true)] {
+        let p = crate::message::Parsed { name: "Dana".into(), address: "dana@x.test".into(), subject: "Re: it".into(), body: body.into(), ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: first.thread, link: String::new(), seen: false };
+        w.with(|s, _| {
+            s.store.add(demo::GMAIL, &e, crate::app::now(), &p, true).unwrap();
+            s.hush(&[id], crate::app::now());
+            s.refresh();
+        });
+        assert_eq!(w.rt.state.mail.iter().any(|m| m.id == id), here, "{body}");
+    }
+    w.with(|s, tx| s.mute(&[first.thread], tx));
+    assert!(!w.rt.state.is_muted(first.thread));
+}
+
+#[test]
+fn a_noisy_sender_comes_once_a_day() {
+    let mut w = Window::open(demo::apps);
+    let before = w.rt.state.count(None);
+    let theirs = w.rt.state.mail.iter().filter(|m| m.address == "deals@stackyard.test").count();
+    w.with(|s, tx| {
+        s.set_digest("deals@stackyard.test", true);
+        s.command("today", tx);
+    });
+    assert_eq!(w.rt.state.count(None), before - theirs, "out of the inbox");
+    let until = w.rt.state.digest_at(crate::app::now());
+    let b = w.rt.state.bundles(None);
+    assert!(b.len() == 1 && !b[0].mail.is_empty() && b[0].mail.iter().all(|m| m.received < until), "what came since waits");
+    let n = b[0].mail.len();
+    w.click("bundle-done-0");
+    assert!(w.rt.state.bundles(None).is_empty());
+    assert_eq!(w.rt.state.mail.iter().filter(|m| m.address == "deals@stackyard.test").count(), theirs - n);
+    w.with(|s, _| s.set_digest("deals@stackyard.test", false));
+    assert!(w.rt.state.digest.is_empty());
+}
+
+#[test]
+fn today_says_which_apps_are_down() {
+    let mut w = Window::open(demo::apps);
+    w.with(|s, tx| s.command("today", tx));
+    let h = w.rt.state.today.health.clone();
+    assert_eq!(h.iter().map(|h| (h.name.as_str(), h.is_up())).collect::<Vec<_>>(), [("Dply Edge", false), ("Bilge", true)], "a sale isn't an outage");
+    assert!(w.rt.state.today.told().contains("1 thing down"));
+    assert!(w.rt.state.today.trouble.iter().all(|(m, _)| !m.subject.contains("scheduler")), "said once");
+    w.click("fixed-0");
+    assert!(w.rt.state.today.health.iter().all(crate::health::Health::is_up));
+    // It breaks again.
+    w.with(|s, _| {
+        put(s, 990, "support@alerts.test", "Dply Edge scheduler is down", -5, true);
+        s.refresh();
+        s.look_at_today();
+    });
+    assert!(!w.rt.state.today.health[0].is_up());
+}
+
+#[test]
+fn someone_with_a_familiar_name_and_a_new_address_is_pointed_out() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        s.store.trust("priya@northfork.test", true).unwrap();
+        for (id, name, address) in [(970, "Priya Raman", "priya.raman@mailbox.test"), (971, "Sam Ito", "sam@northf0rk.test"), (972, "Sam Ito", "sam@other.test")] {
+            let m = crate::message::Parsed { name: name.into(), address: address.into(), subject: "Invoice".into(), body: "New bank details".into(), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+            s.store.add(demo::GMAIL, &e, crate::app::now() - 60, &m, true).unwrap();
+        }
+        s.refresh();
+        s.show(970, tx);
+    });
+    assert!(w.rt.state.strange[&970].contains("usually writes from priya@northfork.test"));
+    w.with(|s, tx| s.show(971, tx));
+    assert!(w.rt.state.strange[&971].contains("easily taken for northfork.test"));
+    w.with(|s, tx| s.show(972, tx));
+    assert!(w.rt.state.strange.is_empty());
+    w.with(|s, tx| s.show(970, tx));
+    w.click("its-them");
+    w.with(|s, tx| s.show(970, tx));
+    assert!(w.rt.state.strange.is_empty());
+}
+
+#[test]
+fn mail_goes_in_categories_someone_makes() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.show(1001, tx));
+    let m = w.rt.state.letters.iter().find(|l| l.mail.address == "priya@northfork.test").unwrap().mail.clone();
+    // A new one, for everything from her.
+    let who = m.clone();
+    w.with(move |s, tx| {
+        assert!(crate::sorts::picked(s, &who, "sort new", tx));
+    });
+    w.keys("client work\n");
+    assert_eq!(w.rt.state.own_sorts, ["Client work"]);
+    assert_eq!(w.rt.state.sort_of(&m).map(crate::sorts::Sort::name), Some("Client work"));
+    // It keeps what's archived.
+    w.with(|s, tx| {
+        s.archive(&[1001], tx);
+        s.show_sort(crate::sorts::Sort::of("Client work").unwrap(), tx);
+    });
+    assert!(w.rt.state.rows.iter().any(|r| r.thread == 1001));
+    // One message can go somewhere the rest of its sender's mail doesn't.
+    let other = w.rt.state.mail.iter().filter(|m| m.address == "deals@stackyard.test").cloned().collect::<Vec<_>>();
+    let one = other[0].clone();
+    w.with(move |s, tx| {
+        crate::sorts::picked(s, &one, "sort-one Client work", tx);
+    });
+    assert_eq!(w.rt.state.sort_of(&other[0]).map(crate::sorts::Sort::name), Some("Client work"));
+    assert_ne!(w.rt.state.sort_of(&other[1]).map(crate::sorts::Sort::name), Some("Client work"));
+    // It's all there the next time, and gone once it's removed.
+    w.with(|s, _| {
+        s.own_sorts.clear();
+        s.read_sorts();
+        assert_eq!(s.own_sorts, ["Client work"]);
+        s.drop_sort("Client work");
+    });
+    assert!(w.rt.state.own_sorts.is_empty() && w.rt.state.sorted_one.is_empty());
+    assert_ne!(w.rt.state.sort_of(&m).map(crate::sorts::Sort::name), Some("Client work"));
+}
+
+#[test]
+fn what_an_early_version_kept_part_of_is_read_again() {
+    let s = Store::memory();
+    let m = crate::message::Parsed { name: "Shop".into(), address: "a@shop.test".into(), subject: "Receipt".into(), body: "Old".into(), ..Default::default() };
+    let e = crate::imap::Entry { uid: 0, id: 5, key: "5".into(), thread: 5, link: String::new(), seen: true };
+    s.add(demo::GMAIL, &e, 100, &m, false).unwrap();
+    assert!(s.is_read_whole(5));
+    let raw = b"From: Shop <a@shop.test>\r\nSubject: Receipt\r\nContent-Type: text/html\r\n\r\n<html><table><tr><td><table><tr><td><table><tr><td>Paid $5</td></tr></table></td></tr></table></td></tr></table></html>";
+    s.reread(5, &crate::message::read(raw).unwrap()).unwrap();
+    assert!(s.body(5).unwrap().unwrap().0.contains("Paid $5"));
+    assert!(crate::web::is_made(&s.html(5).unwrap()), "it's shown as it was made");
+    let kept = s.get(5).unwrap().unwrap();
+    assert_eq!((kept.received, kept.seen), (100, true));
+}

@@ -43,7 +43,9 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 37] = [
+const KEYS: [(&str, &str); 40] = [
+    ("Categorize", "L"),
+    ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
     ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
@@ -361,6 +363,23 @@ impl Set<'_> {
         col().w_full().gap(8.0).child(self.card(lines)).child(self.head("Senders you always hear about")).child(self.card(picked))
     }
 
+    fn digest_lines(&self) -> Vec<El> {
+        let (app, t) = (self.app, self.t);
+        let mut out = vec![self.choose("digest-hour", "Make it up at", "Mail from these senders waits, and comes together on Today", &app.prefs.digest_hour.to_string(), &[("7", "7 AM"), ("12", "Noon"), ("17", "5 PM")], |p, v| p.digest_hour = v.parse().unwrap_or(7))];
+        out.extend(app.digest.iter().map(|a| {
+            let gone = a.clone();
+            self.line(a, "In the digest", button(t, &format!("undigest-{a}"), "Take Out", false).on_press(move |s: &mut App| s.set_digest(&gone, false)))
+        }));
+        out.extend(app.noisy().into_iter().map(|(a, name, n)| {
+            let put = a.clone();
+            self.line(&name, &format!("{a} · {} this month", plural(n, "message")), button(t, &format!("digest-{a}"), "Add", false).on_press(move |s: &mut App| s.set_digest(&put, true)))
+        }));
+        if !app.mutes.is_empty() {
+            out.push(self.line("Muted conversations", &plural(app.mutes.len(), "conversation"), button(t, "unmute-all", "Unmute All", false).on_press(|s: &mut App| s.unmute_all())));
+        }
+        out
+    }
+
     fn tidying(&self) -> El {
         let (app, t) = (self.app, self.t);
         let p = &app.prefs;
@@ -377,6 +396,8 @@ impl Set<'_> {
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
             ]))
+            .child(self.head("Daily digest"))
+            .child(self.card(self.digest_lines()))
             .child(self.head("Receipts"))
             .child(self.card(vec![
                 self.flips("receipts", "Save receipts as PDFs", "Receipts and invoices go in a folder by year and month, with a list of the vendor, date and amount that opens in Numbers or Excel", p.receipts, |p, on| p.receipts = on),
@@ -424,7 +445,7 @@ impl Set<'_> {
     fn sorting(&self) -> El {
         let (app, t) = (self.app, self.t);
         let days: &[(i64, &str)] = &[(0, "Keep"), (1, "1 day"), (7, "1 week"), (30, "1 month")];
-        let lines = Sort::EACH.into_iter().map(|s| {
+        let lines = app.sorts().into_iter().map(|s| {
             let now = app.stays(s);
             let picks = row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(days.iter().map(|(d, label)| {
                 let (on, d) = (*d == now, *d);
@@ -450,7 +471,7 @@ impl Set<'_> {
             .child(text("Mail that isn’t from people sorts itself. Choose how long each kind stays in the inbox before it’s archived. Anything you put back stays put, and mail from people is never touched.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0).mb(4.0))
             .child(self.card(lines))
             .child(self.head("Senders you sorted yourself"))
-            .child(self.card(if placed.is_empty() { vec![self.line("None yet", "Right-click a message and choose Category", el())] } else { placed }))
+            .child(self.card(if placed.is_empty() { vec![self.line("None yet", "Press L on a message, or the category under its sender", el())] } else { placed }))
     }
 
     fn privacy(&self) -> El {

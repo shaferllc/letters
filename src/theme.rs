@@ -19,6 +19,8 @@ pub struct Theme {
     pub field: Color,
     pub panel: Color,
     pub danger: Color,
+    /// Something that's working.
+    pub good: Color,
     pub shadow: Color,
 }
 
@@ -42,6 +44,7 @@ pub fn theme(dark: bool) -> Theme {
             field: a(0xFFFFFF12),
             panel: c(0x2A2E35),
             danger: c(0xFF7D73),
+            good: c(0x4CC38A),
             shadow: a(0x00000080),
         }
     } else {
@@ -61,6 +64,7 @@ pub fn theme(dark: bool) -> Theme {
             field: a(0x10204010),
             panel: c(0x23282F),
             danger: c(0xC22B21),
+            good: c(0x1F8A5B),
             shadow: a(0x10204033),
         }
     }

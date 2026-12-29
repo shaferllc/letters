@@ -92,6 +92,8 @@ pub struct Prefs {
     pub door: bool,
     /// Whether messages are looked over before they go.
     pub checks: bool,
+    /// The hour the day's digest is made up.
+    pub digest_hour: i64,
     /// Whether to look for new versions.
     pub updates: bool,
     /// Whether each mailbox gets a morning brief of its own.
@@ -137,6 +139,7 @@ impl Default for Prefs {
             model: "sonnet".into(),
             door: true,
             checks: true,
+            digest_hour: 7,
             updates: true,
             each_brief: false,
         }

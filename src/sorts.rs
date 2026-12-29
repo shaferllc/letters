@@ -20,6 +20,20 @@ pub enum Sort {
     Letters,
     Offers,
     Updates,
+    /// One someone made, by its name.
+    Own(&'static str),
+}
+
+/// A name kept for as long as the app runs, once however often it's asked for.
+fn kept(name: &str) -> &'static str {
+    static ALL: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut all = ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(n) = all.iter().find(|n| **n == name) {
+        return n;
+    }
+    let n: &'static str = Box::leak(name.to_string().into_boxed_str());
+    all.push(n);
+    n
 }
 
 impl Sort {
@@ -40,6 +54,7 @@ impl Sort {
             Self::Letters => "Newsletters",
             Self::Offers => "Offers",
             Self::Updates => "Updates",
+            Self::Own(name) => name,
         }
     }
 
@@ -55,11 +70,13 @@ impl Sort {
             Self::Letters => "newsletters",
             Self::Offers => "offers",
             Self::Updates => "updates",
+            Self::Own(name) => name,
         }
     }
 
     pub fn of(word: &str) -> Option<Self> {
-        Self::EACH.into_iter().find(|s| s.word() == word)
+        // One's own begins with a capital, which none of these does.
+        Self::EACH.into_iter().find(|s| s.word() == word).or_else(|| word.starts_with(char::is_uppercase).then(|| Self::Own(kept(word))))
     }
 
     /// Days this kind stays in the inbox to begin with. The rest stay until someone says.
@@ -132,6 +149,65 @@ pub fn guess(subject: &str, snippet: &str, address: &str, list: bool) -> Sort {
     }
 }
 
+/// A category being named, and what goes in it.
+pub struct Naming {
+    pub name: rune::TextEdit,
+    pub address: String,
+    pub ids: Vec<i64>,
+    /// Only these messages, and not whatever else their sender writes.
+    pub one: bool,
+}
+
+/// Every category, to pick one. `what` begins what a pick says.
+pub fn menu(app: &App, what: &str, now: Option<Sort>) -> rune::PopupMenu {
+    let own = app.own_sorts.len();
+    let mut m = rune::PopupMenu::new();
+    for (i, s) in app.sorts().into_iter().enumerate() {
+        if i == own && own > 0 {
+            m = m.separator();
+        }
+        m = m.item(rune::PopupItem::new(format!("{what} {}", s.word()), s.name()).checked(Some(s) == now));
+    }
+    m.separator().item(rune::PopupItem::new(format!("{what} new"), "New Category…"))
+}
+
+/// Categories for a sender, with just the one message below.
+pub fn whole_menu(app: &App, m: &Mail) -> rune::PopupMenu {
+    let now = app.sort_of(m);
+    let one = app.sorted_one.contains_key(&m.id);
+    let mut out = menu(app, "sort", now.filter(|_| !one)).separator().submenu("Only This Message", menu(app, "sort-one", now.filter(|_| one)));
+    if one || app.sorted.contains_key(&m.address) {
+        out = out.item(rune::PopupItem::new("sort auto", "Let Letters Decide"));
+    }
+    out
+}
+
+/// Does what was picked in one of these. False when it was something else.
+pub fn picked(s: &mut App, m: &Mail, what: &str, tx: &mut Tx) -> bool {
+    let (one, word) = match (what.strip_prefix("sort-one "), what.strip_prefix("sort ")) {
+        (Some(w), _) => (true, w),
+        (_, Some(w)) => (false, w),
+        _ => return false,
+    };
+    match word {
+        "new" => {
+            s.show(m.thread, tx);
+            s.naming = Some(Naming { name: rune::TextEdit::new(""), address: m.address.clone(), ids: vec![m.id], one });
+            tx.focus("naming", false);
+        }
+        "auto" => {
+            s.sort_these(&[m.id], None);
+            s.sort_sender(&m.address, None);
+        }
+        w if one => s.sort_these(&[m.id], Sort::of(w)),
+        w => {
+            s.sorted_one.remove(&m.id);
+            s.sort_sender(&m.address, Sort::of(w));
+        }
+    }
+    true
+}
+
 impl App {
     pub fn kept_sorts(store: &Store) -> HashMap<String, String> {
         store.setting("sorts").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -142,10 +218,84 @@ impl App {
         if self.invites.contains_key(&m.id) {
             return None;
         }
+        if let Some(s) = self.sorted_one.get(&m.id).and_then(|w| Sort::of(w)) {
+            return Some(s);
+        }
         if let Some(s) = self.sorted.get(&m.address).and_then(|w| Sort::of(w)) {
             return Some(s);
         }
         (self.tab_of(m) == Tab::Rest).then(|| guess(&m.subject, &m.snippet, &m.address, self.leavable.contains(&m.id)))
+    }
+
+    /// The categories there are: one's own first, then the ones Letters knows.
+    pub fn sorts(&self) -> Vec<Sort> {
+        self.own_sorts.iter().filter_map(|n| Sort::of(n)).chain(Sort::EACH).collect()
+    }
+
+    pub fn read_sorts(&mut self) {
+        self.own_sorts = self.store.setting("own sorts").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        self.sorted_one = self.store.setting("sorted one").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    }
+
+    /// Makes a category, or finds the one with that name.
+    pub fn new_sort(&mut self, name: &str) -> Option<Sort> {
+        let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        let mut c = name.chars();
+        // It's told from the ones Letters knows by its capital.
+        let name = format!("{}{}", c.next().filter(|c| c.is_alphabetic())?.to_uppercase(), c.as_str());
+        if let Some(s) = self.sorts().into_iter().find(|s| s.name().eq_ignore_ascii_case(&name)) {
+            return Some(s);
+        }
+        self.own_sorts.push(name.clone());
+        self.store.set_setting("own sorts", &serde_json::to_string(&self.own_sorts).unwrap_or_default()).ok();
+        Sort::of(&name)
+    }
+
+    /// Takes one of one's own categories away. Its mail sorts itself again.
+    pub fn drop_sort(&mut self, name: &str) {
+        self.own_sorts.retain(|n| n != name);
+        self.sorted.retain(|_, w| w != name);
+        self.sorted_one.retain(|_, w| w != name);
+        self.keep_sorts();
+        if self.sort.is_some_and(|s| s.name() == name) {
+            self.sort = None;
+        }
+        self.refresh();
+        self.say(&format!("{name} is gone. Its mail stays where it is"));
+    }
+
+    fn keep_sorts(&self) {
+        for (key, v) in [("own sorts", serde_json::to_string(&self.own_sorts)), ("sorts", serde_json::to_string(&self.sorted)), ("sorted one", serde_json::to_string(&self.sorted_one))] {
+            self.store.set_setting(key, &v.unwrap_or_default()).ok();
+        }
+    }
+
+    /// Puts some messages in a category, and nothing else from their sender.
+    pub fn sort_these(&mut self, ids: &[i64], sort: Option<Sort>) {
+        for id in ids {
+            match sort {
+                Some(s) => self.sorted_one.insert(*id, s.word().into()),
+                None => self.sorted_one.remove(id),
+            };
+        }
+        self.keep_sorts();
+        self.refresh();
+        if let Some(s) = sort {
+            self.say(&format!("In {}", s.name()));
+        }
+    }
+
+    /// Everything kept here that's in a category, archived or not.
+    pub fn all_in(&self, sort: Sort) -> Vec<Mail> {
+        self.store.lately(20_000).unwrap_or_default().into_iter().filter(|m| self.sort_of(m) == Some(sort)).collect()
+    }
+
+    /// Puts what's being asked about in a category that's just been named.
+    pub fn name_sort(&mut self, tx: &mut Tx) {
+        let Some(n) = self.naming.take() else { return };
+        tx.blur();
+        let Some(sort) = self.new_sort(&n.name.text) else { return self.say("Give it a name that starts with a letter") };
+        if n.one { self.sort_these(&n.ids, Some(sort)) } else { self.sort_sender(&n.address, Some(sort)) }
     }
 
     /// Puts a sender's mail in one category from now on, or lets it sort itself again.
@@ -160,8 +310,11 @@ impl App {
             Some(s) => self.sorted.insert(address.into(), s.word().into()),
             None => self.sorted.remove(address),
         };
-        self.store.set_setting("sorts", &serde_json::to_string(&self.sorted).unwrap_or_default()).ok();
+        self.keep_sorts();
         self.refresh();
+        if let Some(s) = sort {
+            self.say(&format!("Mail from {address} goes in {} from now on", s.name()));
+        }
     }
 
     pub fn show_sort(&mut self, sort: Sort, tx: &mut Tx) {

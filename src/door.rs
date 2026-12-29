@@ -85,6 +85,11 @@ impl App {
     /// Opens a first message where it waits.
     pub fn open_caller(&mut self, id: i64, tx: &mut rune::Tx) {
         self.shelve(crate::app::Shelf::Door, tx);
+        self.open_thread_of(id, tx);
+    }
+
+    /// Opens the conversation a message is in, where the list is now.
+    pub fn open_thread_of(&mut self, id: i64, tx: &mut rune::Tx) {
         if let Some(t) = self.mail.iter().find(|m| m.id == id).map(|m| m.thread) {
             self.show(t, tx);
         }

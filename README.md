@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.20.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.21.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -12,6 +12,12 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **To Manifest** (B): a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
 - **Everything with one person** (I, or click a name): conversations, files, promises and events.
 - **Subscriptions** are read from receipts: what renews, about when, what it costs a year and what went up.
+- **Categorize** (L, or the category under a sender's name): everything from a sender, or only one message. Your own categories are listed on the left and show archived mail too.
+- **Your apps:** a dot for each app that alerts name, and what's down since when. Only senders that have said something came back count as monitors.
+- **Daily digest:** chosen senders' mail comes together once a day, on Today.
+- **Mute** (N): answers go to the archive unless they name you.
+- **Quick Look** (Space) previews attachments with the Mac's own previewer. Files that could run aren't shown.
+- **Look-alikes:** a familiar name from a new address, or a site that passes for one you know, gets a warning.
 - **Reply from Today** under what someone wrote, with the same 10 seconds to call it back.
 - **Alerts that fixed themselves** are put away: "X is back up" and the mail about X being down are archived together and ticked off their checklist. If it broke again since, the new alert stays.
 - **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
@@ -128,6 +134,9 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Command-Shift-Return | Send later |
 | Command-comma | Settings |
 | M | Sum up the conversation |
+| L | Categorize |
+| N | Mute, or not |
+| Space | Quick Look at the files |
 | I | Everything with this person |
 | B | Add to its board in Manifest |
 | Full stop | Pin to the top, or not |
@@ -180,6 +189,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
 | `src/check.rs`, `src/door.rs`, `src/board.rs`, `src/person.rs`, `src/subs.rs` | Looking over a message, new senders, Manifest, people and subscriptions |
+| `src/quiet.rs`, `src/health.rs`, `src/alike.rs`, `src/links.rs` | Muting and the digest, app status, look-alikes, links in text |
 | `src/updates.rs`, `CHANGELOG.md` | New versions, and what changed |
 | `src/brief.rs`, `src/claude.rs`, `src/gist.rs` | What Claude is asked, and how |
 | `src/money.rs` | Bills and deliveries |

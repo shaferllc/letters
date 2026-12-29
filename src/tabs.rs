@@ -46,9 +46,9 @@ impl Tab {
 }
 
 /// Whether an address is a machine's, whatever its mail looks like.
-fn is_machine(address: &str) -> bool {
+pub fn is_machine(address: &str) -> bool {
     let name = address.split('@').next().unwrap_or_default().replace(['-', '_', '.', '+'], "");
-    ["noreply", "donotreply", "notification", "mailer", "automated", "bounce", "postmaster"].iter().any(|w| name.contains(w))
+    ["noreply", "donotreply", "notification", "mailer", "automated", "bounce", "postmaster", "invoice", "receipt", "statements"].iter().any(|w| name.contains(w))
 }
 
 /// Whether an address is a company's front desk, which software writes from as often as people do.

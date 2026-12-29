@@ -41,7 +41,7 @@ fn promises_file(body: &str) -> bool {
 }
 
 /// How many letters have to change to make one word another.
-fn apart(a: &str, b: &str) -> usize {
+pub fn apart(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.chars().enumerate() {

@@ -16,12 +16,16 @@ const MOST: u64 = 18 << 20;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Want {
     Open(String),
+    /// Show it without opening an app for it. With no name, all of them.
+    Look(Option<String>),
     Save(String),
     SaveAll,
     /// Add them to the draft that forwards the message.
     Forward,
     /// Keep it with the receipts.
     Receipt,
+    /// Read it again, since what's kept of it came from an early version.
+    Again,
 }
 
 /// Kinds of file that run when opened. These can be saved, and then it's up to the person.
@@ -86,9 +90,37 @@ impl App {
         self.say("Getting the file…");
     }
 
+    /// Previews what's attached to the open conversation, or takes the preview down.
+    pub fn quick_look(&mut self) {
+        if self.stop_looking() {
+            return;
+        }
+        let with = self.letters.iter().rev().find(|l| l.attachments.iter().any(|a| !runs(a))).map(|l| l.mail.id);
+        match with {
+            Some(id) => self.fetch_files(id, Want::Look(None)),
+            None => self.say("Nothing here to preview"),
+        }
+    }
+
+    /// Takes a preview down. False when there wasn't one up.
+    pub fn stop_looking(&mut self) -> bool {
+        let Some(mut c) = self.preview.take() else { return false };
+        // One that was closed by hand has already ended.
+        if matches!(c.try_wait(), Ok(Some(_))) {
+            return false;
+        }
+        c.kill().ok();
+        c.wait().ok();
+        true
+    }
+
     pub fn got_files(&mut self, id: i64, raw: Option<Vec<u8>>) {
         let wants: Vec<Want> = self.wanted.iter().filter(|(w, _)| *w == id).map(|(_, w)| w.clone()).collect();
         self.wanted.retain(|(w, _)| *w != id);
+        let (again, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| *w == Want::Again);
+        if !again.is_empty() {
+            self.got_again(id, raw.as_deref());
+        }
         let (receipts, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| *w == Want::Receipt);
         if !receipts.is_empty() {
             self.got_receipt(id, raw.as_deref());
@@ -103,6 +135,32 @@ impl App {
         }
     }
 
+    /// Fetches messages that 0.1 kept only the text of, so they can be shown as they were made.
+    pub fn read_again(&mut self, letters: &[crate::app::Letter]) {
+        for l in letters.iter().filter(|l| !l.has_html) {
+            let id = l.mail.id;
+            if self.again.contains(&id) || self.store.is_read_whole(id) {
+                continue;
+            }
+            if let Ok(Some((account, key))) = self.store.place(id)
+                && let Some(a) = self.accounts.iter().find(|a| a.email == account && a.can_tell())
+            {
+                a.tell(Job::Whole(id, key));
+                self.again.insert(id);
+                self.wanted.push((id, Want::Again));
+            }
+        }
+    }
+
+    fn got_again(&mut self, id: i64, raw: Option<&[u8]>) {
+        let Some(p) = raw.and_then(crate::message::read) else { return };
+        self.store.reread(id, &p).ok();
+        if self.letters.iter().any(|l| l.mail.id == id) {
+            self.webs.remove(&id);
+            self.reload();
+        }
+    }
+
     fn do_with(&mut self, files: &[(String, Vec<u8>)], want: Want) {
         let named = |n: &str| files.iter().find(|(f, _)| crate::message::tidy(f) == n);
         let said = match want {
@@ -114,6 +172,27 @@ impl App {
                     _ => Some(format!("{name} didn’t open")),
                 }
             }
+            Want::Look(name) => {
+                let dir = folder().map(|d| d.join("looked at"));
+                if let Some(d) = &dir {
+                    std::fs::remove_dir_all(d).ok();
+                }
+                // What could run a program isn't shown either.
+                let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter(|(n, _)| !runs(n) && name.as_ref().is_none_or(|w| crate::message::tidy(n) == *w)).filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();
+                self.stop_looking();
+                if paths.is_empty() {
+                    Some("There’s nothing here that can be previewed".into())
+                } else {
+                    let up = Command::new("/usr/bin/qlmanage").arg("-p").args(&paths).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+                    match up {
+                        Ok(c) => {
+                            self.preview = Some(c);
+                            None
+                        }
+                        Err(_) => Some("The preview didn’t open".into()),
+                    }
+                }
+            }
             Want::Save(name) => {
                 let saved = named(&name).zip(downloads()).and_then(|((n, b), d)| put(&d, n, b).ok());
                 Some(saved.map_or_else(|| format!("{name} couldn’t be saved"), |p| format!("Saved {} to Downloads", shown(&p))))
@@ -122,7 +201,7 @@ impl App {
                 let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
                 Some(format!("Saved {} to Downloads", plural(n, "file")))
             }
-            Want::Receipt => None,
+            Want::Receipt | Want::Again => None,
             Want::Forward => {
                 let dir = self.outgoing();
                 let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();

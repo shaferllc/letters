@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.21.0 - 2026-12-28
+
+- **Categorize:** press L, or the category under a sender’s name, to put everything from them in one, or only that message. Make your own categories too. They’re listed on the left and keep what you archive.
+- **Formatting:** receipts and notices open the way they were made. Messages saved by the first version of Letters are fetched again when you open them, since it kept only their text.
+- **Links in text** are short enough to read around, and open when you click them. Pointing at one shows where it goes.
+- **Your apps:** Today has a dot for each app your alerts watch, and says what’s down and since when.
+- **Daily digest:** right-click a noisy sender to have their mail come together once a day, on Today.
+- **Mute** (N) keeps a conversation in the archive unless someone names you.
+- **Quick Look:** Space previews what’s attached. Press it again to close.
+- **Look-alikes:** a warning when someone uses the name of a person you know from a new address, or a site that passes for one you know.
+
 ## 0.20.3 - 2026-12-28
 
 - **Subscriptions** show the day a receipt gives, not the day before.

@@ -116,6 +116,12 @@ pub fn can_draw() -> bool {
     *CAN.get_or_init(|| helper().is_some())
 }
 
+/// Whether a message was laid out as a page, as receipts and notices are. What people write has a table or two at most.
+pub fn is_made(html: &str) -> bool {
+    let low = html.to_ascii_lowercase();
+    low.matches("<table").count() >= 3 || low.matches("<img").count() >= 4
+}
+
 /// Takes out whole elements that a message has no use for and the ones that load things.
 fn without(html: &str, name: &str, whole: bool) -> String {
     let low = html.to_ascii_lowercase();
@@ -278,7 +284,7 @@ impl App {
     /// Whether a message is shown as designed. Mail from people reads better as text, unless
     /// someone asks for the page.
     pub fn as_designed(&self, id: i64, bulk: bool) -> bool {
-        can_draw() && self.designed.get(&id).copied().unwrap_or((bulk || self.prefs.designed) && !self.in_junk(id))
+        can_draw() && self.designed.get(&id).copied().unwrap_or((bulk || self.prefs.designed || self.made.contains(&id)) && !self.in_junk(id))
     }
 
     /// Draws the pages of the open conversation that should be shown and haven't been.

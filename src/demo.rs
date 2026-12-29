@@ -351,6 +351,31 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.read_subs();
         s.page = Page::Subs;
     }),
+    ("health", |s| {
+        *s = apps();
+        s.set_digest("deals@stackyard.test", true);
+        s.set_digest("hello@trailhead.test", true);
+        s.look_at_today();
+        s.notice = None;
+        s.page = Page::Today;
+    }),
+    ("sorted", |s| {
+        *s = two();
+        for n in ["Clients", "House"] {
+            s.new_sort(n);
+        }
+        s.sort_sender("priya@northfork.test", crate::sorts::Sort::of("Clients"));
+        let long = "Total $215.60\n\nDownload receipt (https://dashboard.stripe.test/receipts/invoices/CAcQARoXChVhY2N0XzFNRXhROUJqSVFyUlFudXgpAAAAAA/pdf?s=em) or see https://help.stripe.test";
+        add(s, 520, GMAIL, "Northwind Hosting", "invoice@northwind.test", "Your receipt from Northwind", long, now() - 60, false);
+        s.refresh();
+        s.tab = crate::tabs::Tab::All;
+        s.open = Some(5520);
+        s.letters.clear();
+        s.list();
+        s.naming = Some(crate::sorts::Naming { name: TextEdit::new("Hosting"), address: "invoice@northwind.test".into(), ids: vec![520], one: false });
+        s.strange.insert(520, "Northwind Hosting usually writes from billing@northwind.test. This came from invoice@northwind.test.".into());
+        s.notice = None;
+    }),
     ("news", |s| {
         *s = two();
         s.page = Page::News;
@@ -536,6 +561,22 @@ pub fn subs() -> App {
             add(&app, id, GMAIL, name, address, subject, &body, now() - d * day, true);
         }
     }
+    app.refresh();
+    app
+}
+
+/// Alerts about two apps, one of them with something down, and a day's worth of noise.
+pub fn apps() -> App {
+    let mut app = two();
+    app.boards = vec!["Bilge".into(), "Dply Edge".into()];
+    let day = 86_400;
+    for (id, subject, ago) in [
+        (501, "Bilge queue is down", 7200), (502, "Bilge queue is back up", 3600), (503, "Dply Edge scheduler is down", 5400), (504, "Dply Edge web is down", 90_000), (505, "Dply Edge web is back up", 80_000),
+    ] {
+        add(&app, id, GMAIL, "Alerts", "support@alerts.test", subject, "", now() - ago, true);
+    }
+    add(&app, 506, GMAIL, "Stackyard", "deals@stackyard.test", "Prices are down again", "", now() - 2 * day, true);
+    add(&app, 507, ICLOUD, "Trailhead Outfitters", "hello@trailhead.test", "New boots", "", now() - 2 * day, true);
     app.refresh();
     app
 }

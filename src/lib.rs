@@ -9,6 +9,7 @@ mod background;
 mod backup;
 mod bar;
 mod bridge;
+mod alike;
 mod board;
 mod brief;
 mod check;
@@ -27,10 +28,12 @@ mod files;
 mod gist;
 mod groups;
 mod heads;
+mod health;
 mod home;
 mod imap;
 mod invites;
 mod junk;
+mod links;
 mod lists;
 mod mcp;
 mod message;
@@ -44,6 +47,7 @@ mod pick;
 mod prefs;
 mod promise;
 mod provider;
+mod quiet;
 mod receipts;
 mod rules;
 mod settings;
@@ -180,6 +184,9 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Pin to the Top, or Not", "pin", ""),
         item!("Message", "Everything With This Person", "person", "cmd+i"),
         item!("Message", "Add to Manifest", "to-board", "cmd+b"),
+        item!("Message", "Categorize…", "sort", "cmd+l"),
+        item!("Message", "Mute, or Not", "mute", ""),
+        item!("Message", "Quick Look at the Files", "look", "cmd+y"),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
     ]

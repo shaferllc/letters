@@ -69,6 +69,8 @@ pub struct Today {
     pub boxes: Vec<Delivery>,
     /// How many alerts put themselves away today.
     pub fixed: usize,
+    /// How each app is, by its alerts.
+    pub health: Vec<crate::health::Health>,
     /// How many people are waiting to be let in.
     pub callers: usize,
     /// How many promises are due.
@@ -97,6 +99,10 @@ impl Today {
         }
         if self.callers > 0 {
             out.push(plural(self.callers, "new sender"));
+        }
+        let down = self.health.iter().flat_map(|h| &h.things).filter(|t| !t.up).count();
+        if down > 0 {
+            out.push(format!("{} down", plural(down, "thing")));
         }
         if !self.trouble.is_empty() {
             out.push(format!("{} to look at", plural(self.trouble.len(), "problem")));
@@ -196,13 +202,16 @@ impl App {
                 None => trouble.push((m.clone(), 1)),
             }
         }
+        let health = self.read_health(of.as_deref());
+        // What an app's own line says needn't be said twice.
+        trouble.retain(|(m, _)| !crate::closes::state(&m.subject).is_some_and(|(_, w)| health.iter().flat_map(|h| &h.things).any(|x| x.what == w)));
         trouble.truncate(MOST);
         let boxes = self.boxes.iter().filter(|b| b.state != "Delivered" && from(b.id)).take(MOST).cloned().collect();
         let midnight = now - here.rem_euclid(86_400);
         let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).flat_map(|l| &l.ids).filter(|id| from(**id)).count();
         let owed = self.promises.iter().filter(|p| p.due <= now).count();
         let callers = self.callers(of.as_deref()).len();
-        self.today = Today { callers, fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
+        self.today = Today { health, callers, fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
     }
 }
 

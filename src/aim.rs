@@ -74,6 +74,7 @@ impl App {
                 "." => "pin",
                 "b" => "to-board",
                 "i" => "person",
+                "n" => "mute",
                 "r" => "reply",
                 "a" => "reply-all",
                 "f" => "forward",
@@ -113,6 +114,7 @@ impl App {
             ("snooze", _) => ui::snooze_from(self, t, threads, tx),
             ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
             ("pin", Target::Row(t)) => self.pin(*t),
+            ("mute", _) => self.mute(&threads, tx),
             ("to-board", Target::Row(t)) => {
                 if let Some(id) = self.mail.iter().find(|m| m.thread == *t).map(|m| m.id) {
                     self.to_board(id, format!("t{t:x}"));

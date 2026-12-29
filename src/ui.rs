@@ -152,6 +152,10 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if callers > 0 || app.shelf == Shelf::Door {
         shelves.push(side_row(t, "door", &icons::PEOPLE, "New Senders", callers, app.shelf == Shelf::Door && app.page == Page::Read).on_press(command("door")));
     }
+    let bundled = app.mail.iter().filter(|m| app.is_digested(&m.address)).count();
+    if bundled > 0 || app.shelf == Shelf::Digest {
+        shelves.push(side_row(t, "digest", &icons::NEWS, "Digest", bundled, app.shelf == Shelf::Digest && app.page == Page::Read).on_press(command("digest")));
+    }
     shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk && app.page != Page::Files).on_press(command("junk")));
     shelves.push(side_row(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files).on_press(command("files")));
     shelves.push(side_row(t, "subs", &icons::MONEY, "Subscriptions", 0, app.page == Page::Subs).on_press(command("subs")));
@@ -192,6 +196,25 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
             side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
         })))
+        .children((!app.own_sorts.is_empty()).then(|| {
+            col().w_full()
+                .child(row().w_full().h(26.0).pl(20.0).mt(12.0).items_center().child(text("Categories").font(font(12.0, 600.0)).color(t.soft)))
+                .child(col().w_full().px(10.0).children(app.own_sorts.iter().filter_map(|n| Sort::of(n)).map(|k| {
+                    let n = app.mail.iter().filter(|m| app.sort_of(m) == Some(k)).count();
+                    side_row(t, &format!("own-{}", k.word()), &icons::TAG, k.name(), n, app.sort == Some(k) && app.page == Page::Read)
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            s.turn_to(Page::Read, tx);
+                            s.show_sort(k, tx);
+                        })
+                        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+                            tx.popup_menu(PopupMenu::new().item(PopupItem::new("drop", "Remove This Category")), at, move |s: &mut App, picked, _| {
+                                if picked.is_some() {
+                                    s.drop_sort(k.name());
+                                }
+                            });
+                        })
+                })))
+        }))
         .child(accounts)
         .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
         ).scroll_bar(kit))
@@ -210,6 +233,7 @@ fn sort_icon(s: Sort) -> &'static Icon {
         Sort::Letters => &icons::NEWS,
         Sort::Offers => &icons::TAG,
         Sort::Updates => &icons::BELL,
+        Sort::Own(_) => &icons::TAG,
     }
 }
 
@@ -402,6 +426,7 @@ fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
             m.item(PopupItem::new(tab.word(), tab.name()).checked(at == Some(tab)))
         }))
         .separator()
+        .item(PopupItem::new("digest", if app.is_digested(address) { "Take Out of the Daily Digest" } else { "Put in the Daily Digest" }))
         .item(PopupItem::new("watch", if watched { "Stop Notifying Me" } else { "Notify Me" }))
 }
 
@@ -415,6 +440,10 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
             s.go(&threads, if what == "all" { Change::Archive } else { Change::Trash }, tx);
         }
         Some("person") => s.open_person(address, tx),
+        Some("digest") => {
+            let on = !s.is_digested(address);
+            s.set_digest(address, on);
+        }
         Some("rule") => {
             let on = !ruled(s, accounts, address);
             s.always_archive(accounts, address, on, tx);
@@ -545,7 +574,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "New Senders" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "New Senders" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -609,6 +638,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             "No junk"
         } else if app.shelf == Shelf::Door {
             "No one new"
+        } else if app.shelf == Shelf::Digest {
+            "Nothing in the digest"
         } else if app.shelf == Shelf::Snoozed {
             "Nothing is snoozed"
         } else if app.status() == Status::Checking {
@@ -1030,19 +1061,21 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .separator();
     if here {
         menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
+        menu = menu.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
         menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
         menu = mark_and_snooze(app, menu, &[thread]).separator();
     } else if app.junk.iter().any(|m| m.thread == thread) {
         menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete")).separator();
     } else {
-        menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox")).separator();
+        menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox"));
+        if app.is_muted(thread) {
+            menu = menu.item(PopupItem::new("mute", "Unmute"));
+        }
+        menu = menu.separator();
     }
     menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
-    if here && let Some(now) = app.mail.iter().find(|m| m.thread == thread && m.address == address).and_then(|m| app.sort_of(m)) {
-        let each = Sort::EACH.into_iter().fold(PopupMenu::new(), |m, s| {
-            m.item(PopupItem::new(format!("sort {}", s.word()), s.name()).checked(s == now))
-        });
-        menu = menu.submenu("Category", if app.sorted.contains_key(address) { each.separator().item(PopupItem::new("sort auto", "Let Letters Decide")) } else { each });
+    if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
+        menu = menu.submenu("Category", crate::sorts::whole_menu(app, m));
     }
     if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
         menu = menu.item(PopupItem::new("let-in", "Let In")).item(PopupItem::new("turn-away", "Block"));
@@ -1116,6 +1149,7 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         "leave" => opened(s, "unsubscribe"),
         "to-board" => opened(s, "to-board"),
         "let-in" => s.let_in(address),
+        "mute" => s.mute(threads, tx),
         "turn-away" => s.turn_away(address, tx),
         b if b.starts_with("board ") => {
             let newest = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t).map(|m| m.id));
@@ -1140,7 +1174,12 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         "read" => s.mark(threads, true),
         "unread" => s.mark(threads, false),
         "wake" => s.snooze_all(threads, None, tx),
-        w if w.starts_with("sort ") => s.sort_sender(address, Sort::of(&w[5..])),
+        w if w.starts_with("sort") => {
+            let m = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t && m.address == address).cloned());
+            if let Some(m) = m {
+                crate::sorts::picked(s, &m, w, tx);
+            }
+        }
         "only" => s.filter(Some(address.into()), tx),
         "copy" => tx.copy(address),
         at if pages::time_picked(at).is_some() => s.snooze_all(threads, pages::time_picked(at), tx),
@@ -1504,6 +1543,35 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             .child(el().grow(1.0))
             .child(text(sent).font(font(12.5, 400.0)).color(t.soft)),
     );
+    if !app.is_mine(&m.account, &m.address) && l.extra.event.is_none() {
+        let sort = app.sort_of(m);
+        let mail = m.clone();
+        let key = format!("sort-{:x}", m.id);
+        let at = key.clone();
+        out = out.child(row().w_full().pt(10.0).gap(8.0).items_center()
+            .child(row().key(key).role("button").label(format!("Category: {}. Change it", sort.map_or("none", Sort::name))).help("Categorize (L)").focusable(true)
+                .h(26.0).px(9.0).gap(6.0).items_center().radius(13.0).fill(t.accent.alpha(if t.dark { 0.16 } else { 0.09 })).hover(t.hover)
+                .child(icon(sort.map_or(&icons::TAG, sort_icon), 14.0).color(t.accent))
+                .child(text(sort.map_or("Categorize", Sort::name)).font(font(12.5, 600.0)).color(t.accent))
+                .child(icon(&icons::DOWN, 11.0).color(t.accent))
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    let mail = mail.clone();
+                    tx.popup_menu(crate::sorts::whole_menu(s, &mail), at.as_str(), move |s: &mut App, picked, tx| {
+                        if let Some(p) = picked {
+                            crate::sorts::picked(s, &mail, p, tx);
+                        }
+                    });
+                })));
+    }
+    if let Some(n) = app.naming.as_ref().filter(|n| n.ids.contains(&m.id)) {
+        let about = if n.one { "for only this message".to_string() } else { format!("for everything from {}", n.address) };
+        out = out.child(row().key("naming-box").w_full().mt(10.0).px(12.0).py(9.0).gap(10.0).items_center().radius(10.0).fill(t.field)
+            .child(text_input(&n.name, font(14.0, 500.0)).key("naming").label("Name of the new category").placeholder(format!("New category, {about}"), t.faint)
+                .on_edit(|s: &mut App| &mut s.naming.as_mut().expect("a category is being named").name).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25))
+                .align_y(Align::Center).no_focus_ring().grow(1.0).min_w(0.0).h(28.0).on_submit(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
+            .child(pages::button(t, "name-sort", "Add", true).on_press(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
+            .child(pages::button(t, "drop-naming", "Cancel", false).on_press(|s: &mut App| s.naming = None)));
+    }
     if let Some(h) = app.heads.as_ref().filter(|h| h.id == m.id) {
         out = out.child(headers(t, h, hair));
     }
@@ -1539,7 +1607,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     let mut menu = PopupMenu::new();
                     // One that could run a program is only saved.
                     if !files::runs(&name) {
-                        menu = menu.item(PopupItem::new("open", "Open"));
+                        menu = menu.item(PopupItem::new("look", "Quick Look")).item(PopupItem::new("open", "Open"));
                     }
                     menu = menu.item(PopupItem::new("save", "Save to Downloads"));
                     if many {
@@ -1548,6 +1616,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     let name = name.clone();
                     tx.popup_menu(menu, anchor.as_str(), move |s: &mut App, picked, _| {
                         let want = match picked {
+                            Some("look") => Want::Look(Some(name.clone())),
                             Some("open") => Want::Open(name.clone()),
                             Some("save") => Want::Save(name.clone()),
                             Some(_) => Want::SaveAll,
@@ -1587,6 +1656,17 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                 .child(row().gap(8.0)
                     .child(pages::button(t, "spam", "Mark as Junk", true).on_press(command("spam")))
                     .child(pages::button(t, "not-spam", "Not Junk", false).on_press(command("not-spam")))),
+        );
+    }
+    if let Some(why) = app.strange.get(&m.id) {
+        let (them, away) = (m.address.clone(), m.thread);
+        out = out.child(
+            col().key(format!("strange-{:x}", m.id)).role("alert").w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.danger.alpha(0.1))
+                .child(text("Check who this is from").font(font(14.0, 600.0)).color(t.text))
+                .child(text(format!("{why} Don’t send money, passwords or files until you’re sure.")).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap().w_full())
+                .child(row().gap(8.0)
+                    .child(pages::button(t, "its-them", "It’s Really Them", false).on_press(move |s: &mut App| s.is_them(&them)))
+                    .child(pages::button(t, "not-them", "Mark as Junk", false).on_press(move |s: &mut App, tx: &mut Tx| s.report_spam(&[away], tx)))),
         );
     }
     if app.held.contains(&m.id) {
@@ -1644,7 +1724,22 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     if body.trim().is_empty() {
         words = words.child(line(&format!("There’s no text in this message. Open it in {web} to see it.")).color(t.soft));
     }
-    words = words.children(body.split("\n\n").filter(|p| !p.trim().is_empty()).map(line));
+    // Links in suspected mail stay words.
+    let live = !app.suspects.contains_key(&m.id) && !app.in_junk(m.id);
+    words = words.children(body.split("\n\n").filter(|p| !p.trim().is_empty()).map(|p| {
+        let (shown, links) = crate::links::shorten(p);
+        if links.is_empty() || !live {
+            return line(if live { &shown } else { p }).wrap_anywhere();
+        }
+        let size = app.prefs.size as f32;
+        let spans = links.iter().map(|(at, _)| rune::Span::new(at.start, at.end).color(t.accent)).collect();
+        // Pointing at one shows all of where it goes.
+        let words = links.into_iter().fold(rune::rich(shown, spans), |e, (at, url)| e.link(rune::Link::new(at, url.clone()).help(url)));
+        words.font(leaded(size, 400.0, size * 1.57)).color(t.text).wrap_anywhere().selectable(true).w_full()
+            .on_link(|_: &mut App, url: &str, tx: &mut Tx| {
+                tx.open_url(url).ok();
+            })
+    }));
     if long {
         words = words.child(line(&format!("The rest is too long to show here. Open it in {web} to read it all.")).color(t.soft));
     }
