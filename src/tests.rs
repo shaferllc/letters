@@ -1580,7 +1580,7 @@ fn notifications_are_for_people_trouble_and_bills() {
         assert_eq!(s.bills_due(now), [(71, "Power 71".into(), "$40.00. Due in 2 days".into())]);
         assert!(s.bills_due(now).is_empty(), "once is enough");
     });
-    w.with(|s, tx| s.command("notices", tx));
+    w.with(|s, tx| s.command("settings", tx));
     w.click("notify-errors");
     assert!(!w.rt.state.is_told("errors"));
 }
@@ -1670,4 +1670,83 @@ fn a_proton_address_is_told_about_bridge() {
     w.keys("from-bridge");
     w.click("sign-in");
     assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.login, "tom@proton.me");
+}
+
+#[test]
+fn a_whole_tab_or_one_sender_is_cleared_at_once() {
+    let mut w = Window::open(demo::inbox);
+    assert_eq!(crate::ui::clearing(&w.rt.state).validate(&mut Default::default()), Ok(()));
+    let n = w.rt.state.rows.len();
+    w.click("clear");
+    let pick = |w: &mut Window, id: &str| {
+        if w.rt.state.menu.take().is_some() {
+            let id = id.to_string();
+            w.with(move |_, tx| tx.resolve_popup_menu(Some(id.as_str())));
+        } else {
+            w.rt.resolve_popup(Some(id)).unwrap();
+        }
+        w.frames(3);
+    };
+    pick(&mut w, "delete deals@stackyard.test");
+    assert_eq!(w.rt.state.rows.len(), n - 4);
+    assert!(w.rt.state.rows.iter().all(|r| r.address != "deals@stackyard.test"));
+    w.keys("z");
+    assert_eq!(w.rt.state.rows.len(), n);
+    w.click("tab-news");
+    w.click("clear");
+    pick(&mut w, "archive");
+    assert!(w.rt.state.rows.is_empty() && w.rt.state.tab_counts[0] > 0, "only this tab");
+}
+
+#[test]
+fn a_signature_goes_under_the_message_and_can_be_left_out() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("settings", tx));
+    w.click(&format!("sign-{}", demo::GMAIL));
+    w.keys("Tom Shafer");
+    w.click("save-signature");
+    assert_eq!(w.rt.state.signature(demo::GMAIL), "Tom Shafer");
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("r");
+    w.keys("Done");
+    w.with(|s, _| s.save_writing());
+    let raw = |w: &Window| {
+        let d = crate::compose::Draft { message: "m@x".into(), to: "dana@a.test".into(), ..w.rt.state.writing.as_ref().unwrap().draft.clone() };
+        let m = crate::message::read(&w.rt.state.sealed_raw(&d)).unwrap();
+        m.body
+    };
+    let body = raw(&w);
+    assert!(body.starts_with("Done\n\nTom Shafer\n\nOn "), "{body}");
+    w.click("unsign");
+    assert!(raw(&w).starts_with("Done\n\nOn "));
+}
+
+#[test]
+fn a_message_set_for_later_waits_survives_and_can_be_stopped() {
+    let mut w = Window::open(demo::inbox);
+    let at = crate::app::now() + 86_400;
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("r");
+    w.keys("Later then");
+    w.with(|s, tx| s.send_at(Some(at), tx));
+    assert_eq!((w.rt.state.scheduled.len(), w.rt.state.drafts.len()), (1, 0));
+    // Closing and opening again keeps it waiting, where one mid-send would become a draft.
+    w.with(|s, _| {
+        s.outbox.clear();
+        s.recover_outbox();
+        s.notice = None;
+    });
+    assert_eq!(w.rt.state.outbox, [(w.rt.state.scheduled[0].0.id, at)]);
+    w.with(|s, tx| s.archive(&[1005], tx));
+    let n = w.rt.state.mail.len();
+    w.keys("z");
+    assert!(w.rt.state.mail.len() > n && w.rt.state.scheduled.len() == 1, "undo is for the archiving, not for this");
+    w.with(|s, _| {
+        s.post(at - 10);
+    });
+    assert_eq!(w.rt.state.outbox.len(), 1);
+    let id = w.rt.state.scheduled[0].0.id;
+    w.with(|s, tx| s.unschedule(id, tx));
+    assert!(w.rt.state.outbox.is_empty() && w.rt.state.scheduled.is_empty());
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Later then");
 }

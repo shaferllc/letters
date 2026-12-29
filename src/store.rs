@@ -118,6 +118,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS waiting (n INTEGER PRIMARY KEY, id INTEGER NOT NULL, change INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS rule (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS asleep (thread INTEGER PRIMARY KEY, until INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS face (who TEXT PRIMARY KEY, at INTEGER NOT NULL, rgba BLOB);
     CREATE TABLE IF NOT EXISTS watched (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS draft (id INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER, changed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS list (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
@@ -324,6 +325,30 @@ impl Store {
     pub fn invited(&self) -> Result<Vec<i64>> {
         let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"event\":{%'")?;
         q.query_map([], |r| r.get(0))?.collect()
+    }
+
+    /// The pictures kept, by address or domain, and when each was looked for. None was found for some.
+    pub fn faces(&self) -> Result<Vec<(String, i64, Option<Vec<u8>>)>> {
+        self.db.prepare("SELECT who, at, rgba FROM face")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    }
+
+    pub fn set_face(&self, who: &str, rgba: Option<&[u8]>) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO face VALUES (?, ?, ?)", params![who, crate::app::now(), rgba])?;
+        Ok(())
+    }
+
+    /// Drops the photos that came from Contacts.
+    pub fn drop_photos(&self) -> Result<()> {
+        self.db.execute("DELETE FROM face WHERE who LIKE '%@%'", [])?;
+        Ok(())
+    }
+
+    /// Messages set to go at a time, soonest first.
+    pub fn scheduled(&self) -> Result<Vec<(Draft, i64)>> {
+        let all: Vec<(i64, i64)> = (self.db.prepare("SELECT id, due FROM draft WHERE due > 0 AND json_extract(what, '$.later') > 0 ORDER BY due")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(id, due)| Some((self.draft(id)?, due))).collect())
     }
 
     pub fn leavable(&self) -> Result<std::collections::HashSet<i64>> {
@@ -654,8 +679,14 @@ impl Store {
         let stuck: Vec<(i64, i64)> = (self.db.prepare("SELECT id, due FROM draft WHERE due IS NOT NULL")?)
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_>>()?;
+        let mut kept = 0;
         for (id, due) in &stuck {
             if let Some(mut d) = self.draft(*id) {
+                if d.later > 0 && *due > 0 {
+                    kept += 1;
+                    continue;
+                }
+                d.later = 0;
                 d.trouble = if *due == 0 {
                     "Letters closed while this was going, so it may have been sent. Check your Sent folder first."
                 } else {
@@ -665,7 +696,7 @@ impl Store {
                 self.set_draft(&d, None)?;
             }
         }
-        Ok(stuck.len())
+        Ok(stuck.len() - kept)
     }
 
     /// People who have written, the most frequent first.

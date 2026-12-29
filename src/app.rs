@@ -56,7 +56,7 @@ pub enum Page {
     Ask,
     Money,
     Unanswered,
-    Notices,
+    Settings,
 }
 
 /// What a notice offers to take back.
@@ -223,6 +223,13 @@ pub struct App {
     pub leaving: bool,
     pub writing: Option<Writing>,
     pub drafts: Vec<Draft>,
+    pub scheduled: Vec<(Draft, i64)>,
+    /// Pictures of senders, by address or by a company's site, and what was looked for when.
+    pub faces: HashMap<String, rune::Pixels>,
+    pub looked_for: HashMap<String, i64>,
+    pub looking: bool,
+    /// The signature being changed, and whose it is.
+    pub signing: Option<(String, TextEdit)>,
     pub contacts: Vec<(String, String)>,
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
@@ -326,6 +333,11 @@ impl App {
             leaving: false,
             writing: None,
             drafts: Vec::new(),
+            scheduled: Vec::new(),
+            faces: HashMap::new(),
+            looked_for: HashMap::new(),
+            looking: false,
+            signing: None,
             contacts: Vec::new(),
             outbox: Vec::new(),
             everywhere: None,
@@ -357,6 +369,7 @@ impl App {
             looked: 0,
             menu: None,
         };
+        app.read_faces();
         app.refresh();
         app.feed_lists();
         app.look_for_unanswered();
@@ -553,6 +566,7 @@ impl App {
                     self.refresh();
                 }
                 self.clear_invites(now());
+                self.look_for_logos();
             }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
             News::Denied => {
@@ -1209,7 +1223,14 @@ impl App {
             "ask" => self.ask_page("", tx),
             "write-for-me" => self.write_for_me(),
             "bar" => self.open_bar(tx),
-            "notices" => self.turn_to(Page::Notices, tx),
+            "settings" => self.turn_to(Page::Settings, tx),
+            "logos" => {
+                let on = !self.has_logos();
+                self.store.set_setting("logos", if on { "on" } else { "off" }).ok();
+                self.look_for_logos();
+            }
+            "photos" => self.use_photos(!self.has_photos()),
+            "send-later" => crate::ui::ask_when_to_send(self, tx),
             "unanswered" => self.turn_to(Page::Unanswered, tx),
             "money" => {
                 self.turn_to(Page::Money, tx);

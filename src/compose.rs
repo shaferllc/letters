@@ -43,6 +43,10 @@ pub struct Draft {
     pub remind: i64,
     /// Its own Message-ID, once it's on its way.
     pub message: String,
+    /// Whether its account's signature is left out.
+    pub unsigned: bool,
+    /// When someone asked for it to go, if not straight away.
+    pub later: i64,
     /// Copies of what goes with it.
     pub files: Vec<PathBuf>,
     /// What went wrong last time.
@@ -149,11 +153,12 @@ fn kind_of(f: &std::path::Path) -> &'static str {
     }
 }
 
-fn mime(d: &Draft, name: &str, message_id: &str, now: i64) -> Result<(Vec<String>, Vec<u8>), String> {
+fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64) -> Result<(Vec<String>, Vec<u8>), String> {
     let (to, cc) = (people(&d.to)?, people(&d.cc)?);
     let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
     let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let text = if d.quoted.is_empty() { d.body.clone() } else { format!("{}\n\n{}", d.body.trim_end(), d.quoted) };
+    let own = if sign.is_empty() { d.body.clone() } else { format!("{}\n\n{sign}", d.body.trim_end()) };
+    let text = if d.quoted.is_empty() { own } else { format!("{}\n\n{}", own.trim_end(), d.quoted) };
     let mut m = MessageBuilder::new()
         .from((one_line(name), d.from.clone()))
         .to(to)
@@ -193,13 +198,23 @@ impl App {
         self.store.setting(&format!("name {account}")).unwrap_or_else(owner)
     }
 
+    /// What goes under mail from an account.
+    pub fn signature(&self, account: &str) -> String {
+        self.store.setting(&format!("signature {account}")).unwrap_or_default()
+    }
+
+    /// What goes under this message. An answer to an invitation is the calendar's to word.
+    pub fn signed(&self, d: &Draft) -> String {
+        if d.unsigned || !d.calendar.is_empty() { String::new() } else { self.signature(&d.from) }
+    }
+
     fn start_writing(&mut self, draft: Draft, focus: &'static str, tx: &mut Tx) {
         self.save_writing();
         let name = self.my_name(&draft.from);
         self.contacts = self.store.contacts().unwrap_or_default();
         self.writing = Some(Writing::new(draft, name));
         self.page = Page::Write;
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
         tx.focus(focus, false);
     }
 
@@ -329,7 +344,7 @@ impl App {
 
     fn done_writing(&mut self, tx: &mut Tx) {
         self.writing = None;
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
         self.page = Page::Read;
         tx.blur();
     }
@@ -342,7 +357,7 @@ impl App {
         if self.writing.as_ref().is_some_and(|w| w.draft.id == id) {
             self.done_writing(tx);
         }
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
         self.say("Draft thrown away");
     }
 
@@ -370,6 +385,11 @@ impl App {
 
     /// The Send button.
     pub fn send(&mut self, tx: &mut Tx) {
+        self.send_at(None, tx);
+    }
+
+    /// Sends what's being written, in a moment or at a time someone picked.
+    pub fn send_at(&mut self, later: Option<i64>, tx: &mut Tx) {
         self.save_writing();
         // A forwarded message waits for its files, so they aren't left behind.
         if self.wanted.iter().any(|(_, w)| *w == crate::files::Want::Forward) {
@@ -389,42 +409,101 @@ impl App {
             return tx.focus("subject", false);
         }
         w.draft.trouble.clear();
+        w.draft.later = later.unwrap_or(0);
         let (draft, name) = (w.draft.clone(), w.name.text.trim().to_string());
         self.store.set_setting(&format!("name {}", draft.from), &name).ok();
         let first = people(&draft.to).ok().and_then(|p| p.first().map(|(_, a)| a.clone())).unwrap_or_default();
         self.done_writing(tx);
-        self.queue(draft, &format!("Sending to {first}…"));
+        match later {
+            Some(at) => self.queue_until(draft, &format!("Goes to {first} on {}", crate::ui::moment(at)), at),
+            None => self.queue(draft, &format!("Sending to {first}…")),
+        }
     }
 
     /// Sends a message in ten seconds, unless it's called back.
-    fn queue(&mut self, mut draft: Draft, what: &str) {
+    fn queue(&mut self, draft: Draft, what: &str) {
+        self.queue_until(draft, what, now() + WAIT);
+    }
+
+    fn queue_until(&mut self, mut draft: Draft, what: &str, due: i64) {
         if draft.id == 0 {
             draft.id = self.store.add_draft(&draft).unwrap_or_default();
         }
-        let due = now() + WAIT;
         if draft.id == 0 || self.store.set_draft(&draft, Some(due)).is_err() {
             return self.say("Letters couldn’t save that, so it wasn’t sent");
         }
         self.outbox.push((draft.id, due));
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
         self.say_with(what, Undo::Send);
     }
 
     /// Calls back the last message that hasn't gone yet, and opens it.
     pub fn unsend(&mut self, tx: &mut Tx) -> bool {
-        let Some((id, _)) = self.outbox.pop() else { return false };
+        // One set for later is only called back this way while the notice about it is up.
+        let just = self.notice.as_ref().is_some_and(|n| n.undo == Undo::Send);
+        let near = |(id, _): &(i64, i64)| self.store.draft(*id).is_some_and(|d| d.later == 0);
+        let Some(i) = (if just { self.outbox.len().checked_sub(1) } else { self.outbox.iter().rposition(near) }) else { return false };
+        let (id, _) = self.outbox.remove(i);
         let Some(d) = self.store.draft(id) else { return false };
         self.notice = None;
         if d.calendar.is_empty() {
-            self.store.set_draft(&d, None).ok();
+            self.store.set_draft(&Draft { later: 0, ..d }, None).ok();
             self.edit_draft(id, tx);
         } else {
             self.store.set_setting(&format!("answer {}", d.event), "").ok();
             self.store.drop_draft(id).ok();
-            self.drafts = self.store.drafts().unwrap_or_default();
+            self.read_drafts();
             self.say("Answer called back");
         }
         true
+    }
+
+    /// Reads the drafts again, and what's set for later.
+    pub fn read_drafts(&mut self) {
+        self.drafts = self.store.drafts().unwrap_or_default();
+        self.scheduled = self.store.scheduled().unwrap_or_default();
+    }
+
+    /// Takes a message set for later back to the drafts, and opens it.
+    pub fn unschedule(&mut self, id: i64, tx: &mut Tx) {
+        let Some(d) = self.store.draft(id) else { return };
+        // Too late once it has started going.
+        if self.outbox.iter().all(|(o, _)| *o != id) {
+            return;
+        }
+        self.outbox.retain(|(o, _)| *o != id);
+        self.store.set_draft(&Draft { later: 0, ..d }, None).ok();
+        self.read_drafts();
+        self.edit_draft(id, tx);
+    }
+
+    /// Sends what was set for a time that has come, while the app is closed. Returns copies for
+    /// accounts whose service doesn't keep its own.
+    pub fn post_scheduled(&mut self, now: i64) -> Vec<(String, Vec<u8>)> {
+        let mut keep = Vec::new();
+        for (d, _) in self.store.scheduled().unwrap_or_default().into_iter().filter(|(_, due)| *due <= now) {
+            let d = self.stamp(d, now);
+            let (done, raw) = match self.sealed(&d, now) {
+                Ok((kind, user, password, letter)) => {
+                    let done = smtp::send(kind, &user, &password, &letter);
+                    if done.is_ok() && kind == Kind::Apple {
+                        keep.push((d.from.clone(), letter.raw.clone()));
+                    }
+                    (done, letter.raw)
+                }
+                Err(why) => (Err(smtp::Error::Failed(why)), Vec::new()),
+            };
+            self.posted(d.id, done, raw);
+        }
+        keep
+    }
+
+    /// Marks a message as going, under an id of its own.
+    fn stamp(&self, mut d: Draft, now: i64) -> Draft {
+        let n = crate::provider::id(&d.from, &format!("{} {:?} {}", d.id, std::time::SystemTime::now(), d.body));
+        d.message = format!("{n:x}.{now}@{}", domain(&d.from));
+        self.store.set_draft(&d, Some(0)).ok();
+        d
     }
 
     /// Sends what has waited long enough. Returns when to look again.
@@ -432,10 +511,8 @@ impl App {
         let ready: Vec<i64> = self.outbox.iter().filter(|(_, due)| *due <= now).map(|(id, _)| *id).collect();
         self.outbox.retain(|(_, due)| *due > now);
         for id in ready {
-            let Some(mut d) = self.store.draft(id) else { continue };
-            let n = crate::provider::id(&d.from, &format!("{} {:?} {}", d.id, std::time::SystemTime::now(), d.body));
-            d.message = format!("{n:x}.{now}@{}", domain(&d.from));
-            self.store.set_draft(&d, Some(0)).ok();
+            let Some(d) = self.store.draft(id) else { continue };
+            let d = self.stamp(d, now);
             match self.sealed(&d, now) {
                 Ok((kind, user, password, letter)) => {
                     if let Some(handle) = self.handle.clone() {
@@ -451,11 +528,16 @@ impl App {
         self.outbox.iter().map(|(_, due)| *due).min()
     }
 
+    #[cfg(test)]
+    pub fn sealed_raw(&self, d: &Draft) -> Vec<u8> {
+        mime(d, "Tom", &self.signed(d), &d.message, now()).unwrap().1
+    }
+
     /// A draft made ready to send, with what signing in to send takes.
     pub fn sealed(&self, d: &Draft, now: i64) -> Result<(Kind, String, String, smtp::Letter), String> {
         let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
         let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
-        let (to, raw) = mime(d, &self.my_name(&d.from), &d.message, now)?;
+        let (to, raw) = mime(d, &self.my_name(&d.from), &self.signed(d), &d.message, now)?;
         Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.from.clone(), to, raw }))
     }
 
@@ -489,17 +571,19 @@ impl App {
                     self.store.set_setting(&format!("answer {}", d.event), "").ok();
                 }
                 d.trouble = why.clone();
+                d.later = 0;
                 self.store.set_draft(&d, None).ok();
                 self.say(&format!("Not sent, and kept in Drafts. {why}"));
             }
         }
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
     }
 
     /// Messages Letters closed on before they went become drafts again. None is sent unseen.
     pub fn recover_outbox(&mut self) {
         let n = self.store.recover_drafts().unwrap_or_default();
-        self.drafts = self.store.drafts().unwrap_or_default();
+        self.read_drafts();
+        self.outbox = self.scheduled.iter().map(|(d, due)| (d.id, *due)).collect();
         if n > 0 {
             self.say(&format!("{} didn’t finish sending. See Drafts", plural(n, "message")));
         }
@@ -651,7 +735,7 @@ mod tests {
             references: vec!["1@b".into()],
             ..Draft::default()
         };
-        let (to, raw) = mime(&d, "Tom", "9@a", 0).unwrap();
+        let (to, raw) = mime(&d, "Tom", "", "9@a", 0).unwrap();
         assert_eq!(to, ["dana@b.test", "x@c.test"]);
         let m = crate::message::read(&raw).unwrap();
         assert_eq!((m.name.as_str(), m.address.as_str(), m.body.as_str()), ("Tom", "tom@a.test", "Yes.\n.\nSee you — Tom\n\n> hi"));

@@ -35,6 +35,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSContactsUsageDescription</key><string>Shows your contacts’ photos beside their mail. They stay on this Mac.</string>
 </dict>
 </plist>
 PLIST

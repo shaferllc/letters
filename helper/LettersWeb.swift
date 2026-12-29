@@ -1,9 +1,75 @@
 // Draws a message's page and says where its links are. Started by Letters, once for each page:
 // LettersWeb <page.html> <folder> <width> <scale>. Prints JSON.
 import AppKit
+import Contacts
+import ImageIO
 import WebKit
 
+/// Any image as a small square of plain RGBA on white, which is all Letters will read.
+func square(_ source: CGImageSource, _ size: Int, least: Int) -> Data? {
+    // An .ico holds several sizes.
+    var best: CGImage?
+    for i in 0..<min(CGImageSourceGetCount(source), 20) {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary
+        if let image = CGImageSourceCreateThumbnailAtIndex(source, i, options), image.width > (best?.width ?? 0) { best = image }
+    }
+    guard let image = best, max(image.width, image.height) >= least else { return nil }
+    var bytes = Data(count: size * size * 4)
+    let drawn = bytes.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Bool in
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: raw.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        let whole = CGRect(x: 0, y: 0, width: size, height: size)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(whole)
+        context.interpolationQuality = .high
+        let k = Double(size) / Double(max(image.width, image.height))
+        let (w, h) = (Double(image.width) * k, Double(image.height) * k)
+        context.draw(image, in: CGRect(x: (Double(size) - w) / 2, y: (Double(size) - h) / 2, width: w, height: h))
+        return true
+    }
+    return drawn ? bytes : nil
+}
+
+/// LettersWeb icon <image> <out> <size>
+func shrink(_ from: String, _ to: String, _ size: Int) -> Int32 {
+    guard (16...512).contains(size), let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: from) as CFURL, nil),
+          let bytes = square(source, size, least: 32) else { return 5 }
+    return (try? bytes.write(to: URL(fileURLWithPath: to))) == nil ? 6 : 0
+}
+
+/// LettersWeb faces <folder> <size>: the photos in Contacts, and a list of whose they are.
+func faces(_ folder: String, _ size: Int) -> Int32 {
+    let store = CNContactStore()
+    let wait = DispatchSemaphore(value: 0)
+    var allowed = false
+    store.requestAccess(for: .contacts) { yes, _ in
+        allowed = yes
+        wait.signal()
+    }
+    wait.wait()
+    if !allowed { return 7 }
+    var out: [[String: Any]] = []
+    let keys = [CNContactEmailAddressesKey, CNContactThumbnailImageDataKey] as [CNKeyDescriptor]
+    try? store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { contact, stop in
+        if out.count >= 2000 { stop.pointee = true }
+        let emails = contact.emailAddresses.map { String($0.value).lowercased() }
+        guard !emails.isEmpty, let photo = contact.thumbnailImageData,
+              let source = CGImageSourceCreateWithData(photo as CFData, nil),
+              let bytes = square(source, size, least: 16) else { return }
+        let name = "face-\(out.count)"
+        if (try? bytes.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name))) != nil {
+            out.append(["emails": emails, "file": name])
+        }
+    }
+    guard let said = try? JSONSerialization.data(withJSONObject: out) else { return 8 }
+    FileHandle.standardOutput.write(said)
+    return 0
+}
+
 let args = CommandLine.arguments
+if args.count == 5 && args[1] == "icon" { exit(shrink(args[2], args[3], Int(args[4]) ?? 96)) }
+if args.count == 4 && args[1] == "faces" { exit(faces(args[2], Int(args[3]) ?? 96)) }
 if args.count != 5 { exit(2) }
 let html: String = (try? String(contentsOfFile: args[1], encoding: .utf8)) ?? ""
 let width: Double = Double(args[3]) ?? 680

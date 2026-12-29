@@ -76,16 +76,20 @@ pub fn tend() {
     }
     let Some(store) = folder().and_then(|d| Store::open(&d.join("mail.db")).ok()) else { return };
     let mut app = App::with(store, Credentials::system());
-    if app.rules.is_empty() && !app.tells() {
+    if app.rules.is_empty() && !app.tells() && app.store.scheduled().is_ok_and(|s| s.is_empty()) {
         return;
     }
+    let sent = app.post_scheduled(crate::app::now());
     for i in 0..app.accounts.len() {
         // Changes the rules make on the first look are sent on the second.
-        for _ in 0..2 {
+        for round in 0..2 {
             let Some(who) = app.login_of(&app.accounts[i]) else { break };
             let known = app.store.whole(&who.email).unwrap_or_default();
             let (send, jobs) = channel();
             send.send(Job::Send(app.store.waiting(&who.email).unwrap_or_default())).ok();
+            for (_, raw) in sent.iter().filter(|(from, _)| round == 0 && *from == who.email) {
+                send.send(Job::Keep(raw.clone())).ok();
+            }
             drop(send);
             let news = Mutex::new(Vec::new());
             let works = std::cell::Cell::new(0);

@@ -53,7 +53,7 @@ struct Tile {
     height: u32,
 }
 
-fn helper() -> Option<PathBuf> {
+pub fn helper() -> Option<PathBuf> {
     let path = std::env::current_exe().ok()?.canonicalize().ok()?.with_file_name("LettersWeb");
     path.exists().then_some(path)
 }

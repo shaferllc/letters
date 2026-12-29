@@ -196,6 +196,87 @@ pub fn unsubscribe(url: &str) -> io::Result<()> {
     }
 }
 
+/// Reads something public from a website, up to `most` bytes, with nothing about the person in the
+/// request. Gives where it ended up after being sent on, what kind of thing it is, and the thing.
+pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
+    use std::io::{Read, Write};
+    let mut url = url.to_string();
+    for _ in 0..5 {
+        let (host, path) = parts(&url).ok_or_else(|| io::Error::other("Not a link to a website."))?;
+        let tcp = dial_public(&host, 443)?;
+        tcp.set_read_timeout(Some(CONNECT))?;
+        let mut s = secure(tcp, &host)?;
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: text/html,image/png,image/*;q=0.8\r\n\
+             Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+        )?;
+        s.flush()?;
+        let mut all = Vec::new();
+        // Some servers hang up without saying goodbye, after everything has come.
+        let read = s.take((most + (64 << 10)) as u64).read_to_end(&mut all);
+        let (code, heads, body) = split_answer(&all).ok_or_else(|| read.err().unwrap_or_else(|| io::Error::other("No answer.")))?;
+        let head = |name: &str| heads.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
+        match code {
+            200 => {
+                let mut body = if head("transfer-encoding").contains("chunked") { unchunk(body) } else { body.to_vec() };
+                body.truncate(most);
+                return Ok((url, head("content-type").to_lowercase(), body));
+            }
+            301 | 302 | 303 | 307 | 308 => {
+                url = join(&url, &head("location")).ok_or_else(|| io::Error::other("Sent somewhere odd."))?;
+            }
+            n => return Err(io::Error::other(format!("The site said {n}."))),
+        }
+    }
+    Err(io::Error::other("Sent on too many times."))
+}
+
+type Answer<'a> = (u16, Vec<(String, String)>, &'a [u8]);
+
+fn split_answer(all: &[u8]) -> Option<Answer<'_>> {
+    let end = all.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = String::from_utf8_lossy(&all[..end]).into_owned();
+    let mut lines = head.lines();
+    let code = lines.next()?.split(' ').nth(1)?.parse().ok()?;
+    let heads = lines.filter_map(|l| l.split_once(':')).map(|(n, v)| (n.trim().to_lowercase(), v.trim().to_string())).collect();
+    Some((code, heads, &all[end + 4..]))
+}
+
+fn unchunk(mut from: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(i) = from.windows(2).position(|w| w == b"\r\n") {
+        let size = std::str::from_utf8(&from[..i]).ok().and_then(|s| usize::from_str_radix(s.split(';').next().unwrap_or_default().trim(), 16).ok());
+        let Some(n) = size.filter(|n| *n > 0) else { break };
+        let rest = &from[i + 2..];
+        out.extend_from_slice(&rest[..n.min(rest.len())]);
+        from = rest.get(n + 2..).unwrap_or_default();
+    }
+    out
+}
+
+/// Where a link on a page leads, if that's another https page.
+pub fn join(base: &str, link: &str) -> Option<String> {
+    let link = link.trim();
+    let (host, path) = parts(base)?;
+    let full = if link.to_lowercase().starts_with("https://") {
+        link.to_string()
+    } else if let Some(rest) = link.strip_prefix("//") {
+        format!("https://{rest}")
+    } else if let Some((scheme, _)) = link.split_once("://") {
+        // Most sites that say http will take https.
+        if scheme.eq_ignore_ascii_case("http") { format!("https{}", &link[4..]) } else { return None }
+    } else if link.starts_with('/') {
+        format!("https://{host}{link}")
+    } else if link.is_empty() || link.split(['/', '?']).next().is_some_and(|s| s.contains(':')) {
+        return None;
+    } else {
+        let folder = path.split('?').next().unwrap_or("/").rsplit_once('/').map_or("", |(f, _)| f);
+        format!("https://{host}{folder}/{link}")
+    };
+    parts(&full).map(|_| full)
+}
+
 /// The host and path of an https link.
 fn parts(url: &str) -> Option<(String, String)> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("HTTPS://"))?;
@@ -211,6 +292,21 @@ fn parts(url: &str) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_and_links_are_read() {
+        let (code, heads, body) = split_answer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n3;x\r\nped\r\n0\r\n\r\n").unwrap();
+        assert_eq!((code, heads[0].1.as_str(), unchunk(body)), (200, "chunked", b"Wikiped".to_vec()));
+        assert_eq!(unchunk(b"ff\r\nshort"), b"short");
+        let j = |l: &str| join("https://a.test/x/y?z=1", l);
+        assert_eq!(j("/i.png").unwrap(), "https://a.test/i.png");
+        assert_eq!(j("i.png").unwrap(), "https://a.test/x/i.png");
+        assert_eq!(j("//cdn.test/i.png").unwrap(), "https://cdn.test/i.png");
+        assert_eq!(j("http://b.test/i").unwrap(), "https://b.test/i");
+        for bad in ["data:image/png;base64,x", "javascript:x", "ftp://a.test/", "https://localhost/i", ""] {
+            assert_eq!(j(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn only_public_https_links_are_followed() {

@@ -12,6 +12,7 @@ mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
 mod event;
+mod faces;
 mod files;
 mod imap;
 mod invites;
@@ -90,7 +91,7 @@ fn menus() -> Vec<MenuItem<App>> {
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
         item!("Mailbox", "Rules", "rules", ""),
-        item!("Mailbox", "Notifications", "notices", ""),
+        item!("Mailbox", "Settings…", "settings", "cmd+,"),
         item!("Mailbox", "Activity", "activity", ""),
         item!("Mailbox", "New Checklist…", "new-list", ""),
         item!("Mailbox", "Brief", "brief", "cmd+b"),
@@ -105,6 +106,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Conversation", "Reply", "reply", "cmd+shift+r"),
         item!("Conversation", "Reply All", "reply-all", ""),
         item!("Conversation", "Send", "send", "cmd+enter"),
+        item!("Conversation", "Send Later…", "send-later", "cmd+shift+enter"),
         MenuItem::separator().menu("Conversation"),
         item!("Conversation", "Forward", "forward", "cmd+shift+j"),
         item!("Conversation", "Attach Files…", "attach", "cmd+shift+a"),

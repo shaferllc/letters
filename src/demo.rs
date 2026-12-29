@@ -48,10 +48,10 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
-    ("notices", |s| {
+    ("settings", |s| {
         *s = two();
         s.watched = vec!["deals@stackyard.test".into()];
-        s.page = Page::Notices;
+        s.page = Page::Settings;
     }),
     ("bar", |s| {
         *s = changes();
@@ -60,6 +60,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("tabs", |s| {
         *s = two();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+        // Stands in for a logo.
+        let dots = (0..96 * 96).flat_map(|i| if (i % 96 / 16 + i / 96 / 16) % 2 == 0 { [20, 120, 90, 255] } else { [255, 255, 255, 255] }).collect();
+        s.faces.insert("stackyard.test".into(), rune::Pixels::from_rgba(96, 96, dots));
     }),
     ("slide", |s| {
         *s = two();

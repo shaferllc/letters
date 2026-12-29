@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.11.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.12.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -16,6 +16,10 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.
 - **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
 - **Swipes:** two fingers right to archive or mark, left to delete or snooze. A long swipe does the outer one.
+- **Pictures of senders:** a company's logo, fetched once from its own website and kept, a photo from Contacts, or initials.
+- **Clear** a whole tab, or everything from one sender, from the ⋯ beside the tabs.
+- **Signatures** and **Send Later**.
+- **Proton Mail** through Proton's Bridge app, which needs a paid plan.
 - **⌘K** finds any command, person or list.
 - **Ask Your Mail:** Claude answers a question from the mail kept here, with the messages it came from.
 - **Write With Claude:** a draft in your style from what you've typed, for you to change and send.
@@ -90,6 +94,8 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | C | New message |
 | R, A | Reply, reply all |
 | Command-Return | Send |
+| Command-Shift-Return | Send later |
+| Command-comma | Settings |
 | Command-1 to 5 | People, invites, news, alerts, all |
 | Command-K | Find anything |
 | Command-click, Shift-click | Select one more, or everything in between |
@@ -133,6 +139,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/tabs.rs`, `src/slide.rs` | The tabs, and swipes |
 | `src/invites.rs` | Which invitations are still to come |
 | `src/notices.rs` | What gets a notification |
+| `src/faces.rs` | Pictures of senders |
 | `src/bar.rs` | The bar that finds anything |
 | `src/ui.rs`, `src/pages.rs`, `src/theme.rs` | The window |
 | `src/agent.rs`, `src/mcp.rs` | What agents can do, and how they connect |
