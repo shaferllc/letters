@@ -13,7 +13,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [x] One accent color per account
 - [x] A sidebar organized the way Spark’s is
 - [x] Pins, as a place of their own
-- [ ] A calendar, with its own place in the sidebar like Spark’s
+- [x] A calendar, with its own place in the sidebar like Spark’s
 - [ ] Autopilot, last of all: it organizes and answers mail by itself
 - [x] A smaller, faster app with every minor release
 - [x] Get mail back out of the trash, with what you sent going back to Sent
@@ -131,12 +131,12 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.32: Calendar and time
 
-- [ ] Calendar in the sidebar: day, week and month, from Google, iCloud and the Mac’s own
-- [ ] Add, move and answer events without leaving Letters
+- [x] Calendar in the sidebar: day, week and month, from Google, iCloud and the Mac’s own
+- [x] Add, move and answer events without leaving Letters
 - [ ] A week view beside the mail
 - [ ] Make an event from a message, with the people already on it
-- [ ] Offer three times that are free on your calendar
-- [ ] Join button for the next meeting, in the menu bar
+- [x] Offer three times that are free on your calendar
+- [x] Join button for the next meeting, in the menu bar
 - [ ] Trip folder: flights, hotel and car in order, with check-in times
 - [ ] Focus hours: nothing shows until they end, except the people you choose
 - [ ] Follow the Mac’s own Focus modes

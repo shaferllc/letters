@@ -1,5 +1,5 @@
 //! What else is on the day of an invitation, from the calendars on this Mac. The helper asks macOS,
-//! which asks the person once. Nothing in a calendar is changed, kept or sent anywhere.
+//! which asks the person once. Nothing here is kept or sent anywhere, and `agenda` is what changes things.
 
 use std::process::{Command, Stdio};
 
@@ -21,6 +21,13 @@ pub struct Busy {
     /// Marked as not taking up the time.
     pub free: bool,
     pub calendar: String,
+    pub color: u32,
+    pub id: String,
+    pub place: String,
+    /// Where it may say how to join.
+    pub words: String,
+    /// Only yours, so it can be moved or deleted here.
+    pub alone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +37,7 @@ pub enum Day {
 }
 
 /// Midnight before a moment, by this Mac's clock.
-fn midnight(at: i64) -> i64 {
+pub fn midnight(at: i64) -> i64 {
     let t = LocalTime::at(at * 1000);
     at - i64::from(t.hour) * 3600 - i64::from(t.minute) * 60 - i64::from(t.second)
 }
@@ -55,13 +62,13 @@ impl Busy {
     }
 }
 
-enum Asked {
+pub enum Asked {
     Is(Vec<Busy>),
     Refused,
     Failed,
 }
 
-fn ask(from: i64, to: i64) -> Asked {
+pub fn ask(from: i64, to: i64) -> Asked {
     let Some(helper) = crate::web::helper() else { return Asked::Failed };
     let out = Command::new(helper).arg("day").args([from.to_string(), to.to_string()]).stdin(Stdio::null()).stderr(Stdio::null()).output();
     match out {

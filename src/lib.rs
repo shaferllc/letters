@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agenda;
 mod agent;
 mod ai;
 mod aim;
@@ -231,6 +232,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Files", "files", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
+        item!("Go", "Calendar", "agenda", ""),
         item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),
         item!("Go", "Make Room", "room", ""),

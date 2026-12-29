@@ -150,7 +150,7 @@ Letters warns you when a familiar name writes from a new address, or a site’s 
 
 ### Invitations
 The newest version of an event is on top, with Accept, Maybe and Decline when it asks for an answer. Your answer is mail to the organizer, and waits like any message so you can call it back. Add to Calendar opens it in your calendar app.
-Show my calendar for that day puts what else is on beside it, and says what it runs into. macOS asks you first. Letters only looks, and keeps nothing.
+Show my calendar for that day puts what else is on beside it, and says what it runs into. macOS asks you first, and it stays on this Mac.
 Invitations are archived a day after the event, and cancelled ones once you’ve read them.
 [Show Me](tab-invites)
 
@@ -348,6 +348,10 @@ The hourglass at the top of a message lists how it was before. One is kept every
 ### Answer what they asked, one by one
 Reply to someone who asked more than one thing, and a box above the message says how many. Answer One by One lists each question with a line for your answer. Return goes to the next. Put in the Message writes each question with your answer under it, and leaves out any you skipped. The questions are found on this Mac.
 
+### Offer times you’re free
+The calendar button at the top of a message puts in three hours that are free on your calendar, on working days in the next two weeks, between 9 and 5. Check them before you send: they’re in this Mac’s time.
+[Try It](write)
+
 ### Templates
 The box at the top of a message holds your templates. Save This as a Template keeps the people, subject, words and files of what you’re writing, under its subject. Picking one later fills in what’s empty and adds its words. {name} stays as it is until you change it, or until you send to each alone.
 [Try It](write)
@@ -429,6 +433,16 @@ When three or more people are in a conversation, or that has changed, their name
 Press someone’s name in a message, or I, then Add a note. Only you see it, and it shows above their mail whenever they write.
 Mark as Important, on the same page, lets their mail through quiet hours. Add to Contacts opens a card in Contacts with the phone number, title and address from their signature. Contacts asks before it adds them.
 [Show Me](folk)
+
+### Calendar
+Calendar, on the left, shows the calendars this Mac has, by day, week or month. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on. iCloud’s are there already when you’re signed in.
+Press New Event, or an empty hour, and type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The button beside it says which calendar it goes on.
+Drag an event to move it, or press it to join, move or delete it, or open it in Calendar. Events with other people on them, and ones that repeat, are changed in the Calendar app, which can tell everyone.
+[Show Me](agenda)
+
+### Join a meeting
+From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the menu bar item. Press an event in Calendar to join it from there.
+[Show Me](agenda)
 
 ## Who gets in, and junk
 
@@ -641,7 +655,7 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 - **Load pictures in email**
 - **Company logos**
 - **Search inside attachments**
-- **Your calendar beside invitations**
+- **Your calendar:** shown in Calendar and beside invitations.
 - **Photos from Contacts:** macOS asks you first. They stay on this Mac.
 - **On this Mac:** shows the folder your mail is in.
 - **Backups**
@@ -736,6 +750,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Make Room:** large mail, old mail, duplicates and what’s in the trash.
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
+- **Calendar**
+- **Offer Times You’re Free:** in the message you’re writing.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
@@ -766,7 +782,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

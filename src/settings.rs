@@ -629,7 +629,7 @@ impl Set<'_> {
                         s.store.drop_inside().ok();
                     }
                 })),
-                self.line("Your calendar beside invitations", "macOS asks you first. Letters only looks, and keeps nothing", self.switch("calendar", "Your calendar beside invitations", app.uses_calendar(), |s, _| {
+                self.line("Your calendar", "Shown in Calendar and beside invitations. macOS asks you first, and it stays on this Mac", self.switch("calendar", "Your calendar", app.uses_calendar(), |s, _| {
                     let on = !s.uses_calendar();
                     s.use_calendar(on);
                 })),

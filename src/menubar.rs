@@ -18,12 +18,17 @@ pub struct Shown {
     pub code: Option<(i64, String, String)>,
     /// The conversations listed, and what each says.
     pub newest: Vec<(i64, String)>,
+    /// The meeting that's on or about to be, and the way in.
+    pub join: Option<(String, String)>,
 }
 
 impl Shown {
     fn menu(&self) -> Vec<TrayItem> {
         let act = |id: &str, label: &str| TrayItem::Action { id: id.into(), label: label.into(), enabled: true };
         let mut out = Vec::new();
+        if let Some((says, _)) = &self.join {
+            out.extend([act("join", says), TrayItem::Separator]);
+        }
         if let Some((id, code, who)) = &self.code {
             out.extend([act(&format!("code {id} {code}"), &format!("Copy {} from {who}", spaced(code))), TrayItem::Separator]);
         }
@@ -81,6 +86,7 @@ impl App {
             count: if self.prefs.counts == "none" { 0 } else { threads.len() },
             code: self.code.as_ref().map(|c| (c.id, c.code.clone(), c.who.clone())),
             newest,
+            join: self.next_meeting(now),
         }
     }
 
@@ -126,6 +132,11 @@ impl App {
                     let what = what.to_string();
                     h.update(move |app, tx| app.command(&what, tx));
                 }
+                _ if id == "join" => h.update(|app, tx| {
+                    if let Some((_, link)) = app.next_meeting(crate::app::now()) {
+                        tx.open_url(&link).ok();
+                    }
+                }),
                 _ if id == "show" => h.open(),
                 _ if id == "quit" => h.quit(),
                 _ => {}

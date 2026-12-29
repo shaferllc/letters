@@ -154,6 +154,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
             all.push(place(t, id, glyph, name, n, on(shelf)));
         }
     }
+    all.push(place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda));
     all.push(place(t, "drafts", &icons::DRAFT, "Drafts", app.drafts.len() + app.scheduled.len(), app.page == Page::Drafts));
     all.push(place(t, "sent", &icons::SENT, "Sent", 0, on(Shelf::Sent)));
     let trash = app.page == Page::Room && app.room.tab == crate::room::Tab::Trash;

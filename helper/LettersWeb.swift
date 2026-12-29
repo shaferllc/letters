@@ -73,9 +73,8 @@ func faces(_ folder: String, _ size: Int) -> Int32 {
     return 0
 }
 
-/// LettersWeb day <from> <to>: what's on the calendars between two moments. Only looks.
-func day(_ from: Double, _ to: Double) -> Int32 {
-    guard to > from, to - from < 9 * 86_400 else { return 2 }
+/// The calendars on this Mac, once the person has let Letters see them.
+func calendars() -> EKEventStore? {
     let store = EKEventStore()
     let wait = DispatchSemaphore(value: 0)
     var allowed = false
@@ -85,17 +84,86 @@ func day(_ from: Double, _ to: Double) -> Int32 {
     }
     if #available(macOS 14.0, *) { store.requestFullAccessToEvents(completion: done) } else { store.requestAccess(to: .event, completion: done) }
     wait.wait()
-    if !allowed { return 7 }
-    let between = store.predicateForEvents(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), calendars: nil)
-    let all: [[String: Any]] = store.events(matching: between).prefix(100).compactMap { e in
-        let declined = e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
-        if declined || e.status == .canceled { return nil }
-        return ["title": e.title ?? "Busy", "starts": Int(e.startDate.timeIntervalSince1970), "ends": Int(e.endDate.timeIntervalSince1970),
-                "whole": e.isAllDay, "free": e.availability == .free, "calendar": e.calendar?.title ?? ""]
-    }
-    guard let said = try? JSONSerialization.data(withJSONObject: all) else { return 8 }
+    return allowed ? store : nil
+}
+
+func tell(_ what: Any) -> Int32 {
+    guard let said = try? JSONSerialization.data(withJSONObject: what) else { return 8 }
     FileHandle.standardOutput.write(said)
     return 0
+}
+
+func shade(_ c: EKCalendar?) -> Int {
+    guard let c = c?.cgColor, let s = NSColor(cgColor: c)?.usingColorSpace(.sRGB) else { return 0x3b82f6 }
+    let part = { (v: CGFloat) -> Int in Int((min(max(v, 0), 1) * 255).rounded()) }
+    return part(s.redComponent) << 16 | part(s.greenComponent) << 8 | part(s.blueComponent)
+}
+
+/// Whether an event is only yours: on a calendar that can be changed, with nobody else on it and no repeats.
+func alone(_ e: EKEvent) -> Bool {
+    (e.calendar?.allowsContentModifications ?? false) && !e.hasAttendees && !e.hasRecurrenceRules
+}
+
+/// LettersWeb day <from> <to>: what's on the calendars between two moments. Only looks.
+func day(_ from: Double, _ to: Double) -> Int32 {
+    guard to > from, to - from < 64 * 86_400 else { return 2 }
+    guard let store = calendars() else { return 7 }
+    let between = store.predicateForEvents(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), calendars: nil)
+    let all: [[String: Any]] = store.events(matching: between).prefix(1000).compactMap { e in
+        let declined = e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
+        if declined || e.status == .canceled { return nil }
+        let words = [e.url?.absoluteString ?? "", e.location ?? "", String((e.notes ?? "").prefix(6000))].joined(separator: "\n")
+        return ["title": e.title ?? "Busy", "starts": Int(e.startDate.timeIntervalSince1970), "ends": Int(e.endDate.timeIntervalSince1970),
+                "whole": e.isAllDay, "free": e.availability == .free, "calendar": e.calendar?.title ?? "", "color": shade(e.calendar),
+                "id": e.eventIdentifier ?? "", "place": e.location ?? "", "words": words, "alone": alone(e)]
+    }
+    return tell(all)
+}
+
+/// LettersWeb calendars: the ones an event can be added to, the usual one first.
+func places() -> Int32 {
+    guard let store = calendars() else { return 7 }
+    let usual = store.defaultCalendarForNewEvents?.calendarIdentifier
+    let all = store.calendars(for: .event).filter { $0.allowsContentModifications }
+    let sorted = all.filter { $0.calendarIdentifier == usual } + all.filter { $0.calendarIdentifier != usual }
+    return tell(sorted.map { ["id": $0.calendarIdentifier, "name": $0.title, "from": $0.source?.title ?? "", "color": shade($0)] as [String: Any] })
+}
+
+/// LettersWeb change, with what to do as JSON on the way in: adds, moves or deletes one event.
+/// One with other people on it, or that repeats, is left alone.
+func change() -> Int32 {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let what = said["what"] as? String else { return 2 }
+    guard let store = calendars() else { return 7 }
+    let moment = { (k: String) -> Date? in (said[k] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } }
+    do {
+        if what == "add" {
+            guard let from = moment("starts"), let to = moment("ends"), to >= from, let title = said["title"] as? String else { return 2 }
+            let e = EKEvent(eventStore: store)
+            e.title = title
+            e.startDate = from
+            e.endDate = to
+            e.isAllDay = said["whole"] as? Bool ?? false
+            if let p = said["place"] as? String, !p.isEmpty { e.location = p }
+            if let n = said["notes"] as? String, !n.isEmpty { e.notes = n }
+            let picked = (said["calendar"] as? String).flatMap { store.calendar(withIdentifier: $0) }
+            guard let c = picked ?? store.defaultCalendarForNewEvents, c.allowsContentModifications else { return 10 }
+            e.calendar = c
+            try store.save(e, span: .thisEvent, commit: true)
+            return tell(["id": e.eventIdentifier ?? ""])
+        }
+        guard let id = said["id"] as? String, let e = store.event(withIdentifier: id) else { return 11 }
+        guard alone(e) else { return 12 }
+        if what == "move" {
+            guard let from = moment("starts"), let to = moment("ends"), to >= from else { return 2 }
+            e.startDate = from
+            e.endDate = to
+            try store.save(e, span: .thisEvent, commit: true)
+        } else if what == "delete" {
+            try store.remove(e, span: .thisEvent, commit: true)
+        } else { return 2 }
+        return tell(["id": id])
+    } catch { return 9 }
 }
 
 /// Whether to use the reader that needs nothing but the processor. The better one can wait
@@ -212,6 +280,8 @@ let args = CommandLine.arguments
 if args.count == 2 && args[1] == "translate" { translate() }
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
+if args.count == 2 && args[1] == "calendars" { exit(places()) }
+if args.count == 2 && args[1] == "change" { exit(change()) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {
     quick = args.count == 5
     exit(words(args[2], args[3]))

@@ -131,6 +131,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
                 .on_press(go("write-for-me"))))
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
+        .child(crate::ui::icon_button(t, "offer-times", "Offer Times You’re Free", &icons::CALENDAR))
         .child(crate::ui::icon_button(t, "templates", "Templates", &icons::BOX))
         .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
         .children((!app.at_desk()).then(|| crate::ui::icon_button(t, "own-window", "Open in Its Own Window (⌃⌘O)", &icons::OUT)))

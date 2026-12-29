@@ -4539,3 +4539,41 @@ fn projects_hold_conversations_at_their_steps() {
     w.click("off-0");
     assert_eq!(w.rt.state.person.address, "lee@medinacabinets.test");
 }
+
+#[test]
+fn the_calendar_adds_moves_and_offers_times() {
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("agenda", tx));
+    w.frames(3);
+    // Pressing an empty hour starts an event there.
+    w.click("col-0");
+    let slot = w.rt.state.agenda.adding.as_ref().and_then(|(_, s)| *s).expect("a time was pressed");
+    assert_eq!(slot % 1800, 0);
+    w.keys("Picnic");
+    assert_eq!(crate::agenda::read(&w.rt.state.agenda.adding.as_ref().unwrap().0.text, Some(slot), crate::app::now()).unwrap().1, slot);
+    w.click("event-drop");
+    assert!(w.rt.state.agenda.adding.is_none());
+    w.with(|s, _| {
+        let find = |s: &App, t: &str| s.agenda.all.iter().find(|b| b.title == t).cloned().unwrap();
+        let dentist = find(s, "Dentist");
+        s.move_event(&dentist, 3600);
+        assert_eq!(find(s, "Dentist").starts, dentist.starts + 3600);
+        // One that other people are on is left to the Calendar app.
+        let review = find(s, "Design review");
+        s.move_event(&review, 3600);
+        assert_eq!(find(s, "Design review").starts, review.starts);
+        s.agenda.coming = vec![review.clone()];
+        assert!(s.next_meeting(review.starts - 600).unwrap().1.contains("meet.google.com"));
+        assert!(s.next_meeting(review.starts - 3600).is_none() && s.next_meeting(review.ends).is_none());
+    });
+    for id in ["agenda-month", "agenda-next", "agenda-back", "agenda-now", "agenda-day", "agenda-week"] {
+        w.click(id);
+    }
+    assert_eq!(w.rt.state.agenda.view, crate::agenda::View::Week);
+    w.with(|s, tx| {
+        s.command("write", tx);
+        s.put_times(&[slot, slot + 86_400]);
+        let body = s.writing.as_ref().unwrap().body.text.to_string();
+        assert!(body.starts_with("Would one of these work?") && body.matches("\n- ").count() == 2, "{body}");
+    });
+}

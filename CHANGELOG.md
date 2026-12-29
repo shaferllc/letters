@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.32.0 - 2026-12-29
+
+- **Calendar,** on the left: a day, a week or a month of the calendars on this Mac, iCloud and Google included. [Try It](agenda)
+- **Add an event** by typing it, like Lunch with Ann Friday at 1, or press an empty hour. Drag one to move it. [Try It](agenda)
+- **Join a meeting** from the menu bar, from 15 minutes before it starts. [Try It](help-Join a meeting)
+- **Offer times you’re free:** the calendar button on a message puts in three open hours. [Try It](help-Offer times you’re free)
+
 ## 0.31.1 - 2026-12-29
 
 - **Projects:** conversations, their files, people and dates in one place. Right-click a conversation and choose Keep, Add to Project. [Try It](projects)

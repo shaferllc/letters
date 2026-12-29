@@ -344,6 +344,22 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(5030);
         s.load();
     }),
+    ("agenda", |s| {
+        *s = week_ahead();
+    }),
+    ("agenda-month", |s| {
+        *s = week_ahead();
+        s.agenda.view = crate::agenda::View::Month;
+    }),
+    ("agenda-add", |s| {
+        *s = week_ahead();
+        s.agenda.view = crate::agenda::View::Day;
+        s.agenda.adding = Some((rune::TextEdit::new("Lunch with Ann Friday at 1 for 2 hours"), None));
+    }),
+    ("agenda-off", |s| {
+        *s = two();
+        s.page = Page::Agenda;
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -887,6 +903,28 @@ pub fn projects() -> App {
         crate::plan::Project { name: "Spring guide".into(), steps: crate::plan::KINDS[0].2.iter().map(ToString::to_string).collect(), talks: Vec::new() },
     ];
     app.read_project();
+    app
+}
+
+/// A calendar with a few things on it this week.
+pub fn week_ahead() -> App {
+    let mut app = two();
+    app.store.set_setting("calendar", "on").unwrap();
+    app.page = Page::Agenda;
+    app.agenda.at = now();
+    let first = crate::agenda::View::Week.days(now()).0;
+    let b = |title: &str, day: i64, from: f64, to: f64, color: u32| {
+        let at = |h: f64| crate::agenda::plus(first, day) + (h * 3600.0) as i64;
+        crate::cal::Busy { title: title.into(), starts: at(from), ends: at(to), color, id: format!("{title}{day}"), calendar: "Home".into(), alone: true, ..Default::default() }
+    };
+    app.agenda.all = vec![
+        b("Standup", 1, 9.0, 9.25, 0x3b82f6), b("Standup", 2, 9.0, 9.25, 0x3b82f6), b("Standup", 3, 9.0, 9.25, 0x3b82f6),
+        crate::cal::Busy { words: "https://meet.google.com/abc-defg-hij".into(), place: "https://meet.google.com/abc-defg-hij".into(), alone: false, ..b("Design review", 2, 10.0, 11.5, 0x8b5cf6) },
+        b("Call Dana", 2, 11.0, 12.0, 0xf97316), crate::cal::Busy { place: "Mesa Cantina".into(), ..b("Lunch with Priya", 3, 12.0, 13.5, 0xf97316) },
+        b("Dentist", 4, 14.5, 15.5, 0xef4444), b("Fishing", 6, 7.5, 12.0, 0x22c55e),
+        crate::cal::Busy { whole: true, ends: crate::agenda::plus(first, 6), ..b("New Year’s trip", 4, 0.0, 24.0, 0x22c55e) },
+    ];
+    app.agenda.places = vec![crate::agenda::Place { id: "h".into(), name: "Home".into(), from: "iCloud".into(), color: 0xf97316 }, crate::agenda::Place { id: "w".into(), name: "Work".into(), from: "Google".into(), color: 0x3b82f6 }];
     app
 }
 
