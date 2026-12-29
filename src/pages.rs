@@ -129,7 +129,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
         .child(crate::ui::icon_button(t, "send-later", "Send Later (⌘⇧Return)", &icons::CLOCK))
-        .child(button(t, "send", "Send", true).help("Send (⌘Return)").on_press(go("send")));
+        .child(button(t, "send", if w.notes.is_empty() { "Send" } else { "Send Anyway" }, true).help("Send (⌘Return)").on_press(go("send")));
     let line = |label: &str, inside: Vec<El>| {
         col()
             .w_full()
@@ -209,6 +209,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(w.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
         }))
+        .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
         .child(
             text_input(&w.body, leaded(14.0, 400.0, 22.0))
                 .key("body")
@@ -397,6 +398,21 @@ pub fn rules(app: &App, t: &Theme) -> El {
         );
     }
     body
+}
+
+/// What to look at before a message goes, each with a way to put it right when there's one.
+pub fn notes(t: &Theme, all: &[crate::check::Note], fixes: bool) -> Option<El> {
+    (!all.is_empty()).then(|| {
+        col().key("notes").role("alert").w_full().px(14.0).py(12.0).gap(8.0).radius(10.0).fill(t.accent.alpha(if t.dark { 0.16 } else { 0.09 }))
+            .child(text("Before it goes").font(font(12.5, 700.0)).color(t.accent))
+            .children(all.iter().enumerate().map(|(i, n)| {
+                row().w_full().gap(12.0).items_center()
+                    .child(text(n.text.clone()).font(leaded(13.5, 450.0, 20.0)).color(t.text).wrap().grow(1.0).min_w(0.0))
+                    .children(n.fix.clone().filter(|_| fixes).map(|f| {
+                        button(t, &format!("fix-{i}"), &f.name(), false).on_press(move |s: &mut App, tx: &mut Tx| s.fix(&f, tx))
+                    }))
+            }))
+    })
 }
 
 fn chip(t: &Theme, key: String, name: &str, on: bool) -> El {

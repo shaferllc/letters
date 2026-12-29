@@ -254,7 +254,7 @@ impl Event {
 impl Time {
     /// Seconds since 1970. A clock somewhere else is taken for one here, which is close enough
     /// to tell whether a day has passed.
-    fn moment(&self) -> i64 {
+    pub fn moment(&self) -> i64 {
         match self {
             Self::Moment(at) => *at,
             Self::Clock(at, _) | Self::Day(at) => at - i64::from(LocalTime::at(at * 1000).offset),

@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.20.0 - 2026-12-28
+
+- **New senders wait:** mail from someone who’s never written before stays in New Senders, and on Today, until you let them in or block them. Codes, invitations and answers to you come straight through.
+- **Before it goes:** Letters brings up a missing attachment, the wrong account, a misspelled name or a question you left open. Pressing Send again sends it.
+- **Errors to Manifest:** B puts a message on its project’s board, going by the name in the subject. Today has a button for it too.
+- **Everything with one person:** click a name, or press I, for every conversation, file, promise and event with them.
+- **Subscriptions:** what renews, about when, and what it all costs a year, from your receipts.
+
 ## 0.19.1 - 2026-12-28
 
 - **Told once:** a notification says when a new version is ready and what’s in it. Clicking it opens the page.

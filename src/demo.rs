@@ -315,6 +315,42 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.look_at_today();
         s.page = Page::Today;
     }),
+    ("door", |s| {
+        *s = door();
+        let id = s.callers(None)[0].newest.thread;
+        s.shelf = crate::app::Shelf::Door;
+        s.open = Some(id);
+        s.letters.clear();
+        s.list();
+    }),
+    ("door-today", |s| {
+        *s = door();
+        s.look_at_today();
+        s.page = Page::Today;
+    }),
+    ("check", |s| {
+        *s = two();
+        let d = crate::compose::Draft {
+            from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Templates".into(),
+            body: "Hi Prya,\n\nI’ve attached the new version. Thursday still works for me.\n".into(), ..Default::default()
+        };
+        s.contacts = s.store.contacts().unwrap();
+        let notes = s.look_over(&d);
+        let mut w = crate::compose::Writing::new(d, "Tom Shafer".into());
+        w.notes = notes;
+        s.writing = Some(w);
+        s.page = Page::Write;
+    }),
+    ("person", |s| {
+        *s = two();
+        s.person = s.read_person("priya@northfork.test");
+        s.page = Page::Person;
+    }),
+    ("subs", |s| {
+        *s = subs();
+        s.read_subs();
+        s.page = Page::Subs;
+    }),
     ("news", |s| {
         *s = two();
         s.page = Page::News;
@@ -404,6 +440,8 @@ fn filled(accounts: &[(&str, Kind)]) -> App {
     let store = Store::memory();
     for (email, kind) in accounts {
         store.set_account(email, *kind, if *kind == Kind::Apple { "tom@icloud.com" } else { email }).unwrap();
+        // Everyone here is known already. The scenes with a door set their own.
+        store.set_setting(&format!("door since {email}"), &(now() + 86_400).to_string()).unwrap();
     }
     for (id, thread, name, address, subject, body, ago, seen, bulk) in MAIL {
         // With two accounts, the personal mail goes to the second one.
@@ -455,5 +493,49 @@ pub fn changes() -> App {
     app.lists = app.store.lists().unwrap();
     app.refresh();
     app.feed_lists();
+    app
+}
+
+fn add(app: &App, id: i64, account: &str, name: &str, address: &str, subject: &str, body: &str, at: i64, bulk: bool) {
+    let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: body.into(), bulk, ..Parsed::default() };
+    let e = Entry { uid: 0, id, key: id.to_string(), thread: 5000 + id, link: String::new(), seen: false };
+    app.store.add(account, &e, at, &m, true).unwrap();
+}
+
+/// Two people and a shop who've never written before, at the door.
+pub fn door() -> App {
+    let mut app = two();
+    for a in [GMAIL, ICLOUD] {
+        app.store.set_setting(&format!("door since {a}"), &(now() - 40 * 60).to_string()).unwrap();
+    }
+    add(&app, 301, GMAIL, "Elena Marsh", "elena@marshstudio.test", "Your listing pages", "Hi Tom,\n\nPriya showed me the listing pages you built. We’re planning something close to them for a clinic group in Tempe. Could we talk next week?\n\nElena", now() - 9 * 60, false);
+    add(&app, 302, ICLOUD, "Trailhead Outfitters", "hello@trailhead.test", "Welcome! Here’s 15% off", "Thanks for signing up.", now() - 20 * 60, true);
+    add(&app, 303, GMAIL, "Growth Desk", "kev@growthdesk.test", "Quick question about your site", "Hi, I noticed a few issues with your SEO.", now() - 30 * 60, false);
+    app.refresh();
+    app
+}
+
+/// Receipts for a few things that renew, and some that don't.
+pub fn subs() -> App {
+    let mut app = two();
+    let day = 86_400;
+    let all: [(&str, &str, &str, &str, &[i64]); 6] = [
+        ("Northwind Hosting", "billing@northwind.test", "Your receipt from Northwind", "Total $24.00", &[4, 34, 64]),
+        ("Sketchpad", "no-reply@sketchpad.test", "Your Sketchpad receipt", "Your subscription is billed annually. Amount paid $99.00.", &[200]),
+        ("Fieldnotes", "hi@fieldnotes.test", "Receipt for your membership", "Membership, billed monthly. Total $8.00", &[11, 41]),
+        ("Cloudline", "pay@cloudline.test", "Invoice from Cloudline", "Amount paid $15.00. Your plan renews monthly.", &[90, 120]),
+        ("Desert Hardware", "orders@deserthardware.test", "Receipt for your order", "Total $61.20", &[14]),
+        ("Desert Hardware", "orders@deserthardware.test", "Receipt for your order", "Total $212.80", &[45]),
+    ];
+    let mut id = 400;
+    for (name, address, subject, body, when) in all {
+        for (i, d) in when.iter().enumerate() {
+            id += 1;
+            // One that costs more than it used to.
+            let body = if name == "Fieldnotes" && i > 0 { body.replace("$8", "$6") } else { body.to_string() };
+            add(&app, id, GMAIL, name, address, subject, &body, now() - d * day, true);
+        }
+    }
+    app.refresh();
     app
 }

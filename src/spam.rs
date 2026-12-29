@@ -3,7 +3,7 @@
 
 use crate::app::App;
 use crate::message::Parsed;
-use crate::provider::domain;
+pub use crate::provider::domain;
 use crate::store::{Change, Store};
 
 /// How much it takes to be suspected.

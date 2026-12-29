@@ -69,6 +69,8 @@ pub struct Today {
     pub boxes: Vec<Delivery>,
     /// How many alerts put themselves away today.
     pub fixed: usize,
+    /// How many people are waiting to be let in.
+    pub callers: usize,
     /// How many promises are due.
     pub owed: usize,
     pub looked: i64,
@@ -92,6 +94,9 @@ impl Today {
         let events = self.soon.iter().filter(|s| !s.bill && s.days == 0).count();
         if events > 0 {
             out.push(format!("{} today", plural(events, "event")));
+        }
+        if self.callers > 0 {
+            out.push(plural(self.callers, "new sender"));
         }
         if !self.trouble.is_empty() {
             out.push(format!("{} to look at", plural(self.trouble.len(), "problem")));
@@ -196,7 +201,8 @@ impl App {
         let midnight = now - here.rem_euclid(86_400);
         let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).flat_map(|l| &l.ids).filter(|id| from(**id)).count();
         let owed = self.promises.iter().filter(|p| p.due <= now).count();
-        self.today = Today { fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
+        let callers = self.callers(of.as_deref()).len();
+        self.today = Today { callers, fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
     }
 }
 

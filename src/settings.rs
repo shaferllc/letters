@@ -43,7 +43,8 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 35] = [
+const KEYS: [(&str, &str); 37] = [
+    ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
     ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
@@ -323,6 +324,7 @@ impl Set<'_> {
                         .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.from.clone_from(&value), tx))
                 })));
         }
+        lines.push(self.flips("checks", "Look over messages first", "Brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it", p.checks, |p, on| p.checks = on));
         lines.push(self.flips("promises", "Notice promises", "When you write something like “I’ll send it Friday”, Letters offers to remind you", p.promises, |p, on| p.promises = on));
         let mut saved: Vec<El> = self.app.snips().into_iter().map(|s| self.kept(s.key, &s.name, "Its name\nThe reply. {name} becomes who you’re writing to", true)).collect();
         if let Some((key, _)) = self.app.editing.as_ref().filter(|(k, _)| k.starts_with("reply ") && self.app.store.setting(k).is_none_or(|v| v.is_empty())) {
@@ -370,6 +372,7 @@ impl Set<'_> {
         }).collect();
         let mut out = col().w_full().gap(8.0)
             .child(self.card(vec![
+                self.flips("door", "First messages wait to be let in", "Mail from someone who’s never written before stays in New Senders until you let them in or block them. Codes, invitations and answers come straight through", p.door, |p, on| p.door = on),
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),

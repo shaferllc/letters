@@ -66,8 +66,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root = root
         .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
         .child(el().w(hair).h_full().fill(t.edge))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News)).then(|| conversations(app, &t, &kit, hair)))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News)).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs)).then(|| conversations(app, &t, &kit, hair)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs)).then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -79,6 +79,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Pass => crate::home::pass(app, &t, &kit, hair),
             Page::Files => crate::home::files(app, &t, &kit, hair),
             Page::News => crate::home::news(app, &t, &kit, hair),
+            Page::Person => crate::home::person(app, &t, &kit, hair),
+            Page::Subs => crate::home::subs(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -132,7 +134,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -146,8 +148,13 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if suspected > 0 || app.shelf == Shelf::Suspects {
         shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
+    let callers = app.callers(None).len();
+    if callers > 0 || app.shelf == Shelf::Door {
+        shelves.push(side_row(t, "door", &icons::PEOPLE, "New Senders", callers, app.shelf == Shelf::Door && app.page == Page::Read).on_press(command("door")));
+    }
     shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk && app.page != Page::Files).on_press(command("junk")));
     shelves.push(side_row(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files).on_press(command("files")));
+    shelves.push(side_row(t, "subs", &icons::MONEY, "Subscriptions", 0, app.page == Page::Subs).on_press(command("subs")));
     let kept = app.drafts.len() + app.scheduled.len();
     if kept > 0 || app.page == Page::Drafts {
         shelves.push(side_row(t, "drafts", &icons::DRAFT, "Drafts", kept, app.page == Page::Drafts).on_press(command("drafts")));
@@ -382,6 +389,8 @@ fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
     let rule = if ruled(app, accounts, address) { "Stop Archiving New Mail" } else { "Always Archive" };
     let watched = app.watched.iter().any(|w| w == address);
     PopupMenu::new()
+        .item(PopupItem::new("person", "Everything With Them"))
+        .separator()
         .item(PopupItem::new("all", "Archive All"))
         .item(PopupItem::new("all-gone", "Delete All"))
         .separator()
@@ -405,6 +414,7 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
                 .collect();
             s.go(&threads, if what == "all" { Change::Archive } else { Change::Trash }, tx);
         }
+        Some("person") => s.open_person(address, tx),
         Some("rule") => {
             let on = !ruled(s, accounts, address);
             s.always_archive(accounts, address, on, tx);
@@ -535,7 +545,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "New Senders" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -582,6 +592,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             pages::button(t, "empty-junk", "Delete All", false).h(26.0).on_press(|s: &mut App, tx: &mut Tx| s.empty_junk(tx))
         }));
     }
+    if app.shelf == Shelf::Door && !app.rows.is_empty() {
+        head = head.child(pages::button(t, "all-in", "Let Everyone In", false).h(26.0).on_press(|s: &mut App| s.let_everyone_in()));
+    }
     if app.is_tabbed() {
         head = tabs(app, t);
     }
@@ -594,6 +607,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             "Nothing looks like junk"
         } else if app.shelf == Shelf::Junk {
             "No junk"
+        } else if app.shelf == Shelf::Door {
+            "No one new"
         } else if app.shelf == Shelf::Snoozed {
             "Nothing is snoozed"
         } else if app.status() == Status::Checking {
@@ -1029,6 +1044,10 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         });
         menu = menu.submenu("Category", if app.sorted.contains_key(address) { each.separator().item(PopupItem::new("sort auto", "Let Letters Decide")) } else { each });
     }
+    if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
+        menu = menu.item(PopupItem::new("let-in", "Let In")).item(PopupItem::new("turn-away", "Block"));
+    }
+    menu = if app.boards.is_empty() { menu.item(PopupItem::new("to-board", "Add to Manifest")) } else { menu.submenu("Add to Manifest", crate::board::board_menu(app)) };
     menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
     if here {
         let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
@@ -1095,6 +1114,15 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
     match picked {
         "reply" | "reply-all" | "forward" | "to-inbox" | "web" => opened(s, picked),
         "leave" => opened(s, "unsubscribe"),
+        "to-board" => opened(s, "to-board"),
+        "let-in" => s.let_in(address),
+        "turn-away" => s.turn_away(address, tx),
+        b if b.starts_with("board ") => {
+            let newest = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t).map(|m| m.id));
+            if let Some(id) = newest {
+                s.add_to_board(id, &b[6..]);
+            }
+        }
         "archive" => {
             s.unpick();
             s.archive(threads, tx);
@@ -1455,13 +1483,20 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     if rule {
         out = out.child(el().w_full().h(hair).fill(t.edge).mb(20.0));
     }
+    // Their name leads to everything with them.
+    let mut who = text(m.name.clone()).key(format!("who-{:x}", m.id)).font(font(14.0, 600.0)).color(t.text).truncate();
+    if !app.is_mine(&m.account, &m.address) {
+        let address = m.address.clone();
+        who = who.role("button").label(format!("Everything with {}", m.name)).help("Everything with them (I)").focusable(true).hover(t.hover).radius(5.0)
+            .on_press(move |s: &mut App, tx: &mut Tx| s.open_person(&address, tx));
+    }
     out = out.child(
         row()
             .w_full()
             .gap(8.0)
             .items_center()
             .child(avatar(app, &m.address, &m.name, m.bulk, 32.0))
-            .child(text(m.name.clone()).font(font(14.0, 600.0)).color(t.text).truncate().selectable(true))
+            .child(who)
             .children(
                 (m.name != m.address)
                     .then(|| text(m.address.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().selectable(true)),
@@ -1552,6 +1587,17 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                 .child(row().gap(8.0)
                     .child(pages::button(t, "spam", "Mark as Junk", true).on_press(command("spam")))
                     .child(pages::button(t, "not-spam", "Not Junk", false).on_press(command("not-spam")))),
+        );
+    }
+    if app.held.contains(&m.id) {
+        let (who, away) = (m.address.clone(), m.address.clone());
+        out = out.child(
+            col().key(format!("caller-{:x}", m.id)).w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.accent.alpha(if t.dark { 0.13 } else { 0.07 }))
+                .child(text("This is their first message to you").font(font(14.0, 600.0)).color(t.text))
+                .child(text(format!("Letters has no other mail from {}. It stays out of the inbox until you say.", m.address)).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full())
+                .child(row().gap(8.0)
+                    .child(pages::button(t, "let-in", "Let In", true).on_press(move |s: &mut App| s.let_in(&who)))
+                    .child(pages::button(t, "turn-away", "Block", false).on_press(move |s: &mut App, tx: &mut Tx| s.turn_away(&away, tx)))),
         );
     }
     if l.has_html && web::can_draw() {

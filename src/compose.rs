@@ -74,6 +74,8 @@ pub struct Writing {
     pub body: TextEdit,
     pub files: Vec<PathBuf>,
     pub trouble: Option<String>,
+    /// What to look at before it goes.
+    pub notes: Vec<crate::check::Note>,
 }
 
 impl Writing {
@@ -86,6 +88,7 @@ impl Writing {
             body: TextEdit::new(draft.body.clone()),
             files: draft.files.clone(),
             trouble: (!draft.trouble.is_empty()).then(|| draft.trouble.clone()),
+            notes: Vec::new(),
             draft,
         }
     }
@@ -234,6 +237,18 @@ impl App {
         self.start_writing(Draft { from: email.into(), remind: self.prefs.remind, ..Draft::default() }, "to", tx);
     }
 
+    pub fn write_to(&mut self, name: &str, address: &str, tx: &mut Tx) {
+        self.write_new(tx);
+        // From the account they know.
+        if let Some((a, _)) = self.store.writes_to(address).into_iter().next().filter(|(a, _)| self.accounts.iter().any(|x| x.email == *a)) {
+            self.write_from(&a);
+        }
+        if let Some(w) = &mut self.writing {
+            w.to = TextEdit::new(if name.is_empty() || name.contains('@') { address.to_string() } else { format!("\"{}\" <{address}>", name.replace('"', "")) });
+            tx.focus("subject", false);
+        }
+    }
+
     /// A draft that answers a message.
     pub fn answer(&self, l: &Letter, all: bool, body: &str) -> Draft {
         let mine = |a: &str| self.is_mine(&l.mail.account, a);
@@ -295,6 +310,7 @@ impl App {
 
     /// Opens a place to answer someone on Today, under what they wrote.
     pub fn quick_reply(&mut self, id: i64, tx: &mut Tx) {
+        self.quick_notes.clear();
         if self.quick.as_ref().is_some_and(|(q, _)| *q == id) {
             self.quick = None;
             return tx.blur();
@@ -315,6 +331,12 @@ impl App {
         if let Err(why) = people(&draft.to).and_then(|to| if to.is_empty() { Err("There’s no address to answer.".into()) } else { Ok(()) }) {
             return self.say(&why);
         }
+        let notes = self.look_over(&draft);
+        if notes.iter().any(|n| !self.quick_notes.contains(n)) {
+            self.quick_notes = notes;
+            return;
+        }
+        self.quick_notes.clear();
         self.quick = None;
         tx.blur();
         let who = l.mail.name.clone();
@@ -462,6 +484,15 @@ impl App {
         if w.draft.subject.trim().is_empty() && w.trouble.as_deref() != Some(NO_SUBJECT) {
             w.trouble = Some(NO_SUBJECT.into());
             return tx.focus("subject", false);
+        }
+        let draft = w.draft.clone();
+        let notes = self.look_over(&draft);
+        let Some(w) = &mut self.writing else { return };
+        w.trouble = None;
+        // Said once. Sending again with nothing new to say sends it.
+        if notes.iter().any(|n| !w.notes.contains(n)) {
+            w.notes = notes;
+            return tx.scroll_into_view_in("page", "notes");
         }
         w.draft.trouble.clear();
         w.draft.later = later.unwrap_or(0);

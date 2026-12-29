@@ -88,6 +88,10 @@ pub struct Prefs {
     /// The hour the daily brief is made.
     pub hour: i64,
     pub model: String,
+    /// Whether first messages wait to be let in.
+    pub door: bool,
+    /// Whether messages are looked over before they go.
+    pub checks: bool,
     /// Whether to look for new versions.
     pub updates: bool,
     /// Whether each mailbox gets a morning brief of its own.
@@ -131,6 +135,8 @@ impl Default for Prefs {
             stays: std::collections::HashMap::new(),
             hour: 6,
             model: "sonnet".into(),
+            door: true,
+            checks: true,
             updates: true,
             each_brief: false,
         }
@@ -171,7 +177,8 @@ impl App {
         self.apply_look(tx);
         self.set_menu_bar();
         self.sweep_suspects();
-        self.list();
+        // Some of these decide what's in the inbox.
+        self.refresh();
     }
 
     /// Matches the window frames to the colours inside them.

@@ -1,12 +1,17 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.19.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.20.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
 - **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too. With more than one account, pick one along the top for its own day and its own brief.
 - **Summaries:** Sum Up (M) on a long conversation gives what it's about, what's settled and what's still open.
 - **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
+- **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and Tidying turns it off.
+- **Before it goes,** Letters brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it.
+- **To Manifest** (B): a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
+- **Everything with one person** (I, or click a name): conversations, files, promises and events.
+- **Subscriptions** are read from receipts: what renews, about when, what it costs a year and what went up.
 - **Reply from Today** under what someone wrote, with the same 10 seconds to call it back.
 - **Alerts that fixed themselves** are put away: "X is back up" and the mail about X being down are archived together and ticked off their checklist. If it broke again since, the new alert stays.
 - **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
@@ -123,6 +128,8 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Command-Shift-Return | Send later |
 | Command-comma | Settings |
 | M | Sum up the conversation |
+| I | Everything with this person |
+| B | Add to its board in Manifest |
 | Full stop | Pin to the top, or not |
 | T, P, H, G | Today, clear the inbox, headers, group by sender |
 | Command-1 to 4 | People, invites, everything else, all |
@@ -172,6 +179,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
+| `src/check.rs`, `src/door.rs`, `src/board.rs`, `src/person.rs`, `src/subs.rs` | Looking over a message, new senders, Manifest, people and subscriptions |
 | `src/updates.rs`, `CHANGELOG.md` | New versions, and what changed |
 | `src/brief.rs`, `src/claude.rs`, `src/gist.rs` | What Claude is asked, and how |
 | `src/money.rs` | Bills and deliveries |

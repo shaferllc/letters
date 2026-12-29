@@ -106,7 +106,7 @@ pub struct Store {
 }
 
 /// The tables that go in a backup.
-const KEPT: [&str; 11] = ["accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
+const KEPT: [&str; 12] = ["met", "accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
@@ -139,6 +139,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS promise (n INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS receipt (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, vendor TEXT NOT NULL, amount TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL, files TEXT NOT NULL, state INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -596,6 +597,37 @@ impl Store {
         let sql = if on { "INSERT OR IGNORE INTO trusted VALUES (?)" } else { "DELETE FROM trusted WHERE address = ?" };
         self.db.execute(sql, [address])?;
         Ok(())
+    }
+
+    /// Everyone who's been let in.
+    pub fn met(&self) -> Result<std::collections::HashSet<String>> {
+        (self.db.prepare("SELECT address FROM met")?).query_map([], |r| r.get(0))?.collect()
+    }
+
+    pub fn meet(&self, address: &str) -> Result<()> {
+        self.db.prepare_cached("INSERT OR IGNORE INTO met VALUES (?)")?.execute([address])?;
+        Ok(())
+    }
+
+    /// Whether there's mail from a sender from before a time.
+    pub fn wrote_before(&self, address: &str, at: i64) -> bool {
+        self.db.query_row("SELECT 1 FROM mail WHERE address = ? AND received < ? AND id NOT IN (SELECT id FROM gone) LIMIT 1", params![address, at], |_| Ok(())).is_ok()
+    }
+
+    /// The accounts a person writes to, with how often, the usual one first.
+    pub fn writes_to(&self, address: &str) -> Vec<(String, i64)> {
+        let read = || -> Result<Vec<(String, i64)>> {
+            (self.db.prepare("SELECT account, count(*) FROM mail WHERE address = ? COLLATE NOCASE AND NOT bulk AND id NOT IN (SELECT id FROM gone) GROUP BY account ORDER BY count(*) DESC")?)
+                .query_map([address], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+        };
+        read().unwrap_or_default()
+    }
+
+    /// Mail from an address, and mail that has it among who it's to, newest first.
+    pub fn mail_with(&self, address: &str, most: usize) -> Result<Vec<Mail>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id NOT IN (SELECT id FROM gone) AND (address = ?1 COLLATE NOCASE OR extra LIKE ?2 ESCAPE '\\') ORDER BY received DESC, id DESC LIMIT ?3");
+        let like = format!("%\"{}\"%", address.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        self.db.prepare(&sql)?.query_map(params![address, like, most as i64], mail)?.collect()
     }
 
     /// How many messages kept here a sender has sent before one.

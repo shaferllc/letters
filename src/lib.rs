@@ -9,7 +9,12 @@ mod background;
 mod backup;
 mod bar;
 mod bridge;
+mod board;
 mod brief;
+mod check;
+mod door;
+mod person;
+mod subs;
 mod claude;
 mod closes;
 mod codes;
@@ -149,6 +154,8 @@ fn menus() -> Vec<MenuItem<App>> {
         gap("View"),
         item!("View", "Clear the Inbox", "pass", "cmd+shift+p"),
         item!("View", "Files", "files", ""),
+        item!("View", "Subscriptions", "subs", ""),
+        item!("View", "New Senders", "door", ""),
         item!("View", "Rules", "rules", ""),
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),
@@ -171,6 +178,8 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         item!("Message", "Sum Up With Claude", "gist", ""),
         item!("Message", "Pin to the Top, or Not", "pin", ""),
+        item!("Message", "Everything With This Person", "person", "cmd+i"),
+        item!("Message", "Add to Manifest", "to-board", "cmd+b"),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
     ]

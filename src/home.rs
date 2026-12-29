@@ -61,6 +61,22 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             body = body.child(row().child(button(t, "more-people", &format!("{} More", d.more), false).on_press(go("tab-people"))));
         }
     }
+    let callers = app.callers(of);
+    if !callers.is_empty() {
+        let lines = callers.iter().take(5).enumerate().map(|(i, c)| {
+            let about = text(c.newest.subject.clone()).font(font(13.0, 400.0)).color(t.text).truncate().w_full();
+            let (who, away, id) = (c.address.clone(), c.address.clone(), c.newest.id);
+            let l = line(app, t, format!("caller-{i}"), &c.address, &c.name, &c.address, about)
+                .child(row().h_full().gap(6.0).items_center()
+                    .child(button(t, &format!("in-{i}"), "Let In", false).on_press(move |s: &mut App| s.let_in(&who)))
+                    .child(button(t, &format!("away-{i}"), "Block", false).on_press(move |s: &mut App, tx: &mut Tx| s.turn_away(&away, tx))));
+            l.role("button").label(format!("{}, {}", c.name, c.newest.subject)).focusable(true).hover(t.hover).press(t.press).on_press(move |s: &mut App, tx: &mut Tx| s.open_caller(id, tx))
+        }).collect();
+        body = body.child(title(t, &icons::PEOPLE, "Writing for the first time")).child(group(t, hair, lines));
+        if callers.len() > 5 {
+            body = body.child(row().child(button(t, "more-callers", &format!("{} More", callers.len() - 5), false).on_press(go("door"))));
+        }
+    }
     if !app.promises.is_empty() {
         let lines = app.promises.iter().map(|p| {
             let (n, open) = (p.n, p.n);
@@ -90,10 +106,16 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         body = body.child(title(t, &icons::CALENDAR, "Coming up")).child(group(t, hair, lines.collect()));
     }
     if !d.trouble.is_empty() {
+        let boards = app.on_boards();
         let lines = d.trouble.iter().enumerate().map(|(i, (m, n))| {
             let about = text(m.subject.clone()).font(font(13.0, 400.0)).color(t.text).truncate().w_full();
             let aside = if *n > 1 { format!("{n} times, last {}", when(m.received)) } else { when(m.received) };
-            opens(t, line(app, t, format!("trouble-{i}"), &m.address, &m.name, &aside, about), m.id, m.subject.clone())
+            let (id, on) = (m.id, boards.get(&m.id.to_string()).and_then(|b| b.as_str()));
+            let l = line(app, t, format!("trouble-{i}"), &m.address, &m.name, &aside, about).child(col().h_full().justify_center().child(match on {
+                Some(b) => text(format!("On {b}")).font(font(12.5, 600.0)).color(t.soft),
+                None => button(t, &format!("board-{i}"), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, format!("board-{i}"))),
+            }));
+            opens(t, l, m.id, m.subject.clone())
         });
         body = body.child(title(t, &icons::BUG, "Something broke")).child(group(t, hair, lines.collect()));
     }
@@ -168,8 +190,9 @@ fn quick(app: &App, t: &Theme, id: i64) -> Option<El> {
                     .on_edit(|s: &mut App| &mut s.quick.as_mut().expect("an answer is open").1)
                     .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx))))
             .children(crate::pages::slash_menu(app, t))
+            .children(crate::pages::notes(t, &app.quick_notes, false))
             .child(row().gap(8.0)
-                .child(button(t, "send-quick", "Send", true).help("Send (⌘Return)").on_press(|s: &mut App, tx: &mut Tx| s.send_quick(tx)))
+                .child(button(t, "send-quick", if app.quick_notes.is_empty() { "Send" } else { "Send Anyway" }, true).help("Send (⌘Return)").on_press(|s: &mut App, tx: &mut Tx| s.send_quick(tx)))
                 .child(button(t, "quick-more", "Open in Full", false).on_press(move |s: &mut App, tx: &mut Tx| {
                     let typed = s.quick.take().map(|(_, e)| e.text.clone()).unwrap_or_default();
                     s.open_task(id, tx);
@@ -358,4 +381,123 @@ pub fn news(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(button(t, "news-done", "Done", true).on_press(go("today")))
             .child(button(t, "look-for-update", u.doing.unwrap_or("Check for Updates"), false).on_press(go("look-for-update"))));
     wide(t, kit, "page", body, 680.0)
+}
+
+/// Everything with one person.
+pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let p = &app.person;
+    let (write, show) = (p.clone(), p.address.clone());
+    let watched = app.watched.contains(&p.address);
+    let watch = p.address.clone();
+    let looking = app.gathering.contains(&p.address);
+    let told = if p.first == 0 {
+        "Nothing from them is kept on this Mac".to_string()
+    } else {
+        let yours = if p.yours > 0 { format!(", {} from you", p.yours) } else { String::new() };
+        {
+            let since = when(p.first);
+            format!("{} from them{yours}, since {}", plural(p.theirs, "message"), if since.contains(':') { "today".into() } else { since })
+        }
+    };
+    let mut body = col().gap(8.0)
+        .child(row().w_full().gap(16.0).items_center().mb(6.0)
+            .child(avatar(app, &p.address, &p.name, false, 56.0))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(text(p.name.clone()).font(font(21.0, 700.0)).color(t.text).truncate().w_full())
+                .child(text(p.address.clone()).font(font(13.5, 400.0)).color(t.soft).truncate().w_full().selectable(true))
+                .child(text(told).font(font(12.5, 400.0)).color(t.soft))))
+        .child(row().w_full().gap(8.0).flex_wrap()
+            .child(button(t, "person-write", "Write", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_to(&write.name, &write.address, tx)))
+            .child(button(t, "person-inbox", "In the Inbox", false).on_press(move |s: &mut App, tx: &mut Tx| {
+                s.choose(None, tx);
+                s.filter(Some(show.clone()), tx);
+            }))
+            .child(button(t, "person-watch", if watched { "Stop Notifying Me" } else { "Notify Me" }, false).on_press(move |s: &mut App| s.watch(&watch, !watched)))
+            .child(button(t, "person-look", if looking { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.look_for_person())));
+    if !p.promises.is_empty() {
+        let lines = p.promises.iter().map(|x| {
+            let n = x.n;
+            row().key(format!("person-promise-{n}")).w_full().px(14.0).py(11.0).gap(12.0).items_center()
+                .child(words(t, format!("“{}”", x.said), 13.5, 500.0).grow(1.0).min_w(0.0))
+                .child(text(when(x.due)).font(font(12.5, 600.0)).color(t.soft))
+        }).collect();
+        body = body.child(title(t, &icons::TICK, "You said you would")).child(group(t, hair, lines));
+    }
+    if !p.events.is_empty() {
+        let lines = p.events.iter().enumerate().map(|(i, (id, name, at))| {
+            let l = row().key(format!("person-event-{i}")).w_full().px(14.0).py(11.0).gap(12.0).items_center()
+                .child(text(name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+                .child(text(crate::ui::moment(*at)).font(font(12.5, 500.0)).color(t.soft));
+            opens(t, l, *id, name.clone())
+        }).collect();
+        body = body.child(title(t, &icons::CALENDAR, "Coming up")).child(group(t, hair, lines));
+    }
+    if !p.talks.is_empty() {
+        let lines = p.talks.iter().take(60).enumerate().map(|(i, k)| {
+            let m = &k.newest;
+            let subject = if m.subject.is_empty() { "No subject".to_string() } else { m.subject.clone() };
+            let l = row().key(format!("talk-{i}")).w_full().px(14.0).py(10.0).gap(14.0).items_center()
+                .child(icon(if k.yours { &icons::REPLY } else { &icons::LETTER }, 17.0).color(if k.yours { t.faint } else { t.accent }))
+                .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                    .child(text(subject.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                    .child(text(m.snippet.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                .children((k.messages > 1).then(|| text(k.messages.to_string()).font(font(12.0, 500.0)).color(t.soft)))
+                .child(text(when(m.received)).font(font(12.5, 400.0)).color(t.soft));
+            opens(t, l, m.id, subject)
+        }).collect();
+        body = body.child(title(t, &icons::LETTER, "Conversations").child(text(p.talks.len().to_string()).font(font(12.5, 400.0)).color(t.soft))).child(group(t, hair, lines));
+    }
+    if !p.files.is_empty() {
+        let lines = p.files.iter().take(30).enumerate().map(|(i, f)| {
+            let (id, open, runs) = (f.id, f.name.clone(), crate::files::runs(&f.name));
+            row().key(format!("person-file-{i}")).role("button").label(f.name.clone()).focusable(true).w_full().px(14.0).py(10.0).gap(14.0).items_center().hover(t.hover).press(t.press)
+                .child(icon(&icons::CLIP, 17.0).color(t.accent))
+                .child(text(f.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+                .child(text(when(f.received)).font(font(12.5, 400.0)).color(t.soft))
+                .on_press(move |s: &mut App| s.fetch_files(id, if runs { crate::files::Want::Save(open.clone()) } else { crate::files::Want::Open(open.clone()) }))
+        }).collect();
+        body = body.child(title(t, &icons::CLIP, "Files")).child(group(t, hair, lines));
+    }
+    wide(t, kit, "page", body, 760.0)
+}
+
+/// What renews, when, and what it costs a year.
+pub fn subs(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    use crate::subs::{Sub, dollars};
+    let (at, going) = (now(), app.subs.iter().filter(|s| !s.stopped).count());
+    let row_of = |i: usize, s: &Sub| {
+        let (id, gone) = (s.id, s.address.clone());
+        let days = (s.next - at).div_euclid(86_400);
+        let next = if s.stopped { format!("Last paid {}", when(s.at)) } else if days < 0 { "Due about now".into() } else { format!("Renews about {}", when(s.next)) };
+        let rose = s.was.filter(|w| *w < s.cents).map(|w| format!(" · up from {}", dollars(w))).unwrap_or_default();
+        let l = row().key(format!("sub-{i}")).w_full().px(14.0).py(11.0).gap(14.0).items_center()
+            .child(avatar(app, &s.address, &s.name, true, 32.0))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(text(s.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                .child(text(format!("{next}{rose}")).font(font(12.5, 400.0)).color(if rose.is_empty() { t.soft } else { t.danger }).truncate().w_full()))
+            .child(col().items_end().gap(1.0)
+                .child(text(format!("{} a {}", dollars(s.cents), s.every.word())).font(font(13.5, 600.0)).color(t.text))
+                .children((s.every != crate::subs::Every::Year).then(|| text(format!("{} a year", dollars(s.a_year()))).font(font(12.5, 400.0)).color(t.soft))))
+            .child(button(t, &format!("not-sub-{i}"), "Leave Out", false).on_press(move |s: &mut App| s.not_a_sub(&gone)));
+        opens(t, l, id, format!("{}, {} a {}", s.name, dollars(s.cents), s.every.word()))
+    };
+    let mut body = col().gap(8.0)
+        .child(text("Subscriptions").font(font(13.0, 600.0)).color(t.soft))
+        .child(words(t, if going == 0 { "No subscriptions found yet".to_string() } else { format!("About {} a year, across {}", dollars(app.subs_a_year()), plural(going, "subscription")) }, 21.0, 700.0).mb(4.0));
+    let part = |stopped: bool| app.subs.iter().enumerate().filter(|(_, s)| s.stopped == stopped).map(|(i, s)| row_of(i, s)).collect::<Vec<_>>();
+    if going > 0 {
+        body = body.child(group(t, hair, part(false)));
+    }
+    if going < app.subs.len() {
+        body = body.child(title(t, &icons::HOURGLASS, "May have ended")).child(group(t, hair, part(true)));
+    }
+    let looking = !app.gathering.is_empty();
+    body = body.child(row().w_full().gap(12.0).items_center().mt(10.0)
+        .child(button(t, "subs-look", if looking { "Looking…" } else { "Look Through a Year of Mail" }, going == 0).on_press(|s: &mut App| {
+            if s.gathering.is_empty() {
+                s.look_for_subs();
+            }
+        }))
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Worked out on this Mac from your receipts, so it only knows what comes by mail. Dates are a guess unless the receipt says."))));
+    wide(t, kit, "page", body, 760.0)
 }

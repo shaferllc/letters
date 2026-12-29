@@ -6,12 +6,12 @@ use crate::app::App;
 
 const MOST: usize = 8;
 
-const COMMANDS: [(&str, &str); 42] = [
+const COMMANDS: [(&str, &str); 46] = [
     ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
     ("Delete", "delete"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Mark as Junk", "spam"), ("Unsubscribe", "unsubscribe"),
     ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Maybe Junk", "suspects"), ("Junk", "junk"),
     ("Drafts", "drafts"), ("Rules", "rules"), ("Settings", "settings"), ("Copy Sign-In Code", "copy-code"), ("Sender Logos, On or Off", "logos"), ("Photos From Contacts, On or Off", "photos"), ("Send Later", "send-later"), ("New Rule", "new-rule"), ("New Checklist", "new-list"), ("Activity", "activity"),
-    ("Today", "today"), ("Files", "files"), ("Clear the Inbox", "pass"), ("Show Headers", "headers"), ("Live Server Activity", "live"), ("Brief Me", "make-brief"), ("What’s New", "news"), ("Check for Updates", "look-for-update"), ("Sum Up With Claude", "gist"), ("Pin or Unpin", "pin"), ("Group by Sender", "group"), ("People", "tab-people"), ("Invites", "tab-invites"), ("Everything Else", "tab-rest"), ("All", "tab-all"), ("Add Account", "add-account"),
+    ("Today", "today"), ("Files", "files"), ("Subscriptions", "subs"), ("New Senders", "door"), ("Everything With This Person", "person"), ("Add to Manifest", "to-board"), ("Clear the Inbox", "pass"), ("Show Headers", "headers"), ("Live Server Activity", "live"), ("Brief Me", "make-brief"), ("What’s New", "news"), ("Check for Updates", "look-for-update"), ("Sum Up With Claude", "gist"), ("Pin or Unpin", "pin"), ("Group by Sender", "group"), ("People", "tab-people"), ("Invites", "tab-invites"), ("Everything Else", "tab-rest"), ("All", "tab-all"), ("Add Account", "add-account"),
 ];
 
 /// Something to go to or do.
@@ -23,6 +23,8 @@ pub enum Hit {
     Account(String),
     /// Someone's mail in the inbox.
     From(String, String),
+    /// Everything with someone.
+    Person(String, String),
     /// A message to someone.
     To(String, String),
     Search(String),
@@ -37,6 +39,7 @@ impl Hit {
             Self::List(_, name) => (name.clone(), "Checklist"),
             Self::Account(email) => (email.clone(), "Account"),
             Self::From(name, _) => (format!("Mail from {name}"), "Inbox"),
+            Self::Person(name, address) => (if name.is_empty() { address.clone() } else { name.clone() }, "Person"),
             Self::To(name, address) => (format!("Write to {}", if name.is_empty() { address } else { name }), ""),
             Self::Search(q) => (format!("Search all your mail for “{q}”"), ""),
             Self::Ask(q) => (format!("Ask Claude: “{q}”"), ""),
@@ -77,6 +80,7 @@ impl App {
         out.extend(self.accounts.iter().filter(|a| a.email.contains(&typed)).map(|a| Hit::Account(a.email.clone())));
         let person = |n: &str, a: &str| fits(n, &typed) || a.starts_with(&typed);
         out.extend(self.senders.iter().filter(|s| person(&s.name, &s.address)).take(3).map(|s| Hit::From(s.name.clone(), s.address.clone())));
+        out.extend(self.contacts.iter().filter(|(n, a)| person(n, a)).take(2).map(|(n, a)| Hit::Person(n.clone(), a.clone())));
         out.extend(self.contacts.iter().filter(|(n, a)| person(n, a)).take(2).map(|(n, a)| Hit::To(n.clone(), a.clone())));
         out.truncate(MOST - 2);
         out.extend([Hit::Search(raw.into()), Hit::Ask(raw.into())]);
@@ -99,6 +103,7 @@ impl App {
                 self.choose(None, tx);
                 self.filter(Some(address), tx);
             }
+            Hit::Person(_, address) => self.open_person(&address, tx),
             Hit::To(name, address) => {
                 self.write_new(tx);
                 if let Some(w) = &mut self.writing {

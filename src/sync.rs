@@ -36,6 +36,8 @@ pub enum Job {
     Send(Vec<Edit>),
     /// Look through everything for these words.
     Find(String),
+    /// Look through everything for these words too, for a page made from what's found.
+    Gather(String),
     /// File a message that was just sent.
     Keep(Vec<u8>),
     /// Get one message whole, with what's attached.
@@ -53,6 +55,7 @@ pub enum Job {
 struct Todo {
     changes: Vec<Edit>,
     find: Option<String>,
+    gather: Vec<String>,
     keep: Vec<Vec<u8>>,
     whole: Vec<(i64, String)>,
     samples: bool,
@@ -67,6 +70,7 @@ impl Todo {
             Job::Send(changes) => self.changes.extend(changes),
             // Only the latest search still matters.
             Job::Find(words) => self.find = Some(words),
+            Job::Gather(words) => self.gather.push(words),
             Job::Keep(raw) => self.keep.push(raw),
             Job::Whole(id, key) => self.whole.push((id, key)),
             Job::Samples => self.samples = true,
@@ -322,7 +326,7 @@ fn round<S: Read + Write>(
         tell(News::Junk(there));
         imap.select("INBOX")?;
     }
-    if let Some(words) = todo.find.take() {
+    for words in todo.find.take().into_iter().chain(std::mem::take(&mut todo.gather)) {
         let looked = imap.look(&words, FINDS, |imap, found| {
             let new: Vec<Entry> = found.into_iter().collect();
             for batch in new.chunks(BATCH) {

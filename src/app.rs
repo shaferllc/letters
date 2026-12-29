@@ -41,6 +41,8 @@ pub enum Shelf {
     Suspects,
     /// The mail services' own junk folders.
     Junk,
+    /// First messages from people, waiting to be let in.
+    Door,
 }
 
 /// What the right side shows.
@@ -60,6 +62,10 @@ pub enum Page {
     Files,
     /// What changed, and a newer version when there is one.
     News,
+    /// Everything with one person.
+    Person,
+    /// What renews.
+    Subs,
 }
 
 /// What a notice offers to take back.
@@ -305,6 +311,16 @@ pub struct App {
     /// Conversations kept at the top.
     pub pins: Vec<i64>,
     pub updates: crate::updates::Updates,
+    /// Messages from people who haven't been let in.
+    pub held: HashSet<i64>,
+    pub person: crate::person::Person,
+    pub subs: Vec<crate::subs::Sub>,
+    /// Searches of the servers that a page is waiting on.
+    pub gathering: Vec<String>,
+    /// The boards in Manifest, as last heard.
+    pub boards: Vec<String>,
+    /// What to look at before the answer on Today goes.
+    pub quick_notes: Vec<crate::check::Note>,
     pub brief_trouble: Option<String>,
     pub background: bool,
     /// The address whose mail is listed, or everyone's.
@@ -325,7 +341,7 @@ pub struct App {
     pub open: Option<i64>,
     pub letters: Vec<Letter>,
     /// What a wider search found.
-    results: Vec<Mail>,
+    pub results: Vec<Mail>,
     /// What just happened, and when to stop saying so.
     pub notice: Option<Notice>,
     /// The messages each archive took, last one last.
@@ -456,6 +472,12 @@ impl App {
             reading: None,
             pins: Vec::new(),
             updates: Default::default(),
+            held: HashSet::new(),
+            person: Default::default(),
+            subs: Vec::new(),
+            gathering: Vec::new(),
+            boards: store.setting("boards").and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default(),
+            quick_notes: Vec::new(),
             brief_trouble: None,
             background: crate::background::is_on(),
             store,
@@ -703,6 +725,9 @@ impl App {
                 if last {
                     self.files_waiting = self.files_waiting.saturating_sub(1);
                 }
+                if self.gathered(&words, last) {
+                    return;
+                }
                 if self.page == Page::Files {
                     self.read_shelf();
                 }
@@ -826,7 +851,8 @@ impl App {
             if a.entry.seen || a.received <= now() - FRESH {
                 continue;
             }
-            let here = self.mail.iter().find(|m| m.id == a.entry.id && !self.is_aside(m, now())).cloned();
+            // Someone new is worth knowing about, even while they wait to be let in.
+            let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || !self.is_aside(m, now()))).cloned();
             let Some(m) = here else { continue };
             let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour);
             if let Some(code) = crate::codes::find(&a.parsed.subject, &a.parsed.body) {
@@ -960,6 +986,7 @@ impl App {
         self.junk = self.store.junk().unwrap_or_default();
         self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
         self.read_invites();
+        self.answer_door();
         self.look_for_code();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
@@ -1010,7 +1037,7 @@ impl App {
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
     pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
-        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id)
+        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id)
     }
 
     pub fn suspected(&self) -> usize {
@@ -1060,6 +1087,7 @@ impl App {
                         Shelf::Snoozed => self.is_asleep(m.thread, now),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
                         Shelf::Junk => true,
+                        Shelf::Door => self.held.contains(&m.id),
                     }
             })
             .map(|m| m.thread)
@@ -1501,6 +1529,20 @@ impl App {
             }
             "delete" => self.delete(tx),
             "suspects" => self.shelve(Shelf::Suspects, tx),
+            "door" => self.shelve(Shelf::Door, tx),
+            "subs" => self.open_subs(tx),
+            "person" => {
+                // The other side of the conversation, even when the last word was one's own.
+                let who = self.letters.iter().rev().map(|l| &l.mail).find(|m| !self.is_mine(&m.account, &m.address)).map(|m| m.address.clone());
+                if let Some(who) = who {
+                    self.open_person(&who, tx);
+                }
+            }
+            "to-board" => {
+                if let Some(id) = self.letters.last().map(|l| l.mail.id) {
+                    self.to_board(id, "more".into());
+                }
+            }
             "junk" => self.open_junk(tx),
             "group" => self.toggle_groups(tx),
             "fold-all" => self.fold_all(true, tx),
@@ -1590,7 +1632,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1628,6 +1670,8 @@ impl App {
                 "h" => self.command("headers", tx),
                 "." => self.command("pin", tx),
                 "m" => self.command("gist", tx),
+                "b" => self.command("to-board", tx),
+                "i" => self.command("person", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
             },

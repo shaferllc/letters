@@ -2563,3 +2563,125 @@ fn files_are_found_by_name_sender_and_kind() {
     w.click("filed-mail-0");
     assert_eq!(w.rt.state.page, crate::app::Page::Read);
 }
+
+#[test]
+fn someone_new_waits_to_be_let_in() {
+    let mut w = Window::open(demo::door);
+    let names = |w: &Window| w.rt.state.callers(None).iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&w), ["Elena Marsh", "Trailhead Outfitters", "Growth Desk"]);
+    assert_eq!(w.rt.state.callers(Some(demo::ICLOUD)).len(), 1);
+    assert!(w.rt.state.rows.iter().all(|r| !r.address.contains("marshstudio")), "not in the inbox");
+    let before = w.rt.state.count(None);
+
+    w.with(|s, tx| s.command("today", tx));
+    assert!(w.rt.state.today.waiting.iter().all(|m| m.name != "Elena Marsh"));
+    w.click("in-0");
+    assert_eq!(w.rt.state.count(None), before + 1);
+    assert!(w.rt.state.today.waiting.iter().any(|m| m.name == "Elena Marsh"), "she asked something, and now she's in");
+    w.click("away-1");
+    assert_eq!(names(&w), ["Trailhead Outfitters"]);
+    assert!(crate::junk::blocked(&w.rt.state.store).contains("kev@growthdesk.test"));
+
+    // Letting in the last one leaves nothing at the door.
+    w.with(|s, tx| s.command("door", tx));
+    assert_eq!(w.rt.state.rows.len(), 1);
+    w.click("all-in");
+    assert_eq!((w.rt.state.shelf, w.rt.state.held.len()), (crate::app::Shelf::Inbox, 0));
+}
+
+#[test]
+fn the_door_lets_through_what_cannot_wait() {
+    let mut w = Window::open(demo::door);
+    w.with(|s, tx| {
+        let now = crate::app::now();
+        let add = |id: i64, address: &str, subject: &str, body: &str, extra: crate::message::Extra| {
+            let m = crate::message::Parsed { name: "X".into(), address: address.into(), subject: subject.into(), body: body.into(), extra, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: 7000 + id, link: String::new(), seen: false };
+            s.store.add(demo::GMAIL, &e, now, &m, true).unwrap();
+        };
+        add(1, "no-reply@bank.test", "Your verification code is 482913", "Your verification code is 482913", Default::default());
+        add(2, "new@northfork.test", "Hello from Priya's desk", "Hi", Default::default());
+        add(3, "stranger@far.test", "Hello", "Hi", Default::default());
+        s.refresh();
+        let _ = tx;
+    });
+    let held = |w: &Window, a: &str| w.rt.state.callers(None).iter().any(|c| c.address == a);
+    assert!(!held(&w, "no-reply@bank.test"), "a code is wanted now");
+    assert!(held(&w, "stranger@far.test"));
+    // Someone at a place that's known is known once anyone there has been let in.
+    w.with(|s, _| {
+        s.store.meet("priya@northfork.test").unwrap();
+        s.refresh();
+    });
+    assert!(!held(&w, "new@northfork.test"));
+    w.with(|s, tx| s.prefer(|p| p.door = false, tx));
+    assert!(w.rt.state.held.is_empty() && w.rt.state.mail.iter().any(|m| m.address == "stranger@far.test"));
+}
+
+#[test]
+fn a_message_is_looked_over_once_before_it_goes() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.write_new_from(demo::ICLOUD, tx));
+    w.with(|s, _| {
+        let x = s.writing.as_mut().unwrap();
+        x.to = rune::TextEdit::new("priya@northfork.test");
+        x.subject = rune::TextEdit::new("Templates");
+        x.body = rune::TextEdit::new("Hi Prya,\nI’ve attached the new version.");
+    });
+    w.with(|s, tx| s.command("send", tx));
+    let notes = w.rt.state.writing.as_ref().expect("it hasn't gone").notes.clone();
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(w.rt.state.outbox.is_empty());
+    let at = notes.iter().position(|n| n.text.contains("Prya")).unwrap();
+    w.click(&format!("fix-{at}"));
+    assert!(w.rt.state.writing.as_ref().unwrap().body.text.starts_with("Hi Priya,"));
+    let at = w.rt.state.writing.as_ref().unwrap().notes.iter().position(|n| n.text.contains("knows you at")).unwrap();
+    w.click(&format!("fix-{at}"));
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().draft.from, demo::GMAIL);
+    // The file is still missing, which has been said.
+    w.with(|s, tx| s.command("send", tx));
+    assert!(w.rt.state.writing.is_none() && w.rt.state.outbox.len() == 1);
+}
+
+#[test]
+fn everything_with_someone_is_in_one_place() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("i");
+    assert_eq!(w.rt.state.page, crate::app::Page::Person);
+    let p = w.rt.state.person.clone();
+    assert_eq!((p.address.as_str(), p.name.as_str()), ("priya@northfork.test", "Priya Raman"));
+    assert!(p.theirs >= 1 && p.files.iter().any(|f| f.name == "dining-page.png") && !p.talks.is_empty());
+    w.click("person-write");
+    let d = w.rt.state.writing.as_ref().unwrap();
+    assert!(d.to.text.contains("priya@northfork.test") && d.draft.from == demo::GMAIL, "from the account she knows");
+}
+
+#[test]
+fn subscriptions_are_found_in_receipts() {
+    let mut w = Window::open(demo::subs);
+    w.with(|s, tx| s.command("subs", tx));
+    let all = w.rt.state.subs.clone();
+    let of = |n: &str| all.iter().find(|s| s.name == n);
+    assert_eq!(of("Northwind Hosting").map(|s| (s.cents, s.every, s.charges)), Some((2400, crate::subs::Every::Month, 3)));
+    assert_eq!(of("Fieldnotes").and_then(|s| s.was), Some(600));
+    assert_eq!(of("Sketchpad").map(crate::subs::Sub::a_year), Some(9900));
+    assert!(of("Cloudline").unwrap().stopped && of("Desert Hardware").is_none());
+    assert_eq!(w.rt.state.subs_a_year(), 24 * 12 * 100 + 9900 + 8 * 12 * 100);
+    let i = all.iter().position(|s| s.name == "Fieldnotes").unwrap();
+    w.click(&format!("not-sub-{i}"));
+    assert!(w.rt.state.subs.iter().all(|s| s.name != "Fieldnotes"));
+}
+
+#[test]
+fn an_alert_knows_its_board() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| s.boards = vec!["Bilge".into(), "Dply Edge".into()]);
+    let m = |subject: &str, name: &str| crate::store::Mail { subject: subject.into(), name: name.into(), address: "a@alerts.test".into(), ..w.rt.state.mail[0].clone() };
+    let s = &w.rt.state;
+    assert_eq!(s.board_for(&m("Bilge queue is down", "Dply Edge")).as_deref(), Some("Bilge"));
+    assert_eq!(s.board_for(&m("Something is down", "Dply Edge")).as_deref(), Some("Dply Edge"));
+    assert_eq!(s.board_for(&m("Something is down", "Alerts")), None);
+    s.store.set_setting("boards by sender", r#"{"a@alerts.test":"Bilge"}"#).unwrap();
+    assert_eq!(s.board_for(&m("Something is down", "Alerts")).as_deref(), Some("Bilge"), "where the last one went");
+}

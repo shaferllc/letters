@@ -40,7 +40,7 @@ pub struct Filed {
 }
 
 /// Whether a file is worth listing. Invitations and the pictures a newsletter is made of aren't.
-fn is_worth(name: &str, bulk: bool) -> bool {
+pub fn is_worth(name: &str, bulk: bool) -> bool {
     let low = name.to_lowercase();
     !(low.is_empty() || low.ends_with(".ics") || low.ends_with(".p7s") || low.ends_with(".asc") || (bulk && Sort::of(name) == Sort::Pictures))
 }
