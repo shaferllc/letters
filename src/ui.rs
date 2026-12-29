@@ -8,7 +8,8 @@ use rune::{
 };
 use rune_kit::{Kit, Menu, ScrollBar};
 
-use crate::app::{Account, App, Correspondent, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
+use crate::tabs::Tab;
+use crate::app::{Account, App, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
 use crate::files::{self, Want};
 use crate::pages;
@@ -21,7 +22,7 @@ use crate::welcome::welcome;
 
 pub const BAR_H: f32 = 52.0;
 const SIDE_W: f32 = 232.0;
-const LIST_W: f32 = 372.0;
+pub const LIST_W: f32 = 372.0;
 const ROW_H: f32 = 82.0;
 /// The most of a message to lay out. Hardly any are longer, and the web can show those.
 const LONGEST: usize = 60_000;
@@ -139,25 +140,12 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .items_center()
         .child(text("Accounts").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
         .child(icon_button(t, "add-account", "Add Account", &icons::ADD).size(28.0, 26.0));
-    let heading = text("Senders").font(font(12.0, 600.0)).color(t.soft).px(20.0).pt(14.0).pb(6.0);
-    let th = *t;
-    let list = col()
-        .key("senders")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .child(col().w_full().px(10.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
-            app.senders.len(),
-            30.0,
-            |s: &App, i| Cow::Owned(format!("from-{}", s.senders[i].address)),
-            move |s: &App, i| sender(s, &th, &s.senders[i]),
-        ));
     col()
         .w(SIDE_W)
         .h_full()
         .fill(t.side)
         .child(top)
+        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().pb(10.0)
         .child(col().w_full().px(10.0).child(all).children(shelves))
         .child(
             row()
@@ -177,8 +165,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         })))
         .child(accounts)
         .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
-        .child(heading)
-        .child(list.scroll_bar(kit))
+        ).scroll_bar(kit))
         .child(status(app, t))
 }
 
@@ -251,21 +238,6 @@ fn ruled(app: &App, accounts: &[String], address: &str) -> bool {
     !accounts.is_empty() && accounts.iter().all(|a| app.is_ruled(a, address))
 }
 
-fn sender(app: &App, t: &Theme, s: &Correspondent) -> El {
-    let (pick, menu) = (s.address.clone(), s.address.clone());
-    let on = app.sender.as_ref() == Some(&s.address);
-    side_row(t, &format!("from-{}", s.address), &s.name, s.count, on)
-        .help(s.address.clone())
-        .on_press(move |s: &mut App, tx: &mut Tx| s.filter(Some(pick.clone()), tx))
-        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
-            let address = menu.clone();
-            let accounts = s.hears_from(&address);
-            tx.popup_menu(sender_menu(s, &accounts, &address), at, move |s: &mut App, picked, tx| {
-                pick_for_sender(s, &accounts, &address, picked, tx);
-            });
-        })
-}
-
 fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
     let rule = if ruled(app, accounts, address) { "Stop Archiving New Mail" } else { "Always Archive" };
     let watched = app.watched.iter().any(|w| w == address);
@@ -275,6 +247,10 @@ fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
         .item(PopupItem::new("rule", rule))
         .item(PopupItem::new("rule-form", "Make a Rule…"))
         .item(PopupItem::new("list-form", "Make a Checklist…"))
+        .submenu("Show In", [Tab::People, Tab::News, Tab::Alerts].into_iter().fold(PopupMenu::new(), |m, tab| {
+            let at = app.mail.iter().find(|m| m.address == address).map(|m| app.tab_of(m));
+            m.item(PopupItem::new(tab.word(), tab.name()).checked(at == Some(tab)))
+        }))
         .separator()
         .item(PopupItem::new("watch", if watched { "Stop Notifying Me" } else { "Notify Me" }))
 }
@@ -309,6 +285,11 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
         Some("watch") => {
             let on = !s.watched.iter().any(|w| w == address);
             s.watch(address, on);
+        }
+        Some(word) => {
+            if let Some(tab) = Tab::of(word) {
+                s.place(address, tab);
+            }
         }
         _ => {}
     }
@@ -402,6 +383,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
     let mut head = row()
+        .key("head")
         .w_full()
         .h(34.0)
         .pl(18.0)
@@ -409,7 +391,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .gap(8.0)
         .items_center()
         .child(text(title.to_string()).font(font(13.0, 600.0)).color(t.text).truncate())
-        .child(text(plural(app.rows.iter().map(|r| r.threads.len()).sum(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
+        .child(text(plural(app.rows.len(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
     // Archiving a whole inbox is a menu command. Here it's for a list someone has narrowed.
     let narrowed = app.sender.is_some() || !app.search.text.trim().is_empty();
     if narrowed && app.shelf == Shelf::Inbox && app.everywhere.is_none() && !app.rows.is_empty() {
@@ -428,6 +410,16 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         );
     }
 
+    if app.sender.is_some() {
+        head = head.child(
+            icon_button(t, "clear-sender", "Show Everyone (Esc)", &icons::CLOSE).size(26.0, 26.0)
+                .on_press(|s: &mut App, tx: &mut Tx| s.filter(None, tx)),
+        );
+    }
+    if app.is_tabbed() {
+        head = tabs(app, t);
+    }
+
     let th = *t;
     let body = if app.rows.is_empty() {
         let why = if narrowed {
@@ -438,8 +430,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             "Nothing is snoozed"
         } else if app.status() == Status::Checking {
             "Getting your mail…"
-        } else {
+        } else if app.mail.is_empty() {
             "Your inbox is empty"
+        } else {
+            "Nothing here"
         };
         col().w_full().grow(1.0).items_center().pt(80.0).child(
             text(why).key("empty").font(font(14.0, 400.0)).color(t.soft),
@@ -470,6 +464,27 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(body)
 }
 
+/// People, newsletters, alerts, or everything.
+fn tabs(app: &App, t: &Theme) -> El {
+    row().key("tabs").role("tablist").w_full().h(34.0).px(12.0).gap(2.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
+        let on = app.tab == tab;
+        let e = row()
+            .key(tab.word())
+            .role("tab")
+            .label(format!("{}, {n}", tab.name()))
+            .focusable(true)
+            .h(26.0)
+            .px(8.0)
+            .gap(5.0)
+            .items_center()
+            .radius(7.0)
+            .child(text(tab.name()).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }))
+            .children((n > 0).then(|| text(n.to_string()).font(font(11.5, 400.0)).color(if on { t.accent } else { t.soft })))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.turn_tab(tab, tx));
+        if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
+    }))
+}
+
 /// Offers to search beyond the inbox, and says how that's going.
 fn wider(app: &App, t: &Theme) -> Option<El> {
     let words = app.search.text.trim();
@@ -496,14 +511,12 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let thread = r.thread;
     let picked = app.picked.contains(&r.key);
-    let on = picked || (app.open == Some(thread) && !r.group);
+    let on = picked || (app.open == Some(thread));
     let strong = if r.unread { 650.0 } else { 500.0 };
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
     // Which account it's in only matters when there is more than one listed.
     let tag = (app.accounts.len() > 1 && app.only.is_none())
         .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
-    let group = r.group;
-    let (address, threads) = (r.address.clone(), r.threads.clone());
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
@@ -517,7 +530,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(20.0).h_full().justify_center().pt(if group { 27.0 } else { 17.0 }).child(dot))
+        .child(el().w(20.0).h_full().justify_center().pt(17.0).child(dot))
         .child(
             col()
                 .grow(1.0)
@@ -537,7 +550,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                             None => when(r.received),
                         }).font(font(12.0, 400.0)).color(if r.back { t.accent } else { t.soft })),
                 )
-                .children((!group).then(|| text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full()))
+                .child(text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full())
                 .child(
                     row()
                         .w_full()
@@ -554,16 +567,15 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 _ => How::Only,
             };
             tx.blur();
+            if s.is_aslide() {
+                return s.slide_back();
+            }
             s.pick(&key, how, tx);
             if how != How::Only {
                 return;
             }
-            if group {
-                s.filter(Some(address.clone()), tx);
-            } else {
-                s.show(thread, tx);
-                s.anchor = Some(key.clone());
-            }
+            s.show(thread, tx);
+            s.anchor = Some(key.clone());
         })
         .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
             // A row that's part of what's picked stands for all of it. Any other is just itself.
@@ -571,22 +583,50 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             if !several {
                 s.unpick();
             }
-            let threads = if several { s.meant() } else { threads.clone() };
-            let menu = if several { several_menu(s, &threads) } else { row_menu(s, &menu_key) };
+            s.slide_back();
+            let threads = if several { s.meant() } else { vec![thread] };
+            let menu = if several { several_menu(s, &threads) } else { { let r = s.rows.iter().find(|r| r.key == menu_key); thread_menu(s, thread, &account, &menu_address, r.map_or("", |r| &r.name), PopupMenu::new()) } };
             let (address, account) = (menu_address.clone(), account.clone());
             tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
                 pick_for_row(s, &threads, &account, &address, picked, tx);
             });
         });
     let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
-    if !r.first_bulk {
-        return e;
-    }
-    // Where people's mail ends and automatic mail begins.
-    col()
-        .w_full()
-        .child(text("Newsletters and alerts").font(font(12.0, 600.0)).color(t.soft).pl(20.0).pt(14.0).pb(6.0))
-        .child(e.key(format!("row-{}", r.key)))
+    let key = r.key.clone();
+    let row = el().w_full().h(ROW_H).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx));
+    let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else { return row.child(e) };
+    let far = slide.far();
+    let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
+        col()
+            .key(format!("slide-{id}"))
+            .role("button")
+            .label(name.to_string())
+            .h_full()
+            .center()
+            .gap(4.0)
+            .fill(fill)
+            .child(icon(glyph, 18.0).color(ink))
+            .child(text(name.to_string()).font(font(11.5, 600.0)).color(ink))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.slide_does(id, tx))
+    };
+    let white = rune::Color::srgb(0xFFFFFF);
+    let (blue, red, grey, amber) =
+        (rune::Color::srgb(0x2459C9), rune::Color::srgb(0xC22B21), rune::Color::srgb(0x5B6472), rune::Color::srgb(0x9A5B00));
+    // The outer one fills the space as the row goes far enough to do it.
+    let tray = rune::row().h_full();
+    let tray = if slide.x >= 0.0 {
+        let mark = if r.unread { "Read" } else { "Unread" };
+        tray.pin(Some(0.0), Some(0.0), None, Some(0.0))
+            .child(act("archive", "Archive", &icons::ARCHIVE, blue, white).w(if far { slide.x } else { crate::slide::EACH }))
+            .children((!far).then(|| act("mark", mark, &icons::UNREAD, grey, white).w(crate::slide::EACH)))
+    } else {
+        tray.pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .children((!far).then(|| act("snooze", "Snooze", &icons::CLOCK, amber, white).w(crate::slide::EACH)))
+            .child(act("delete", "Delete", &icons::TRASH, red, white).w(if far { -slide.x } else { crate::slide::EACH }))
+    };
+    row.clip_rounded(8.0).child(tray).child(
+        el().w_full().h_full().fill(t.list).live_offset(app.slid.smooth_with(rune::Spring::new(0.25, 0.0))).child(e),
+    )
 }
 
 fn mark_and_snooze(app: &App, menu: PopupMenu, threads: &[i64]) -> PopupMenu {
@@ -605,7 +645,7 @@ fn mark_and_snooze(app: &App, menu: PopupMenu, threads: &[i64]) -> PopupMenu {
     }
 }
 
-fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
+pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     let n = plural(threads.len(), "Conversation");
     let menu = PopupMenu::new()
         .item(PopupItem::new("archive", format!("Archive {n}")))
@@ -613,39 +653,49 @@ fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Report Spam"))
 }
 
-fn row_menu(app: &App, key: &str) -> PopupMenu {
-    let Some(r) = app.rows.iter().find(|r| r.key == key) else { return PopupMenu::new() };
-    let accounts = std::slice::from_ref(&r.account);
-    let here = app.mail.iter().any(|m| m.thread == r.thread);
-    let mut menu = PopupMenu::new();
-    if !r.group {
-        menu = menu
-            .item(PopupItem::new("reply", "Reply"))
-            .item(PopupItem::new("reply-all", "Reply All"))
-            .item(PopupItem::new("forward", "Forward"))
-            .separator();
-    }
+/// What can be done with a conversation in the list, or the one that's open.
+pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &str, start: PopupMenu) -> PopupMenu {
+    let accounts = &[account.to_string()];
+    let here = app.mail.iter().any(|m| m.thread == thread);
+    let mut menu = start
+        .item(PopupItem::new("reply", "Reply"))
+        .item(PopupItem::new("reply-all", "Reply All"))
+        .item(PopupItem::new("forward", "Forward"))
+        .separator();
     if here {
-        menu = menu
-            .item(PopupItem::new("archive", if r.group { "Archive All" } else { "Archive" }))
-            .item(PopupItem::new("delete", if r.group { "Delete All" } else { "Delete" }));
-        menu = mark_and_snooze(app, menu, &r.threads).separator();
+        menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
+        menu = mark_and_snooze(app, menu, &[thread]).separator();
     } else {
         menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox")).separator();
     }
-    menu = menu.submenu(format!("From {}", r.name), sender_menu(app, accounts, &r.address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
+    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
     menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
     if here {
-        let suspected = app.mail.iter().any(|m| r.threads.contains(&m.thread) && app.suspects.contains_key(&m.id));
+        let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
         menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Spam") } else { PopupItem::new("spam", "Report Spam") });
     }
-    if !r.group {
-        if app.can_leave(r.thread) {
-            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
-        }
-        menu = menu.separator().item(PopupItem::new("web", "Open on the Web"));
+    if app.can_leave(thread) {
+        menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
     }
-    menu
+    menu.separator().item(PopupItem::new("web", "Open on the Web"))
+}
+
+/// The same menu, opened from inside the message.
+fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
+    let Some(m) = s.letters.last().map(|l| l.mail.clone()) else { return };
+    let link = s.over.as_ref().map(|(_, url)| url.clone());
+    let mut menu = PopupMenu::new();
+    if link.is_some() {
+        menu = menu.item(PopupItem::new("open-link", "Open Link")).item(PopupItem::new("copy-link", "Copy Link")).separator();
+    }
+    let menu = thread_menu(s, m.thread, &m.account, &m.address, &m.name, menu);
+    tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match (picked, &link) {
+        (Some("open-link"), Some(url)) => {
+            tx.open_url(url).ok();
+        }
+        (Some("copy-link"), Some(url)) => tx.copy(url),
+        _ => pick_for_row(s, &[m.thread], &m.account, &m.address, picked, tx),
+    });
 }
 
 fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
@@ -679,7 +729,7 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         "wake" => s.snooze_all(threads, None, tx),
         "only" => s.filter(Some(address.into()), tx),
         "copy" => tx.copy(address),
-        at if at.parse::<i64>().is_ok() => s.snooze_all(threads, at.parse().ok(), tx),
+        at if pages::time_picked(at).is_some() => s.snooze_all(threads, pages::time_picked(at), tx),
         other => pick_for_sender(s, &[account.to_string()], address, Some(other), tx),
     }
 }
@@ -807,6 +857,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .px(32.0)
         .pt(24.0)
         .pb(60.0)
+        .on_secondary_press(menu_inside)
         .child(
             text(subject.to_string())
                 .key("subject")
@@ -837,7 +888,7 @@ pub fn ask_when(s: &mut App, tx: &mut Tx) {
         return;
     }
     tx.popup_menu(pages::snooze_menu(), "snooze", move |s: &mut App, picked, tx| {
-        if let Some(at) = picked.and_then(|p| p.parse().ok()) {
+        if let Some(at) = picked.and_then(pages::time_picked) {
             s.snooze_all(&threads, Some(at), tx);
         }
     });

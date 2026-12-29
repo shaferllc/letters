@@ -20,7 +20,7 @@ impl App {
     pub fn pick(&mut self, key: &str, how: How, tx: &mut Tx) {
         // The conversation being read counts as picked once another joins it.
         if self.picked.is_empty() && how != How::Only {
-            let open = self.rows.iter().find(|r| !r.group && Some(r.thread) == self.open).map(|r| r.key.clone());
+            let open = self.rows.iter().find(|r| Some(r.thread) == self.open).map(|r| r.key.clone());
             if let Some(open) = open {
                 self.anchor = Some(open.clone());
                 self.picked.insert(open);
@@ -69,7 +69,7 @@ impl App {
     /// Grows or shrinks what's picked by a row, as Shift with an arrow does.
     pub fn pick_step(&mut self, by: isize, tx: &mut Tx) {
         let at = |k: &String| self.rows.iter().position(|r| r.key == *k);
-        let from = self.anchor.as_ref().and_then(at).or_else(|| self.rows.iter().position(|r| Some(r.thread) == self.open && !r.group));
+        let from = self.anchor.as_ref().and_then(at).or_else(|| self.rows.iter().position(|r| Some(r.thread) == self.open));
         let Some(from) = from else { return };
         let picked: Vec<usize> = self.picked.iter().filter_map(at).collect();
         // The end that moves is the one away from where it began.
@@ -93,7 +93,7 @@ impl App {
         if self.picked.is_empty() {
             return self.open.into_iter().collect();
         }
-        self.picked_rows().flat_map(|r| r.threads.iter().copied()).collect()
+        self.picked_rows().map(|r| r.thread).collect()
     }
 
     /// Marks conversations read or unread. Unread marks only the newest message, as mail apps do.

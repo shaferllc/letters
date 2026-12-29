@@ -1,0 +1,120 @@
+//! Two fingers across a row: a short way shows what can be done, and a long way does the first.
+
+use rune::{GesturePhase, Tx, WheelEvent};
+
+use crate::app::App;
+use crate::store::Change;
+
+/// How wide each thing to do is, and the two on a side.
+pub const EACH: f32 = 76.0;
+const BOTH: f32 = EACH * 2.0;
+/// How far across shows them, and how far does the outer one.
+const SHOWS: f32 = 44.0;
+const DOES: f32 = 215.0;
+
+/// The row moved aside, and how far: right is positive.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slide {
+    pub key: String,
+    pub x: f32,
+    /// Whether the fingers are still on it.
+    held: bool,
+}
+
+impl Slide {
+    #[cfg(debug_assertions)]
+    pub fn at(key: &str, x: f32) -> Self {
+        Self { key: key.into(), x, held: false }
+    }
+
+    /// Whether letting go now does the outer thing.
+    pub fn far(&self) -> bool {
+        self.x.abs() > DOES
+    }
+}
+
+impl App {
+    /// Follows the fingers. False leaves the movement to the list, which scrolls.
+    pub fn slide_row(&mut self, key: &str, e: WheelEvent, tx: &mut Tx) -> bool {
+        // A mouse wheel has no fingers to let go.
+        if e.touch || !e.precise {
+            return false;
+        }
+        let mine = self.slide.as_ref().is_some_and(|s| s.key == key);
+        if e.momentum {
+            return mine;
+        }
+        if mine && self.slide.as_ref().is_some_and(|s| s.held) {
+            if e.phase == GesturePhase::Ended {
+                self.let_go(e.cancelled, tx);
+            } else if let Some(s) = &mut self.slide {
+                s.x = (s.x + e.dx).clamp(-crate::ui::LIST_W, crate::ui::LIST_W);
+                self.slid.snap([s.x, 0.0]);
+            }
+            return true;
+        }
+        if e.dx == 0.0 && e.dy == 0.0 {
+            return false;
+        }
+        if e.dx.abs() <= e.dy.abs() {
+            self.slide_back();
+            return false;
+        }
+        let Some(thread) = self.rows.iter().find(|r| r.key == key).map(|r| r.thread) else { return false };
+        if !self.mail.iter().any(|m| m.thread == thread) {
+            return false;
+        }
+        let from = if mine { self.slide.as_ref().map_or(0.0, |s| s.x) } else { 0.0 };
+        self.slide = Some(Slide { key: key.into(), x: from + e.dx, held: true });
+        self.slid.snap([from + e.dx, 0.0]);
+        true
+    }
+
+    fn let_go(&mut self, cancelled: bool, tx: &mut Tx) {
+        let Some(s) = &mut self.slide else { return };
+        s.held = false;
+        let x = s.x;
+        if cancelled || x.abs() < SHOWS {
+            self.slide_back();
+        } else if s.far() {
+            self.slide_does(if x > 0.0 { "archive" } else { "delete" }, tx);
+        } else {
+            s.x = BOTH.copysign(x);
+            self.slid.set([s.x, 0.0]);
+        }
+    }
+
+    /// Whether a row is standing aside.
+    pub fn is_aslide(&self) -> bool {
+        self.slide.as_ref().is_some_and(|s| s.x != 0.0)
+    }
+
+    pub fn slide_back(&mut self) {
+        if let Some(s) = &mut self.slide {
+            s.x = 0.0;
+            s.held = false;
+            self.slid.set([0.0, 0.0]);
+        }
+    }
+
+    pub fn slide_does(&mut self, what: &str, tx: &mut Tx) {
+        let Some(key) = self.slide.as_ref().map(|s| s.key.clone()) else { return };
+        let Some(r) = self.rows.iter().find(|r| r.key == key) else { return };
+        let (threads, unread) = ([r.thread], r.unread);
+        match what {
+            "archive" => self.go(&threads, Change::Archive, tx),
+            "delete" => self.go(&threads, Change::Trash, tx),
+            "snooze" => {
+                tx.popup_menu(crate::pages::snooze_menu(), "slide-snooze", move |s: &mut App, picked, tx| {
+                    s.slide_back();
+                    if let Some(at) = picked.and_then(crate::pages::time_picked) {
+                        s.snooze_all(&threads, Some(at), tx);
+                    }
+                });
+                return;
+            }
+            _ => self.mark(&threads, unread),
+        }
+        self.slide_back();
+    }
+}

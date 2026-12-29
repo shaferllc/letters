@@ -7,6 +7,7 @@ use std::sync::mpsc::Sender;
 use rune::credentials::Credentials;
 use rune::prefs::Prefs;
 use rune::time::{SystemTime, UNIX_EPOCH};
+use crate::tabs::Tab;
 use rune::{AppHandle, Key, KeyEvent, PopupMenuRequest, TextEdit, Tx};
 
 use crate::brief::Brief;
@@ -101,15 +102,9 @@ pub struct Row {
     pub received: i64,
     pub count: usize,
     pub unread: bool,
-    /// The conversations it stands for.
-    pub threads: Vec<i64>,
-    /// Whether it stands for a sender's mail and not for one conversation.
-    pub group: bool,
-    pub bulk: bool,
+    pub tab: Tab,
     /// Whether it was snoozed and has come back.
     pub back: bool,
-    /// Whether it's the first of the automatic mail.
-    pub first_bulk: bool,
 }
 
 /// Someone with mail in the inbox.
@@ -207,8 +202,16 @@ pub struct App {
     pub bar: Option<TextEdit>,
     pub bar_at: usize,
     pub page: Page,
-    /// Whether automatic mail is gathered up under people's.
-    pub people_first: bool,
+    pub tab: Tab,
+    /// How many conversations each tab has, in the order they're shown.
+    pub tab_counts: [usize; 4],
+    /// Where senders were put by hand, by address.
+    pub placed: HashMap<String, String>,
+    /// Inbox messages that offer a way to unsubscribe.
+    pub leavable: HashSet<i64>,
+    /// The row two fingers moved aside, and where it is.
+    pub slide: Option<crate::slide::Slide>,
+    pub slid: rune::Live<[f32; 2]>,
     /// Whether an unsubscribe is under way.
     pub leaving: bool,
     pub writing: Option<Writing>,
@@ -304,7 +307,12 @@ impl App {
             bar: None,
             bar_at: 0,
             page: Page::Read,
-            people_first: store.setting("people first").as_deref() != Some("off"),
+            tab: Tab::default(),
+            tab_counts: [0; 4],
+            placed: Self::kept_tabs(&store),
+            leavable: HashSet::new(),
+            slide: None,
+            slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
             writing: None,
             drafts: Vec::new(),
@@ -695,6 +703,7 @@ impl App {
     /// Works out the lists again from what is kept.
     pub fn refresh(&mut self) {
         self.mail = self.store.inbox().unwrap_or_default();
+        self.leavable = self.store.leavable().unwrap_or_default();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
         }
@@ -792,7 +801,9 @@ impl App {
                 row.count += 1;
                 row.unread |= !m.seen;
                 // A person anywhere in it makes it people's mail.
-                row.bulk &= m.bulk;
+                if self.tab_of(m) == Tab::People {
+                    row.tab = Tab::People;
+                }
                 // After your own reply, the row still says who you are talking to.
                 if self.is_me(&row.address) && !self.is_me(&m.address) {
                     row.name.clone_from(&m.name);
@@ -812,19 +823,22 @@ impl App {
                 received: m.received,
                 count: 1,
                 unread: !m.seen,
-                threads: vec![m.thread],
-                group: false,
-                bulk: m.bulk,
+                tab: self.tab_of(m),
                 back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
-                first_bulk: false,
             });
         }
         // One that was snoozed comes back to the top, as if it had just come in.
         rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
-        let whole = self.shelf == Shelf::Inbox && self.sender.is_none() && query.is_empty();
-        self.rows = if whole && self.people_first { gathered(rows) } else { rows };
+        if self.is_tabbed() {
+            self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
+            rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
+        }
+        self.rows = rows;
         let keys: HashSet<&String> = self.rows.iter().map(|r| &r.key).collect();
         self.picked.retain(|k| keys.contains(k));
+        if self.slide.as_ref().is_some_and(|s| !keys.contains(&s.key)) {
+            self.slide = None;
+        }
         let open = self.open.filter(|t| self.pool().iter().any(|m| m.thread == *t));
         if open.is_none() || self.open_ids().len() != self.letters.len() {
             self.open = open;
@@ -896,6 +910,13 @@ impl App {
             self.change(&unread, Change::Read);
             self.refresh();
         }
+        if self.is_tabbed()
+            && self.rows.iter().all(|r| r.thread != thread)
+            && self.mail.iter().any(|m| m.thread == thread)
+        {
+            self.tab = Tab::All;
+            self.list();
+        }
         if let Some(row) = self.rows.iter().find(|r| r.thread == thread) {
             tx.scroll_into_view_in(LIST, row.key.clone());
         }
@@ -903,7 +924,7 @@ impl App {
 
     /// Opens the conversation `by` rows on from the open one, past any that stand for several.
     pub fn step(&mut self, by: isize, tx: &mut Tx) {
-        let single: Vec<i64> = self.rows.iter().filter(|r| !r.group).map(|r| r.thread).collect();
+        let single: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
         let at = self.open.and_then(|t| single.iter().position(|s| *s == t));
         let to = match at {
             Some(i) => i.saturating_add_signed(by).min(single.len().saturating_sub(1)),
@@ -916,8 +937,8 @@ impl App {
 
     /// The conversation to read once these are gone from the list.
     pub fn after(&self, going: &[i64]) -> Option<i64> {
-        let i = self.rows.iter().position(|r| Some(r.thread) == self.open && !r.group)?;
-        let stays = |r: &&Row| !r.group && !going.contains(&r.thread);
+        let i = self.rows.iter().position(|r| Some(r.thread) == self.open)?;
+        let stays = |r: &&Row| !going.contains(&r.thread);
         self.rows[i..].iter().find(stays).or_else(|| self.rows[..i].iter().rev().find(stays)).map(|r| r.thread)
     }
 
@@ -1028,7 +1049,7 @@ impl App {
 
     /// Archives everything listed.
     pub fn archive_listed(&mut self, tx: &mut Tx) {
-        let all: Vec<i64> = self.rows.iter().flat_map(|r| r.threads.iter().copied()).collect();
+        let all: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
         self.archive(&all, tx);
     }
 
@@ -1099,15 +1120,6 @@ impl App {
         self.letters.clear();
         self.change(last.as_slice(), Change::Unread);
         self.refresh();
-    }
-
-    /// The accounts being looked at that have mail from a sender.
-    pub fn hears_from(&self, address: &str) -> Vec<String> {
-        (self.accounts.iter())
-            .filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email))
-            .filter(|a| self.mail.iter().any(|m| m.address == address && m.account == a.email))
-            .map(|a| a.email.clone())
-            .collect()
     }
 
     /// The account the open conversation is in.
@@ -1185,10 +1197,8 @@ impl App {
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
-            "people" => {
-                self.people_first = !self.people_first;
-                self.store.set_setting("people first", if self.people_first { "on" } else { "off" }).ok();
-                self.list();
+            "tab-people" | "tab-news" | "tab-alerts" | "tab-all" => {
+                self.turn_tab(Tab::of(id).unwrap_or_default(), tx);
             }
             "background" => self.set_background(!self.background),
             "web" => self.open_on_web(tx),
@@ -1227,6 +1237,7 @@ impl App {
             Key::Command(c) if *c == 'a' => self.pick_all(tx),
             Key::Escape if !self.picked.is_empty() => self.unpick(),
             Key::Command(c) if *c == 'z' => self.undo(tx),
+            Key::Escape if self.is_aslide() => self.slide_back(),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),
             Key::Text(t) => match t.as_str() {
@@ -1319,38 +1330,6 @@ impl Account {
             jobs.send(job).ok();
         }
     }
-}
-
-/// People's mail as it is, then automatic mail with each sender's gathered into one row.
-fn gathered(rows: Vec<Row>) -> Vec<Row> {
-    let (bulk, mut out): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|r| r.bulk);
-    let people = out.len();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    for r in bulk {
-        let Some(i) = at.get(&r.address) else {
-            at.insert(r.address.clone(), out.len());
-            out.push(r);
-            continue;
-        };
-        let g = &mut out[*i];
-        if !g.group {
-            g.group = true;
-            g.key = format!("g{}", g.address);
-            g.count = 1;
-            g.snippet.clone_from(&g.subject);
-        }
-        if g.threads.len() < 5 {
-            g.snippet += " · ";
-            g.snippet += &r.subject;
-        }
-        g.count += 1;
-        g.unread |= r.unread;
-        g.threads.extend(r.threads);
-    }
-    if let Some(r) = out.get_mut(people) {
-        r.first_bulk = true;
-    }
-    out
 }
 
 fn notify(a: &Arrived) {

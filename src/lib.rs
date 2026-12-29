@@ -23,10 +23,12 @@ mod pick;
 mod provider;
 mod rules;
 mod setup;
+mod slide;
 mod smtp;
 mod spam;
 mod store;
 mod sync;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -78,7 +80,10 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Mailbox", "Search", "search", "cmd+f"),
         item!("Mailbox", "Search All Your Mail", "everywhere", "cmd+shift+f"),
         item!("Mailbox", "All Mail", "inbox", "cmd+0"),
-        item!("Mailbox", "People First, On or Off", "people", ""),
+        item!("Mailbox", "People", "tab-people", "cmd+1"),
+        item!("Mailbox", "Newsletters", "tab-news", "cmd+2"),
+        item!("Mailbox", "Alerts", "tab-alerts", "cmd+3"),
+        item!("Mailbox", "All", "tab-all", "cmd+4"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
         item!("Mailbox", "Rules", "rules", ""),

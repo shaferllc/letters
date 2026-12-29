@@ -361,6 +361,8 @@ impl Window {
         let mut rt = crate::build(init).headless_runtime((1200.0, 780.0), Env::new(false, 2.0));
         rt.use_clipboard(&rune::clipboard::memory());
         let mut w = Self { rt, jobs: Vec::new() };
+        // Most of these are about all the mail at once.
+        w.with(|s, tx| s.turn_tab(crate::tabs::Tab::All, tx));
         w.frames(3);
         w
     }
@@ -598,7 +600,6 @@ fn a_wrong_password_asks_again_and_keeps_the_mail() {
 #[test]
 fn keys_and_clicks_read_archive_and_search() {
     let mut w = Window::open(demo::inbox);
-    w.with(|s, tx| s.command("people", tx));
     assert_eq!(w.rt.state.rows.len(), 12, "a reply joins its conversation");
     w.click("t3e9");
     assert_eq!(w.rt.state.letters.len(), 2);
@@ -619,7 +620,7 @@ fn keys_and_clicks_read_archive_and_search() {
     assert_eq!(w.rt.state.mail.len(), 13, "typing in the search never archives");
     w.click("clear-search");
     assert_eq!(w.rt.state.rows.len(), 12);
-    w.click("from-deals@stackyard.test");
+    w.with(|s, tx| s.filter(Some("deals@stackyard.test".into()), tx));
     assert_eq!(w.rt.state.rows.len(), 4);
     w.click("all-senders");
     assert_eq!(w.rt.state.rows.len(), 12);
@@ -721,13 +722,13 @@ fn accounts_are_kept_apart_and_listed_together() {
     w.sync(&g, PASSWORD);
     assert_eq!(w.rt.state.accounts.len(), 2);
     assert_eq!(w.subjects().len(), 6);
-    w.click("from-deals@b.test");
+    w.with(|s, tx| s.filter(Some("deals@b.test".into()), tx));
     assert_eq!(w.subjects().len(), 3, "a sender's mail from both");
     w.click("account-tj@shaferhouse.test");
     assert_eq!(w.subjects().len(), 3);
-    w.click("from-deals@b.test");
+    w.with(|s, tx| s.filter(Some("deals@b.test".into()), tx));
     assert_eq!(w.subjects(), ["No id"]);
-    let accounts = w.rt.state.hears_from("deals@b.test");
+    let accounts = [demo::ICLOUD.to_string()];
     w.with(|s, tx| s.always_archive(&accounts, "deals@b.test", true, tx));
     w.click("all-senders");
     assert_eq!(w.subjects().len(), 5, "the rule is for the account it was made in");
@@ -783,21 +784,106 @@ fn a_conversation_is_named_for_the_other_person_after_your_reply() {
 }
 
 #[test]
-fn people_come_first_and_a_senders_alerts_are_one_line() {
+fn tabs_part_the_inbox_and_a_sender_can_be_moved() {
+    use crate::tabs::Tab;
     let mut w = Window::open(demo::inbox);
-    let rows = &w.rt.state.rows;
-    let first = rows.iter().position(|r| r.bulk).unwrap();
-    assert!(rows[..first].iter().all(|r| !r.bulk) && rows[first..].iter().all(|r| r.bulk));
-    assert!(rows[first].first_bulk && rows.iter().filter(|r| r.first_bulk).count() == 1);
-    let deals = rows.iter().find(|r| r.group).unwrap();
-    assert_eq!((deals.name.as_str(), deals.threads.len(), deals.count), ("Stackyard Deals", 4, 4));
-    w.click("gdeals@stackyard.test");
-    assert_eq!(w.rt.state.rows.len(), 4);
-    assert!(w.rt.state.rows.iter().all(|r| !r.group));
-    w.click("archive-all");
-    assert_eq!(w.rt.state.mail.len(), 9);
+    let all = w.rt.state.rows.len();
+    let mut seen = 0;
+    for tab in [Tab::People, Tab::News, Tab::Alerts] {
+        w.click(tab.word());
+        assert!(w.rt.state.rows.iter().all(|r| r.tab == tab));
+        assert!(!w.rt.state.rows.is_empty(), "{tab:?}");
+        seen += w.rt.state.rows.len();
+    }
+    assert_eq!((seen, w.rt.state.tab_counts[3]), (all, all), "everything is in one tab");
+    let who = w.rt.state.rows[0].address.clone();
+    let before = w.rt.state.rows.len();
+    w.with(|s, _| s.place(&who, Tab::People));
+    assert!(w.rt.state.rows.len() < before);
+    w.click("tab-people");
+    assert!(w.rt.state.rows.iter().any(|r| r.address == who));
+    assert!(App::kept_tabs(&w.rt.state.store).contains_key(&who));
+    // Something opened from elsewhere is never hidden by the tab.
+    let news = w.rt.state.mail.iter().find(|m| w.rt.state.tab_of(m) == Tab::News).unwrap().thread;
+    w.with(|s, tx| s.show(news, tx));
+    assert!(w.rt.state.rows.iter().any(|r| r.thread == news));
+    // Archiving what's listed leaves the other tabs alone.
+    w.click("tab-news");
+    let (listed, had) = (w.rt.state.rows.len(), w.rt.state.tab_counts[3]);
+    w.with(|s, tx| s.command("archive-all", tx));
+    assert_eq!(w.rt.state.tab_counts[3], had - listed);
+}
+
+fn swipe(w: &mut Window, key: &str, steps: &[(f32, f32)]) {
+    use rune::{GesturePhase, WheelEvent};
+    let (x, y) = w.rt.find(key).unwrap();
+    let mut send = |dx, dy, phase| {
+        w.rt.wheel_event(WheelEvent::new(dx, dy).at(x, y).precise(true).phase(phase));
+        w.frames(1);
+    };
+    send(0.0, 0.0, GesturePhase::Began);
+    for (dx, dy) in steps {
+        send(*dx, *dy, GesturePhase::Moved);
+    }
+    send(0.0, 0.0, GesturePhase::Ended);
+    w.frames(3);
+}
+
+#[test]
+fn two_fingers_across_a_row_show_or_do_things() {
+    let mut w = Window::open(demo::inbox);
+    let first = w.rt.state.rows[1].key.clone();
+    let n = w.rt.state.rows.len();
+    swipe(&mut w, &first, &[(-30.0, 2.0), (-40.0, 1.0)]);
+    assert!(w.rt.find("slide-delete").is_some() && w.rt.find("slide-snooze").is_some());
+    assert_eq!(w.rt.state.rows.len(), n, "a short way only shows them");
+    w.click("slide-delete");
+    assert_eq!(w.rt.state.rows.len(), n - 1);
     w.keys("z");
-    assert_eq!(w.rt.state.mail.len(), 13);
+    assert_eq!(w.rt.state.rows.len(), n);
+    swipe(&mut w, &first, &[(60.0, 0.0), (100.0, 0.0), (90.0, 0.0)]);
+    assert_eq!(w.rt.state.rows.len(), n - 1, "a long way archives");
+    w.keys("z");
+    let first = w.rt.state.rows[1].key.clone();
+    swipe(&mut w, &first, &[(1.0, -30.0), (60.0, -30.0), (90.0, 0.0)]);
+    assert!(!w.rt.state.is_aslide(), "scrolling that drifts sideways is still scrolling");
+    swipe(&mut w, &first, &[(70.0, 0.0)]);
+    assert!(w.rt.state.is_aslide());
+    w.keys("\u{1b}");
+}
+
+/// Right-clicks the way a Mac does, and checks the menu is one a Mac would open.
+fn right_click(w: &mut Window, key: &str) -> Vec<String> {
+    let (x, y) = w.rt.find(key).unwrap();
+    w.rt.secondary_down(x, y);
+    w.rt.secondary_up(x, y);
+    w.rt.frame(1.0 / 60.0);
+    let menu = w.rt.state.menu.as_ref().map(|r| r.menu().clone()).expect("no menu opened");
+    let mut ids = Default::default();
+    assert_eq!(menu.validate(&mut ids), Ok(()));
+    let ids = ids.into_iter().collect();
+    w.with(|s, tx| {
+        s.menu = None;
+        tx.resolve_popup_menu(None::<&str>);
+    });
+    w.frames(2);
+    ids
+}
+
+#[test]
+fn right_click_opens_a_menu_everywhere() {
+    let mut w = Window::open(demo::two);
+    for i in 0..5 {
+        let key = w.rt.state.rows[i].key.clone();
+        assert!(right_click(&mut w, &key).contains(&"delete".to_string()));
+    }
+    let key = w.rt.state.rows[0].key.clone();
+    w.click(&key);
+    assert!(right_click(&mut w, "subject").contains(&"reply".to_string()));
+    w.with(|s, tx| s.pick_all(tx));
+    w.frames(2);
+    assert!(right_click(&mut w, &key).contains(&"archive".to_string()));
+    w.keys("x");
 }
 
 #[test]
@@ -1103,7 +1189,6 @@ fn a_checklist_is_suggested_from_a_message_and_fed_by_new_mail() {
 #[test]
 fn several_conversations_are_picked_and_dealt_with_together() {
     let mut w = Window::open(demo::inbox);
-    w.with(|s, tx| s.command("people", tx));
     let key = |w: &Window, i: usize| w.rt.state.rows[i].key.clone();
     let (a, c, e) = (key(&w, 1), key(&w, 3), key(&w, 5));
     w.click(&a);
@@ -1380,4 +1465,18 @@ fn errors_from_several_places_are_one_list_that_counts_repeats() {
     w.click("save-list");
     let tasks = &w.rt.state.tasks;
     assert_eq!(tasks.iter().map(|t| t.ids.len()).collect::<Vec<_>>(), [2, 1]);
+}
+
+/// A Mac won't open a menu that has two items with one id.
+#[test]
+fn every_menu_opens_at_any_hour() {
+    let start = crate::app::now();
+    for hour in 0..24 * 8 {
+        for all in [crate::tidy::later(start + hour * 3600), crate::tidy::days_ahead(start + hour * 3600)] {
+            let mut times = std::collections::HashSet::new();
+            assert!(all.iter().all(|(_, at)| times.insert(*at)), "{hour} hours on");
+        }
+    }
+    assert_eq!(crate::pages::snooze_menu().validate(&mut Default::default()), Ok(()));
+    assert_eq!((crate::pages::time_picked("day 86400"), crate::pages::time_picked("86400"), crate::pages::time_picked("all")), (Some(86400), Some(86400), None));
 }

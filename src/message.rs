@@ -65,6 +65,8 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
     // The parser makes either from the other, so a message with real HTML is told by its parts.
     let body = match (text, html) {
         (_, Some(h)) if looks_html(&h) && !has_plain(&m) => from_html(&h),
+        // Some senders make the text part badly, with the page's styles left in it.
+        (Some(t), Some(h)) if looks_html(&h) && has_styles(&t) => from_html(&h),
         (Some(t), _) => plain(&t),
         (None, Some(h)) => from_html(&h),
         _ => String::new(),
@@ -85,6 +87,11 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
             .unwrap_or_default(),
         address,
     })
+}
+
+fn has_styles(text: &str) -> bool {
+    let rule = |s: &str| s.split_once('}').is_some_and(|(r, _)| r.contains(':') && r.contains(';'));
+    text.split('{').skip(1).filter(|s| rule(s)).count() > 1
 }
 
 fn extra(m: &mail_parser::Message<'_>) -> Extra {

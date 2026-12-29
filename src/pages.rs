@@ -418,7 +418,8 @@ fn section(app: &App, t: &Theme, body: El, name: &str, items: &[Item]) -> El {
     let mut out = body.child(text(name.to_string()).font(font(13.0, 700.0)).color(t.text).mt(16.0));
     for (i, item) in items.iter().enumerate() {
         let mail = item.id.parse().ok().and_then(|id: i64| app.mail.iter().find(|m| m.id == id));
-        let who = mail.map_or(item.sender.as_str(), |m| m.name.as_str());
+        let kept = item.id.parse().ok().and_then(|id: i64| app.store.some(&[id]).ok()).and_then(|m| m.into_iter().next());
+        let who = mail.or(kept.as_ref()).map_or(item.sender.as_str(), |m| m.name.as_str());
         let mut line = row()
             .key(format!("brief-{name}-{i}"))
             .w_full()
@@ -428,7 +429,7 @@ fn section(app: &App, t: &Theme, body: El, name: &str, items: &[Item]) -> El {
             .fill(t.field)
             .child(
                 col().grow(1.0).min_w(0.0).gap(2.0)
-                    .child(text(who.to_string()).font(font(13.0, 600.0)).color(t.text).truncate().w_full())
+                    .children((!who.is_empty()).then(|| text(who.to_string()).font(font(13.0, 600.0)).color(t.text).truncate().w_full()))
                     .child(words(t, item.text.clone(), 13.0, 400.0)),
             );
         let (thread, sender) = (mail.map(|m| m.thread), item.sender.clone());
@@ -458,7 +459,14 @@ fn section(app: &App, t: &Theme, body: El, name: &str, items: &[Item]) -> El {
 pub fn snooze_menu() -> PopupMenu {
     let add = |m: PopupMenu, (name, at): (String, i64)| m.item(PopupItem::new(at.to_string(), name));
     let menu = crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), add);
-    menu.submenu("Pick a Day", crate::tidy::days_ahead(now()).into_iter().fold(PopupMenu::new(), add))
+    // No two items in a menu may share an id, and a day can be both a shortcut and in the list.
+    let day = |m: PopupMenu, (name, at): (String, i64)| m.item(PopupItem::new(format!("day {at}"), name));
+    menu.submenu("Pick a Day", crate::tidy::days_ahead(now()).into_iter().fold(PopupMenu::new(), day))
+}
+
+/// The time an item of the snooze menu stands for.
+pub fn time_picked(id: &str) -> Option<i64> {
+    id.trim_start_matches("day ").parse().ok()
 }
 
 /// A form for a rule about one sender.

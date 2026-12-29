@@ -88,7 +88,7 @@ pub struct Edit {
 }
 
 /// Goes up when messages are read differently.
-const READER: &str = "3";
+const READER: &str = "4";
 
 /// A move someone or something made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +319,11 @@ impl Store {
             .prepare(&sql)?
             .query_map(rusqlite::params_from_iter(words), |r| r.get(0))?
             .collect()
+    }
+
+    pub fn leavable(&self) -> Result<std::collections::HashSet<i64>> {
+        let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"leave\":{%'")?;
+        q.query_map([], |r| r.get(0))?.collect()
     }
 
     pub fn extra(&self, id: i64) -> Extra {

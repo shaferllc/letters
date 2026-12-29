@@ -6,12 +6,12 @@ use crate::app::App;
 
 const MOST: usize = 8;
 
-const COMMANDS: [(&str, &str); 24] = [
+const COMMANDS: [(&str, &str); 27] = [
     ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
     ("Delete", "delete"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Report Spam", "spam"), ("Unsubscribe", "unsubscribe"),
     ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Suspected Spam", "suspects"),
     ("Drafts", "drafts"), ("Rules", "rules"), ("New Rule", "new-rule"), ("New Checklist", "new-list"), ("Activity", "activity"),
-    ("Brief", "brief"), ("Bills and Deliveries", "money"), ("People First, On or Off", "people"), ("Add Account", "add-account"),
+    ("Brief", "brief"), ("Bills and Deliveries", "money"), ("People", "tab-people"), ("Newsletters", "tab-news"), ("Alerts", "tab-alerts"), ("All", "tab-all"), ("Add Account", "add-account"),
 ];
 
 /// Something to go to or do.

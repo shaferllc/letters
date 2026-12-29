@@ -53,6 +53,21 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.contacts = s.store.contacts().unwrap();
         s.bar = Some(TextEdit::new("re"));
     }),
+    ("tabs", |s| {
+        *s = two();
+    }),
+    ("slide", |s| {
+        *s = two();
+        let key = s.rows[1].key.clone();
+        s.slide = Some(crate::slide::Slide::at(&key, -152.0));
+        s.slid.snap([-152.0, 0.0]);
+    }),
+    ("slide-far", |s| {
+        *s = two();
+        let key = s.rows[1].key.clone();
+        s.slide = Some(crate::slide::Slide::at(&key, 260.0));
+        s.slid.snap([260.0, 0.0]);
+    }),
     ("money", |s| {
         *s = two();
         let more = [(31, "Desert Power", "Your bill is ready", "Amount due: $182.40. Payment due January 9."), (32, "Boot Barn", "Your order has shipped", "Your package is on its way. UPS 1Z999AA10123456784")];
