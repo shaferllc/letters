@@ -47,6 +47,8 @@ pub struct Prefs {
     pub rest: Layout,
     /// Whether groups begin shut.
     pub folded: bool,
+    /// Parts of the sidebar that are shut.
+    pub shut: Vec<String>,
     /// The size of plain messages, in points.
     pub size: i64,
     /// What opens after archiving or deleting: next, or nothing.
@@ -151,6 +153,7 @@ impl Default for Prefs {
             layout: Layout::default(),
             rest: Layout { group: "category".into(), ..Layout::default() },
             folded: false,
+            shut: Vec::new(),
             size: 14,
             after: "next".into(),
             marks_read: true,

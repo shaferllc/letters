@@ -4310,3 +4310,42 @@ fn a_person_can_have_a_signature_of_their_own_and_a_template_starts_a_message() 
     let d = w.rt.state.writing.as_ref().unwrap();
     assert_eq!((d.to.text.as_ref(), d.subject.text.as_ref(), d.body.text.as_ref()), ("ann@a.test", "Weekly update", "Here’s where we are."));
 }
+
+#[test]
+fn pins_sent_and_the_archive_have_places_of_their_own() {
+    let mut w = Window::open(signed_in);
+    let now = crate::app::now();
+    w.with(|s, _| {
+        for (id, thread, from, to, subject, inbox) in [
+            (960, 960, "ann@a.test", demo::GMAIL, "Lease", false),
+            (961, 961, demo::GMAIL, "\"Bo Li\" <bo@b.test>", "Quote", false),
+            (962, 962, "cy@c.test", demo::GMAIL, "Today", true),
+        ] {
+            let m = crate::message::Parsed { name: from.into(), address: from.into(), to: to.into(), subject: subject.into(), body: "Hi".into(), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, now - id, &m, inbox).unwrap();
+        }
+        s.pin(960);
+        s.refresh();
+    });
+    let listed = |w: &Window| w.rt.state.rows.iter().map(|r| (r.name.clone(), r.subject.clone())).collect::<Vec<_>>();
+    w.click("pins");
+    assert_eq!(listed(&w), [("ann@a.test".into(), "Lease".into())], "pinned, and archived");
+    w.with(|s, tx| s.show(960, tx));
+    assert_eq!(w.rt.state.letters.len(), 1, "it opens from there");
+    w.click("sent");
+    assert_eq!(listed(&w), [("Bo Li".into(), "Quote".into())], "it says who it went to");
+    w.click("kept");
+    assert_eq!(listed(&w).iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["Lease", "Quote"]);
+    w.click("trash");
+    assert!(w.rt.state.page == crate::app::Page::Room && w.rt.state.room.tab == crate::room::Tab::Trash);
+
+    // Shutting a part hides what's in it, and stays that way.
+    assert!(w.rt.find("files").is_some());
+    w.click("fold-tools");
+    w.frames(2);
+    assert!(w.rt.find("files").is_none() && w.rt.state.prefs.shut == ["tools"]);
+    let a = w.rt.state.color_of(demo::GMAIL);
+    w.with(|s, _| s.set_color(demo::GMAIL, 5));
+    assert!(w.rt.state.color_of(demo::GMAIL) != a);
+}

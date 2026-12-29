@@ -10,7 +10,11 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
-- [ ] One accent color per account
+- [x] One accent color per account
+- [x] A sidebar organized the way Spark’s is
+- [x] Pins, as a place of their own
+- [ ] A calendar, with its own place in the sidebar like Spark’s
+- [ ] Autopilot, last of all: it organizes and answers mail by itself
 - [x] A smaller, faster app with every minor release
 - [x] Get mail back out of the trash, with what you sent going back to Sent
 - [x] A wheel: a radial menu for doing things with a message
@@ -126,6 +130,8 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.32: Calendar and time
 
+- [ ] Calendar in the sidebar: day, week and month, from Google, iCloud and the Mac’s own
+- [ ] Add, move and answer events without leaving Letters
 - [ ] A week view beside the mail
 - [ ] Make an event from a message, with the people already on it
 - [ ] Offer three times that are free on your calendar
@@ -266,8 +272,19 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Shared inboxes, comments and assignments
 - [ ] Windows and Linux
 
+## Last: Autopilot
+
+It comes last because it needs everything above it to be right first. It’s off until you turn it on, one thing at a time.
+
+- [ ] Autopilot organizes: sorts, files, snoozes and clears by itself, from what you’ve done before
+- [ ] Autopilot answers: writes replies to the mail that needs one, ready for you to send
+- [ ] Autopilot sends: only to the people and kinds of mail you pick, with a delay to stop each one
+- [ ] It handles the rest: unsubscribes, follows up when no one answers, pays attention to dates
+- [ ] A practice week first: it shows what it would have done, and changes nothing
+- [ ] A page of everything it did, with Undo beside each, and one switch that stops it all
+
 ## Left out on purpose
 
 - **Read receipts:** Letters blocks trackers, so it shouldn’t send them.
 - **A server that holds your mail:** it stays on your Mac, which also makes Google’s review simpler.
-- **Mail that sends itself:** only a person presses Send.
+- **Mail that sends itself:** only a person presses Send. Autopilot is the one exception, for the people you pick, and it comes last.

@@ -51,6 +51,19 @@ pub enum Shelf {
     /// The two piles.
     Aside,
     Later,
+    /// What's pinned, wherever it is now.
+    Pins,
+    /// What they sent, and the conversations it's in.
+    Sent,
+    /// What's kept and out of the inbox.
+    Archive,
+}
+
+impl Shelf {
+    /// Whether it lists more than the inbox.
+    pub fn is_wide(self) -> bool {
+        matches!(self, Self::Pins | Self::Sent | Self::Archive)
+    }
 }
 
 /// What the right side shows.
@@ -405,6 +418,10 @@ pub struct App {
     pub reading: Option<i64>,
     /// Conversations kept at the top.
     pub pins: Vec<i64>,
+    /// Messages at the door that were looked through for a sign-in code and have none.
+    pub no_code: HashSet<i64>,
+    /// Colors picked for accounts, by their place among the ones there are.
+    pub colors: HashMap<String, usize>,
     pub updates: crate::updates::Updates,
     /// Messages from people who haven't been let in.
     pub held: HashSet<i64>,
@@ -630,6 +647,8 @@ impl App {
             gists: HashMap::new(),
             reading: None,
             pins: Vec::new(),
+            colors: HashMap::new(),
+            no_code: HashSet::new(),
             updates: Default::default(),
             held: HashSet::new(),
             person: Default::default(),
@@ -700,6 +719,7 @@ impl App {
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
         self.start_gate();
+        self.colors = self.store.setting("colors").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.read_quiet();
         self.read_sorts();
@@ -926,6 +946,9 @@ impl App {
                 }
                 if self.page == Page::Files {
                     self.read_shelf();
+                }
+                if self.shelf.is_wide() {
+                    self.list();
                 }
                 if let Some(e) = self.everywhere.as_mut().filter(|e| e.words == words) {
                     if last {
@@ -1291,12 +1314,14 @@ impl App {
             Some(_) if self.shelf == Shelf::Junk => Vec::new(),
             Some(ids) if far => self.store.some(&ids.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
             // One's own category is for keeping things, so it shows what's archived too.
+            None if self.shelf.is_wide() => self.on_shelf(),
             None if self.is_kept_sort() => self.sort.map(|s| self.all_in(s)).unwrap_or_default(),
             _ => Vec::new(),
         };
-        let far = far || (self.is_kept_sort() && found.is_none());
+        let far = far || ((self.is_kept_sort() || self.shelf.is_wide()) && found.is_none());
         let now = now();
         let pool = if self.shelf == Shelf::Junk { &self.junk } else if far { &self.results } else { &self.mail };
+        let inboxed: HashSet<i64> = if self.shelf == Shelf::Archive { self.mail.iter().map(|m| m.thread).collect() } else { HashSet::new() };
         let wanted: HashSet<i64> = (pool.iter())
             .filter(|m| self.only.as_ref().is_none_or(|o| *o == m.account))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
@@ -1319,7 +1344,9 @@ impl App {
                         Shelf::Aside => self.pile_of(m) == Some(Pile::Aside),
                         Shelf::Later => self.pile_of(m) == Some(Pile::Later),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
-                        Shelf::Junk => true,
+                        Shelf::Junk | Shelf::Pins => true,
+                        Shelf::Sent => self.is_mine(&m.account, &m.address),
+                        Shelf::Archive => !inboxed.contains(&m.thread),
                         Shelf::Door => self.held.contains(&m.id),
                         Shelf::Digest => self.is_digested(&m.address) && !self.suspects.contains_key(&m.id),
                     }
@@ -1363,6 +1390,17 @@ impl App {
                 pinned: false,
             });
         }
+        if self.shelf == Shelf::Sent {
+            // It says who it went to, and when they last wrote.
+            for r in &mut rows {
+                let Some(m) = pool.iter().find(|m| m.thread == r.thread && self.is_mine(&m.account, &m.address)) else { continue };
+                r.received = m.received;
+                if let Some((name, address)) = crate::compose::people(&m.to).ok().and_then(|p| p.into_iter().next()) {
+                    r.name = if name.is_empty() { address.clone() } else { name };
+                    r.address = address;
+                }
+            }
+        }
         // One that was snoozed comes back to the top, as if it had just come in.
         rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
         // What's pinned stays on top, in whatever order the rest is.
@@ -1396,7 +1434,7 @@ impl App {
 
     /// The mail being looked through: the inbox, or what a wider search found.
     pub fn pool(&self) -> &[Mail] {
-        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() || (self.is_kept_sort() && self.listed.trim().is_empty()) { &self.results } else { &self.mail }
+        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() || ((self.is_kept_sort() || self.shelf.is_wide()) && self.listed.trim().is_empty()) { &self.results } else { &self.mail }
     }
 
     /// Whether the list is one of someone's own categories.
@@ -2030,6 +2068,13 @@ impl App {
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
             "show-aside" => self.shelve(Shelf::Aside, tx),
             "show-later" => self.shelve(Shelf::Later, tx),
+            "pins" => self.shelve(Shelf::Pins, tx),
+            "sent" => self.open_sent(tx),
+            "kept" => self.shelve(Shelf::Archive, tx),
+            "trash" => {
+                self.room.tab = crate::room::Tab::Trash;
+                self.open_room(tx);
+            }
             "answer-all" => self.answer_all(tx),
             "aside" | "later" => {
                 let threads = self.meant();

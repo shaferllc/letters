@@ -239,6 +239,10 @@ const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, rec
 /// What a message is called, the way the index that finds one has it. The two have to match.
 const CALLED: &str = "CASE WHEN json_valid(extra) THEN json_extract(extra, '$.message_id') END";
 
+/// Mail that isn't in the trash or junk, and mail from other people.
+const LEFT: &str = "id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk)";
+const OTHERS: &str = "address NOT IN (SELECT email FROM accounts)";
+
 /// What's kept about a message that came from a list, or with an invitation. Also as the indexes have it.
 const LEAVES: &str = "instr(extra, '\"leave\":{') > 0";
 const INVITES: &str = "instr(extra, '\"event\":{') > 0";
@@ -721,15 +725,32 @@ impl Store {
         self.db.prepare_cached("SELECT html FROM html WHERE id = ?").ok()?.query_row([id], read).optional().ok()??
     }
 
+    /// Whole conversations, without what's in the trash or junk.
+    pub fn threads(&self, threads: &[i64]) -> Result<Vec<Mail>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE thread IN (SELECT value FROM json_each(?)) AND {LEFT} ORDER BY received DESC, id DESC");
+        self.db.prepare_cached(&sql)?.query_map([json(&threads)], mail)?.collect()
+    }
+
+    /// The conversations with the newest mail from some addresses.
+    pub fn sent_by(&self, mine: &[String], most: usize) -> Result<Vec<i64>> {
+        let sql = format!("SELECT DISTINCT thread FROM mail WHERE address IN (SELECT value FROM json_each(?)) AND {LEFT} ORDER BY received DESC LIMIT ?");
+        self.db.prepare_cached(&sql)?.query_map(params![json(&mine), most as i64], |r| r.get(0))?.collect()
+    }
+
+    /// The conversations with the newest mail out of the inbox.
+    pub fn put_away(&self, most: usize) -> Result<Vec<i64>> {
+        let sql = format!("SELECT DISTINCT thread FROM mail WHERE NOT inbox AND {LEFT} ORDER BY received DESC LIMIT ?");
+        self.db.prepare_cached(&sql)?.query_map([most as i64], |r| r.get(0))?.collect()
+    }
+
     /// Messages kept here more than once: with one name, or word for word within ten minutes. The one
     /// to keep comes first in each: in the inbox if any is, and the earliest.
     pub fn copies(&self) -> Result<Vec<Vec<Mail>>> {
-        const LEFT: &str = "id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk) AND address NOT IN (SELECT email FROM accounts)";
         let mut sets: Vec<Vec<i64>> = Vec::new();
         let mut words: Vec<Vec<i64>> = Vec::new();
         for (by_words, sql) in [
-            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND {CALLED} != '' GROUP BY {CALLED} HAVING count(*) > 1"),
-            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND length(body) >= 40 GROUP BY address, subject, body HAVING count(*) > 1"),
+            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND {OTHERS} AND {CALLED} != '' GROUP BY {CALLED} HAVING count(*) > 1"),
+            format!("SELECT group_concat(id) FROM mail WHERE {LEFT} AND {OTHERS} AND length(body) >= 40 GROUP BY address, subject, body HAVING count(*) > 1"),
         ].iter().enumerate() {
             for ids in self.db.prepare(sql)?.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>>>()? {
                 let ids: Vec<i64> = ids.split(',').filter_map(|i| i.parse().ok()).collect();

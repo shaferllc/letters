@@ -41,10 +41,14 @@ impl App {
         let met = self.store.met().unwrap_or_default();
         let sites: HashSet<&str> = met.iter().map(|a| crate::spam::domain(a)).filter(|d| !d.is_empty() && !crate::spam::is_free(&format!("x@{d}"))).collect();
         let (mut held, mut known, mut taught) = (HashSet::new(), HashSet::new(), Vec::new());
+        let mine: HashSet<String> = self.accounts.iter().flat_map(|a| [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).map(|x| format!("{} {}", a.email, x.to_lowercase()))).collect();
+        let is_mine = |m: &crate::store::Mail| mine.contains(&format!("{} {}", m.account, m.address.to_lowercase()));
+        let answered: HashSet<i64> = self.mail.iter().filter(|m| is_mine(m)).map(|m| m.thread).collect();
+        let mut checked = std::mem::take(&mut self.no_code);
         for m in &self.mail {
             let Some(from) = since.get(&m.account) else { continue };
             let strict = learned.contains(&m.account);
-            if (!strict && m.received < *from) || known.contains(&m.address) || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
+            if (!strict && m.received < *from) || known.contains(&m.address) || self.suspects.contains_key(&m.id) || is_mine(m) {
                 continue;
             }
             match crate::gate::says(&self.lists_say, &m.address) {
@@ -68,18 +72,24 @@ impl App {
                 continue;
             }
             // An invitation, a code that's wanted now and an answer to something here come straight in.
-            if self.invites.contains_key(&m.id) || self.mail.iter().any(|x| x.thread == m.thread && self.is_mine(&x.account, &x.address)) {
+            if self.invites.contains_key(&m.id) || answered.contains(&m.thread) {
                 continue;
             }
             let extra = self.store.extra(m.id);
             if extra.references.iter().any(|r| self.store.by_message(r).is_some()) {
                 continue;
             }
-            let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
-            if crate::codes::find(&m.subject, &body).is_none() {
-                held.insert(m.id);
+            // What a message says doesn't change, so it's looked through once.
+            if !checked.contains(&m.id) {
+                let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
+                if crate::codes::find(&m.subject, &body).is_some() {
+                    continue;
+                }
+                checked.insert(m.id);
             }
+            held.insert(m.id);
         }
+        self.no_code = checked;
         for (a, why) in taught {
             self.set_gate(&a, true, why);
         }

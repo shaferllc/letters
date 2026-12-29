@@ -12,7 +12,7 @@ use crate::tabs::Tab;
 use crate::aim::Target;
 use crate::groups::{Group, Line};
 use crate::sorts::Sort;
-use crate::app::{Account, App, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
+use crate::app::{App, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
 use crate::files::{self, Want};
 use crate::pages;
@@ -25,7 +25,7 @@ use crate::theme::{hue, Theme, font, icons, leaded, theme_of};
 use crate::welcome::welcome;
 
 pub const BAR_H: f32 = 52.0;
-const SIDE_W: f32 = 232.0;
+pub const SIDE_W: f32 = 232.0;
 pub const LIST_W: f32 = 372.0;
 const ROW_H: f32 = 82.0;
 /// The most of a message to lay out. Hardly any are longer, and the web can show those.
@@ -88,7 +88,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let alone = app.alone && matches!(app.page, Page::Read | Page::Write);
     let listed = app.shows_list();
     root = root
-        .children((!alone).then(|| sidebar(app, &t, &kit, cx.titlebar_inset())))
+        .children((!alone).then(|| crate::side::sidebar(app, &t, &kit, cx.titlebar_inset())))
         .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
         .children(listed.then(|| conversations(app, &t, &kit, hair)))
         .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
@@ -143,7 +143,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root
 }
 
-fn command(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
+pub fn command(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
     move |s, tx| s.command(id, tx)
 }
 
@@ -166,122 +166,6 @@ pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ico
 
 // Who the mail is from
 
-fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
-    let top = row()
-        .w_full()
-        .h(BAR_H)
-        .items_center()
-        .pl(if lights > 0.0 { lights + 8.0 } else { 18.0 })
-        .window_drag()
-        .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)))
-        .child(el().grow(1.0))
-        .child(icon_button(t, "write", "New Message (C)", &icons::WRITE))
-        .pr(10.0);
-    let several = app.accounts.len() > 1;
-    let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room))
-        .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
-        .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
-            tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
-        });
-    let snoozed = app.snoozed();
-    let mut shelves = Vec::new();
-    if snoozed > 0 || app.shelf == Shelf::Snoozed {
-        shelves.push(side_row(t, "snoozed", &icons::CLOCK, "Snoozed", snoozed, app.page == Page::Read && app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
-    }
-    for (shelf, id, glyph, name, pile) in [(Shelf::Later, "show-later", &icons::REPLY, "Reply Later", Pile::Later), (Shelf::Aside, "show-aside", &icons::BOX, "Set Aside", Pile::Aside)] {
-        let n = app.in_pile(pile);
-        if n > 0 || app.shelf == shelf {
-            shelves.push(side_row(t, id, glyph, name, n, app.page == Page::Read && app.shelf == shelf).on_press(command(id)));
-        }
-    }
-    let suspected = app.suspected();
-    if suspected > 0 || app.shelf == Shelf::Suspects {
-        shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.page == Page::Read && app.shelf == Shelf::Suspects).on_press(command("suspects")));
-    }
-    let callers = app.callers(None).len();
-    shelves.push(side_row(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || (app.shelf == Shelf::Door && app.page == Page::Read)).on_press(command("gate")));
-    let bundled = app.mail.iter().filter(|m| app.is_digested(&m.address)).count();
-    if bundled > 0 || app.shelf == Shelf::Digest {
-        shelves.push(side_row(t, "digest", &icons::NEWS, "Digest", bundled, app.shelf == Shelf::Digest && app.page == Page::Read).on_press(command("digest")));
-    }
-    shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk && app.page != Page::Files).on_press(command("junk")));
-    shelves.push(side_row(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files).on_press(command("files")));
-    shelves.push(side_row(t, "subs", &icons::MONEY, "Subscriptions", 0, app.page == Page::Subs).on_press(command("subs")));
-    shelves.push(side_row(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai).on_press(command("ai")));
-    let kept = app.drafts.len() + app.scheduled.len();
-    if kept > 0 || app.page == Page::Drafts {
-        shelves.push(side_row(t, "drafts", &icons::DRAFT, "Drafts", kept, app.page == Page::Drafts).on_press(command("drafts")));
-    }
-    let today = side_row(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)).on_press(command("today"));
-    let accounts = row()
-        .w_full()
-        .h(26.0)
-        .pl(20.0)
-        .pr(10.0)
-        .mt(12.0)
-        .items_center()
-        .child(text("Accounts").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
-        .child(icon_button(t, "add-account", "Add Account", &icons::ADD).size(28.0, 26.0));
-    col()
-        .w(SIDE_W)
-        .h_full()
-        .fill(t.side)
-        .child(top)
-        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().pb(10.0)
-        .child(col().w_full().px(10.0).child(today).child(all).children(shelves))
-        .child(
-            row()
-                .w_full()
-                .h(26.0)
-                .pl(20.0)
-                .pr(10.0)
-                .mt(12.0)
-                .items_center()
-                .child(text("Checklists").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
-                .child(icon_button(t, "new-list", "New Checklist", &icons::ADD).size(28.0, 26.0)),
-        )
-        .child(col().w_full().px(10.0).children(app.lists.iter().map(|l| {
-            let n = l.n;
-            side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
-                .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
-                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
-                    let menu = PopupMenu::new().item(PopupItem::new("change", "Change This Checklist…")).separator().item(PopupItem::new("drop", "Remove This Checklist"));
-                    tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
-                        Some("change") => {
-                            if let Some(l) = s.lists.iter().find(|l| l.n == n).cloned() {
-                                s.edit_list(l, tx);
-                            }
-                        }
-                        Some(_) => s.drop_list(n, tx),
-                        None => {}
-                    });
-                })
-        })))
-        .children((!app.own_sorts.is_empty()).then(|| {
-            col().w_full()
-                .child(row().w_full().h(26.0).pl(20.0).mt(12.0).items_center().child(text("Categories").font(font(12.0, 600.0)).color(t.soft)))
-                .child(col().w_full().px(10.0).children(app.own_sorts.iter().filter_map(|n| Sort::of(n)).map(|k| {
-                    let n = app.mail.iter().filter(|m| app.sort_of(m) == Some(k)).count();
-                    side_row(t, &format!("own-{}", k.word()), &icons::TAG, k.name(), n, app.sort == Some(k) && app.page == Page::Read)
-                        .on_press(move |s: &mut App, tx: &mut Tx| {
-                            s.turn_to(Page::Read, tx);
-                            s.show_sort(k, tx);
-                        })
-                        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
-                            tx.popup_menu(PopupMenu::new().item(PopupItem::new("drop", "Remove This Category")), at, move |s: &mut App, picked, _| {
-                                if picked.is_some() {
-                                    s.drop_sort(k.name());
-                                }
-                            });
-                        })
-                })))
-        }))
-        .child(accounts)
-        .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
-        ).scroll_bar(kit))
-        .child(status(app, t))
-}
 
 fn sort_icon(s: Sort) -> &'static Icon {
     match s {
@@ -300,7 +184,7 @@ fn sort_icon(s: Sort) -> &'static Icon {
 }
 
 /// A list's icon, going by what's on it.
-fn list_icon(l: &crate::lists::List) -> &'static Icon {
+pub fn list_icon(l: &crate::lists::List) -> &'static Icon {
     let about = format!("{} {} {}", l.name, l.address, l.says).to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| about.contains(w));
     if l.invites || has(&["appointment", "reservation"]) {
@@ -340,7 +224,7 @@ pub fn picture(t: &Theme, glyph: &'static Icon) -> El {
             .child(icon(glyph, 32.0).color(t.accent)))
 }
 
-fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize, on: bool) -> El {
+pub fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize, on: bool) -> El {
     let e = row()
         .key(key.to_string())
         .role("button")
@@ -366,36 +250,12 @@ fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize
 }
 
 /// Puts the gliding highlight behind what's in a row.
-fn behind(e: El, name: &str, fill: rune::Color, radius: f32) -> El {
+pub fn behind(e: El, name: &str, fill: rune::Color, radius: f32) -> El {
     e.child(crate::scene::glide(name, fill, radius).paint_order(-1))
 }
 
-fn account(app: &App, t: &Theme, a: &Account) -> El {
-    let on = app.only.as_ref() == Some(&a.email) && app.sender.is_none();
-    let count = app.count(Some(&a.email));
-    let (pick, menu) = (a.email.clone(), a.email.clone());
-    let about = match &a.status {
-        Status::Denied => format!("{} needs signing in again", a.email),
-        Status::Offline(why) => format!("{}: {why}", a.email),
-        _ => format!("{}, {}", a.email, a.kind.web()),
-    };
-    let mut e = side_row(t, &format!("account-{}", a.email), &icons::PERSON, &a.email, count, on)
-        .help(about)
-        .on_press(move |s: &mut App, tx: &mut Tx| s.choose(Some(pick.clone()), tx))
-        .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
-            let email = menu.clone();
-            tx.popup_menu(account_menu(s, &email), at, move |s: &mut App, picked, tx| {
-                pick_for_account(s, &email, picked, tx);
-            });
-        });
-    if a.status == Status::Denied {
-        e = e.child(el().size(7.0, 7.0).radius(3.5).fill(t.danger));
-    }
-    e
-}
-
 /// What can be done with a mailbox, or with all of them.
-fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
+pub fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
     let brief = if app.is_briefing(of) { "Reading Your Mail…" } else if app.brief_of(of).is_some() { "New Brief" } else { "Brief Me" };
     PopupMenu::new()
         .item(PopupItem::new("today", "Today and Brief"))
@@ -407,7 +267,7 @@ fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
         .item(PopupItem::new("check", "Check for Mail"))
 }
 
-fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mut Tx) {
+pub fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mut Tx) {
     let account = of.map(str::to_string);
     match picked {
         Some("today") => {
@@ -436,13 +296,14 @@ fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mut Tx
     }
 }
 
-fn account_menu(app: &App, email: &str) -> PopupMenu {
+pub fn account_menu(app: &App, email: &str) -> PopupMenu {
     let web = app.accounts.iter().find(|a| a.email == email).map_or("the Web", |a| a.kind.web());
     let menu = box_menu(app, Some(email))
         .item(PopupItem::new("write", "New Message From Here"))
         .separator()
         .item(PopupItem::new("copy", "Copy Address"))
         .item(PopupItem::new("web", format!("Open {web}")))
+        .submenu("Color", crate::side::color_menu(app, email))
         .item(PopupItem::new("settings", "Account Settings…"))
         .separator()
         .item(PopupItem::new("again", "Sign In Again…"));
@@ -468,6 +329,11 @@ pub fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut
             }
         }
         Some("settings") => s.open_settings_at(crate::settings::Pane::Accounts, tx),
+        Some(c) if c.starts_with("color ") => {
+            if let Ok(n) = c["color ".len()..].parse() {
+                s.set_color(email, n);
+            }
+        }
         other => pick_for_box(s, Some(email), other, tx),
     }
 }
@@ -543,7 +409,7 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
     }
 }
 
-fn status(app: &App, t: &Theme) -> El {
+pub fn status(app: &App, t: &Theme) -> El {
     let now_status = app.status();
     let unsent: usize = app.accounts.iter().map(|a| app.unsent(&a.email)).sum();
     let (what, color) = match &now_status {
@@ -642,7 +508,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -705,6 +571,12 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             if app.everywhere.as_ref().is_some_and(|e| e.waiting > 0) { "" } else { "Nothing matches" }
         } else if app.shelf == Shelf::Suspects {
             "Nothing looks like junk"
+        } else if app.shelf == Shelf::Pins {
+            "Nothing is pinned. Point at a message and press ."
+        } else if app.shelf == Shelf::Sent {
+            "Nothing sent yet"
+        } else if app.shelf == Shelf::Archive {
+            "Nothing in the archive"
         } else if app.shelf == Shelf::Junk {
             "No junk"
         } else if app.shelf == Shelf::Door {
@@ -988,7 +860,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     // Which account it's in only matters when there is more than one listed.
     let own = r.under.sender;
     let tag = (app.accounts.len() > 1 && app.only.is_none() && !r.under.account)
-        .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
+        .then(|| row().gap(5.0).items_center().child(el().size(7.0, 7.0).radius(3.5).fill(app.color_of(&r.account))).child(text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft)));
     let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());

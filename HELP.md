@@ -9,7 +9,7 @@ Letters shows the mail in your Gmail, iCloud and Proton accounts in one window. 
 What you do in Letters happens at the service too: archive something here and it’s archived on your phone. A few things are only in Letters, and other apps don’t know about them: snoozing, categories, checklists, pins, muting, the daily digest and who gets in.
 
 ### Around the window
-- **On the left:** Today, your inbox, the places mail is kept apart, your checklists, categories you made, and your accounts. A number is how many are there. Some lines only show when they have something in them, such as Snoozed, Maybe Junk and Drafts.
+- **On the left:** Today, and your inbox with each account under it. Then Pins, Drafts, Sent and Trash. Folders has the archive, junk and categories you made. Your checklists and tools come last. A number is how many are there. The small arrows shut a part or open it. Some lines only show when they have something in them, such as Snoozed and Maybe Junk.
 - **In the middle:** the list of conversations, with a search box above it.
 - **On the right:** the conversation you’re reading.
 - **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail. Pulling the list down with two fingers and letting go checks too.
@@ -62,7 +62,7 @@ Proton keeps mail encrypted, so other apps read it through Proton Mail Bridge, P
 If Bridge joins your addresses, add the main one and mail to the others comes with it. The others are listed in Settings, Accounts, and you can write from any of them.
 
 ### More than one account
-All Inboxes shows them together. Press an account on the left to see only that one. Today has a button for each along the top.
+All Inboxes shows them together. Press an account on the left to see only that one. Each has a color, beside its name and on its mail. Right-click it and choose Color to change it. Today has a button for each along the top.
 Right-click an account, or All Inboxes, for its Today and brief, clearing it, marking it all read, its junk and checking for mail. An account’s own menu also has New Message From Here, Copy Address, opening it on the web, Account Settings, Sign In Again and Remove Account.
 
 ### Sign in again, or remove an account
@@ -243,6 +243,8 @@ D sets a conversation aside: tickets, an address, anything you’ll want at hand
 
 ### Pin
 Full stop keeps a conversation at the top of the list, above any sorting or grouping. Nothing archives it by itself. Press it again to let it go.
+Pins, on the left, lists everything you’ve pinned, even what you’ve archived since.
+[Show Me](pins)
 
 ### Mute
 N archives a conversation and keeps it quiet: new answers go to the archive too, unless one says your name. Press N on it again to undo that. Settings, Tidying can unmute them all.
@@ -683,6 +685,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
 - **Templates, Save as a Template** and **Answer Their Questions:** for the message you’re writing.
+- **Pins, Sent, Archive, Everything Kept** and **Trash:** the places on the left with those names.
 - **Make Room:** large mail, old mail, duplicates and what’s in the trash.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
@@ -714,7 +717,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

@@ -72,6 +72,7 @@ mod scene;
 mod settings;
 mod setup;
 mod shelf;
+mod side;
 mod slide;
 mod smtp;
 mod snips;
@@ -210,7 +211,11 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "This Week’s Reading", "issue", "cmd+ctrl+r"),
         item!("Go", "Your Week", "week", ""),
         gap("Go"),
+        item!("Go", "Pins", "pins", ""),
         item!("Go", "Drafts", "drafts", "cmd+shift+d"),
+        item!("Go", "Sent", "sent", ""),
+        item!("Go", "Archive", "kept", ""),
+        item!("Go", "Trash", "trash", ""),
         item!("Go", "Snoozed", "snoozed", ""),
         item!("Go", "Set Aside", "show-aside", ""),
         item!("Go", "Reply Later", "show-later", ""),

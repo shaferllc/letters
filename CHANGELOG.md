@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.30.0 - 2026-12-29
+
+- **A new sidebar,** laid out like Spark’s: your accounts sit under the inbox, then Pins, Drafts, Sent and Trash, then Folders, Checklists and Tools. The arrows shut the parts you don’t need. [Try It](pins)
+- **Pins** have a place of their own, and show what you pinned even after it’s archived. **Sent** and **Archive** have places too. [Try It](pins)
+- **A color for each account,** beside its name and its mail. Right-click an account to change it.
+- **Answer One by One:** reply to someone who asked several things, and Letters lists each question with a line for your answer. [Try It](help-Answer what they asked, one by one)
+- **Templates** with the people, subject, words and files. [Try It](help-Templates)
+- **Send to Each Alone:** one message to up to 30 people, each getting their own, with their name in it. Undo calls them all back. [Try It](help-One message to several people, each alone)
+- **A signature for one person,** and a note before you send when a message may sound sharp, runs long or forgets to ask. [Try It](settings-writing)
+- **Faster:** with a full inbox of 2,200 messages, each archive, delete and check takes about a quarter of the time it did in 0.29.6.
+
 ## 0.29.6 - 2026-12-29
 
 - **Get mail back from the trash:** Make Room has a new part, In the Trash. It lists the trash of every account by sender. What you sent goes back to Sent, and the rest goes to your archive. [Try It](room)
