@@ -2014,7 +2014,7 @@ fn text_is_copied_from_messages_and_from_drawn_pages() {
     let word = |x: f32, t: &str| Word(x, 10.0, 60.0, 20.0, t.into(), 1, false);
     w.with(|s, _| {
         let blank = rune::Pixels::from_rgba(680, 100, vec![255; 680 * 100 * 4]);
-        s.webs.insert(id, Web::Drawn(Page { tiles: vec![(blank, 100.0)], links: Vec::new(), words: vec![word(10.0, "Room"), word(80.0, "4B,"), word(150.0, "noon")], cut: false }));
+        s.webs.insert(id, Web::Drawn(Page { dark: false, tiles: vec![(blank, 100.0)], links: Vec::new(), words: vec![word(10.0, "Room"), word(80.0, "4B,"), word(150.0, "noon")], cut: false }));
         s.mark = Some(crate::web::Mark { id, from: 1, to: 0 });
     });
     w.frames(3);
@@ -2187,6 +2187,8 @@ fn settings_are_kept_and_do_what_they_say() {
     w.click("counts-all");
     w.click("pane-reading");
     w.click("right-snooze");
+    w.with(|_, tx| tx.scroll_into_view("left-nothing"));
+    w.frames(40);
     w.click("left-nothing");
     w.click("after-list");
     w.click("pane-writing");
@@ -3679,4 +3681,52 @@ fn merged_conversations_stay_merged_until_separated() {
     let of = |id: i64| w.rt.state.mail.iter().find(|m| m.id == id).unwrap().thread;
     assert_eq!([1801, 1802, 1803, 1804, 1950].map(of), [1801, 1802, 1803, 1804, 1802]);
     assert!([1801, 1802, 1803, 1804].iter().all(|t| !w.rt.state.store.is_whole(*t)));
+}
+
+#[test]
+fn two_conversations_read_side_by_side() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| s.show(1801, tx));
+    w.with(|s, tx| s.open_beside(&[1802], tx));
+    assert!(w.rt.find("beside").is_some() && w.rt.state.open == Some(1801));
+    w.click("beside-swap");
+    assert_eq!((w.rt.state.open, w.rt.state.beside().map(|b| b.0)), (Some(1802), Some(1801)));
+    w.click("beside-close");
+    assert!(w.rt.find("beside").is_none() && !w.rt.state.alone);
+}
+
+#[test]
+fn a_long_conversation_has_a_line_of_who_wrote() {
+    let mut w = Window::open(|| {
+        let s = demo::newsletters();
+        s.store.merge(1801, &[1802, 1803]).unwrap();
+        s
+    });
+    w.with(|s, tx| {
+        s.refresh();
+        s.show(1801, tx);
+    });
+    assert!(w.rt.find("timeline").is_none(), "three need no line");
+    w.with(|s, tx| {
+        for (i, at) in [(1961, 9), (1962, 8), (1963, 7)] {
+            let m = crate::message::Parsed { name: "Small Kitchens".into(), address: "hello@smallkitchens.test".into(), subject: "Soup".into(), body: "One more".into(), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: i, key: i.to_string(), thread: 1801, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, crate::app::now() - at * 86_400, &m, true).unwrap();
+        }
+        s.refresh();
+        s.show(1801, tx);
+    });
+    assert!(w.rt.find("timeline").is_some());
+    w.click(&format!("time-{:x}", 1961));
+    assert!(w.rt.state.unrolled.contains(&1961));
+}
+
+#[test]
+fn other_languages_are_told_from_english() {
+    use crate::reading::is_foreign;
+    assert!(is_foreign("Buenos días, le enviamos la factura de este mes. El pago vence el viernes y puede hacerlo con su tarjeta en la página de la empresa."));
+    assert!(is_foreign("Guten Tag, wir haben Ihre Bestellung erhalten und die Lieferung ist für Freitag geplant. Sie können das Paket mit der App verfolgen."));
+    assert!(is_foreign("ご注文ありがとうございます。商品は金曜日に発送される予定です。配送状況はアプリで確認できます。またのご利用をお待ちしております。"));
+    assert!(!is_foreign("Hi Tom, the invoice for La Casa de las Flores in El Paso is due on Friday and you can pay it from the page."));
+    assert!(!is_foreign("Gracias!"));
 }

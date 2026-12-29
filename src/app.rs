@@ -221,6 +221,8 @@ pub struct App {
     pub webs: HashMap<i64, crate::web::Web>,
     pub designed: HashMap<i64, bool>,
     pub with_pictures: HashSet<i64>,
+    /// Messages shown in their own colours though the window is dark.
+    pub own_colors: HashSet<i64>,
     /// The link under the pointer, and the message it's in.
     pub over: Option<(i64, String)>,
     /// Files asked for that haven't come yet.
@@ -488,6 +490,7 @@ impl App {
             webs: HashMap::new(),
             designed: HashMap::new(),
             with_pictures: HashSet::new(),
+            own_colors: HashSet::new(),
             over: None,
             wanted: Vec::new(),
             activity: Vec::new(),
@@ -1379,6 +1382,9 @@ impl App {
             self.with_pictures.extend(safe);
         }
         self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
+        // The window may have turned light or dark since.
+        let stale: Vec<i64> = self.webs.iter().filter(|(id, w)| matches!(w, crate::web::Web::Drawn(p) if p.dark != self.wants_dark(**id))).map(|(id, _)| *id).collect();
+        stale.iter().for_each(|id| drop(self.webs.remove(id)));
         self.over = None;
         self.mark = None;
         self.made = letters.iter().filter(|l| l.has_html && self.store.html(l.mail.id).is_some_and(|h| crate::web::is_made(&h))).map(|l| l.mail.id).collect();
@@ -1698,7 +1704,7 @@ impl App {
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
-            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" => reading,
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
             "archive" => meant && !self.open_is_archived(),
             "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
             "spam" => meant && !self.is_among_junk(),
@@ -1723,9 +1729,9 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 34] = [
+        const DEPENDS: [&str; 35] = [
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
-            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table",
+            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate",
         ];
         let now = DEPENDS.iter().enumerate().fold(0_u64, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
         if now == self.menus {
@@ -1846,6 +1852,7 @@ impl App {
                 self.read_together(&threads, tx);
             }
             "copy-table" => self.copy_table(tx),
+            "translate" => self.translate(),
             "clean" => self.toggle_clean(),
             "aloud" => self.read_aloud(),
             "note" => self.edit_note(tx),
@@ -1996,6 +2003,7 @@ impl App {
                 self.stop_looking();
             }
             Key::Escape if self.is_aslide() => self.slide_back(),
+            Key::Escape if self.beside().is_some() => self.close_beside(),
             Key::Escape if self.alone => self.alone = false,
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),

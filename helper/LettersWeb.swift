@@ -5,7 +5,9 @@ import Contacts
 import EventKit
 import ImageIO
 import LocalAuthentication
+import NaturalLanguage
 import PDFKit
+import Translation
 import Vision
 import WebKit
 
@@ -170,7 +172,44 @@ func unlock() -> Int32 {
     return yes ? 0 : 7
 }
 
+/// LettersWeb translate: takes a JSON list of paragraphs on its input and prints them in the Mac's
+/// language, with the one they were in. Only languages already on this Mac are used, so nothing is sent.
+/// Ends with 8 when there's nothing to translate, 9 when macOS can't, and 10 when the language isn't here.
+func translate() {
+    guard let all = try? JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile()), !all.isEmpty else { exit(2) }
+    let look = NLLanguageRecognizer()
+    look.processString(String(all.joined(separator: "\n").prefix(4000)))
+    guard let found = look.dominantLanguage, found != .undetermined else { exit(8) }
+    let own = Locale.preferredLanguages.first ?? "en"
+    let (from, to) = (Locale.Language(identifier: found.rawValue), Locale.Language(identifier: own))
+    if from.languageCode == to.languageCode { exit(8) }
+    let name = Locale(identifier: own).localizedString(forLanguageCode: found.rawValue) ?? found.rawValue
+    func say(_ out: [String]) {
+        if let data = try? JSONSerialization.data(withJSONObject: ["from": name, "out": out]) { FileHandle.standardOutput.write(data) }
+    }
+    guard #available(macOS 26.0, *) else { exit(9) }
+    Task.detached {
+        switch await LanguageAvailability().status(from: from, to: to) {
+        case .installed: break
+        case .supported: say([]); exit(10)
+        default: exit(9)
+        }
+        let session = TranslationSession(installedSource: from, target: to)
+        do {
+            let asked = all.enumerated().map { TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset)) }
+            var out = all
+            for answer in try await session.translations(from: asked) {
+                if let i = answer.clientIdentifier.flatMap(Int.init), out.indices.contains(i) { out[i] = answer.targetText }
+            }
+            say(out)
+            exit(0)
+        } catch { exit(9) }
+    }
+    dispatchMain()
+}
+
 let args = CommandLine.arguments
+if args.count == 2 && args[1] == "translate" { translate() }
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {

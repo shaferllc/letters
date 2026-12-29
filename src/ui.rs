@@ -37,6 +37,7 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
         "dark" => true,
         _ => cx.system_dark(),
     };
+    web::DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
     let t = theme_of(dark, &app.prefs.look, &app.prefs.accent);
     let mut kit = Kit::neutral(dark);
     kit.c.bg_accent = t.accent;
@@ -90,6 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(listed.then(|| conversations(app, &t, &kit, hair)))
         .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
         .child(row().key(format!("at-{:?}", app.page)).grow(1.0).min_w(0.0).h_full().transition(crate::scene::arrives()).transition_opacity_motion(rune::Curve::tween(0.2, rune::Easing::EASE_OUT), rune::Anim::INSTANT).child(match app.page {
+            Page::Read if app.beside().is_some() => row().w_full().h_full().child(reader(app, &t, &kit, hair)).child(el().w(hair).h_full().fill(t.edge)).children(crate::reading::beside(app, &t, &kit, hair)),
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
             Page::Drafts => pages::drafts(app, &t, &kit, hair),
@@ -1117,7 +1119,8 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     let menu = PopupMenu::new()
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
-    let menu = menu.separator().item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
+    let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
+    let menu = menu.item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1187,7 +1190,10 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
         menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
-    menu = menu.item(PopupItem::new("clean", "Reader View")).item(PopupItem::new("aloud", "Read Aloud, or Stop")).item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
+    menu = menu.item(PopupItem::new("clean", "Reader View")).item(PopupItem::new("aloud", "Read Aloud, or Stop")).item(PopupItem::new("translate", "Translate, or Go Back")).item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
+    if app.open.is_some_and(|o| o != thread) {
+        menu = menu.item(PopupItem::new("beside", "Open Beside the Other"));
+    }
     if app.store.is_whole(thread) {
         menu = menu.item(PopupItem::new("part", "Separate These Again"));
     }
@@ -1290,6 +1296,8 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "call" => opened(s, "call"),
         "copy-table" => opened(s, "copy-table"),
         "together" => s.read_together(threads, tx),
+        "translate" => opened(s, "translate"),
+        "beside" => s.open_beside(threads, tx),
         "merge" => s.merge(threads, tx),
         "part" => threads.iter().for_each(|t| s.part(*t, tx)),
         "heads" => opened(s, "headers"),
@@ -1450,7 +1458,7 @@ pub fn clock(t: &LocalTime) -> String {
 // The conversation being read
 
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg);
+    let main = col().key("main").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().fill(t.bg);
     if !app.picked.is_empty() {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(several(app, t));
     }
@@ -1541,6 +1549,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .selectable(true)
                 .w_full()
         })
+        .children(crate::reading::timeline(app, t, shown))
         .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(thread(app, t, shown, hair, web));
@@ -1951,6 +1960,9 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         );
     }
     let clean = app.reading_in.clean.contains(&m.id);
+    if !app.reading_in.turned.contains_key(&m.id) && app.letters.last().is_some_and(|x| x.mail.id == m.id) && web::can_draw() && crate::reading::is_foreign(&l.body) {
+        out = out.child(row().w_full().pt(12.0).child(small_link(t, format!("translate-{:x}", m.id), "Translate").help("On this Mac. Nothing is sent anywhere").on_press(command("translate"))));
+    }
     // Something long enough to settle into can be read as clean text.
     if clean || (m.bulk && l.body.len() > 900 && !app.in_junk(m.id) && !app.suspects.contains_key(&m.id)) {
         let id = m.id;
@@ -1959,6 +1971,9 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                 s.reading_in.clean.insert(id);
             }
         })));
+    }
+    if let Some(e) = crate::reading::in_words(app, t, l) {
+        return out.child(e);
     }
     if clean {
         return out.child(crate::reading::clean(app, t, &l.body));
@@ -1976,6 +1991,9 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     .help("Pictures come from the sender, who can tell that you looked")
                     .on_press(move |s: &mut App| s.show_pictures(id)),
             );
+        }
+        if on && t.dark && app.prefs.dark_mail {
+            line = line.child(small_link(t, format!("colors-{id:x}"), if app.own_colors.contains(&id) { "Dark" } else { "Original Colors" }).on_press(move |s: &mut App| s.turn_colors(id)));
         }
         if let Some((_, url)) = app.over.as_ref().filter(|(o, _)| *o == id) {
             line = line.child(text(url.clone()).font(font(12.0, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0));

@@ -23,6 +23,8 @@ pub enum Web {
 }
 
 pub struct Page {
+    /// Whether it was asked for dark.
+    pub dark: bool,
     /// The page from top to bottom in pieces, each with its height.
     pub tiles: Vec<(Pixels, f32)>,
     pub links: Vec<Link>,
@@ -163,8 +165,48 @@ fn without_beacons(html: &str) -> String {
     out
 }
 
+/// White comes out as the window's own dark grey instead of black.
+const DARKENED: &str = "html,body{background:#191919 !important}#letters-dark{background:#fff;filter:invert(.9) hue-rotate(180deg)}\
+    #letters-dark img,#letters-dark [background],#letters-dark [style*=\"url(\"]{filter:invert(1) hue-rotate(180deg)}\
+    #letters-dark [background] img,#letters-dark [style*=\"url(\"] img{filter:none}";
+
 /// A message's HTML made safe to draw.
 pub fn safe(html: &str, pictures: bool) -> String {
+    page_in(html, pictures, false)
+}
+
+/// Whether the window is dark, as it was last drawn.
+pub static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How light a colour written in a page is, from 0 to 1.
+fn light(color: &str) -> Option<f32> {
+    let c = color.trim().trim_start_matches(['"', '\'']).trim();
+    if c.starts_with("white") {
+        return Some(1.0);
+    }
+    if c.starts_with("black") {
+        return Some(0.0);
+    }
+    let hex: Vec<f32> = c.strip_prefix('#')?.chars().map_while(|c| c.to_digit(16)).map(|d| d as f32).collect();
+    let [r, g, b] = match hex.len() {
+        3 => [hex[0] * 17.0, hex[1] * 17.0, hex[2] * 17.0],
+        6 | 8 => [hex[0] * 16.0 + hex[1], hex[2] * 16.0 + hex[3], hex[4] * 16.0 + hex[5]],
+        _ => return None,
+    };
+    Some((0.299 * r + 0.587 * g + 0.114 * b) / 255.0)
+}
+
+/// Whether a page was designed dark, by the first background it gives.
+fn is_dark(html: &str) -> bool {
+    let low = html.to_ascii_lowercase();
+    let first = ["bgcolor=", "background-color:", "background:"].iter().flat_map(|w| low.match_indices(w).map(|(i, _)| i + w.len())).filter_map(|i| Some((i, light(low.get(i..)?)?))).min_by_key(|(i, _)| *i);
+    first.is_some_and(|(_, l)| l < 0.35)
+}
+
+/// The page, turned dark if asked: its colours are swapped for dark ones, and its pictures are swapped
+/// twice, which leaves them as they were.
+fn page_in(html: &str, pictures: bool, dark: bool) -> String {
+    let dark = dark && !is_dark(html);
     let mut html = html.to_string();
     for name in ["script", "iframe", "object", "svg", "noscript", "audio", "video"] {
         html = without(&html, name, true);
@@ -179,8 +221,11 @@ pub fn safe(html: &str, pictures: bool) -> String {
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
          img-src {from}; style-src 'unsafe-inline'; font-src {fonts}\"><meta name=\"referrer\" content=\"no-referrer\">\
          <style>html,body{{margin:0;background:#fff;color:#111;font:14px -apple-system,sans-serif;overflow-wrap:break-word}}\
-         img{{max-width:100%}}img:not([src^=\"data:\"]){{{}}}</style></head><body>{html}</body></html>",
-        if pictures { "" } else { "visibility:hidden" }
+         img{{max-width:100%}}img:not([src^=\"data:\"]){{{}}}{}</style></head><body>{}{html}{}</body></html>",
+        if pictures { "" } else { "visibility:hidden" },
+        if dark { DARKENED } else { "" },
+        if dark { "<div id=\"letters-dark\">" } else { "" },
+        if dark { "</div>" } else { "" },
     )
 }
 
@@ -225,7 +270,7 @@ fn draw(html: &str, dir: &Path) -> Option<Page> {
         tiles.push((Pixels::from_rgba(t.width, t.height, bytes), t.height as f32 / SCALE as f32));
     }
     let links = said.links.into_iter().filter(|l| ["https://", "http://", "mailto:"].iter().any(|s| l.url.starts_with(s))).collect();
-    Some(Page { tiles, links, words: said.words, cut: said.cut })
+    Some(Page { tiles, links, words: said.words, cut: said.cut, dark: false })
 }
 
 impl App {
@@ -288,6 +333,20 @@ impl App {
     }
 
     /// Draws the pages of the open conversation that should be shown and haven't been.
+    /// Whether a message's page should be dark now.
+    pub fn wants_dark(&self, id: i64) -> bool {
+        self.prefs.dark_mail && !self.own_colors.contains(&id) && DARK.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Shows a page in the colours it came in, or dark again.
+    pub fn turn_colors(&mut self, id: i64) {
+        if !self.own_colors.remove(&id) {
+            self.own_colors.insert(id);
+        }
+        self.webs.remove(&id);
+        self.draw_pages();
+    }
+
     pub fn draw_pages(&mut self) {
         if !can_draw() {
             return;
@@ -302,10 +361,11 @@ impl App {
         for id in wanted.into_iter().rev().take(6) {
             let (Some(html), Some(handle), Some(dir)) = (self.store.html(id), self.handle.clone(), crate::app::folder()) else { continue };
             let pictures = self.with_pictures.contains(&id);
+            let dark = self.wants_dark(id);
             self.webs.insert(id, Web::Drawing);
             std::thread::spawn(move || {
                 let dir = dir.join("pages").join(format!("{id}-{pictures}"));
-                let page = draw(&safe(&html, pictures), &dir);
+                let page = draw(&page_in(&html, pictures, dark), &dir).map(|p| Page { dark, ..p });
                 std::fs::remove_dir_all(&dir).ok();
                 handle.update(move |app, _| {
                     // The person may have asked for pictures, or moved on, since.
@@ -357,4 +417,23 @@ mod tests {
         assert!(out.contains("img-src data:;") && safe(html, true).contains("img-src data: https: http:;"));
         assert_eq!(without("a<script>b", "script", true), "a", "one never closed takes the rest with it");
     }
+
+    #[test]
+    fn a_page_turns_dark_unless_it_was_already() {
+        let light = "<table bgcolor=\"#ffffff\"><tr><td style=\"background:#112233\">Hi<img src=\"data:x\"></td></tr></table>";
+        assert!(page_in(light, false, true).contains("letters-dark"));
+        assert!(!page_in(light, false, false).contains("letters-dark"));
+        assert!(!page_in("<body style='background-color: #0b0f14'><p>Hi</p>", false, true).contains("letters-dark"));
+        assert!(page_in("<p>é", false, true).contains("letters-dark"));
+    }
+}
+
+/// A darkened page, to look at in a browser.
+#[test]
+#[ignore]
+fn write_a_dark_page() {
+    let pic = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NjAiIGhlaWdodD0iMTIwIj48cmVjdCB3aWR0aD0iMTg3IiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2UyM2IyZSIvPjxyZWN0IHg9IjE4NyIgd2lkdGg9IjE4NyIgaGVpZ2h0PSIxMjAiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIzNzQiIHdpZHRoPSIxODYiIGhlaWdodD0iMTIwIiBmaWxsPSIjMWY5ZDU1Ii8+PC9zdmc+";
+    let html = format!("<table width=600 bgcolor=\"#ffffff\" align=center cellpadding=20><tr><td><h1 style=\"color:#111\">Your order shipped</h1><img src=\"{pic}\"><p style=\"color:#555\">It leaves Tempe on Friday.</p><a style=\"background:#0b63ce;color:#fff;padding:10px 16px;display:inline-block\">Track it</a> <a style=\"color:#0b63ce\">Order details</a></td></tr></table>");
+    std::fs::write("/tmp/s/dark.html", page_in(&html, false, true)).unwrap();
+    std::fs::write("/tmp/s/light.html", page_in(&html, false, false)).unwrap();
 }

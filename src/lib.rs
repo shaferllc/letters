@@ -241,6 +241,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Message", "Note to Yourself…", "note", ""),
         item!("Message", "Call It Something Else…", "call", ""),
         item!("Message", "Read Together", "together", ""),
+        item!("Message", "Translate, or Go Back", "translate", ""),
         item!("Message", "Copy Table for a Spreadsheet", "copy-table", ""),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),

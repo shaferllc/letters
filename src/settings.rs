@@ -325,6 +325,7 @@ impl Set<'_> {
                 self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
                 self.flips("folds", "Fold what you’ve read", "In a conversation of three or more, messages you’ve seen shrink to a line", p.folds, |p, on| p.folds = on),
                 self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),
+                self.flips("dark-mail", "Darken designed mail", "When Letters is dark, newsletters and receipts are too. Their pictures stay as they are, a little softer", p.dark_mail, |p, on| p.dark_mail = on),
             ]))
             .child(self.head("A long swipe with two fingers"))
             .child(self.card(vec![

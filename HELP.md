@@ -87,7 +87,7 @@ In a conversation of three or more messages, the ones you’ve read shrink to a 
 The buttons along the top are reply, reply all, forward, archive, delete, snooze, mark as unread and open on the web. Sum Up and Unsubscribe show when they fit. The ⋯ has more for that sender.
 
 ### Formatting and pictures
-Newsletters, receipts and notices are shown as they were designed. Mail from people is plain text. Show Formatting and Show as Text switch between the two.
+Newsletters, receipts and notices are shown as they were designed. Mail from people is plain text. Show Formatting and Show as Text switch between the two. When Letters is dark, designed mail is darkened too and its pictures stay close to their own colors. Original Colors above a message shows it as it came, and Darken designed mail in Settings, Reading turns that off for all of it.
 Pictures aren’t loaded, because loading one tells the sender you looked. Press Load Pictures for one message, or turn them on for all in Settings, Privacy. Pictures too small to see are always taken out, and so are scripts and forms. Junk and suspected junk never load any.
 [Show Me](settings-reading)
 
@@ -100,6 +100,15 @@ This Week’s Reading, in the View menu (⌃⌘R), lays out the newsletters from
 
 ### Read several on one page
 Pick several conversations and press Read Together. They show one after another, oldest first, as clean text. Press a heading to open that one. Read It All on One Page, in This Week’s Reading, does the same for the whole issue. Either way they’re marked as read, if Letters marks what you open.
+
+### Two conversations side by side
+Pick two, right-click and choose Open Side by Side. Or open one, right-click another and choose Open Beside the Other. The list steps aside while they’re up. R answers the one on the left, and Answer This One swaps them. Close or Esc puts the list back.
+
+### See a long conversation at a glance
+With five messages or more, a line of faces sits under the subject: who wrote, in order, and how many days passed in between. Press a face to go to that message.
+
+### Translate a message
+Translate shows above a message that isn’t in English. For any other, use Translate, or Go Back in the Message menu. The words are put into your Mac’s language by macOS itself, on this Mac, and don’t leave it. Show Original goes back. If it says a language isn’t on this Mac, add it in System Settings, Language & Region, Translation Languages. It needs macOS 26 or later.
 
 ### Make several conversations one
 Pick the ones that belong together, right-click and choose Make These One Conversation. They need to be in the same account. New replies to any of them join it. It only changes how Letters shows them, not your account. Right-click it and choose Separate These Again to undo it.
@@ -596,7 +605,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
 - **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
 - **Note to Yourself** and **Call It Something Else:** only you see either.
-- **Read Together:** what you’ve picked, on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
+- **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
 - **Sum Up With Claude:** sums the open conversation up.
@@ -625,7 +634,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
 - **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, This Week’s Reading, Clips, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else…, Read Together, Copy Table for a Spreadsheet and Open on the Web.
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else…, Read Together, Translate, or Go Back, Copy Table for a Spreadsheet and Open on the Web.
 - **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

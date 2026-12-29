@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.28.2 - 2026-12-29
+
+- **Side by side:** pick two conversations, right-click and open them next to each other.
+- **Translate** a message with what’s already on your Mac. Nothing is sent anywhere.
+- **Dark newsletters:** designed mail goes dark when Letters does, and its pictures stay as they were, a little softer.
+- **A long conversation at a glance:** faces in order under the subject, with the days between. Press one to go to it.
+
 ## 0.28.1 - 2026-12-29
 
 - **Read Together:** pick several conversations and read them on one page. This Week’s Reading can do it for the whole issue.

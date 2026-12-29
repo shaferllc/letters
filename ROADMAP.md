@@ -60,11 +60,11 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Notes on a conversation that only you see
 - [x] Rename a subject for yourself
 - [x] Merge conversations that are really one
-- [ ] Timeline view of a long conversation
-- [ ] Two messages side by side
-- [ ] Translate, on this Mac
+- [x] Timeline view of a long conversation
+- [x] Two messages side by side
+- [x] Translate, on this Mac
 - [x] Read aloud
-- [ ] Dark mode for designed mail that keeps its pictures right
+- [x] Dark mode for designed mail that keeps its pictures right
 - [x] Tables in mail copy cleanly into a spreadsheet
 
 ## 0.29: Clearing

@@ -184,6 +184,20 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
             .map(|m| (m.clone(), crate::reading::parts(&s.store.body(m.id).unwrap().unwrap().0))).collect();
         s.page = Page::Together;
     }),
+    ("beside", |s| {
+        *s = newsletters();
+        s.open = Some(1802);
+        s.load();
+        let all = s.store.lately(1200).unwrap().into_iter().filter(|m| m.id == 1801).map(|m| (m.clone(), crate::reading::parts(&s.store.body(m.id).unwrap().unwrap().0))).collect();
+        s.reading_in.beside = Some((1801, all));
+        s.alone = true;
+    }),
+    ("translated", |s| {
+        *s = newsletters();
+        s.open = Some(1801);
+        s.load();
+        s.reading_in.turned.insert(1801, Some(("Spanish".into(), vec![crate::reading::Part::Words("Good morning. The invoice expires on Friday.".into())])));
+    }),
     ("reader", |s| {
         *s = newsletters();
         s.open = Some(1801);

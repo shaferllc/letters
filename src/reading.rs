@@ -5,6 +5,8 @@ use std::process::{Child, Command, Stdio};
 
 use rune::{El, TextEdit, Tx, col, el, icon, row, text, text_input};
 
+use rune_kit::ScrollBar as _;
+
 use crate::app::{App, Letter, Page, now, plural};
 use crate::pages::{button, group, soft, words};
 use crate::theme::{Theme, font, icons, leaded, read_in};
@@ -83,6 +85,38 @@ pub fn parts(body: &str) -> Vec<Part> {
     out
 }
 
+/// A message in pieces: a newsletter without its furniture, and everything anyone wrote themselves.
+fn pieces(bulk: bool, body: &str) -> Vec<Part> {
+    let own = crate::thread::parted(body).0;
+    if bulk {
+        return parts(own);
+    }
+    own.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).map(|p| Part::Words(p.to_string())).collect()
+}
+
+/// Whether text is likely in another language than English, to know when to offer a translation.
+pub fn is_foreign(body: &str) -> bool {
+    let start: String = body.chars().take(1500).collect();
+    let letters = start.chars().filter(|c| c.is_alphabetic()).count();
+    if letters < 40 {
+        return false;
+    }
+    if start.chars().filter(|c| c.is_alphabetic() && *c > '\u{24F}').count() * 2 > letters {
+        return true;
+    }
+    const ENGLISH: [&str; 16] = ["the", "and", "of", "to", "is", "you", "for", "your", "with", "this", "that", "are", "we", "it", "have", "from"];
+    const OTHERS: [&str; 44] = [
+        "de", "la", "el", "los", "las", "que", "por", "para", "una", "con", "su", "le", "les", "des", "du", "est", "vous", "votre", "nous", "pour", "avec", "der", "die", "das", "und", "ist", "nicht", "sie", "wir", "mit",
+        "ein", "eine", "il", "di", "che", "per", "não", "uma", "você", "het", "een", "van", "og", "och",
+    ];
+    let (mut own, mut other) = (0, 0);
+    for w in start.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(str::to_lowercase) {
+        own += usize::from(ENGLISH.contains(&w.as_str()));
+        other += usize::from(OTHERS.contains(&w.as_str()));
+    }
+    other >= 4 && other > own * 2
+}
+
 /// How long it takes to read, in minutes.
 pub fn minutes(parts: &[Part]) -> usize {
     length(parts).div_ceil(230).max(1)
@@ -130,6 +164,10 @@ pub struct Reading {
     pub renaming: Option<(i64, TextEdit)>,
     pub clips: Vec<Clip>,
     pub issue: Vec<Story>,
+    /// The conversation shown beside the open one.
+    pub beside: Option<(i64, Vec<(crate::store::Mail, Vec<Part>)>)>,
+    /// Messages in this Mac's language: what they were in, and what they say. None while that's worked out.
+    pub turned: std::collections::HashMap<i64, Option<(String, Vec<Part>)>>,
     /// The messages being read on one page.
     pub together: Vec<(crate::store::Mail, Vec<Part>)>,
     /// The voice, and what it's reading.
@@ -284,7 +322,8 @@ impl App {
         let unread: Vec<i64> = all.iter().filter(|m| self.prefs.marks_read && !m.seen).map(|m| m.id).collect();
         let pages = all.into_iter().filter_map(|m| {
             let body = self.store.body(m.id).ok().flatten()?.0;
-            Some((m, parts(crate::thread::parted(&body).0)))
+            let p = pieces(m.bulk, &body);
+            Some((m, p))
         }).collect();
         self.unpick();
         self.turn_to(Page::Together, tx);
@@ -293,6 +332,74 @@ impl App {
             self.change(&unread, crate::store::Change::Read);
             self.refresh();
         }
+    }
+
+    /// The conversation beside the open one, while there's room given to it.
+    pub fn beside(&self) -> Option<&(i64, Vec<(crate::store::Mail, Vec<Part>)>)> {
+        self.reading_in.beside.as_ref().filter(|(t, _)| self.alone && self.page == Page::Read && self.open.is_some_and(|o| o != *t))
+    }
+
+    /// Opens two picked conversations side by side, or one beside what's open.
+    pub fn open_beside(&mut self, threads: &[i64], tx: &mut Tx) {
+        let (first, second) = match (threads, self.open) {
+            ([a, b], _) => (*a, *b),
+            ([b], Some(a)) if a != *b => (a, *b),
+            _ => return self.say("Open one conversation first, then right-click another"),
+        };
+        self.show(first, tx);
+        let mut all: Vec<crate::store::Mail> = self.mail.iter().chain(&self.results).filter(|m| m.thread == second).cloned().collect();
+        all.sort_by_key(|m| (m.received, m.id));
+        all.dedup_by_key(|m| m.id);
+        let pages: Vec<_> = all.into_iter().filter_map(|m| {
+            let p = pieces(m.bulk, &self.store.body(m.id).ok().flatten()?.0);
+            Some((m, p))
+        }).collect();
+        if pages.is_empty() {
+            return self.say("That one isn’t here anymore");
+        }
+        self.reading_in.beside = Some((second, pages));
+        self.alone = true;
+    }
+
+    pub fn close_beside(&mut self) {
+        self.reading_in.beside = None;
+        self.alone = false;
+    }
+
+    /// Puts the open message in this Mac's language, or back as it came.
+    pub fn translate(&mut self) {
+        let Some(l) = self.being_read() else { return };
+        let (id, p) = (l.mail.id, pieces(l.mail.bulk, &l.body));
+        if self.reading_in.turned.remove(&id).is_some() {
+            return;
+        }
+        let (Some(helper), Some(handle)) = (crate::web::helper(), self.handle.clone()) else {
+            return self.say("Only the installed app can translate");
+        };
+        let said: Vec<String> = p.iter().map(|p| match p { Part::Head(w) | Part::Words(w) | Part::Item(w) => w.clone() }).collect();
+        if said.is_empty() {
+            return self.say("There’s no text to translate in this message");
+        }
+        self.reading_in.turned.insert(id, None);
+        std::thread::spawn(move || {
+            let got = turn(&helper, &said);
+            handle.update(move |s: &mut App, _| {
+                // They may have gone back to the original while this ran.
+                if !s.reading_in.turned.contains_key(&id) {
+                    return;
+                }
+                match got {
+                    Ok((from, out)) => {
+                        let p = p.into_iter().zip(out).map(|(p, w)| match p { Part::Head(_) => Part::Head(w), Part::Words(_) => Part::Words(w), Part::Item(_) => Part::Item(w) }).collect();
+                        s.reading_in.turned.insert(id, Some((from, p)));
+                    }
+                    Err(why) => {
+                        s.reading_in.turned.remove(&id);
+                        s.say(&why);
+                    }
+                }
+            });
+        });
     }
 
     /// Makes several conversations one, here only.
@@ -372,6 +479,110 @@ impl App {
             self.reading_in.hush();
         }
     }
+}
+
+/// Has the helper translate paragraphs with what macOS keeps on this Mac.
+fn turn(helper: &std::path::Path, said: &[String]) -> Result<(String, Vec<String>), String> {
+    #[derive(serde::Deserialize)]
+    struct Out {
+        from: String,
+        out: Vec<String>,
+    }
+    let failed = || "macOS couldn’t translate this one".to_string();
+    let mut run = Command::new(helper).arg("translate").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| failed())?;
+    let asked = serde_json::to_vec(said).map_err(|_| failed())?;
+    let mut to = run.stdin.take().ok_or_else(failed)?;
+    std::thread::spawn(move || std::io::Write::write_all(&mut to, &asked).ok());
+    let done = run.wait_with_output().map_err(|_| failed())?;
+    let out: Option<Out> = serde_json::from_slice(&done.stdout).ok();
+    match (done.status.code(), out) {
+        (Some(0), Some(o)) if o.out.len() == said.len() => Ok((o.from, o.out)),
+        (Some(8), _) => Err("This is already in your language".into()),
+        (Some(10), Some(o)) => Err(format!("{} isn’t on this Mac yet. Add it in System Settings, Language & Region, Translation Languages", o.from)),
+        _ => Err(failed()),
+    }
+}
+
+/// A message in this Mac's language, once asked for.
+pub fn in_words(app: &App, t: &Theme, l: &Letter) -> Option<El> {
+    let id = l.mail.id;
+    let link = |name: &str| text(name.to_string()).key(format!("turned-{id:x}")).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent);
+    match app.reading_in.turned.get(&id) {
+        Some(Some((from, p))) => Some(col().w_full().max_w(640.0).pt(12.0).gap(14.0)
+            .child(row().w_full().gap(14.0).items_center()
+                .child(text(format!("Translated from {from}, on this Mac")).font(font(12.5, 500.0)).color(t.soft))
+                .child(link("Show Original").on_press(move |s: &mut App| drop(s.reading_in.turned.remove(&id)))))
+            .children(set(app, t, p))),
+        Some(None) => Some(text("Translating…").font(font(13.0, 400.0)).color(t.soft).mt(16.0)),
+        None => None,
+    }
+}
+
+/// A long conversation at a glance: who wrote, and how long the next one took. Press one to go to it.
+pub fn timeline(app: &App, t: &Theme, shown: &[Letter]) -> Option<El> {
+    const MOST: usize = 12;
+    if shown.len() < 5 {
+        return None;
+    }
+    let from = shown.len().saturating_sub(MOST);
+    let mut line = row().key("timeline").w_full().mt(12.0).gap(5.0).items_center();
+    if from > 0 {
+        line = line.child(text(format!("{from} earlier")).font(font(12.0, 500.0)).color(t.soft));
+    }
+    for (i, l) in shown.iter().enumerate().skip(from) {
+        let m = &l.mail;
+        if i > from {
+            let gap = m.received - shown[i - 1].mail.received;
+            let took = match gap {
+                g if g >= 2 * 86_400 => format!("{}d", g / 86_400),
+                g if g >= 86_400 => "1d".into(),
+                _ => String::new(),
+            };
+            line = line.child(row().grow(1.0).min_w(6.0).max_w(56.0).gap(4.0).items_center()
+                .child(el().grow(1.0).h(1.5).radius(1.0).fill(t.edge))
+                .children((!took.is_empty()).then(|| text(took).font(font(11.0, 600.0)).color(t.soft)))
+                .children((gap >= 86_400).then(|| el().grow(1.0).h(1.5).radius(1.0).fill(t.edge))));
+        }
+        let id = m.id;
+        line = line.child(el().key(format!("time-{id:x}")).role("button").label(format!("Go to {}, {}", m.name, crate::ui::moment(m.received))).help(format!("{}, {}", m.name, crate::ui::moment(m.received))).focusable(true)
+            .radius(12.0).padding(2.0).hover(t.hover).press_scale(0.94)
+            .child(crate::ui::avatar(app, &m.address, &m.name, m.bulk, 22.0))
+            .on_press(move |s: &mut App, tx: &mut Tx| {
+                s.unroll(id);
+                tx.scroll_into_view_in(crate::app::READER, format!("m{id:x}"));
+            }));
+    }
+    Some(line)
+}
+
+/// The other conversation, beside the one that's open.
+pub fn beside(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> Option<El> {
+    let (thread, all) = app.beside()?;
+    let last = &all.last()?.0;
+    let subject = app.called.get(thread).cloned().unwrap_or_else(|| last.subject.clone());
+    let thread = *thread;
+    let mut body = col().w_full().px(28.0).pt(24.0).pb(60.0).gap(14.0)
+        .child(words(t, subject, 21.0, 700.0));
+    for (i, (m, p)) in all.iter().enumerate() {
+        body = body.child(col().w_full().gap(12.0)
+            .children((i > 0).then(|| el().w_full().h(hair).fill(t.edge)))
+            .child(row().w_full().gap(8.0).items_center()
+                .child(crate::ui::avatar(app, &m.address, &m.name, m.bulk, 28.0))
+                .child(text(m.name.clone()).font(font(14.0, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+                .child(text(crate::ui::when(m.received)).font(font(12.5, 400.0)).color(t.soft)))
+            .children(set(app, t, p)));
+    }
+    Some(col().key("beside").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().fill(t.bg)
+        .child(row().w_full().h(crate::ui::BAR_H).px(14.0).gap(8.0).items_center().window_drag()
+            .child(button(t, "beside-swap", "Answer This One", false).on_press(move |s: &mut App, tx: &mut Tx| {
+                if let Some(a) = s.open {
+                    s.open_beside(&[thread, a], tx);
+                }
+            }))
+            .child(el().grow(1.0))
+            .child(button(t, "beside-close", "Close", false).on_press(|s: &mut App| s.close_beside())))
+        .child(el().w_full().h(hair).fill(t.edge))
+        .child(col().key("beside-scroll").w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(body).scroll_bar(kit)))
 }
 
 /// A message as clean text.
