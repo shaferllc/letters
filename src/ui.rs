@@ -53,6 +53,14 @@ fn row_h(app: &App, own: bool) -> f32 {
     }
 }
 
+impl App {
+    /// Whether the list, and the search box over it, are on screen.
+    pub fn shows_list(&self) -> bool {
+        !(self.alone && matches!(self.page, Page::Read | Page::Write))
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help)
+    }
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.lock.on {
         return crate::lock::view(app, cx);
@@ -75,7 +83,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return root.child(welcome(app, &t));
     }
     let alone = app.alone && matches!(app.page, Page::Read | Page::Write);
-    let listed = !alone && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help);
+    let listed = app.shows_list();
     root = root
         .children((!alone).then(|| sidebar(app, &t, &kit, cx.titlebar_inset())))
         .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))

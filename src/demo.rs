@@ -128,6 +128,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.tour.far = [("first".to_string(), 6), ("clear".to_string(), 2)].into();
         s.offer_tour();
     }),
+    ("bar-today", |s| {
+        *s = two();
+        s.look_at_today();
+        s.page = Page::Today;
+        s.bar = Some(TextEdit::new("he"));
+    }),
     ("help-find", |s| {
         *s = two();
         s.page = Page::Help;

@@ -810,7 +810,6 @@ pub fn bar(app: &App, t: &Theme) -> El {
         .radius(12.0)
         .fill(t.bg)
         .shadow(10.0, 40.0, t.shadow)
-        .anchored("search-box", rune::Side::Bottom, Align::Start, 10.0)
         .child(row().w_full().h(42.0).px(12.0).items_center().radius(8.0).fill(t.field).child(
             text_input(value, font(15.0, 400.0))
                 .key("bar")
@@ -826,6 +825,8 @@ pub fn bar(app: &App, t: &Theme) -> El {
                 .h_full()
                 .on_submit(|s: &mut App, tx: &mut Tx| s.take_hit(s.bar_at, tx)),
         ));
+    // It hangs from the search box, where the page has one.
+    out = if app.shows_list() { out.anchored("search-box", rune::Side::Bottom, Align::Start, 10.0) } else { out.absolute_frac(0.32, 0.09) };
     let hits = app.hits();
     let at = app.bar_at.min(hits.len().saturating_sub(1));
     for (i, h) in hits.iter().enumerate() {

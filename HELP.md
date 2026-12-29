@@ -19,7 +19,7 @@ Today, Files, Who Gets In and a few others use the middle and the right together
 
 ### Find anything
 Press ⌘K and start typing. It finds commands you can use right now, categories, checklists, accounts, mail from someone, everything with a person, and lets you write to them. The last two lines search all your mail for what you typed, or put it to Claude as a question.
-The arrows move through the lines, Return takes one and Esc closes it. It opens over the list, so go to your inbox first if you’re on a page without one.
+The arrows move through the lines, Return takes one and Esc closes it.
 
 ### Find help
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
@@ -153,7 +153,7 @@ With two fingers on a trackpad, move across a conversation in the list. To the r
 [Show Me](settings-reading)
 
 ### Pick several
-⌘-click adds one, and ⇧-click adds everything in between. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
+⌘-click adds one, and ⇧-click adds everything in between. What’s picked gathers into a stack on the right. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
 
 ### Right-click
 Right-click a conversation for everything you can do with it. Besides replying, archiving, deleting, snoozing and the rest:
@@ -192,7 +192,7 @@ Press a heading to fold it. Fold All Groups and Open All Groups are in the View 
 ## Find mail
 
 ### Search
-/ or ⌘F goes to the search box. What you type is looked for in senders, subjects, the text of messages and the names and words of files. Every word has to be there.
+/ or ⌘F goes to the search box. What you type is looked for in senders, subjects, the text of messages and the names and words of files. Every word has to be there. The box is over the list, so from a page without one, such as Today, go to your inbox first.
 Search all your mail, under the box, or ⌘⇧F, asks your mail services too, so it finds what’s been archived. It brings back up to 40 messages from each folder it looks in, the newest first.
 [Show Me](search)
 

@@ -3543,7 +3543,7 @@ fn the_bar_shows_on_a_page_without_the_list() {
     let mut w = Window::open(demo::two);
     w.with(|s, tx| s.command("today", tx));
     w.with(|s, tx| s.command("bar", tx));
-    w.frames(5);
-    let r = w.rt.find("bar-panel");
-    eprintln!("BAR {:?}", r.is_some());
+    w.keys("letters help");
+    w.click("hit-0");
+    assert!(w.rt.state.page == crate::app::Page::Help && w.rt.state.bar.is_none());
 }
