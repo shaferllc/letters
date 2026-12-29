@@ -53,6 +53,16 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.watched = vec!["deals@stackyard.test".into()];
         s.page = Page::Settings;
     }),
+    ("code", |s| {
+        *s = two();
+        let m = Parsed { name: "Proton".into(), address: "no-reply@verify.proton.me".into(), subject: "Proton Verification Code".into(), body: "Your Proton verification code is:\n\n482913\n\nEnter this code in the Proton window.".into(), bulk: true, ..Parsed::default() };
+        let e = Entry { uid: 0, id: 77, key: "77".into(), thread: 77, link: String::new(), seen: true };
+        s.store.add(GMAIL, &e, now() - 60, &m, true).unwrap();
+        s.tab = crate::tabs::Tab::Alerts;
+        s.refresh();
+        s.open = Some(77);
+        s.refresh();
+    }),
     ("bar", |s| {
         *s = changes();
         s.contacts = s.store.contacts().unwrap();

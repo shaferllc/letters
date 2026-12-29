@@ -43,6 +43,8 @@ pub struct Draft {
     pub remind: i64,
     /// Its own Message-ID, once it's on its way.
     pub message: String,
+    /// The address of the account's it goes from, when that isn't its main one.
+    pub alias: String,
     /// Whether its account's signature is left out.
     pub unsigned: bool,
     /// When someone asked for it to go, if not straight away.
@@ -54,6 +56,11 @@ pub struct Draft {
 }
 
 impl Draft {
+    /// The address it goes from.
+    pub fn sender(&self) -> &str {
+        if self.alias.is_empty() { &self.from } else { &self.alias }
+    }
+
     /// Whether nothing has been written. An answer comes with its people and subject filled in.
     fn is_blank(&self) -> bool {
         self.body.trim().is_empty() && self.files.is_empty() && !self.forwards && (!self.answers.is_empty() || (self.to.is_empty() && self.subject.is_empty()))
@@ -160,7 +167,7 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64) -> Result
     let own = if sign.is_empty() { d.body.clone() } else { format!("{}\n\n{sign}", d.body.trim_end()) };
     let text = if d.quoted.is_empty() { own } else { format!("{}\n\n{}", own.trim_end(), d.quoted) };
     let mut m = MessageBuilder::new()
-        .from((one_line(name), d.from.clone()))
+        .from((one_line(name), d.sender().to_string()))
         .to(to)
         .subject(one_line(&d.subject))
         .date(now)
@@ -232,7 +239,10 @@ impl App {
         let sender = if e.reply_to.is_empty() { &l.mail.address } else { &e.reply_to };
         // Answering one's own message goes on to the people it was sent to.
         let own = mine(&l.mail.address);
-        let mut to: Vec<&String> = if own { e.to.iter().collect() } else { vec![sender] };
+        let mut to: Vec<&String> = if own { e.to.iter().filter(|a| !mine(a)).collect() } else { vec![sender] };
+        if to.is_empty() {
+            to = e.to.iter().collect();
+        }
         let mut cc: Vec<&String> = Vec::new();
         if all {
             to.extend(e.to.iter().filter(|a| !mine(a)));
@@ -251,6 +261,9 @@ impl App {
             new.join(", ")
         };
         let (to, cc) = (once(to), once(cc));
+        // It goes from the address it came to.
+        let others = self.aliases(&l.mail.account);
+        let alias = e.to.iter().chain(&e.cc).find(|a| others.contains(a)).cloned().unwrap_or_default();
         let subject = &l.mail.subject;
         let again = subject.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("re:"));
         let quoted: String = l.body.lines().map(|line| format!("> {line}\n")).collect();
@@ -258,6 +271,7 @@ impl App {
         references.retain(|r| *r != e.message_id);
         Draft {
             from: l.mail.account.clone(),
+            alias,
             to,
             cc,
             subject: if again { subject.clone() } else { format!("Re: {subject}") },
@@ -306,10 +320,14 @@ impl App {
         }
     }
 
-    pub fn write_from(&mut self, account: &str) {
+    pub fn write_from(&mut self, address: &str) {
+        let owner = self.accounts.iter().find(|a| a.email != address && self.aliases(&a.email).iter().any(|x| x == address)).map(|a| a.email.clone());
+        let alias = if owner.is_some() { address.to_string() } else { String::new() };
+        let account = owner.as_deref().unwrap_or(address);
         let name = self.my_name(account);
         if let Some(w) = &mut self.writing {
             w.draft.from = account.into();
+            w.draft.alias = alias;
             w.name = TextEdit::new(name);
         }
     }
@@ -538,7 +556,7 @@ impl App {
         let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
         let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
         let (to, raw) = mime(d, &self.my_name(&d.from), &self.signed(d), &d.message, now)?;
-        Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.from.clone(), to, raw }))
+        Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.sender().to_string(), to, raw }))
     }
 
     pub fn posted(&mut self, id: i64, done: Result<(), smtp::Error>, raw: Vec<u8>) {

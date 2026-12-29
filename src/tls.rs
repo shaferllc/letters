@@ -71,10 +71,6 @@ pub fn secure(tcp: TcpStream, host: &str) -> io::Result<Tls> {
     Ok(rustls::StreamOwned::new(tls, tcp))
 }
 
-/// Where Proton's Bridge listens on this Mac.
-pub const BRIDGE_IMAP: u16 = 1143;
-pub const BRIDGE_SMTP: u16 = 1025;
-
 pub fn dial_bridge(port: u16) -> io::Result<TcpStream> {
     let here = SocketAddr::from(([127, 0, 0, 1], port));
     first([here].into_iter()).map_err(|_| io::Error::other("Proton Mail Bridge isn’t running. Open it and sign in there."))

@@ -26,6 +26,8 @@ pub struct Page {
     /// The page from top to bottom in pieces, each with its height.
     pub tiles: Vec<(Pixels, f32)>,
     pub links: Vec<Link>,
+    /// Its words in reading order, so they can be selected.
+    pub words: Vec<Word>,
     /// Whether it was too long to draw to the end.
     pub cut: bool,
 }
@@ -39,11 +41,62 @@ pub struct Link {
     pub url: String,
 }
 
+/// A word on a page: where it is, what it says, which paragraph it's in, and whether it runs on
+/// from the word before with no space.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Word(pub f32, pub f32, pub f32, pub f32, pub String, pub u32, pub bool);
+
+/// What's selected on a page, from the word pressed to the one the pointer has reached.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub id: i64,
+    pub from: usize,
+    pub to: usize,
+}
+
+/// The word nearest a point, preferring one on the same line.
+pub fn nearest(words: &[Word], x: f32, y: f32) -> Option<usize> {
+    let gap = |at: f32, from: f32, long: f32| (from - at).max(at - from - long).max(0.0);
+    let far = |w: &Word| gap(y, w.1, w.3) * 6.0 + gap(x, w.0, w.2);
+    (0..words.len()).min_by(|a, b| far(&words[*a]).total_cmp(&far(&words[*b])))
+}
+
+/// Words as text, with their paragraphs apart.
+pub fn text_of(words: &[Word]) -> String {
+    let mut out = String::new();
+    for (i, w) in words.iter().enumerate() {
+        if i > 0 && words[i - 1].5 != w.5 {
+            out.push('\n');
+        } else if i > 0 && !w.6 {
+            out.push(' ');
+        }
+        out += &w.4;
+    }
+    out
+}
+
+/// The boxes to colour for a selection, one for each stretch of a line.
+pub fn boxes(words: &[Word]) -> Vec<[f32; 4]> {
+    let mut out: Vec<[f32; 4]> = Vec::new();
+    for w in words {
+        match out.last_mut() {
+            Some(b) if (b[1] - w.1).abs() < w.3 * 0.5 && w.0 >= b[0] && w.0 - (b[0] + b[2]) < 14.0 => {
+                let (top, foot) = (b[1].min(w.1), (b[1] + b[3]).max(w.1 + w.3));
+                *b = [b[0], top, w.0 + w.2 - b[0], foot - top];
+            }
+            _ => out.push([w.0, w.1, w.2, w.3]),
+        }
+    }
+    out
+}
+
 #[derive(Deserialize)]
 struct Said {
     cut: bool,
     tiles: Vec<Tile>,
     links: Vec<Link>,
+    #[serde(default)]
+    words: Vec<Word>,
 }
 
 #[derive(Deserialize)]
@@ -148,10 +201,62 @@ fn draw(html: &str, dir: &Path) -> Option<Page> {
         tiles.push((Pixels::from_rgba(t.width, t.height, bytes), t.height as f32 / SCALE as f32));
     }
     let links = said.links.into_iter().filter(|l| ["https://", "http://", "mailto:"].iter().any(|s| l.url.starts_with(s))).collect();
-    Some(Page { tiles, links, cut: said.cut })
+    Some(Page { tiles, links, words: said.words, cut: said.cut })
 }
 
 impl App {
+    fn page_of(&self, id: i64) -> Option<&Page> {
+        match self.webs.get(&id) {
+            Some(Web::Drawn(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Follows a press on a page: a click opens a link, and a drag selects words.
+    pub fn mark_page(&mut self, id: i64, d: &rune::Drag, top: f32, tx: &mut rune::Tx) {
+        // The page may be shown narrower than it was drawn.
+        let k = WIDE / d.w.max(1.0);
+        let far = d.dx.abs().max(d.dy.abs()) > 4.0;
+        let at = |x: f32, y: f32| self.page_of(id).and_then(|p| nearest(&p.words, x * k, y * k + top));
+        match d.phase {
+            rune::Phase::Down => {
+                // Two clicks take a word, and three its paragraph.
+                self.mark = at(d.x, d.y).filter(|_| d.clicks > 1).map(|i| {
+                    let words = self.page_of(id).map(|p| p.words.as_slice()).unwrap_or_default();
+                    let same = |j: &usize| words[*j].5 == words[i].5;
+                    if d.clicks > 2 {
+                        Mark { id, from: (0..=i).rev().take_while(same).last().unwrap_or(i), to: (i..words.len()).take_while(same).last().unwrap_or(i) }
+                    } else {
+                        Mark { id, from: i, to: i }
+                    }
+                });
+            }
+            rune::Phase::Move if far => {
+                if let (Some(from), Some(to)) = (at(d.start_x, d.start_y), at(d.x, d.y)) {
+                    self.mark = Some(Mark { id, from, to });
+                }
+            }
+            rune::Phase::Up if !far && d.clicks == 1 && !d.cancelled() => {
+                if let Some((_, url)) = self.over.clone().filter(|(o, _)| *o == id) {
+                    tx.open_url(&url).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn marked(&self) -> Option<&[Word]> {
+        let m = self.mark.as_ref()?;
+        self.page_of(m.id)?.words.get(m.from.min(m.to)..=m.from.max(m.to))
+    }
+
+    pub fn copy_mark(&mut self, tx: &mut rune::Tx) {
+        if let Some(text) = self.marked().map(text_of) {
+            tx.copy(&text);
+            self.say("Copied");
+        }
+    }
+
     /// Whether a message is shown as designed. Mail from people reads better as text, unless
     /// someone asks for the page.
     pub fn as_designed(&self, id: i64, bulk: bool) -> bool {
@@ -202,6 +307,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_are_selected_as_they_read() {
+        let w = |x: f32, y: f32, t: &str, p: u32, runs_on: bool| Word(x, y, 40.0, 16.0, t.into(), p, runs_on);
+        let words = [w(0.0, 0.0, "Hi", 1, false), w(45.0, 0.0, "Tom", 1, false), w(85.0, 0.0, ",", 1, true), w(0.0, 40.0, "Bye", 2, false), w(400.0, 40.0, "Side", 3, false)];
+        assert_eq!(text_of(&words), "Hi Tom,\nBye\nSide");
+        assert_eq!((nearest(&words, 60.0, 8.0), nearest(&words, 300.0, 5.0), nearest(&words, 10.0, 90.0)), (Some(1), Some(2), Some(3)));
+        assert_eq!(boxes(&words), [[0.0, 0.0, 125.0, 16.0], [0.0, 40.0, 40.0, 16.0], [400.0, 40.0, 40.0, 16.0]]);
+        assert!(nearest(&[], 0.0, 0.0).is_none());
+    }
 
     #[test]
     fn a_page_keeps_its_looks_and_loses_what_reaches_out() {

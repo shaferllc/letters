@@ -17,6 +17,39 @@ fn words(t: &Theme, s: impl Into<String>, size: f32, weight: f32) -> El {
     text(s.into()).font(leaded(size, weight, size * 1.5)).color(t.text).wrap().w_full()
 }
 
+/// Lines that belong together, on one card with thin rules between them.
+fn group(t: &Theme, hair: f32, lines: Vec<El>) -> El {
+    let last = lines.len().saturating_sub(1);
+    col().w_full().radius(12.0).clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(lines.into_iter().enumerate().map(|(i, l)| {
+        // The rule starts where the words do.
+        let rule = (i < last).then(|| row().w_full().pl(60.0).child(el().grow(1.0).h(hair).fill(t.edge)));
+        col().w_full().child(l).children(rule)
+    }))
+}
+
+/// A line on a card: a picture, a name with something quiet across from it, and what it's about.
+fn line(app: &App, t: &Theme, key: String, address: &str, name: &str, aside: &str, about: El) -> El {
+    row().key(key).w_full().px(14.0).py(12.0).gap(14.0)
+        .child(crate::ui::avatar(app, address, name, true, 32.0))
+        .child(col().grow(1.0).min_w(0.0).gap(2.0)
+            .child(row().w_full().gap(10.0).items_center()
+                .child(text(name.to_string()).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+                .child(text(aside.to_string()).font(font(12.0, 400.0)).color(t.soft)))
+            .child(about))
+}
+
+/// Makes a line open its message, wherever that is now.
+fn opens(t: &Theme, line: El, id: i64, label: String) -> El {
+    line.role("button").label(label).focusable(true).hover(t.hover).press(t.press).on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))
+        .child(col().h_full().justify_center().child(icon(&icons::CHEVRON, 14.0).color(t.faint)))
+}
+
+fn title(t: &Theme, glyph: &'static rune::Icon, name: &str) -> El {
+    row().w_full().gap(8.0).items_center().mt(22.0).mb(2.0)
+        .child(icon(glyph, 17.0).color(t.accent))
+        .child(text(name.to_string()).font(font(14.0, 700.0)).color(t.text).grow(1.0))
+}
+
 fn soft(t: &Theme, s: impl Into<String>) -> El {
     text(s.into()).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full()
 }
@@ -112,19 +145,19 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             )
             .child(el().w_full().h(hair).fill(t.edge))
     };
-    let accounts: Vec<String> = app.accounts.iter().map(|a| a.email.clone()).collect();
+    let accounts: Vec<String> = app.accounts.iter().flat_map(|a| std::iter::once(a.email.clone()).chain(app.aliases(&a.email))).collect();
     let mut from = row()
         .key("from")
         .h(26.0)
         .px(8.0)
         .items_center()
         .radius(6.0)
-        .child(text(w.draft.from.clone()).font(font(13.5, 400.0)).color(t.text));
+        .child(text(w.draft.sender().to_string()).font(font(13.5, 400.0)).color(t.text));
     // An answer goes from the account it came to.
     if accounts.len() > 1 && w.draft.answers.is_empty() {
         from = from
             .role("button")
-            .label(format!("From {}. Change account", w.draft.from))
+            .label(format!("From {}. Change address", w.draft.sender()))
             .focusable(true)
             .fill(t.field)
             .on_press(move |_: &mut App, tx: &mut Tx| {
@@ -423,11 +456,16 @@ pub fn brief(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     match &app.brief {
         Some(b) => {
             body = body
-                .child(text(format!("Made {}", moment(b.at))).font(font(12.5, 400.0)).color(t.soft))
-                .child(words(t, b.summary.clone(), 16.0, 500.0));
-            body = section(app, t, body, "Waiting for you", &b.answer);
-            body = section(app, t, body, "Coming up", &b.due);
-            body = section(app, t, body, "Could go", &b.archive);
+                .child(
+                    col().w_full().px(18.0).py(16.0).gap(8.0).radius(12.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.07 }))
+                        .child(row().gap(8.0).items_center()
+                            .child(icon(&icons::SUN, 17.0).color(t.accent))
+                            .child(text(moment(b.at)).font(font(12.5, 600.0)).color(t.accent)))
+                        .child(words(t, b.summary.clone(), 15.0, 500.0).selectable(true)),
+                );
+            body = section(app, t, hair, body, &icons::REPLY, "Waiting for you", &b.answer);
+            body = section(app, t, hair, body, &icons::CALENDAR, "Coming up", &b.due);
+            body = could_go(app, t, hair, body, &b.archive);
         }
         None if app.briefing => body = body.child(soft(t, "This takes up to a minute.")),
         None => body = body.child(soft(t, "Claude can read what’s new and tell you who’s waiting for an answer, what’s coming up, and what could be cleared out.")),
@@ -446,48 +484,49 @@ pub fn brief(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     page(t, kit, hair, bar, body)
 }
 
-fn section(app: &App, t: &Theme, body: El, name: &str, items: &[Item]) -> El {
+fn section(app: &App, t: &Theme, hair: f32, body: El, glyph: &'static rune::Icon, name: &str, items: &[Item]) -> El {
     if items.is_empty() {
         return body;
     }
-    let mut out = body.child(text(name.to_string()).font(font(13.0, 700.0)).color(t.text).mt(16.0));
-    for (i, item) in items.iter().enumerate() {
-        let mail = item.id.parse().ok().and_then(|id: i64| app.mail.iter().find(|m| m.id == id));
-        let kept = item.id.parse().ok().and_then(|id: i64| app.store.some(&[id]).ok()).and_then(|m| m.into_iter().next());
-        let who = mail.or(kept.as_ref()).map_or(item.sender.as_str(), |m| m.name.as_str());
-        let mut line = row()
-            .key(format!("brief-{name}-{i}"))
-            .w_full()
-            .px(14.0)
-            .py(10.0)
-            .radius(8.0)
-            .fill(t.field)
-            .child(
-                col().grow(1.0).min_w(0.0).gap(2.0)
-                    .children((!who.is_empty()).then(|| text(who.to_string()).font(font(13.0, 600.0)).color(t.text).truncate().w_full()))
-                    .child(words(t, item.text.clone(), 13.0, 400.0)),
-            );
-        let (thread, sender) = (mail.map(|m| m.thread), item.sender.clone());
-        // Something archived since has nowhere to go.
-        if thread.is_some() || app.mail.iter().any(|m| m.address == sender) {
-            line = line.role("button").label(format!("{who}: {}", item.text)).focusable(true).hover(t.hover).on_press(
-                move |s: &mut App, tx: &mut Tx| match thread {
-                    Some(thread) => {
-                        s.choose(None, tx);
-                        s.show(thread, tx);
-                    }
-                    None => {
-                        s.choose(None, tx);
-                        s.filter(Some(sender.clone()), tx);
-                    }
-                },
-            );
-        } else {
-            line = line.child(text("Done").font(font(12.5, 500.0)).color(t.soft));
-        }
-        out = out.child(line);
+    let lines = items.iter().enumerate().map(|(i, item)| {
+        let id: i64 = item.id.parse().unwrap_or_default();
+        let kept = app.store.get(id).ok().flatten();
+        let (who, address) = kept.as_ref().map_or((item.sender.as_str(), item.sender.as_str()), |m| (m.name.as_str(), m.address.as_str()));
+        let when = kept.as_ref().map(|m| crate::ui::when(m.received)).unwrap_or_default();
+        // One dealt with since is quieter, and still opens.
+        let here = app.mail.iter().any(|m| m.id == id);
+        let about = words(t, item.text.clone(), 13.0, 400.0).color(if here { t.text } else { t.soft });
+        let aside = if here { when } else { "Archived".into() };
+        let l = line(app, t, format!("brief-{name}-{i}"), address, who, &aside, about);
+        if kept.is_some() { opens(t, l, id, format!("{who}: {}", item.text)) } else { l }
+    });
+    body.child(title(t, glyph, name)).child(group(t, hair, lines.collect()))
+}
+
+/// Mail the brief thinks could be cleared, by sender, with a button that does it.
+fn could_go(app: &App, t: &Theme, hair: f32, body: El, items: &[Item]) -> El {
+    let threads = |address: &str| -> Vec<i64> {
+        let mut out: Vec<i64> = app.mail.iter().filter(|m| m.address == address && !app.is_asleep(m.thread, now())).map(|m| m.thread).collect();
+        out.dedup();
+        out
+    };
+    let left: Vec<(&Item, Vec<i64>)> = items.iter().map(|i| (i, threads(&i.sender))).filter(|(_, n)| !n.is_empty()).collect();
+    if left.is_empty() {
+        return body;
     }
-    out
+    let all: Vec<i64> = left.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    let lines = left.iter().map(|(item, n)| {
+        let who = app.mail.iter().find(|m| m.address == item.sender).map_or(item.sender.as_str(), |m| m.name.as_str());
+        let go = n.clone();
+        line(app, t, format!("could-go-{}", item.sender), &item.sender, who, &crate::app::plural(n.len(), "message"), words(t, item.text.clone(), 13.0, 400.0))
+            .items_center()
+            .child(button(t, &format!("clear-{}", item.sender), "Archive", false).on_press(move |s: &mut App, tx: &mut Tx| s.archive(&go, tx)))
+    });
+    let lines = lines.collect();
+    body.child(title(t, &icons::ARCHIVE, "Could go").child(
+        button(t, "clear-suggested", &format!("Archive All {}", all.len()), false).on_press(move |s: &mut App, tx: &mut Tx| s.archive(&all, tx)),
+    ))
+    .child(group(t, hair, lines))
 }
 
 /// The times to snooze until.
@@ -744,6 +783,7 @@ pub fn settings(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(button(t, &format!("sign-{}", a.email), if sign.is_empty() { "Add" } else { "Change" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
                     s.signing = Some((email.clone(), TextEdit::new(sign.clone())));
                     tx.focus("signature", false);
+                    tx.scroll_into_view_in("page", "save-signature");
                 })));
         }
         body = body.child(one);
@@ -811,28 +851,6 @@ pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 }
 
 /// A line that leads to a message.
-fn leads_to(t: &Theme, key: String, id: i64, title: String, about: String) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .label(format!("{title}, {about}"))
-        .focusable(true)
-        .w_full()
-        .px(14.0)
-        .py(10.0)
-        .gap(12.0)
-        .items_center()
-        .radius(8.0)
-        .fill(t.field)
-        .hover(t.hover)
-        .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))
-        .child(
-            col().grow(1.0).min_w(0.0).gap(2.0)
-                .child(text(title).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
-                .child(text(about).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()),
-        )
-}
-
 pub fn ask(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let a = &app.asking;
     let bar = row().child(heading(t, "Ask Your Mail"));
@@ -864,8 +882,13 @@ pub fn ask(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         if !from.is_empty() {
             body = body.child(text("From").font(font(13.0, 700.0)).color(t.text).mt(10.0));
         }
-        for m in from {
-            body = body.child(leads_to(t, format!("source-{}", m.id), m.id, m.subject.clone(), format!("{} · {}", m.name, crate::ui::when(m.received))));
+        let lines = from.iter().map(|m| {
+            let about = text(m.subject.clone()).font(font(13.0, 400.0)).color(t.text).truncate().w_full();
+            opens(t, line(app, t, format!("source-{}", m.id), &m.address, &m.name, &crate::ui::when(m.received), about), m.id, m.subject.clone())
+        });
+        let lines: Vec<El> = lines.collect();
+        if !lines.is_empty() {
+            body = body.child(group(t, hair, lines));
         }
     }
     body = body.child(soft(t, "This looks through the newest 700 messages Letters keeps on this Mac. It sends their subjects, and the few that look right, to Claude through your Claude Code, and counts toward your Claude usage.").mt(18.0));
@@ -875,34 +898,45 @@ pub fn ask(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 pub fn money(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let bar = row().child(heading(t, "Bills and Deliveries"));
     let mut body = col().gap(8.0);
-    let head = |s: &str| text(s.to_string()).font(font(13.0, 700.0)).color(t.text);
-    body = body.child(head("Bills"));
+    body = body.child(title(t, &icons::MONEY, "Bills").mt(0.0));
+    let of = |id: i64| app.store.get(id).ok().flatten().map(|m| m.address).unwrap_or_default();
     if app.bills.is_empty() {
         body = body.child(soft(t, "None found in the last 45 days."));
     }
     let today = now();
-    for b in &app.bills {
-        let due = b.due.map(|d| {
+    let bills: Vec<El> = app.bills.iter().map(|b| {
+        let late = b.due.is_some_and(|d| d + 86_400 < today);
+        let due = b.due.map_or("No date found".to_string(), |d| {
             let day = rune::LocalTime::at_offset(d * 1000, 0);
             let said = format!("{} {}", crate::ui::month(day.month), day.day);
-            if d + 86_400 < today { format!("Was due {said}") } else { format!("Due {said}") }
+            if late { format!("Was due {said}") } else { format!("Due {said}") }
         });
-        let about: Vec<String> = b.amount.clone().into_iter().chain(due).collect();
-        body = body.child(leads_to(t, format!("bill-{}", b.id), b.id, b.name.clone(), about.join(" · ")));
+        let about = text(due.clone()).font(font(13.0, if late { 600.0 } else { 400.0 })).color(if late { t.danger } else { t.soft });
+        let sum = b.amount.clone().unwrap_or_default();
+        let l = line(app, t, format!("bill-{}", b.id), &of(b.id), &b.name, "", about).items_center()
+            .child(text(sum.clone()).font(font(16.0, 700.0)).color(t.text));
+        opens(t, l, b.id, format!("{}, {sum}, {due}", b.name))
+    }).collect();
+    if !bills.is_empty() {
+        body = body.child(group(t, hair, bills));
     }
-    body = body.child(head("Deliveries").mt(18.0));
+    body = body.child(title(t, &icons::BOX, "Deliveries"));
     if app.boxes.is_empty() {
         body = body.child(soft(t, "None found in the last 45 days."));
     }
-    for d in &app.boxes {
-        let mut line = leads_to(t, format!("box-{}", d.id), d.id, d.name.clone(), format!("{} · {}", d.state, d.subject));
+    let boxes: Vec<El> = app.boxes.iter().map(|d| {
+        let about = text(d.subject.clone()).font(font(13.0, 400.0)).color(t.soft).truncate().w_full();
+        let mut l = line(app, t, format!("box-{}", d.id), &of(d.id), &d.name, d.state, about).items_center();
         if let Some((number, url)) = &d.tracking {
             let url = url.clone();
-            line = line.child(button(t, &format!("track-{}", d.id), "Track", false).help(number.clone()).on_press(move |_: &mut App, tx: &mut Tx| {
+            l = l.child(button(t, &format!("track-{}", d.id), "Track", false).help(number.clone()).on_press(move |_: &mut App, tx: &mut Tx| {
                 tx.open_url(&url).ok();
             }));
         }
-        body = body.child(line);
+        opens(t, l, d.id, format!("{}, {}, {}", d.name, d.state, d.subject))
+    }).collect();
+    if !boxes.is_empty() {
+        body = body.child(group(t, hair, boxes));
     }
     body = body.child(soft(t, "Letters works these out from what messages say, so check the message before paying anything.").mt(18.0));
     page(t, kit, hair, bar, body)

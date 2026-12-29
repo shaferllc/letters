@@ -11,7 +11,8 @@ const AGAIN: i64 = 3600;
 const AHEAD: i64 = 3;
 const LOOK: i64 = 4 * 3600;
 
-pub const KINDS: [(&str, &str, &str); 3] = [
+pub const KINDS: [(&str, &str, &str); 4] = [
+    ("codes", "Sign-in codes", "Shows the code itself. A click copies it"),
     ("people", "People", "Mail that a person wrote, and their invitations"),
     ("errors", "Errors", "Exceptions, failed jobs and sites going down. The same one is told once an hour"),
     ("bills", "Bills", "Three days before one is due"),

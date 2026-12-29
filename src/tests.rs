@@ -354,13 +354,19 @@ struct Window {
     rt: Runtime<App>,
     /// Work for the next sync.
     jobs: Vec<Job>,
+    clip: rune::clipboard::MemoryClipboard,
 }
 
 impl Window {
+    fn copied(&self) -> Option<String> {
+        self.clip.text().map(|t| t.to_string())
+    }
+
     fn open(init: fn() -> App) -> Self {
         let mut rt = crate::build(init).headless_runtime((1200.0, 780.0), Env::new(false, 2.0));
-        rt.use_clipboard(&rune::clipboard::memory());
-        let mut w = Self { rt, jobs: Vec::new() };
+        let clip = rune::clipboard::memory();
+        rt.use_clipboard(&clip);
+        let mut w = Self { rt, jobs: Vec::new(), clip };
         // Most of these are about all the mail at once.
         w.with(|s, tx| s.turn_tab(crate::tabs::Tab::All, tx));
         w.frames(3);
@@ -1749,4 +1755,62 @@ fn a_message_set_for_later_waits_survives_and_can_be_stopped() {
     w.with(|s, tx| s.unschedule(id, tx));
     assert!(w.rt.state.outbox.is_empty() && w.rt.state.scheduled.is_empty());
     assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Later then");
+}
+
+#[test]
+fn a_code_is_shown_copied_and_put_away() {
+    let mut w = Window::open(demo::inbox);
+    let add = |s: &mut App, id: i64, ago: i64| {
+        let m = crate::message::Parsed { name: "Proton".into(), address: "no-reply@p.test".into(), subject: "Verification Code".into(), body: format!("Your code is:\n\n48291{id}"), bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+        s.store.add(demo::GMAIL, &e, crate::app::now() - ago, &m, true).unwrap();
+        s.refresh();
+    };
+    w.with(|s, _| add(s, 1, 4000));
+    assert!(w.rt.find("copy-fresh").is_none(), "an old one isn't offered");
+    w.with(|s, _| add(s, 3, 20));
+    w.click("copy-fresh");
+    assert_eq!(w.copied().as_deref(), Some("482913"));
+    assert!(w.rt.find("copy-fresh").is_none(), "and it's put away once used");
+    w.with(|s, tx| s.show(1, tx));
+    w.click("copy-this-code");
+    assert_eq!(w.copied().as_deref(), Some("482911"));
+}
+
+#[test]
+fn text_is_copied_from_messages_and_from_drawn_pages() {
+    use crate::web::{Page, Web, Word};
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1001, tx));
+    assert!(right_click(&mut w, "subject").contains(&"copy-all".to_string()));
+    let id = w.rt.state.letters.last().unwrap().mail.id;
+    let word = |x: f32, t: &str| Word(x, 10.0, 60.0, 20.0, t.into(), 1, false);
+    w.with(|s, _| {
+        let blank = rune::Pixels::from_rgba(680, 100, vec![255; 680 * 100 * 4]);
+        s.webs.insert(id, Web::Drawn(Page { tiles: vec![(blank, 100.0)], links: Vec::new(), words: vec![word(10.0, "Room"), word(80.0, "4B,"), word(150.0, "noon")], cut: false }));
+        s.mark = Some(crate::web::Mark { id, from: 1, to: 0 });
+    });
+    w.frames(3);
+    w.cmd('c');
+    assert_eq!(w.copied().as_deref(), Some("Room 4B,"));
+    assert!(right_click(&mut w, "subject").contains(&"copy-text".to_string()));
+    w.keys("\u{1b}");
+}
+
+#[test]
+fn an_answer_goes_from_the_address_it_came_to() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        s.show(1001, tx);
+        s.store.set_setting(&format!("aliases {}", demo::GMAIL), "info@shop.test me@shop.test").unwrap();
+        s.letters.last_mut().unwrap().extra.to = vec!["info@shop.test".into(), "dana@a.test".into()];
+        s.reply(true, tx);
+    });
+    let d = w.rt.state.writing.as_ref().unwrap().draft.clone();
+    assert_eq!((d.from.as_str(), d.sender()), (demo::GMAIL, "info@shop.test"));
+    assert!(!d.to.contains("info@shop.test") && !d.cc.contains("info@shop.test"));
+    w.with(|s, _| s.write_from("me@shop.test"));
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().draft.sender(), "me@shop.test");
+    w.with(|s, _| s.write_from(demo::GMAIL));
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().draft.sender(), demo::GMAIL);
 }

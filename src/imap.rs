@@ -224,7 +224,7 @@ const GLANCE: Duration = Duration::from_millis(400);
 /// Connects over TLS.
 pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
     if kind == Kind::Proton {
-        return bridge(tls::BRIDGE_IMAP, account);
+        return bridge(crate::bridge::imap_port()?, account);
     }
     let tcp = tls::dial(kind.host(), 993)?;
     Imap::new(tls::secure(tcp, kind.host())?, kind, account)

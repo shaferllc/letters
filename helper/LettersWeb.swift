@@ -121,6 +121,30 @@ final class Drawer: NSObject, WKNavigationDelegate {
             .filter(r => r.width > 3 && r.height > 3).map(r => ({x: r.x, y: r.y, w: r.width, h: r.height, url: a.href})))
         """
         let links = (try? await web.evaluateJavaScript(find)) as? [[String: Any]] ?? []
+        // The words and where they are, so they can be selected on the picture.
+        let read = """
+        (() => {
+          const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+          let p = 0, last = null, space = true, n;
+          while ((n = walk.nextNode()) && out.length < 8000) {
+            if (n.nodeType === 1) { if (n.tagName === 'BR') { p++; space = true; } continue; }
+            let b = n.parentElement;
+            while (b && b !== document.body && /^(inline|contents)/.test(getComputedStyle(b).display)) b = b.parentElement;
+            if (b !== last) { p++; last = b; space = true; }
+            for (const m of n.data.matchAll(/\\S+/g)) {
+              const r = document.createRange();
+              r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+              const box = Array.from(r.getClientRects()).find(q => q.width > 1 && q.height > 4);
+              if (!box) continue;
+              out.push([box.x, box.y, box.width, box.height, m[0], p, m.index === 0 && !space]);
+              space = false;
+            }
+            if (/\\s$/.test(n.data)) space = true;
+          }
+          return out;
+        })()
+        """
+        let words = (try? await web.evaluateJavaScript(read)) as? [[Any]] ?? []
         var tiles: [[String: Any]] = []
         var y = 0.0
         while y < height {
@@ -146,7 +170,7 @@ final class Drawer: NSObject, WKNavigationDelegate {
             tiles.append(["file": name, "width": pw, "height": ph])
             y += h
         }
-        let said: [String: Any] = ["height": height, "cut": full > tallest, "tiles": tiles, "links": links]
+        let said: [String: Any] = ["height": height, "cut": full > tallest, "tiles": tiles, "links": links, "words": words]
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: said))
         exit(0)
     }

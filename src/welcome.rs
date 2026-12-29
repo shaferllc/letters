@@ -148,33 +148,44 @@ fn address(app: &App, t: &Theme) -> El {
         .children(trouble(app, t))
         .child(main_button(t, "next", if s.busy { "One moment…" } else { "Continue" }, s.busy, App::setup_next).mt(6.0));
 
+    let line = |email: &str, key: String, go: fn(&mut App, &str, &mut Tx)| {
+        let here = app.accounts.iter().any(|a| a.email == *email && a.status != Status::Denied);
+        let line = row()
+            .key(key)
+            .w_full()
+            .h(36.0)
+            .px(12.0)
+            .gap(8.0)
+            .items_center()
+            .radius(8.0)
+            .child(text(email.to_string()).font(font(13.5, 500.0)).color(if here { t.soft } else { t.text }).truncate().grow(1.0));
+        if here {
+            line.child(text("Added").font(font(12.5, 500.0)).color(t.soft))
+        } else {
+            let email = email.to_string();
+            line.role("button")
+                .label(format!("Add {email}"))
+                .focusable(true)
+                .fill(t.field)
+                .hover(t.hover)
+                .press(t.press)
+                .child(text("Add").font(font(12.5, 600.0)).color(t.accent))
+                .on_press(move |s: &mut App, tx: &mut Tx| go(s, &email, tx))
+        }
+    };
+    let taken = |a: &String| app.accounts.iter().any(|x| x.kind != Kind::Proton && x.email == *a);
+    if s.bridge.running && !s.bridge.addresses.is_empty() {
+        form = form
+            .child(label(t, "In Proton Mail Bridge").mt(14.0))
+            .child(para(t, "Bridge is running on this Mac. Add your main Proton address. If Bridge joins your addresses, mail to the others comes with it."));
+        for email in s.bridge.addresses.iter().filter(|a| !taken(a)) {
+            form = form.child(line(email, format!("bridge-{email}"), App::setup_use_bridge));
+        }
+    }
     if let Some(found) = &s.found {
         form = form.child(label(t, "In Spark").mt(14.0));
         for email in found {
-            let here = app.accounts.iter().any(|a| a.email == *email && a.status != Status::Denied);
-            let mut line = row()
-                .key(format!("found-{email}"))
-                .w_full()
-                .h(36.0)
-                .px(12.0)
-                .gap(8.0)
-                .items_center()
-                .radius(8.0)
-                .child(text(email.clone()).font(font(13.5, 500.0)).color(if here { t.soft } else { t.text }).truncate().grow(1.0));
-            line = if here {
-                line.child(text("Added").font(font(12.5, 500.0)).color(t.soft))
-            } else {
-                let email = email.clone();
-                line.role("button")
-                    .label(format!("Add {email}"))
-                    .focusable(true)
-                    .fill(t.field)
-                    .hover(t.hover)
-                    .press(t.press)
-                    .child(text("Add").font(font(12.5, 600.0)).color(t.accent))
-                    .on_press(move |s: &mut App, tx: &mut Tx| s.setup_use(&email, tx))
-            };
-            form = form.child(line);
+            form = form.child(line(email, format!("found-{email}"), App::setup_use));
         }
     }
     let mut more = row().w_full().mt(8.0).gap(20.0).justify_center();
@@ -276,15 +287,28 @@ fn password(app: &App, t: &Theme, kind: Kind) -> El {
         }
         Kind::Proton => {
             intro = "Proton keeps mail encrypted, so other apps read it through Proton Mail Bridge, a small app that runs on this Mac. It needs a paid Proton plan.";
-            steps = steps
-                .child(step(t, 1, "Install Bridge and sign in to it", vec![
+            let first = if s.bridge.running {
+                step(t, 1, "Bridge is running", vec![row().w_full().child(button(t, "open-bridge".into(), "Show Bridge").on_press(App::open_bridge))])
+            } else if s.bridge.installed {
+                step(t, 1, "Open Bridge and sign in to it", vec![row().w_full().child(button(t, "open-bridge".into(), "Open Bridge").on_press(App::open_bridge))])
+            } else {
+                step(t, 1, "Install Bridge and sign in to it", vec![
                     para(t, "Leave it running. It can open by itself when your Mac starts."),
                     open("Get Proton Mail Bridge", PROTON_BRIDGE),
-                ]))
+                ])
+            };
+            steps = steps
+                .child(first)
                 .child(step(t, 2, "Choose your account in Bridge, then Mailbox Details", vec![
                     para(t, "Copy the password there. Bridge makes it up for apps like this one."),
                 ]))
                 .child(step(t, 3, "Paste it here", vec![secret("The password from Bridge")]));
+            if let Some(who) = &s.bridge.blocked {
+                steps = steps.child(para(t, &format!(
+                    "You can read mail now, but not send it: {who} is using port {}, which Bridge sends through. In Bridge’s settings, change the SMTP port, and Letters will find it.",
+                    crate::bridge::SMTP
+                )));
+            }
         }
         Kind::Apple => {
             intro = "iCloud wants an app-specific password here, one that works only for Letters. Your Apple Account password won’t work.";

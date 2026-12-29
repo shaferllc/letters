@@ -36,6 +36,7 @@ pub struct Setup {
     /// Addresses Spark has. `None` until asked.
     pub found: Option<Vec<String>>,
     pub has_spark: bool,
+    pub bridge: crate::bridge::Found,
     /// The sign-in under way.
     pub trying: Option<Trying>,
     /// Goes up with each question asked, so a late answer to an old one is ignored.
@@ -60,6 +61,7 @@ impl Default for Setup {
             busy: false,
             found: None,
             has_spark: !cfg!(test) && SPARK.iter().any(|p| Path::new(p).exists()),
+            bridge: crate::bridge::Found::default(),
             trying: None,
             asked: 0,
         }
@@ -104,6 +106,7 @@ impl App {
         self.setup.email.clear();
         self.setup.login.clear();
         self.adding = true;
+        self.look_for_bridge();
         tx.focus("email", false);
     }
 
@@ -183,6 +186,9 @@ impl App {
 
     pub fn setup_pick(&mut self, kind: Kind, tx: &mut Tx) {
         self.setup.trouble = None;
+        if kind == Kind::Proton {
+            self.look_for_bridge();
+        }
         self.setup.step = Step::Password(kind);
         tx.focus(if self.setup.needs_login() { "login" } else { "password" }, false);
     }
@@ -216,6 +222,12 @@ impl App {
         } else {
             self.setup.found = Some(found);
         }
+    }
+
+    /// Goes on with an address that's been used with Bridge.
+    pub fn setup_use_bridge(&mut self, email: &str, tx: &mut Tx) {
+        self.setup.email = TextEdit::new(email);
+        self.setup_pick(Kind::Proton, tx);
     }
 
     pub fn setup_use(&mut self, email: &str, tx: &mut Tx) {

@@ -124,6 +124,8 @@ pub struct Letter {
     pub attachments: Vec<String>,
     pub extra: Extra,
     pub has_html: bool,
+    /// The code it gives for signing in.
+    pub code: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,6 +230,13 @@ pub struct App {
     pub faces: HashMap<String, rune::Pixels>,
     pub looked_for: HashMap<String, i64>,
     pub looking: bool,
+    /// A sign-in code that just came, and the messages whose codes were copied.
+    pub code: Option<crate::codes::Fresh>,
+    pub used_codes: HashSet<i64>,
+    /// What's selected on a drawn page.
+    pub mark: Option<crate::web::Mark>,
+    /// How wide drawn pages are on screen, for placing what's selected.
+    pub page_shown: f32,
     /// The signature being changed, and whose it is.
     pub signing: Option<(String, TextEdit)>,
     pub contacts: Vec<(String, String)>,
@@ -337,6 +346,10 @@ impl App {
             faces: HashMap::new(),
             looked_for: HashMap::new(),
             looking: false,
+            code: None,
+            used_codes: HashSet::new(),
+            mark: None,
+            page_shown: crate::web::WIDE,
             signing: None,
             contacts: Vec::new(),
             outbox: Vec::new(),
@@ -408,9 +421,10 @@ impl App {
 
     /// Whether an address is this account's.
     pub fn is_mine(&self, account: &str, address: &str) -> bool {
-        (self.accounts.iter())
+        ((self.accounts.iter())
             .filter(|a| a.email == account)
-            .any(|a| a.email.eq_ignore_ascii_case(address) || a.login.eq_ignore_ascii_case(address))
+            .any(|a| a.email.eq_ignore_ascii_case(address) || a.login.eq_ignore_ascii_case(address)))
+            || self.aliases(account).iter().any(|a| a.eq_ignore_ascii_case(address))
     }
 
     /// Starts a thread for an account.
@@ -621,7 +635,10 @@ impl App {
                 continue;
             }
             let here = self.mail.iter().find(|m| m.id == a.entry.id && !self.is_aside(m, now())).cloned();
-            if here.is_some_and(|m| self.is_news(&m, now())) {
+            let Some(m) = here else { continue };
+            if let Some(code) = crate::codes::find(&a.parsed.subject, &a.parsed.body).filter(|_| self.is_told("codes")) {
+                tell_code(&m, &code);
+            } else if self.is_news(&m, now()) {
                 notify(a);
             }
         }
@@ -646,6 +663,11 @@ impl App {
         let Some(t) = self.setup.trying.take() else { return };
         let who = t.who;
         self.store.set_account(&who.email, who.kind, &who.login).ok();
+        if who.kind == crate::provider::Kind::Proton {
+            let own = |a: &&String| **a != who.email && self.accounts.iter().all(|x| x.email != **a);
+            let others: Vec<String> = self.setup.bridge.addresses.iter().filter(own).cloned().collect();
+            self.store.set_setting(&format!("aliases {}", who.email), &others.join(" ")).ok();
+        }
         let saved = self.creds.write_account(who.kind.service(), &who.email, who.password.as_bytes());
         let account = Account {
             email: who.email.clone(),
@@ -737,6 +759,7 @@ impl App {
         self.mail = self.store.inbox().unwrap_or_default();
         self.leavable = self.store.leavable().unwrap_or_default();
         self.read_invites();
+        self.look_for_code();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
         }
@@ -913,12 +936,14 @@ impl App {
             .filter_map(|id| {
                 let mail = self.pool().iter().find(|m| m.id == id)?.clone();
                 let (body, attachments) = self.store.body(id).ok()??;
-                Some(Letter { mail, body, attachments, extra: self.store.extra(id), has_html: self.store.html(id).is_some() })
+                let code = crate::codes::find(&mail.subject, &body);
+                Some(Letter { mail, body, attachments, extra: self.store.extra(id), has_html: self.store.html(id).is_some(), code })
             })
             .collect();
         letters.reverse();
         self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
         self.over = None;
+        self.mark = None;
         self.letters = letters;
         self.draw_pages();
     }
@@ -1229,6 +1254,14 @@ impl App {
                 self.store.set_setting("logos", if on { "on" } else { "off" }).ok();
                 self.look_for_logos();
             }
+            "copy-code" => {
+                let open = self.letters.last().and_then(|l| Some((l.mail.id, l.code.clone()?)));
+                match self.code.as_ref().map(|c| (c.id, c.code.clone())).or(open) {
+                    Some((id, code)) => self.copy_code(id, &code, tx),
+                    None => self.say("No sign-in code has come lately"),
+                }
+            }
+            "snooze" => crate::ui::ask_when(self, tx),
             "photos" => self.use_photos(!self.has_photos()),
             "send-later" => crate::ui::ask_when_to_send(self, tx),
             "unanswered" => self.turn_to(Page::Unanswered, tx),
@@ -1276,6 +1309,8 @@ impl App {
             Key::Up if e.mods.shift => self.pick_step(-1, tx),
             Key::Down => self.step(1, tx),
             Key::Up => self.step(-1, tx),
+            Key::Command(c) if *c == 'c' && self.mark.is_some() => self.copy_mark(tx),
+            Key::Escape if self.mark.is_some() => self.mark = None,
             Key::Command(c) if *c == 'a' => self.pick_all(tx),
             Key::Escape if !self.picked.is_empty() => self.unpick(),
             Key::Command(c) if *c == 'z' => self.undo(tx),
@@ -1332,6 +1367,10 @@ impl App {
                 self.look_for_unanswered();
                 changed = true;
             }
+            if self.code.as_ref().is_some_and(|c| c.at + crate::codes::LASTS <= now) {
+                self.code = None;
+                changed = true;
+            }
             let had = self.outbox.len();
             self.post(now);
             changed |= had != self.outbox.len();
@@ -1347,9 +1386,9 @@ impl App {
         if changed {
             self.refresh();
         }
-        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).chain(&self.next_unanswered).min();
+        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).chain(&self.next_unanswered).copied().chain(self.code.as_ref().map(|c| c.at + crate::codes::LASTS)).min();
         // Looked at every ten minutes at least, for the brief.
-        tx.wake_at_unix(next.map_or(now + 600, |t| (*t).min(now + 600)) * 1000);
+        tx.wake_at_unix(next.map_or(now + 600, |t| t.min(now + 600)) * 1000);
         changed
     }
 
@@ -1382,6 +1421,18 @@ impl Account {
 fn notify(a: &Arrived) {
     let what = if a.parsed.subject.is_empty() { "No subject" } else { &a.parsed.subject };
     post_notice(&format!("mail {}", a.entry.id), &a.parsed.name, what, a.entry.thread);
+}
+
+/// Shows a sign-in code, which a click copies.
+fn tell_code(m: &Mail, code: &str) {
+    if !cfg!(test) {
+        rune_notify::post(
+            &rune_notify::Notification::new(format!("code {}", m.id), format!("{} · {}", crate::codes::spaced(code), m.name))
+                .body("Click to copy this code")
+                .info("copy", code.to_string())
+                .info("message", m.id.to_string()),
+        );
+    }
 }
 
 /// Shows a notification that opens a conversation.

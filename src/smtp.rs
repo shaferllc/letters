@@ -42,7 +42,7 @@ pub fn send(kind: Kind, user: &str, password: &str, letter: &Letter) -> Result<(
             let mut s = Session { s: BufReader::new(s) };
             s.submit(user, password, letter)
         }
-        Kind::Proton => bridge(tls::BRIDGE_SMTP, user, password, letter),
+        Kind::Proton => bridge(crate::bridge::smtp_port().map_err(failed)?, user, password, letter),
     }
 }
 

@@ -6,8 +6,10 @@ mod agent;
 mod app;
 mod background;
 mod bar;
+mod bridge;
 mod brief;
 mod claude;
+mod codes;
 mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
@@ -77,50 +79,63 @@ fn menus() -> Vec<MenuItem<App>> {
             }
         }};
     }
+    let gap = |menu: &str| MenuItem::separator().menu(menu);
     vec![
-        item!("Mailbox", "New Message", "write", "cmd+n"),
-        item!("Mailbox", "Check for Mail", "check", "cmd+r"),
-        item!("Mailbox", "Search", "search", "cmd+f"),
-        item!("Mailbox", "Search All Your Mail", "everywhere", "cmd+shift+f"),
-        item!("Mailbox", "All Mail", "inbox", "cmd+0"),
-        item!("Mailbox", "People", "tab-people", "cmd+1"),
-        item!("Mailbox", "Invites", "tab-invites", "cmd+2"),
-        item!("Mailbox", "News", "tab-news", "cmd+3"),
-        item!("Mailbox", "Alerts", "tab-alerts", "cmd+4"),
-        item!("Mailbox", "All", "tab-all", "cmd+5"),
-        MenuItem::separator().menu("Mailbox"),
-        item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
-        item!("Mailbox", "Rules", "rules", ""),
-        item!("Mailbox", "Settings…", "settings", "cmd+,"),
-        item!("Mailbox", "Activity", "activity", ""),
-        item!("Mailbox", "New Checklist…", "new-list", ""),
-        item!("Mailbox", "Brief", "brief", "cmd+b"),
-        item!("Mailbox", "Ask Your Mail", "ask", ""),
-        item!("Mailbox", "Bills and Deliveries", "money", ""),
-        MenuItem::separator().menu("Mailbox"),
-        item!("Mailbox", "Find Anything…", "bar", "cmd+k"),
-        MenuItem::separator().menu("Mailbox"),
-        item!("Mailbox", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
-        MenuItem::separator().menu("Mailbox"),
-        item!("Mailbox", "Add Account…", "add-account", "cmd+shift+n"),
-        item!("Conversation", "Reply", "reply", "cmd+shift+r"),
-        item!("Conversation", "Reply All", "reply-all", ""),
-        item!("Conversation", "Send", "send", "cmd+enter"),
-        item!("Conversation", "Send Later…", "send-later", "cmd+shift+enter"),
-        MenuItem::separator().menu("Conversation"),
-        item!("Conversation", "Forward", "forward", "cmd+shift+j"),
-        item!("Conversation", "Attach Files…", "attach", "cmd+shift+a"),
-        MenuItem::separator().menu("Conversation"),
-        item!("Conversation", "Archive", "archive", "cmd+e"),
-        item!("Conversation", "Delete", "delete", "cmd+backspace"),
-        item!("Conversation", "Report Spam", "spam", ""),
-        item!("Conversation", "Not Spam", "not-spam", ""),
-        item!("Conversation", "Undo Archive", "undo-archive", "cmd+shift+z"),
-        item!("Conversation", "Mark as Read", "read", ""),
-        item!("Conversation", "Mark as Unread", "unread", "cmd+u"),
-        item!("Conversation", "Select All", "pick-all", ""),
-        MenuItem::separator().menu("Conversation"),
-        item!("Conversation", "Open on the Web", "web", "cmd+shift+o"),
+        // With no menu named, it goes under the app's own name, where Mac apps keep it.
+        {
+            let item = MenuItem::new("Settings…", |s: &mut App, tx: &mut Tx| s.command("settings", tx)).id("settings");
+            match "cmd+,".parse::<Shortcut>() {
+                Ok(keys) => item.key_equivalent(keys),
+                Err(_) => item,
+            }
+        },
+        item!("File", "New Message", "write", "cmd+n"),
+        item!("File", "New Checklist…", "new-list", ""),
+        item!("File", "New Rule…", "new-rule", ""),
+        gap("File"),
+        item!("File", "Check for Mail", "check", "cmd+r"),
+        item!("File", "Add Account…", "add-account", "cmd+shift+n"),
+        gap("File"),
+        item!("File", "Attach Files…", "attach", "cmd+shift+a"),
+        item!("File", "Send", "send", "cmd+enter"),
+        item!("File", "Send Later…", "send-later", "cmd+shift+enter"),
+        item!("Edit", "Copy Sign-In Code", "copy-code", "cmd+shift+c"),
+        gap("Edit"),
+        item!("Edit", "Search", "search", "cmd+f"),
+        item!("Edit", "Search All Your Mail", "everywhere", "cmd+shift+f"),
+        item!("View", "People", "tab-people", "cmd+1"),
+        item!("View", "Invites", "tab-invites", "cmd+2"),
+        item!("View", "News", "tab-news", "cmd+3"),
+        item!("View", "Alerts", "tab-alerts", "cmd+4"),
+        item!("View", "All", "tab-all", "cmd+5"),
+        gap("View"),
+        item!("View", "Drafts", "drafts", "cmd+shift+d"),
+        item!("View", "Snoozed", "snoozed", ""),
+        item!("View", "Suspected Spam", "suspects", ""),
+        gap("View"),
+        item!("View", "Brief", "brief", "cmd+b"),
+        item!("View", "Ask Your Mail", "ask", ""),
+        item!("View", "Bills and Deliveries", "money", ""),
+        item!("View", "Rules", "rules", ""),
+        item!("View", "Activity", "activity", ""),
+        gap("View"),
+        item!("View", "Find Anything…", "bar", "cmd+k"),
+        item!("Message", "Reply", "reply", "cmd+shift+r"),
+        item!("Message", "Reply All", "reply-all", ""),
+        item!("Message", "Forward", "forward", "cmd+shift+j"),
+        gap("Message"),
+        item!("Message", "Archive", "archive", "cmd+e"),
+        item!("Message", "Delete", "delete", "cmd+backspace"),
+        item!("Message", "Snooze…", "snooze", ""),
+        item!("Message", "Put Back", "undo-archive", "cmd+shift+z"),
+        gap("Message"),
+        item!("Message", "Mark as Read", "read", ""),
+        item!("Message", "Mark as Unread", "unread", "cmd+u"),
+        item!("Message", "Report Spam", "spam", ""),
+        item!("Message", "Not Spam", "not-spam", ""),
+        gap("Message"),
+        item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
+        item!("Message", "Open on the Web", "web", "cmd+shift+o"),
     ]
 }
 
@@ -131,6 +146,10 @@ pub fn start() {
         mcp::listen(handle.clone());
         let clicked = handle.clone();
         rune_notify::on_click(move |c| {
+            if let Some(code) = c.get("copy").map(ToString::to_string) {
+                let id = c.get("message").and_then(|m| m.parse().ok()).unwrap_or_default();
+                return clicked.update(move |app, tx| app.copy_code(id, &code, tx));
+            }
             let thread = c.get("thread").and_then(|t| t.parse().ok());
             clicked.update(move |app, tx| {
                 if let Some(t) = thread {

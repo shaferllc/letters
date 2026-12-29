@@ -525,6 +525,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(head)
         .child(el().w_full().h(hair).fill(t.edge))
         .children(wider(app, t))
+        .children(app.code.as_ref().map(|c| fresh_code(t, c)))
         .child(body)
 }
 
@@ -601,6 +602,21 @@ pub fn ask_when_to_send(s: &mut App, tx: &mut Tx) {
             }
         });
     }
+}
+
+/// A sign-in code that came a moment ago, ready to copy.
+fn fresh_code(t: &Theme, c: &crate::codes::Fresh) -> El {
+    let (id, code) = (c.id, c.code.clone());
+    row().key("fresh-code").w_full().px(10.0).pt(8.0).child(
+        row().key("copy-fresh").role("button").label(format!("Copy the code {} from {}", c.code, c.who)).focusable(true)
+            .w_full().h(52.0).px(12.0).gap(12.0).items_center().radius(10.0).fill(t.accent)
+            .child(icon(&icons::KEY, 20.0).color(t.on_accent))
+            .child(col().grow(1.0).min_w(0.0)
+                .child(text(crate::codes::spaced(&c.code)).font(font(17.0, 700.0)).color(t.on_accent))
+                .child(text(c.who.clone()).font(font(12.0, 500.0)).color(t.on_accent).truncate().w_full()))
+            .child(text("Copy").font(font(13.0, 700.0)).color(t.on_accent))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.copy_code(id, &code, tx)),
+    )
 }
 
 /// Offers to search beyond the inbox, and says how that's going.
@@ -801,9 +817,18 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
 
 /// The same menu, opened from inside the message.
 fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
-    let Some(m) = s.letters.last().map(|l| l.mail.clone()) else { return };
+    let Some((m, whole, m_code)) = s.letters.last().map(|l| (l.mail.clone(), l.body.clone(), l.code.clone())) else { return };
     let link = s.over.as_ref().map(|(_, url)| url.clone());
     let mut menu = PopupMenu::new();
+    // What's selected, in text or on a drawn page.
+    let picked_text = tx.text_selection().map(|t| t.text.to_string()).or_else(|| s.marked().map(web::text_of)).filter(|t| !t.is_empty());
+    if picked_text.is_some() {
+        menu = menu.item(PopupItem::new("copy-text", "Copy"));
+    }
+    if m_code.is_some() {
+        menu = menu.item(PopupItem::new("copy-code", "Copy Sign-In Code"));
+    }
+    menu = menu.item(PopupItem::new("copy-all", "Copy Whole Message")).separator();
     if link.is_some() {
         menu = menu.item(PopupItem::new("open-link", "Open Link")).item(PopupItem::new("copy-link", "Copy Link")).separator();
     }
@@ -813,6 +838,20 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
             tx.open_url(url).ok();
         }
         (Some("copy-link"), Some(url)) => tx.copy(url),
+        (Some("copy-text"), _) => {
+            if let Some(words) = &picked_text {
+                tx.copy(words);
+            }
+        }
+        (Some("copy-all"), _) => {
+            tx.copy(&whole);
+            s.say("Copied the whole message");
+        }
+        (Some("copy-code"), _) => {
+            if let Some(code) = &m_code {
+                s.copy_code(m.id, code, tx);
+            }
+        }
         _ => pick_for_row(s, &[m.thread], &m.account, &m.address, picked, tx),
     });
 }
@@ -976,6 +1015,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .px(32.0)
         .pt(24.0)
         .pb(60.0)
+        .selection_group(true)
         .on_secondary_press(menu_inside)
         .child(
             text(subject.to_string())
@@ -1129,6 +1169,17 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                 })
         })));
     }
+    if let Some(code) = l.code.clone().filter(|_| !app.suspects.contains_key(&m.id)) {
+        let id = m.id;
+        out = out.child(
+            row().key(format!("code-{id:x}")).w_full().mt(14.0).px(16.0).py(12.0).gap(14.0).items_center().radius(12.0).fill(t.accent.alpha(if t.dark { 0.16 } else { 0.08 }))
+                .child(icon(&icons::KEY, 22.0).color(t.accent))
+                .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                    .child(text(crate::codes::spaced(&code)).font(font(22.0, 700.0)).color(t.text))
+                    .child(text("Sign-in code").font(font(12.5, 400.0)).color(t.soft)))
+                .child(pages::button(t, "copy-this-code", "Copy", true).on_press(move |s: &mut App, tx: &mut Tx| s.copy_code(id, &code, tx))),
+        );
+    }
     if let Some(why) = app.suspects.get(&m.id) {
         out = out.child(
             col().key(format!("suspect-{:x}", m.id)).w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.danger.alpha(0.1))
@@ -1198,6 +1249,8 @@ fn small_link(t: &Theme, key: String, name: &str) -> El {
 fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
     let mut page = col().key(format!("page-{id:x}")).w_full().max_w(web::WIDE).mt(12.0).radius(8.0);
     let mut top = 0.0;
+    let marked = app.mark.as_ref().filter(|m| m.id == id).and_then(|_| app.marked()).map(web::boxes).unwrap_or_default();
+    let k = app.page_shown / web::WIDE;
     for (i, (pixels, height)) in p.tiles.iter().enumerate() {
         let from = top;
         top += height;
@@ -1206,8 +1259,11 @@ fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
             el().key(format!("tile-{id:x}-{i}"))
                 .w_full()
                 .pixels(pixels)
-                .cursor(if on_link { rune::Cursor::Pointer } else { rune::Cursor::Default })
+                .cursor(if on_link { rune::Cursor::Pointer } else { rune::Cursor::Text })
                 .on_pointer_move_local(move |s: &mut App, e, _| {
+                    if (s.page_shown - e.w).abs() > 0.5 {
+                        s.page_shown = e.w;
+                    }
                     // The page may be shown narrower than it was drawn.
                     let k = web::WIDE / e.w.max(1.0);
                     let (x, y) = (e.x * k, e.y * k + from);
@@ -1218,11 +1274,11 @@ fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
                         s.over = over;
                     }
                 })
-                .on_press(move |s: &mut App, tx: &mut Tx| {
-                    if let Some((_, url)) = s.over.clone().filter(|(o, _)| *o == id) {
-                        tx.open_url(&url).ok();
-                    }
-                }),
+                .on_drag(move |s: &mut App, d: &mut rune::Drag, tx: &mut Tx| s.mark_page(id, d, from, tx))
+                .children(marked.iter().filter(|b| b[1] < top && b[1] + b[3] > from).map(|b| {
+                    // Placed by share of the width, since the page may be shown narrower than drawn.
+                    el().fill(rune::Color::srgba(0x2459C94D)).radius(2.0).pin(Some(b[0] * k), Some((b[1] - from) * k), None, None).size(b[2] * k, b[3] * k)
+                })),
         );
     }
     let mut out = col().w_full().child(page);

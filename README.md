@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.12.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.13.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -20,6 +20,8 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Clear** a whole tab, or everything from one sender, from the ⋯ beside the tabs.
 - **Signatures** and **Send Later**.
 - **Proton Mail** through Proton's Bridge app, which needs a paid plan.
+- **Sign-in codes** are shown above the list and in the notification, ready to copy.
+- **Copy** from any message, drawn ones too: drag across the words, double-click one, or right-click.
 - **⌘K** finds any command, person or list.
 - **Ask Your Mail:** Claude answers a question from the mail kept here, with the messages it came from.
 - **Write With Claude:** a draft in your style from what you've typed, for you to change and send.
@@ -140,6 +142,8 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/invites.rs` | Which invitations are still to come |
 | `src/notices.rs` | What gets a notification |
 | `src/faces.rs` | Pictures of senders |
+| `src/bridge.rs` | Finding Proton's Bridge app |
+| `src/codes.rs` | Sign-in codes |
 | `src/bar.rs` | The bar that finds anything |
 | `src/ui.rs`, `src/pages.rs`, `src/theme.rs` | The window |
 | `src/agent.rs`, `src/mcp.rs` | What agents can do, and how they connect |
