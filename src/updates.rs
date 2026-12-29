@@ -72,7 +72,7 @@ pub fn changes(log: &str) -> Vec<Changes> {
             c.items.push(match l.strip_prefix("**").and_then(|l| l.split_once("**")) {
                 Some((name, rest)) => {
                     let name = name.trim_end_matches([':', ',']).to_string();
-                    let mut rest = rest.trim().to_string();
+                    let mut rest = rest.trim().replace("**", "");
                     if let Some(c) = rest.get(..1) {
                         rest.replace_range(..1, &c.to_uppercase());
                     }

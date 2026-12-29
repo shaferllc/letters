@@ -13,9 +13,9 @@ use crate::theme::{Theme, font, icons};
 use crate::ui::{BAR_H, SIDE_W, account_menu, box_menu, command, icon_button, list_icon, pick_for_account, pick_for_box, side_row, status};
 
 /// One for each account, told apart in light and dark.
-const COLORS: [u32; 8] = [0x3B82F6, 0xF97316, 0x10B981, 0xA855F7, 0xEC4899, 0xEAB308, 0x14B8A6, 0xEF4444];
+const COLORS: [u32; 12] = [0x3B82F6, 0xF97316, 0x10B981, 0xA855F7, 0xEC4899, 0xEAB308, 0x14B8A6, 0xEF4444, 0x6366F1, 0x84CC16, 0x92400E, 0x64748B];
 
-const NAMES: [&str; 8] = ["Blue", "Orange", "Green", "Purple", "Pink", "Yellow", "Teal", "Red"];
+const NAMES: [&str; 12] = ["Blue", "Orange", "Green", "Purple", "Pink", "Yellow", "Teal", "Red", "Indigo", "Lime", "Brown", "Gray"];
 
 impl App {
     /// The color an account's mail is marked with: the one picked for it, or the next in line.
