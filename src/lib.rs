@@ -61,6 +61,7 @@ mod pages;
 mod pass;
 mod pick;
 mod piles;
+mod plan;
 mod prefs;
 mod promise;
 mod provider;
@@ -230,6 +231,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Files", "files", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
+        item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),
         item!("Go", "Make Room", "room", ""),
         gap("Go"),

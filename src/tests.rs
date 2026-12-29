@@ -4506,3 +4506,36 @@ fn people_have_notes_groups_days_and_a_way_through_the_night() {
     w.click("person-important");
     assert!(!w.rt.state.folk("priya@northfork.test").important && !w.rt.state.folk("priya@northfork.test").note.is_empty());
 }
+
+#[test]
+fn projects_hold_conversations_at_their_steps() {
+    let mut w = Window::open(demo::projects);
+    w.with(|s, tx| {
+        s.open_projects(tx);
+        assert_eq!((s.plans.shown.talks.len(), s.plans.shown.files.len()), (3, 3));
+        let tile = s.plans.shown.talks.iter().find(|t| t.newest.subject.contains("Tile")).unwrap().clone();
+        assert!(tile.yours && tile.step == 0);
+        s.step_to(tile.newest.thread, Some(3));
+        s.step_to(tile.newest.thread, Some(99));
+        assert_eq!(s.plans.shown.talks.iter().find(|t| t.newest.id == tile.newest.id).unwrap().step, 3);
+        s.step_to(tile.newest.thread, None);
+        assert_eq!(s.plans.shown.talks.len(), 2);
+        // A new one, kept, with a conversation that can only be in it once.
+        s.plans.naming = rune::TextEdit::new("Job hunt");
+        s.new_project("jobs");
+        s.plans.naming = rune::TextEdit::new("job hunt");
+        s.new_project("work");
+        assert_eq!(s.plans.all.len(), 3);
+        s.picked_project("to-project 2", &[tile.newest.thread], tx);
+        s.picked_project("to-project 2", &[tile.newest.thread], tx);
+        s.read_projects();
+        assert_eq!((s.plans.all[2].talks.len(), s.plans.all[2].steps.len()), (1, 5));
+        s.drop_project();
+        assert_eq!(s.plans.all.len(), 2);
+        assert!(s.store.get(501).unwrap().is_some(), "its mail stays");
+        s.show(5030, tx);
+    });
+    w.frames(2);
+    w.click("off-0");
+    assert_eq!(w.rt.state.person.address, "lee@medinacabinets.test");
+}

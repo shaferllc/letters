@@ -125,9 +125,9 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Who you’ve lost touch with
 - [x] A pass phrase that lets a stranger past Who Gets In
 - [x] Add to Contacts from a signature: phone, title, address
-- [ ] Projects: conversations, files, people and dates in one place
-- [ ] Follow-ups by stage for things like quotes and job talks
-- [ ] A map of who’s in a conversation and who dropped off
+- [x] Projects: conversations, files, people and dates in one place
+- [x] Follow-ups by stage for things like quotes and job talks
+- [x] A map of who’s in a conversation and who dropped off
 
 ## 0.32: Calendar and time
 

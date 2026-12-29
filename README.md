@@ -28,6 +28,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Before it goes,** Letters brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it.
 - **To Manifest** (B): a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
 - **Everything with one person** (I, or click a name): conversations, files, promises and events, with a private note that shows when they write.
+- **Projects:** conversations, files, people and dates in one place, with each conversation at its own step, for quotes, job talks and other work. A conversation shows who joined and who was left off.
 - **People:** groups with a view and a sound of their own, birthdays found in mail, who gets through quiet hours, and who’s been quiet. A pass phrase lets a stranger past Who Gets In.
 - **Subscriptions** are read from receipts: what renews, about when, what it costs a year and what went up.
 - **Categorize** (L, or the category under a sender's name): everything from a sender, or only one message. Your own categories are listed on the left and show archived mail too.

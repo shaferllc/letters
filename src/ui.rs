@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans)
     }
 }
 
@@ -115,6 +115,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Week => crate::week::page(app, &t, &kit, hair),
             Page::Room => crate::room::page(app, &t, &kit, hair),
             Page::Folk => crate::folk::page(app, &t, &kit, hair),
+            Page::Plans => crate::plan::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -1053,6 +1054,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
+        .submenu("Add to Project", app.project_menu())
 }
 
 /// What can be done with a conversation in the list, or the one that's open.
@@ -1115,6 +1117,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         keep = keep.submenu("Category", crate::sorts::whole_menu(app, m));
     }
     keep = keep.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
+    keep = keep.submenu("Add to Project", app.project_menu());
     keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
     keep = keep.separator().item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
     if here || app.is_muted(thread) {
@@ -1259,6 +1262,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
             let name = s.name_of(address).unwrap_or_default();
             s.write_to(&name, address, tx);
         }
+        p if p.starts_with("to-project ") => s.picked_project(p, threads, tx),
         l if l.starts_with("to-list ") => {
             if let Ok(n) = l[8..].parse() {
                 s.add_to_list(n, threads);
@@ -1491,6 +1495,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .w_full()
         })
         .children(crate::reading::timeline(app, t, shown))
+        .children(crate::plan::circle(app, t, shown))
         .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(thread(app, t, shown, hair, web));

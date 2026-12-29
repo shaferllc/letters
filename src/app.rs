@@ -109,6 +109,8 @@ pub enum Page {
     Room,
     /// Groups, birthdays and who's been quiet.
     Folk,
+    /// Projects, and how far along each conversation is.
+    Plans,
     /// One message at a time.
     Sweep,
 }
@@ -341,6 +343,7 @@ pub struct App {
     pub jot: crate::jot::Jot,
     pub desks: crate::desk::Desks,
     pub people: crate::folk::People,
+    pub plans: crate::plan::Plans,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
     /// How far down the list has been pulled past its top, and how far it's scrolled.
@@ -606,6 +609,7 @@ impl App {
             jot: crate::jot::Jot::default(),
             desks: crate::desk::Desks::default(),
             people: crate::folk::People::default(),
+            plans: crate::plan::Plans::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
             pull: 0.0,
@@ -739,6 +743,7 @@ impl App {
         self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.read_quiet();
         self.read_people();
+        self.read_projects();
         self.read_sorts();
         self.read_promises();
     }
@@ -2008,6 +2013,7 @@ impl App {
             "week" => self.open_week(tx),
             "room" => self.open_room(tx),
             "folk" => self.open_folk(tx),
+            "projects" => self.open_projects(tx),
             "sweep" | "power" => self.start_sweep(id == "sweep", tx),
             "cover" => {
                 let on = !self.prefs.cover;
@@ -2174,7 +2180,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

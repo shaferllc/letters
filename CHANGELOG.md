@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.31.1 - 2026-12-29
+
+- **Projects:** conversations, their files, people and dates in one place. Right-click a conversation and choose Keep, Add to Project. [Try It](projects)
+- **Steps:** each conversation in a project has one, with sets for work, quotes and job talks. It shows whose turn it is, and turns red when an answer is slow. [Try It](projects)
+- **Who’s in a conversation,** who joined and who was left off, under its subject. [Try It](help-Who’s in a conversation)
+
 ## 0.31.0 - 2026-12-29
 
 - **A note on anyone,** which shows above their mail whenever they write. Press their name to add one. [Try It](folk)

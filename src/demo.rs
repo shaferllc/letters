@@ -335,6 +335,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = s.mail.iter().find(|m| m.address == "priya@northfork.test").map(|m| m.thread);
         s.load();
     }),
+    ("projects", |s| {
+        *s = projects();
+        s.page = Page::Plans;
+    }),
+    ("circle", |s| {
+        *s = projects();
+        s.open = Some(5030);
+        s.load();
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -851,6 +860,33 @@ pub fn people() -> App {
         crate::folk::Circle { name: "Family".into(), who: vec!["dana@whitlock.test".into(), "@halefamily.test".into()], sound: "Glass".into(), important: true },
         crate::folk::Circle { name: "Northfork".into(), who: vec!["@northfork.test".into()], ..Default::default() },
     ];
+    app
+}
+
+/// A project with quotes at different steps, and a conversation that people joined and left.
+pub fn projects() -> App {
+    let mut app = two();
+    let day = 86_400;
+    add(&app, 501, GMAIL, "Rosa Medina", "rosa@medinacabinets.test", "Cabinet quote", "The quote is attached. It holds for 30 days.", now() - 2 * day, false);
+    add(&app, 502, GMAIL, "Hal Osborne", "hal@osbornetile.test", "Tile for the kitchen", "Can you send the measurements?", now() - 9 * day, false);
+    add(&app, 503, GMAIL, "Tom Shafer", GMAIL, "Re: Tile for the kitchen", "Here they are: 11 by 14.", now() - 8 * day, false);
+    app.store.set_thread(503, 502);
+    let mail = |id: i64, name: &str, address: &str, to: &[&str], cc: &[&str], ago: i64| {
+        let extra = crate::message::Extra { to: to.iter().map(ToString::to_string).collect(), cc: cc.iter().map(ToString::to_string).collect(), ..Default::default() };
+        let m = Parsed { name: name.into(), address: address.into(), subject: "Kitchen plans".into(), body: "Plans attached. Tell me what you think.".into(), attachments: vec![format!("plan-{id}.pdf")], extra, ..Default::default() };
+        app.store.add(GMAIL, &Entry { uid: 0, id, key: id.to_string(), thread: 5030, link: String::new(), seen: true }, now() - ago, &m, true).unwrap();
+    };
+    mail(504, "Rosa Medina", "rosa@medinacabinets.test", &[GMAIL], &["lee@medinacabinets.test"], 6 * day);
+    mail(505, "Tom Shafer", GMAIL, &["rosa@medinacabinets.test"], &["dana@whitlock.test"], 4 * day);
+    mail(506, "Rosa Medina", "rosa@medinacabinets.test", &[GMAIL], &["dana@whitlock.test"], day);
+    app.refresh();
+    let at = |id: i64| app.store.get(id).unwrap().unwrap().thread;
+    let talks = vec![(at(501), 1), (at(503), 0), (5030, 2)];
+    app.plans.all = vec![
+        crate::plan::Project { name: "Kitchen".into(), steps: crate::plan::KINDS[1].2.iter().map(ToString::to_string).collect(), talks },
+        crate::plan::Project { name: "Spring guide".into(), steps: crate::plan::KINDS[0].2.iter().map(ToString::to_string).collect(), talks: Vec::new() },
+    ];
+    app.read_project();
     app
 }
 
