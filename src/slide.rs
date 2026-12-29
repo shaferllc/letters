@@ -37,7 +37,7 @@ impl App {
     /// Follows the fingers. False leaves the movement to the list, which scrolls.
     pub fn slide_row(&mut self, key: &str, e: WheelEvent, tx: &mut Tx) -> bool {
         // A mouse wheel has no fingers to let go.
-        if e.touch || !e.precise {
+        if e.touch || !e.precise || self.shelf == crate::app::Shelf::Junk {
             return false;
         }
         let mine = self.slide.as_ref().is_some_and(|s| s.key == key);
@@ -77,11 +77,30 @@ impl App {
         if cancelled || x.abs() < SHOWS {
             self.slide_back();
         } else if s.far() {
-            self.slide_does(if x > 0.0 { "archive" } else { "delete" }, tx);
+            if let Some(what) = self.long_swipe(x > 0.0) {
+                self.slide_does(&what, tx);
+            } else if let Some(s) = &mut self.slide {
+                s.x = BOTH.copysign(x);
+                self.slid.set([s.x, 0.0]);
+            }
         } else {
             s.x = BOTH.copysign(x);
             self.slid.set([s.x, 0.0]);
         }
+    }
+
+    /// What a long swipe does, if anything.
+    pub fn long_swipe(&self, right: bool) -> Option<String> {
+        let what = if right { &self.prefs.right } else { &self.prefs.left };
+        (what != "nothing").then(|| what.clone())
+    }
+
+    /// The two things a swipe shows on one side, the outer one first.
+    pub fn slides(&self, right: bool) -> (&str, &str) {
+        let long = if right { self.prefs.right.as_str() } else { self.prefs.left.as_str() };
+        let usual = if right { ["archive", "mark"] } else { ["delete", "snooze"] };
+        let outer = if long == "nothing" { usual[0] } else { long };
+        (outer, usual.into_iter().find(|u| *u != outer).unwrap_or("mark"))
     }
 
     /// Whether a row is standing aside.

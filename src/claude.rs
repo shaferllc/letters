@@ -86,11 +86,12 @@ impl App {
         self.asking.busy = true;
         self.asking.trouble = None;
         self.asking.answer = None;
+        let model = self.prefs.model.clone();
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
                 let shape = json!({"type": "object", "additionalProperties": false, "required": ["ids"],
                     "properties": {"ids": {"type": "array", "maxItems": READ, "items": {"type": "string"}}}});
-                let found = ask(&words, &shape);
+                let found = ask(&words, &shape, &model);
                 handle.update(move |app, _| app.asked_which(&question, found));
             });
         }
@@ -102,11 +103,12 @@ impl App {
             Err(why) => return self.asked(Err(why)),
         };
         let words = self.question(question, &ids);
+        let model = self.prefs.model.clone();
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
                 let shape = json!({"type": "object", "additionalProperties": false, "required": ["answer", "ids"], "properties": {
                     "answer": {"type": "string"}, "ids": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}});
-                let said = ask(&words, &shape).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+                let said = ask(&words, &shape, &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
                 handle.update(move |app, _| app.asked(said));
             });
         }
@@ -188,10 +190,11 @@ impl App {
             return;
         };
         let before = self.writing.as_ref().map(|w| w.body.text.to_string()).unwrap_or_default();
+        let model = self.prefs.model.clone();
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
                 let shape = json!({"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"type": "string"}}});
-                let said = ask(&words, &shape).map(|v| v["body"].as_str().unwrap_or_default().trim().to_string());
+                let said = ask(&words, &shape, &model).map(|v| v["body"].as_str().unwrap_or_default().trim().to_string());
                 handle.update(move |app, _| app.written(&before, said));
             });
         }

@@ -63,15 +63,15 @@ fn shape() -> Value {
 }
 
 /// Puts something to Claude, and returns its answer in the shape asked for.
-pub fn ask(words: &str, shape: &Value) -> Result<Value, String> {
-    run(words, shape).and_then(|said| answer(&said))
+pub fn ask(words: &str, shape: &Value, model: &str) -> Result<Value, String> {
+    run(words, shape, model).and_then(|said| answer(&said))
 }
 
-fn run(words: &str, shape: &Value) -> Result<String, String> {
+fn run(words: &str, shape: &Value, model: &str) -> Result<String, String> {
     let tool = tool().ok_or("Claude Code isn’t installed on this Mac.")?;
     let mut child = Command::new(tool)
         .args(["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"])
-        .args(["--model", "sonnet", "--output-format", "json", "--json-schema", &shape.to_string()])
+        .args(["--model", model, "--output-format", "json", "--json-schema", &shape.to_string()])
         // Away from any project, so nothing in one is picked up.
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
@@ -146,9 +146,10 @@ impl App {
         self.briefing = true;
         self.brief_trouble = None;
         let mail = self.brief_mail(now());
+        let model = self.prefs.model.clone();
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
-                let done = ask(&format!("{ASK}\n\n{mail}"), &shape()).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+                let done = ask(&format!("{ASK}\n\n{mail}"), &shape(), &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
                 handle.update(move |app, _| app.briefed(done));
             });
         }
@@ -183,7 +184,7 @@ impl App {
             (t.year, t.month, t.day)
         };
         let made = self.brief.as_ref().is_some_and(|b| day(b.at) == day(now));
-        if hour.hour >= 6 && !made && !self.briefing && self.brief_trouble.is_none() && self.daily_brief() {
+        if i64::from(hour.hour) >= self.prefs.hour && !made && !self.briefing && self.brief_trouble.is_none() && self.daily_brief() {
             self.make_brief();
         }
     }

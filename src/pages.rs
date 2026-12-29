@@ -475,7 +475,7 @@ pub fn brief(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(el().h(18.0))
         .child(soft(t, "This sends the last four days of mail in your inbox to Claude, through the Claude Code on this Mac, and counts toward your Claude usage. Claude gets no tools, so it can only write this page."))
         .child(row().mt(4.0).child(
-            button(t, "daily-brief", if daily { "Stop Making One Each Morning" } else { "Make One Each Morning at 6" }, false).on_press(
+            button(t, "daily-brief", if daily { "Stop Making One Each Morning" } else { "Make One Each Morning" }, false).on_press(
                 move |s: &mut App| {
                     s.store.set_setting("daily brief", if daily { "off" } else { "on" }).ok();
                 },
@@ -718,84 +718,6 @@ pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     page(t, kit, hair, bar, body)
 }
 
-// Settings
-
-pub fn settings(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let bar = row().child(heading(t, "Settings"));
-    let title = |name: &str| text(name.to_string()).font(font(13.0, 700.0)).color(t.text);
-    let switch = |key: String, name: &str, about: &str, on: bool| {
-        (
-            row().w_full().px(14.0).py(10.0).gap(12.0).radius(8.0).items_center().fill(t.field)
-                .child(col().grow(1.0).min_w(0.0).gap(2.0)
-                    .child(text(name.to_string()).font(font(13.0, 600.0)).color(t.text))
-                    .child(words(t, about.to_string(), 13.0, 400.0))),
-            chip(t, key, if on { "On" } else { "Off" }, on),
-        )
-    };
-    let mut body = col().gap(8.0).child(title("Notifications"));
-    for (kind, name, about) in crate::notices::KINDS {
-        let on = app.is_told(kind);
-        let (line, set) = switch(format!("notify-{kind}"), name, about, on);
-        body = body.child(line.child(set.on_press(move |s: &mut App| s.set_told(kind, !on))));
-    }
-    body = body.child(text("Senders you picked").font(font(13.0, 700.0)).color(t.text).mt(22.0));
-    if app.watched.is_empty() {
-        body = body.child(soft(t, "None. Right-click a message and choose From, then Notify Me."));
-    }
-    for a in &app.watched {
-        let who = a.clone();
-        body = body.child(
-            row().w_full().px(14.0).py(8.0).gap(12.0).radius(8.0).items_center().fill(t.field)
-                .child(text(a.clone()).font(font(13.0, 500.0)).color(t.text).truncate().grow(1.0))
-                .child(small_close(t, &format!("unwatch-{a}"), "Stop notifying me").on_press(move |s: &mut App| s.watch(&who, false))),
-        );
-    }
-    body = body.child(title("Pictures of senders").mt(22.0));
-    let (line, set) = switch("logos".into(), "Company logos", "Fetched once from each company’s own website when its mail first comes, then kept here. Opening mail fetches nothing", app.has_logos());
-    body = body.child(line.child(set.on_press(go("logos"))));
-    let (line, set) = switch("photos".into(), "Photos from Contacts", "macOS asks you first. They stay on this Mac", app.has_photos());
-    body = body.child(line.child(set.on_press(go("photos"))));
-    body = body.child(title("Signatures").mt(22.0));
-    for a in &app.accounts {
-        let (email, sign) = (a.email.clone(), app.signature(&a.email));
-        let mut one = col().w_full().px(14.0).py(10.0).gap(8.0).radius(8.0).fill(t.field);
-        if let Some((_, edit)) = app.signing.as_ref().filter(|(who, _)| *who == a.email) {
-            one = one.child(text(a.email.clone()).font(font(13.0, 600.0)).color(t.text)).child(
-                text_input(edit, leaded(13.5, 400.0, 20.0)).key("signature").label("Signature").placeholder("Your name, a title, a phone number", t.faint)
-                    .w_full().min_h(80.0).color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
-                    .on_edit(|s: &mut App| &mut s.signing.as_mut().expect("a signature is open").1)
-                    .on_submit(|s: &mut App, _: &mut Tx| {
-                        if let Some((_, e)) = &mut s.signing {
-                            e.insert("\n");
-                        }
-                    }),
-            ).child(row().child(button(t, "save-signature", "Save", true).on_press(|s: &mut App, tx: &mut Tx| {
-                if let Some((who, e)) = s.signing.take() {
-                    s.store.set_setting(&format!("signature {who}"), e.text.trim()).ok();
-                    tx.blur();
-                }
-            })));
-        } else {
-            one = one.child(row().w_full().gap(12.0).items_center()
-                .child(col().grow(1.0).min_w(0.0).gap(2.0)
-                    .child(text(a.email.clone()).font(font(13.0, 600.0)).color(t.text).truncate().w_full())
-                    .child(words(t, if sign.is_empty() { "None".into() } else { sign.clone() }, 13.0, 400.0)))
-                .child(button(t, &format!("sign-{}", a.email), if sign.is_empty() { "Add" } else { "Change" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
-                    s.signing = Some((email.clone(), TextEdit::new(sign.clone())));
-                    tx.focus("signature", false);
-                    tx.scroll_into_view_in("page", "save-signature");
-                })));
-        }
-        body = body.child(one);
-    }
-    let on = app.background;
-    body = body
-        .child(text("While Letters is closed").font(font(13.0, 700.0)).color(t.text).mt(22.0))
-        .child(soft(t, if on { "A short run every 5 minutes keeps these going." } else { "These only come while Letters is open. It can also look in for a moment every 5 minutes while it’s closed." }))
-        .child(row().mt(4.0).child(button(t, "background", if on { "Turn Off" } else { "Turn On" }, false).on_press(go("background"))));
-    page(t, kit, hair, bar, body)
-}
-
 // Activity
 
 pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
@@ -803,7 +725,7 @@ pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let bar = row().child(heading(t, "Activity"));
     let mut body = col().gap(8.0);
     if app.activity.is_empty() {
-        body = body.child(soft(t, "Everything that gets archived, deleted or marked as spam is listed here, whoever did it, so any of it can be undone."));
+        body = body.child(soft(t, "Everything that gets archived, deleted or marked as junk is listed here, whoever did it, so any of it can be undone."));
     }
     for l in &app.activity {
         let n = l.n;
@@ -823,7 +745,7 @@ pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         };
         let did = match l.change {
             Change::Trash => "deleted",
-            Change::Junk => "marked as spam",
+            Change::Junk => "marked as junk",
             _ => "archived",
         };
         let mut line = row()

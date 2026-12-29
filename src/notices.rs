@@ -92,7 +92,8 @@ impl App {
     pub fn tell_bills(&mut self) {
         let now = now();
         let last = self.store.setting("bills looked").and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);
-        if now - last < LOOK || !(8..21).contains(&rune::LocalTime::at(now * 1000).hour) {
+        let hour = rune::LocalTime::at(now * 1000).hour;
+        if now - last < LOOK || self.prefs.hushed(hour) || !(8..21).contains(&rune::LocalTime::at(now * 1000).hour) {
             return;
         }
         self.store.set_setting("bills looked", &now.to_string()).ok();

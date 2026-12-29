@@ -123,6 +123,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS draft (id INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER, changed INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS list (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS item (list INTEGER NOT NULL, id INTEGER NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (list, id));
+    CREATE TABLE IF NOT EXISTS junk (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS gone (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS html (id INTEGER PRIMARY KEY, html TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS log (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT NOT NULL, change INTEGER NOT NULL, ids TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0);
@@ -257,6 +258,23 @@ impl Store {
     pub fn inbox(&self) -> Result<Vec<Mail>> {
         let sql = format!("SELECT {COLUMNS} FROM mail WHERE inbox ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map([], mail)?.collect()
+    }
+
+    /// What's in the junk folders, newest first.
+    pub fn junk(&self) -> Result<Vec<Mail>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id IN (SELECT id FROM junk) AND NOT inbox ORDER BY received DESC, id DESC");
+        self.db.prepare(&sql)?.query_map([], mail)?.collect()
+    }
+
+    pub fn set_junk(&self, id: i64, junk: bool) -> Result<()> {
+        let sql = if junk { "INSERT OR IGNORE INTO junk VALUES (?)" } else { "DELETE FROM junk WHERE id = ?" };
+        self.db.prepare_cached(sql)?.execute([id])?;
+        Ok(())
+    }
+
+    /// The messages an account's junk folder was last known to hold.
+    pub fn junk_of(&self, account: &str) -> Result<Vec<i64>> {
+        self.db.prepare("SELECT id FROM junk WHERE id IN (SELECT id FROM mail WHERE account = ?)")?.query_map([account], |r| r.get(0))?.collect()
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Mail>> {
@@ -753,6 +771,7 @@ impl Store {
                 "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM junk WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM mail WHERE account = ?",
                 "DELETE FROM rule WHERE json_extract(what, '$.account') = ?",
                 "DELETE FROM draft WHERE json_extract(what, '$.from') = ?",

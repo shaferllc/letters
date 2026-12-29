@@ -260,7 +260,7 @@ impl App {
     /// Whether a message is shown as designed. Mail from people reads better as text, unless
     /// someone asks for the page.
     pub fn as_designed(&self, id: i64, bulk: bool) -> bool {
-        can_draw() && self.designed.get(&id).copied().unwrap_or(bulk)
+        can_draw() && self.designed.get(&id).copied().unwrap_or((bulk || self.prefs.designed) && !self.in_junk(id))
     }
 
     /// Draws the pages of the open conversation that should be shown and haven't been.

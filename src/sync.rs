@@ -23,6 +23,8 @@ const EVERY: Duration = Duration::from_secs(60);
 const WAIT: Duration = Duration::from_secs(9 * 60);
 /// The most messages one search brings back from a folder.
 const FINDS: usize = 40;
+/// The most messages to list from the junk folder.
+const JUNK: usize = 150;
 /// The most of one message to fetch. Text comes before attachments, so it's nearly always whole.
 const MOST: usize = 400_000;
 /// How many messages to fetch at a time, so the list fills in as they come.
@@ -40,6 +42,8 @@ pub enum Job {
     Whole(i64, String),
     /// Get some of what this person has sent lately.
     Samples,
+    /// Look in the junk folder.
+    Junk,
 }
 
 /// What has piled up to do.
@@ -50,6 +54,7 @@ struct Todo {
     keep: Vec<Vec<u8>>,
     whole: Vec<(i64, String)>,
     samples: bool,
+    junk: bool,
 }
 
 impl Todo {
@@ -62,6 +67,7 @@ impl Todo {
             Job::Keep(raw) => self.keep.push(raw),
             Job::Whole(id, key) => self.whole.push((id, key)),
             Job::Samples => self.samples = true,
+            Job::Junk => self.junk = true,
         }
     }
 }
@@ -86,6 +92,10 @@ pub enum News {
     /// A message with what's attached, or nothing if the server no longer has it.
     Whole(i64, Option<Vec<u8>>),
     Samples(Vec<Parsed>),
+    /// Messages in junk that weren't kept here yet.
+    Junked(Vec<Arrived>),
+    /// What the junk folder holds now.
+    Junk(Vec<Entry>),
     /// Finished looking.
     Done,
     /// Will try again by itself.
@@ -231,7 +241,7 @@ fn denied(why: &str) -> bool {
     let why = why.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| why.contains(w));
     !says(&["simultaneous", "unavailable", "try again", "[limit]"])
-        && says(&["authenticationfailed", "authentication failed", "alert", "invalid", "password"])
+        && says(&["authenticationfailed", "authentication failed", "alert", "invalid", "password", "no such user"])
 }
 
 /// Waits for something to do, then takes everything that has piled up. `None` once the app is gone.
@@ -287,6 +297,18 @@ fn round<S: Read + Write>(
     if std::mem::take(&mut todo.samples) {
         let sent = imap.sent_lately(25, 60_000)?;
         tell(News::Samples(sent.iter().filter_map(|f| message::read(&f.raw)).collect()));
+        imap.select("INBOX")?;
+    }
+    if std::mem::take(&mut todo.junk) {
+        let there = imap.junk_lately(JUNK)?;
+        let mut new: Vec<Entry> = there.iter().filter(|e| !known.contains(&e.id)).cloned().collect();
+        new.sort_by_key(|e| std::cmp::Reverse(e.uid));
+        for batch in new.chunks(BATCH) {
+            let arrived = fetch(imap, account, batch)?;
+            known.extend(arrived.iter().map(|a| a.entry.id));
+            tell(News::Junked(arrived));
+        }
+        tell(News::Junk(there));
         imap.select("INBOX")?;
     }
     if let Some(words) = todo.find.take() {
@@ -366,7 +388,12 @@ fn send<S: Read + Write>(imap: &mut Imap<S>, changes: &[Edit], inbox: &[Entry]) 
         let away: Vec<&&&Edit> = going.iter().filter(|e| place > 0 && inbox.iter().all(|i| i.id != e.id)).collect();
         if !away.is_empty() {
             let archive = imap.archive()?;
-            carry(imap, &archive, &away.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(), &to)?;
+            let keys: Vec<&str> = away.iter().map(|e| e.key.as_str()).collect();
+            // What's thrown away may have been in junk instead.
+            if carry(imap, &archive, &keys, &to)? < keys.len() && change == Change::Trash {
+                let junk = imap.junk()?;
+                carry(imap, &junk, &keys, &to)?;
+            }
             imap.select("INBOX")?;
         }
     }
@@ -389,8 +416,8 @@ fn folder<S: Read + Write>(imap: &mut Imap<S>, place: u8) -> imap::Result<String
     }
 }
 
-/// Finds messages in a folder by their keys and moves them.
-fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &str) -> imap::Result<()> {
+/// Finds messages in a folder by their keys and moves them. Returns how many were there.
+fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &str) -> imap::Result<usize> {
     let there = imap.select(from)?;
     let mut found = Vec::new();
     for key in keys {
@@ -398,8 +425,9 @@ fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &st
     }
     // All Mail keeps everything, so mail comes back from there by being put in the inbox as well.
     if imap.kind == Kind::Google && to == "INBOX" && imap.archive()? == from {
-        imap.copy_to(&found, to)
+        imap.copy_to(&found, to)?;
     } else {
-        imap.shift(&found, to)
+        imap.shift(&found, to)?;
     }
+    Ok(found.len())
 }

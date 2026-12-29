@@ -1,0 +1,456 @@
+//! The Settings window.
+
+use rune::{Align, Cx, El, Icon, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
+
+use rune_kit::ScrollBar;
+
+use crate::app::{App, Status};
+use crate::sorts::Sort;
+use crate::pages::button;
+use crate::prefs::Prefs;
+use crate::theme::{Theme, font, icons, leaded};
+use crate::ui::look;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pane {
+    #[default]
+    General,
+    Accounts,
+    Reading,
+    Writing,
+    Notices,
+    Sorting,
+    Tidying,
+    Privacy,
+    Claude,
+    Keys,
+}
+
+const PANES: [(Pane, &str, &str, &Icon); 10] = [
+    (Pane::General, "general", "General", &icons::GEAR),
+    (Pane::Accounts, "accounts", "Accounts", &icons::PERSON),
+    (Pane::Reading, "reading", "Reading", &icons::LETTER),
+    (Pane::Writing, "writing", "Writing", &icons::WRITE),
+    (Pane::Notices, "notices", "Notifications", &icons::BELL),
+    (Pane::Sorting, "sorting", "Categories", &icons::TAG),
+    (Pane::Tidying, "tidying", "Junk and Tidying", &icons::BIN),
+    (Pane::Privacy, "privacy", "Privacy", &icons::SHIELD),
+    (Pane::Claude, "claude", "Claude", &icons::ASK),
+    (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
+];
+
+const KEYS: [(&str, &str); 26] = [
+    ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
+    ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
+    ("Select all", "⌘A"), ("Search", "/ or ⌘F"), ("Search all your mail", "⌘⇧F"), ("Find anything", "⌘K"), ("Copy sign-in code", "⌘⇧C"),
+    ("Send", "⌘Return"), ("Send later", "⌘⇧Return"), ("Attach files", "⌘⇧A"), ("Tabs", "⌘1 to ⌘5"), ("Brief", "⌘B"), ("Drafts", "⌘⇧D"),
+    ("Check for mail", "⌘R"), ("Archive everything listed", "⌘⇧E"), ("Open on the web", "O"), ("Settings", "⌘,"),
+];
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    cx.keyboard_focus_only();
+    let (t, kit, hair) = look(app, cx);
+    let side = col().w(190.0).h_full().fill(t.side).px(10.0).pt(12.0).children(PANES.iter().map(|(pane, key, name, glyph)| {
+        let (pane, on) = (*pane, app.pane == *pane);
+        let r = row().key(format!("pane-{key}")).role("tab").label((*name).to_string()).focusable(true).w_full().h(32.0).px(10.0).gap(9.0).items_center().radius(7.0)
+            .child(icon(glyph, 17.0).color(if on { t.accent } else { t.soft }))
+            .child(text(*name).font(font(13.0, if on { 600.0 } else { 450.0 })).color(if on { t.accent } else { t.text }))
+            .on_press(move |s: &mut App, tx: &mut Tx| {
+                s.pane = pane;
+                s.editing = None;
+                tx.scroll_to_instant("settings-body", 0.0, 0.0);
+            });
+        if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) }
+    }));
+    let name = PANES.iter().find(|(p, ..)| *p == app.pane).map_or("", |(_, _, n, _)| n);
+    let s = Set { app, t: &t, hair };
+    let body = match app.pane {
+        Pane::General => s.general(),
+        Pane::Accounts => s.accounts(),
+        Pane::Reading => s.reading(),
+        Pane::Writing => s.writing(),
+        Pane::Notices => s.notices(),
+        Pane::Sorting => s.sorting(),
+        Pane::Tidying => s.tidying(),
+        Pane::Privacy => s.privacy(),
+        Pane::Claude => s.claude(),
+        Pane::Keys => s.keys(),
+    };
+    let mut root = row().w_full().h_full().fill(t.bg).child(side).child(el().w(hair).h_full().fill(t.edge)).child(
+        col().key("settings-body").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
+            .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
+            .scroll_bar(&kit),
+    );
+    if let Some(req) = app.menu.as_ref().filter(|_| app.settings_open) {
+        let mut layer = Vec::new();
+        rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked: Option<&str>, tx: &mut Tx| {
+            s.menu = None;
+            tx.resolve_popup_menu(picked);
+        })
+        .build(&kit, &mut layer);
+        root = root.children(layer);
+    }
+    root
+}
+
+struct Set<'a> {
+    app: &'a App,
+    t: &'a Theme,
+    hair: f32,
+}
+
+type Change = fn(&mut Prefs, &str);
+
+impl Set<'_> {
+    fn head(&self, name: &str) -> El {
+        text(name.to_string()).font(font(13.0, 700.0)).color(self.t.soft).mt(14.0).pl(2.0)
+    }
+
+    fn card(&self, lines: Vec<El>) -> El {
+        let last = lines.len().saturating_sub(1);
+        let t = self.t;
+        col().w_full().clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(lines.into_iter().enumerate().map(|(i, l)| {
+            col().w_full().child(l).children((i < last).then(|| row().w_full().pl(16.0).child(el().grow(1.0).h(self.hair).fill(t.edge))))
+        }))
+    }
+
+    fn line(&self, name: &str, about: &str, end: El) -> El {
+        let t = self.t;
+        row().w_full().px(16.0).py(11.0).gap(18.0).items_center()
+            .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                .child(text(name.to_string()).font(font(13.5, 550.0)).color(t.text).wrap().w_full())
+                .children((!about.is_empty()).then(|| text(about.to_string()).font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full())))
+            .child(end)
+    }
+
+    /// A switch, for something that's on or off.
+    fn switch(&self, key: &str, name: &str, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+        let t = self.t;
+        let track = if on { t.accent } else { t.faint.alpha(0.45) };
+        row().key(key.to_string()).role("switch").label(format!("{name}, {}", if on { "on" } else { "off" })).focusable(true)
+            .size(40.0, 24.0).px(3.0).items_center().radius(12.0).fill(track)
+            .child(el().grow(if on { 1.0 } else { 0.0 }))
+            .child(el().size(18.0, 18.0).radius(9.0).fill(rune::Color::srgb(0xFFFFFF)))
+            .on_press(go)
+    }
+
+    fn flips(&self, key: &'static str, name: &str, about: &str, on: bool, change: fn(&mut Prefs, bool)) -> El {
+        self.line(name, about, self.switch(key, name, on, move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, !on), tx)))
+    }
+
+    /// A few choices side by side.
+    fn choose(&self, key: &str, name: &str, about: &str, now: &str, from: &[(&str, &str)], change: Change) -> El {
+        let t = self.t;
+        let picks = row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(from.iter().map(|(value, label)| {
+            let (on, value) = (*value == now, (*value).to_string());
+            let e = el().key(format!("{key}-{value}")).role("radio").label(format!("{name}: {label}")).focusable(true).h(26.0).px(11.0).center().radius(7.0)
+                .child(text((*label).to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, &value), tx));
+            if on { e.fill(t.accent) } else { e.hover(t.hover) }
+        }));
+        // Many choices go under the words, where there's room.
+        let long = from.iter().map(|(_, l)| l.chars().count() + 4).sum::<usize>() > 34;
+        if long {
+            col().w_full().px(16.0).py(11.0).gap(9.0)
+                .child(col().w_full().gap(2.0)
+                    .child(text(name.to_string()).font(font(13.5, 550.0)).color(t.text))
+                    .children((!about.is_empty()).then(|| text(about.to_string()).font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full())))
+                .child(row().child(picks))
+        } else {
+            self.line(name, about, picks)
+        }
+    }
+
+    fn general(&self) -> El {
+        let p = &self.app.prefs;
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
+                self.choose("theme", "Appearance", "", &p.theme, &[("system", "Match Mac"), ("light", "Light"), ("dark", "Dark")], |p, v| p.theme = v.into()),
+                self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else { "roomy" }, &[("roomy", "Roomy"), ("compact", "Compact")], |p, v| p.compact = v == "compact"),
+                self.choose("tab", "Start on", "", &p.tab, &[("tab-people", "People"), ("tab-news", "News"), ("tab-alerts", "Alerts"), ("tab-all", "All")], |p, v| p.tab = v.into()),
+            ]))
+            .child(self.head("Menu bar and Dock"))
+            .child(self.card(vec![
+                self.flips("menu-bar", "Show Letters in the menu bar", "Closing the window leaves it running there. Without this, closing the window quits", p.menu_bar, |p, on| p.menu_bar = on),
+                self.choose("counts", "Count", "Unread conversations", &p.counts, &[("people", "People"), ("all", "Everything"), ("none", "Nothing")], |p, v| p.counts = v.into()),
+                self.flips("badge", "Show the count on the Dock icon", "", p.badge, |p, on| p.badge = on),
+            ]))
+            .child(self.head("While Letters is closed"))
+            .child(self.card(vec![self.line(
+                "Look in every 5 minutes",
+                "Keeps rules, notifications and messages set for later going after you quit",
+                self.switch("background", "Look in every 5 minutes", self.app.background, |s, tx| s.command("background", tx)),
+            )]))
+    }
+
+    /// A line of text that's kept as a setting, changed in place.
+    fn kept(&self, key: String, name: &str, hint: &'static str, lines: bool) -> El {
+        let t = self.t;
+        let now = self.app.store.setting(&key).unwrap_or_default();
+        if let Some((_, edit)) = self.app.editing.as_ref().filter(|(k, _)| *k == key) {
+            let input = text_input(edit, leaded(13.5, 400.0, 20.0)).key("editing").label(name.to_string()).placeholder(hint, t.faint)
+                .w_full().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
+                .on_edit(|s: &mut App| &mut s.editing.as_mut().expect("something is being changed").1);
+            let input = if lines {
+                input.min_h(80.0).on_submit(|s: &mut App, _: &mut Tx| {
+                    if let Some((_, e)) = &mut s.editing {
+                        e.insert("\n");
+                    }
+                })
+            } else {
+                input.single_line().h(24.0).align_y(Align::Center).on_submit(save)
+            };
+            return col().w_full().px(16.0).py(11.0).gap(9.0)
+                .child(text(name.to_string()).font(font(13.5, 550.0)).color(t.text))
+                .child(col().w_full().px(10.0).py(8.0).radius(8.0).fill(t.field).child(input))
+                .child(row().gap(8.0)
+                    .child(button(t, "save-editing", "Save", true).on_press(save))
+                    .child(button(t, "cancel-editing", "Cancel", false).on_press(|s: &mut App, tx: &mut Tx| {
+                        s.editing = None;
+                        tx.blur();
+                    })));
+        }
+        let value = now.clone();
+        self.line(name, if now.is_empty() { "None" } else { &now }, button(t, &format!("edit-{key}"), if now.is_empty() { "Add" } else { "Change" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
+            s.editing = Some((key.clone(), TextEdit::new(value.clone())));
+            tx.focus("editing", false);
+            tx.scroll_into_view_in("settings-body", "save-editing");
+        }))
+    }
+
+    fn accounts(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let mut out = col().w_full().gap(8.0);
+        for a in &app.accounts {
+            let (again, gone) = (a.email.clone(), a.email.clone());
+            let how = match &a.status {
+                Status::Denied => "Needs signing in again".to_string(),
+                Status::Offline(why) => why.clone(),
+                _ => format!("{}, working", a.kind.name()),
+            };
+            let bad = matches!(a.status, Status::Denied | Status::Offline(_));
+            let mut lines = vec![
+                row().w_full().px(16.0).py(12.0).gap(12.0).items_center()
+                    .child(crate::ui::avatar(app, &a.email, &app.my_name(&a.email), false, 34.0))
+                    .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                        .child(text(a.email.clone()).font(font(14.0, 650.0)).color(t.text).truncate().w_full())
+                        .child(text(how).font(leaded(12.5, 400.0, 18.0)).color(if bad { t.danger } else { t.soft }).wrap().w_full()))
+                    .child(button(t, &format!("again-{}", a.email), "Sign In Again", bad).on_press(move |s: &mut App, tx: &mut Tx| {
+                        s.sign_in_again(&again, tx);
+                        tx.focus_window("main");
+                    })),
+                self.kept(format!("name {}", a.email), "Your name on messages", "Tom Shafer", false),
+                self.kept(format!("signature {}", a.email), "Signature", "Your name, a title, a phone number", true),
+            ];
+            if a.kind == crate::provider::Kind::Proton {
+                lines.push(self.kept(format!("aliases {}", a.email), "Other addresses, with spaces between", "info@example.com", false));
+            }
+            lines.push(self.line("Remove this account", "Its mail stays with the service. The copy here and the kept password go", button(t, &format!("remove-{}", a.email), "Remove…", false).on_press(
+                move |s: &mut App, tx: &mut Tx| {
+                    let gone = gone.clone();
+                    let menu = rune::PopupMenu::new().item(rune::PopupItem::new("remove", format!("Remove {gone}")));
+                    let from = format!("remove-{gone}");
+                    let _ = &s;
+                    tx.popup_menu(menu, from.as_str(), move |s: &mut App, picked, tx| {
+                        if picked.is_some() {
+                            s.remove_account(&gone, tx);
+                        }
+                    });
+                },
+            )));
+            out = out.child(self.card(lines)).child(el().h(6.0));
+        }
+        out.child(row().child(button(t, "add-account-here", "Add Account", true).on_press(|s: &mut App, tx: &mut Tx| {
+            s.command("add-account", tx);
+            tx.focus_window("main");
+        })))
+    }
+
+    fn reading(&self) -> El {
+        let p = &self.app.prefs;
+        let does: &[(&str, &str)] = &[("archive", "Archive"), ("delete", "Delete"), ("mark", "Read"), ("snooze", "Snooze"), ("nothing", "Nothing")];
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
+                self.choose("size", "Text size", "For messages shown as text", &p.size.to_string(), &[("13", "Small"), ("14", "Medium"), ("16", "Large"), ("18", "Larger")], |p, v| p.size = v.parse().unwrap_or(14)),
+                self.flips("marks-read", "Mark as read when opened", "", p.marks_read, |p, on| p.marks_read = on),
+                self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
+                self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),
+            ]))
+            .child(self.head("A long swipe with two fingers"))
+            .child(self.card(vec![
+                self.choose("right", "To the right", "", &p.right, does, |p, v| p.right = v.into()),
+                self.choose("left", "To the left", "", &p.left, does, |p, v| p.left = v.into()),
+            ]))
+    }
+
+    fn writing(&self) -> El {
+        let p = &self.app.prefs;
+        let mut from: Vec<(&str, &str)> = vec![("", "First account")];
+        from.extend(self.app.accounts.iter().map(|a| (a.email.as_str(), a.email.as_str())));
+        let days = p.remind.to_string();
+        let mut lines = vec![
+            self.choose("wait", "Time to call a message back", "After you press Send", &p.wait.to_string(), &[("5", "5 seconds"), ("10", "10"), ("20", "20"), ("30", "30")], |p, v| p.wait = v.parse().unwrap_or(10)),
+            self.choose("remind", "Tell me if no one answers", "To start with. You can change it on each message", &days, &[("0", "Off"), ("2", "2 days"), ("4", "4 days"), ("7", "A week")], |p, v| p.remind = v.parse().unwrap_or(0)),
+        ];
+        if self.app.accounts.len() > 1 {
+            let t = self.t;
+            let now = p.from.clone();
+            lines.push(col().w_full().px(16.0).py(11.0).gap(6.0)
+                .child(text("New messages go from").font(font(13.5, 550.0)).color(t.text).mb(2.0))
+                .children(from.into_iter().map(|(value, label)| {
+                    let (on, value) = (value == now, value.to_string());
+                    row().key(format!("from-{value}")).role("radio").label(label.to_string()).focusable(true).w_full().h(26.0).gap(9.0).items_center()
+                        .child(el().size(16.0, 16.0).center().radius(8.0).fill(if on { t.accent } else { t.faint.alpha(0.35) }).children(on.then(|| el().size(6.0, 6.0).radius(3.0).fill(t.on_accent))))
+                        .child(text(label.to_string()).font(font(13.0, 400.0)).color(t.text).truncate())
+                        .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.from.clone_from(&value), tx))
+                })));
+        }
+        col().w_full().gap(8.0).child(self.card(lines)).child(text("Names and signatures are under Accounts.").font(font(12.5, 400.0)).color(self.t.soft).pl(2.0))
+    }
+
+    fn notices(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let p = &app.prefs;
+        let kinds = crate::notices::KINDS.iter().map(|(kind, name, about)| {
+            let on = app.is_told(kind);
+            self.line(name, about, self.switch(&format!("notify-{kind}"), name, on, move |s, _| s.set_told(kind, !on)))
+        });
+        let mut lines: Vec<El> = kinds.collect();
+        lines.push(self.flips("quiet", "Quiet from 10 PM to 7 AM", "Only sign-in codes come through", p.quiet, |p, on| p.quiet = on));
+        let picked: Vec<El> = app.watched.iter().map(|a| {
+            let who = a.clone();
+            self.line(a, "", button(t, &format!("unwatch-{a}"), "Stop", false).on_press(move |s: &mut App| s.watch(&who, false)))
+        }).collect();
+        let picked = if picked.is_empty() { vec![self.line("None yet", "Right-click a message, choose From, then Notify Me", el())] } else { picked };
+        col().w_full().gap(8.0).child(self.card(lines)).child(self.head("Senders you always hear about")).child(self.card(picked))
+    }
+
+    fn tidying(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let p = &app.prefs;
+        let mut placed: Vec<(&String, &String)> = app.placed.iter().collect();
+        placed.sort();
+        let placed: Vec<El> = placed.into_iter().map(|(who, tab)| {
+            let gone = who.clone();
+            self.line(who, &format!("Always in {}", crate::tabs::Tab::of(tab).map_or("", |t| t.name())), button(t, &format!("unplace-{who}"), "Forget", false).on_press(move |s: &mut App| s.unplace(&gone)))
+        }).collect();
+        let mut out = col().w_full().gap(8.0)
+            .child(self.card(vec![
+                self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
+                self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
+            ]))
+            .child(self.head("Junk"))
+            .child(self.card(vec![
+                self.choose("junk", "Move junk for me", "To the junk folder at your mail service. Every move is in Activity, and Not Junk brings it back", &p.junk, &[("sure", "When it’s sure"), ("all", "Any suspect"), ("never", "Never")], |p, v| p.junk = v.into()),
+                self.choose("spam", "Suspect mail", "What it isn’t sure about waits in Maybe Junk, with the reason", &p.spam, &[("low", "Less"), ("normal", "Normal"), ("high", "More")], |p, v| p.spam = v.into()),
+            ]))
+            .children((!app.blocked.is_empty()).then(|| self.head("Senders that go straight to Junk")))
+            .children((!app.blocked.is_empty()).then(|| {
+                let mut all: Vec<&String> = app.blocked.iter().collect();
+                all.sort();
+                self.card(all.into_iter().map(|who| {
+                    let gone = who.clone();
+                    self.line(who, "", button(t, &format!("unblock-{who}"), "Allow", false).on_press(move |s: &mut App| s.unblock(&gone)))
+                }).collect())
+            }))
+            .child(self.head("Rules"))
+            .child(self.card(vec![self.line(
+                &crate::app::plural(app.rules.len(), "rule"),
+                "Rules archive mail for you as it comes in",
+                button(t, "see-rules", "Show Rules", false).on_press(|s: &mut App, tx: &mut Tx| {
+                    s.command("rules", tx);
+                    tx.focus_window("main");
+                }),
+            )]));
+        if !placed.is_empty() {
+            out = out.child(self.head("Senders you moved to a tab")).child(self.card(placed));
+        }
+        out
+    }
+
+    fn sorting(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let days: &[(i64, &str)] = &[(0, "Keep"), (1, "1 day"), (7, "1 week"), (30, "1 month")];
+        let lines = Sort::EACH.into_iter().map(|s| {
+            let now = app.stays(s);
+            let picks = row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(days.iter().map(|(d, label)| {
+                let (on, d) = (*d == now, *d);
+                let e = el().key(format!("stays-{}-{d}", s.word())).role("radio").label(format!("{}: {label}", s.name())).focusable(true).h(26.0).px(10.0).center().radius(7.0)
+                    .child(text(*label).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
+                    .on_press(move |a: &mut App, tx: &mut Tx| a.prefer(
+                        |p| {
+                            p.stays.insert(s.word().into(), d);
+                        },
+                        tx,
+                    ));
+                if on { e.fill(t.accent) } else { e.hover(t.hover) }
+            }));
+            self.line(s.name(), "", picks)
+        }).collect();
+        let mut placed: Vec<(&String, &String)> = app.sorted.iter().collect();
+        placed.sort();
+        let placed: Vec<El> = placed.into_iter().map(|(who, w)| {
+            let gone = who.clone();
+            self.line(who, &format!("Always in {}", Sort::of(w).map_or("", Sort::name)), button(t, &format!("unsort-{who}"), "Forget", false).on_press(move |s: &mut App| s.sort_sender(&gone, None)))
+        }).collect();
+        col().w_full().gap(8.0)
+            .child(text("Mail that isn’t from people sorts itself. Choose how long each kind stays in the inbox before it’s archived. Anything you put back stays put, and mail from people is never touched.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0).mb(4.0))
+            .child(self.card(lines))
+            .child(self.head("Senders you sorted yourself"))
+            .child(self.card(if placed.is_empty() { vec![self.line("None yet", "Right-click a message and choose Category", el())] } else { placed }))
+    }
+
+    fn privacy(&self) -> El {
+        let app = self.app;
+        let p = &app.prefs;
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
+                self.flips("pictures", "Load pictures in email", "Senders can tell when you open a message with pictures in it. Tracking pixels are always taken out, and suspected spam never loads any", p.pictures, |p, on| p.pictures = on),
+                self.line("Company logos", "Fetched once from each company’s own website when its mail first comes, then kept here. Opening mail fetches nothing", self.switch("logos", "Company logos", app.has_logos(), |s, tx| s.command("logos", tx))),
+                self.line("Photos from Contacts", "macOS asks you first. They stay on this Mac", self.switch("photos", "Photos from Contacts", app.has_photos(), |s, tx| s.command("photos", tx))),
+            ]))
+            .child(self.head("What’s kept"))
+            .child(self.card(vec![self.line(
+                "On this Mac",
+                "Your mail is in Letters’ own folder, which only your account can open. Passwords are in the Keychain. Nothing goes to Letters’ maker, because there isn’t one but you",
+                button(self.t, "show-folder", "Show in Finder", false).on_press(|_: &mut App| {
+                    if let Some(f) = crate::app::folder() {
+                        std::process::Command::new("/usr/bin/open").arg(f).status().ok();
+                    }
+                }),
+            )]))
+    }
+
+    fn claude(&self) -> El {
+        let app = self.app;
+        let p = &app.prefs;
+        let daily = app.daily_brief();
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
+                self.line("Make a brief each morning", "What’s waiting, what’s coming up and what could go", self.switch("daily-brief", "Make a brief each morning", daily, move |s, _| {
+                    s.store.set_setting("daily brief", if daily { "off" } else { "on" }).ok();
+                })),
+                self.choose("hour", "Make it at", "", &p.hour.to_string(), &[("5", "5 AM"), ("6", "6 AM"), ("7", "7 AM"), ("8", "8 AM"), ("9", "9 AM")], |p, v| p.hour = v.parse().unwrap_or(6)),
+                self.choose("model", "Model", "For the brief, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
+            ]))
+            .child(text("These use the Claude Code on this Mac and count toward your Claude usage. Claude gets no tools, so it can’t send, delete or look anywhere else.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
+    }
+
+    fn keys(&self) -> El {
+        let t = self.t;
+        self.card(KEYS.iter().map(|(what, keys)| {
+            row().w_full().px(16.0).h(36.0).gap(16.0).items_center()
+                .child(text(*what).font(font(13.0, 450.0)).color(t.text).grow(1.0))
+                .child(text(*keys).font(font(12.5, 600.0)).color(t.soft))
+        }).collect())
+    }
+}
+
+/// Keeps what was typed.
+fn save(s: &mut App, tx: &mut Tx) {
+    if let Some((key, e)) = s.editing.take() {
+        s.store.set_setting(&key, e.text.trim()).ok();
+        tx.blur();
+    }
+}
+

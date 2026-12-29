@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.13.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.14.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -29,8 +29,12 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Bills and Deliveries** found in your mail.
 - An MCP server, so Claude can read, archive, snooze and leave drafts.
 - **Delete** moves mail to the trash on Gmail or iCloud, which empty it after about 30 days.
-- **Activity** lists everything archived, deleted or marked as spam, and who did it, with an undo for each.
-- **Suspected spam** waits in a place of its own with the reasons. Nothing moves on the server until you say.
+- **Activity** lists everything archived, deleted or marked as junk, and who did it, with an undo for each.
+- **Junk** shows each account's own junk folder. Mail Letters is sure about (8 points or more in `src/spam.rs`) and mail from senders you've called junk goes there by itself. What it only suspects waits in Maybe Junk with the reasons. Not Junk puts mail back and trusts its sender.
+- **Categories** (Orders, Deliveries, Bills, Travel, Sign-ins, Systems, Social, Newsletters, Offers, Updates) fill themselves by rules on this Mac. Right-click to change a sender's. Each can be archived after a day, a week or a month. Deliveries, Social and Offers start at a week, the rest are kept.
+- **Sign-in codes** are archived once copied.
+- **The menu bar** shows how many conversations are unread, the newest of them, and the latest code. Closing the window leaves Letters running there.
+- **Settings** has a window of its own (Command-comma).
 - **Pages** drawn as they were designed, with scripts off and pictures only when you ask.
 - **Attachments** to open, save, send and forward.
 
@@ -131,7 +135,10 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/tidy.rs`, `src/rules.rs` | Rules, snoozing and unsubscribing |
 | `src/lists.rs` | Checklists |
 | `src/compose.rs`, `src/smtp.rs` | Writing and sending |
-| `src/spam.rs` | The spam filter |
+| `src/spam.rs`, `src/junk.rs` | The junk filter, and the junk folders |
+| `src/sorts.rs` | Categories, and archiving by age |
+| `src/prefs.rs`, `src/settings.rs` | What Settings keeps, and its window |
+| `src/menubar.rs` | The menu bar item and Dock count |
 | `src/files.rs` | Attachments |
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |

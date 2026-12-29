@@ -15,9 +15,6 @@ use crate::provider::{Kind, domain, is_address};
 use crate::smtp;
 use crate::sync::Job;
 
-/// How long a message waits before it goes, in seconds.
-pub const WAIT: i64 = 10;
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Draft {
@@ -202,7 +199,7 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64) -> Result
 impl App {
     /// The name mail from an account carries.
     pub fn my_name(&self, account: &str) -> String {
-        self.store.setting(&format!("name {account}")).unwrap_or_else(owner)
+        self.store.setting(&format!("name {account}")).filter(|n| !n.is_empty()).unwrap_or_else(owner)
     }
 
     /// What goes under mail from an account.
@@ -226,9 +223,10 @@ impl App {
     }
 
     pub fn write_new(&mut self, tx: &mut Tx) {
-        let from = self.only.clone().or_else(|| self.accounts.first().map(|a| a.email.clone()));
+        let chosen = self.accounts.iter().find(|a| a.email == self.prefs.from).map(|a| a.email.clone());
+        let from = self.only.clone().or(chosen).or_else(|| self.accounts.first().map(|a| a.email.clone()));
         if let Some(from) = from {
-            self.start_writing(Draft { from, ..Draft::default() }, "to", tx);
+            self.start_writing(Draft { from, remind: self.prefs.remind, ..Draft::default() }, "to", tx);
         }
     }
 
@@ -279,6 +277,7 @@ impl App {
             quoted: format!("On {}, {} wrote:\n{quoted}", crate::ui::moment(l.mail.received), l.mail.name),
             answers: e.message_id.clone(),
             references,
+            remind: self.prefs.remind,
             ..Draft::default()
         }
     }
@@ -440,7 +439,7 @@ impl App {
 
     /// Sends a message in ten seconds, unless it's called back.
     fn queue(&mut self, draft: Draft, what: &str) {
-        self.queue_until(draft, what, now() + WAIT);
+        self.queue_until(draft, what, now() + self.prefs.wait);
     }
 
     fn queue_until(&mut self, mut draft: Draft, what: &str, due: i64) {

@@ -3,6 +3,7 @@
 use rune::Tx;
 
 use crate::app::{App, now};
+use crate::store::Change;
 
 /// How long a code stays on show. Few last longer.
 pub const LASTS: i64 = 600;
@@ -114,13 +115,35 @@ impl App {
         });
     }
 
+    /// Archives emails whose codes ran out long ago, if that's wanted.
+    pub fn clear_codes(&mut self, now: i64) -> usize {
+        if self.prefs.codes != "day" {
+            return 0;
+        }
+        let spared = self.store.spared().unwrap_or_default();
+        let old = self.mail.iter().filter(|m| m.bulk && m.received < now - 86_400 && !spared.contains(&m.id) && self.open != Some(m.thread));
+        let ids: Vec<i64> = old.filter(|m| find(&m.subject, &m.snippet).is_some()).map(|m| m.id).collect();
+        if !ids.is_empty() {
+            self.change(&ids, Change::Archive);
+            self.store.log(now, "Old codes", Change::Archive, &ids).ok();
+            self.refresh();
+        }
+        ids.len()
+    }
+
     pub fn copy_code(&mut self, id: i64, code: &str, tx: &mut Tx) {
         tx.copy(code);
         self.used_codes.insert(id);
         if self.code.as_ref().is_some_and(|c| c.id == id) {
             self.code = None;
         }
-        self.say(&format!("Copied {}", spaced(code)));
+        let used = self.mail.iter().any(|m| m.id == id) && self.prefs.codes != "never";
+        if used {
+            self.change(&[id], Change::Archive);
+            self.store.log(now(), "Used codes", Change::Archive, &[id]).ok();
+            self.refresh();
+        }
+        self.say(&format!("Copied {}{}", spaced(code), if used { ", and archived its email" } else { "" }));
     }
 }
 

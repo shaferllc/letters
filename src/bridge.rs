@@ -91,11 +91,16 @@ fn listening() -> std::io::Result<u16> {
 }
 
 /// Where Bridge takes mail to send. Its usual port may be some other program's, so only one that
-/// Bridge itself has open will do.
-pub fn smtp_port() -> std::io::Result<u16> {
+/// Bridge itself has open will do. Says whether it wants encryption from the first word.
+pub fn smtp_port() -> std::io::Result<(u16, bool)> {
     let ports = ports_in(&lsof(&["-c", "bridge", "-iTCP", "-sTCP:LISTEN", "-Fn"]));
-    if let Some(p) = ports.into_iter().filter(|p| *p != IMAP).find(|p| hello(*p).is_some_and(|h| h.starts_with("220"))) {
-        return Ok(p);
+    for p in ports.into_iter().filter(|p| *p != IMAP) {
+        if hello(p).is_some_and(|h| h.starts_with("220")) {
+            return Ok((p, false));
+        }
+        if crate::tls::bridge_hello(p).is_some_and(|h| h.starts_with("220")) {
+            return Ok((p, true));
+        }
     }
     Err(std::io::Error::other(match taken_by() {
         Some(who) => format!("Bridge can’t send, because {who} is using its port, {SMTP}. In Bridge’s settings, change the SMTP port."),

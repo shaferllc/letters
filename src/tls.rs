@@ -76,6 +76,16 @@ pub fn dial_bridge(port: u16) -> io::Result<TcpStream> {
     first([here].into_iter()).map_err(|_| io::Error::other("Proton Mail Bridge isn’t running. Open it and sign in there."))
 }
 
+/// The first thing Bridge says on a port that's encrypted from the start.
+pub fn bridge_hello(port: u16) -> Option<String> {
+    use std::io::{BufRead, BufReader, Read};
+    let tcp = dial_bridge(port).ok()?;
+    tcp.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut line = Vec::new();
+    BufReader::new(secure_bridge(tcp).ok()?).take(500).read_until(b'\n', &mut line).ok()?;
+    Some(String::from_utf8_lossy(&line).into_owned())
+}
+
 /// Bridge makes its own certificate, which no one vouches for. The first one seen is kept, and
 /// from then on only that one will do, so nothing else on this Mac can stand in for it.
 #[derive(Debug)]

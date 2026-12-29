@@ -426,6 +426,21 @@ impl<S: Read + Write> Imap<S> {
         found.ok_or_else(|| Error::Refused(format!("{} is hiding its spam folder from mail apps.", self.kind.name())))
     }
 
+    /// The newest messages in the junk folder, which is left selected. None if it's hidden or empty.
+    pub fn junk_lately(&mut self, most: usize) -> Result<Vec<Entry>> {
+        let folder = match self.junk() {
+            Err(Error::Refused(_)) => return Ok(Vec::new()),
+            f => f?,
+        };
+        if self.select(&folder)?.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let mut uids = found(&self.run("UID SEARCH ALL")?);
+        uids.sort_unstable();
+        let newest = uids.split_off(uids.len().saturating_sub(most));
+        self.entries_of(&newest)
+    }
+
     pub fn select(&mut self, folder: &str) -> Result<Selected> {
         let mut out = Selected::default();
         for r in self.run(&format!("SELECT {}", quote(folder)))? {

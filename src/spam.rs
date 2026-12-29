@@ -1,5 +1,5 @@
-//! A spam filter that only this Mac uses. It never moves anything on a server by itself: what it
-//! suspects goes in a place of its own, with the reasons, until someone says what it is.
+//! A junk filter that only this Mac uses. What it's sure of goes to the junk folder, if someone wants
+//! that. What it only suspects goes in a place of its own, with the reasons, until they say.
 
 use crate::app::App;
 use crate::message::Parsed;
@@ -66,7 +66,13 @@ fn learned(store: &Store, m: &Parsed) -> Option<f64> {
 }
 
 /// Why a message looks like spam, or nothing if it doesn't.
+#[cfg(test)]
 pub fn judge(store: &Store, id: i64, m: &Parsed) -> Option<String> {
+    weigh(store, id, m).map(|(_, why)| why)
+}
+
+/// The same, with how much there is against it.
+pub fn weigh(store: &Store, id: i64, m: &Parsed) -> Option<(f64, String)> {
     let from = domain(&m.address);
     let forged = m.extra.failed.iter().any(|f| f == "dmarc");
     // Someone known is trusted, as long as it's really them.
@@ -77,6 +83,9 @@ pub fn judge(store: &Store, id: i64, m: &Parsed) -> Option<String> {
         return None;
     }
     let mut why: Vec<(f64, String)> = Vec::new();
+    if crate::junk::blocked(store).contains(&m.address) {
+        why.push((9.0, "you’ve called this sender’s mail junk".into()));
+    }
     if m.extra.flagged {
         why.push((5.0, "the mail service marked it".into()));
     }
@@ -118,14 +127,14 @@ pub fn judge(store: &Store, id: i64, m: &Parsed) -> Option<String> {
     if learned.is_some_and(|p| p < 0.1) {
         sum -= 3.0;
     }
-    if sum < ENOUGH {
+    if sum < crate::prefs::Prefs::read(store).enough(ENOUGH) {
         return None;
     }
     why.sort_by(|a, b| b.0.total_cmp(&a.0));
     let said: Vec<String> = why.into_iter().take(3).map(|(_, w)| w).collect();
     let said = said.join(", and ");
     let mut c = said.chars();
-    Some(c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default())
+    Some((sum, c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()))
 }
 
 impl App {
@@ -137,6 +146,9 @@ impl App {
 
     /// Says conversations aren't spam, and that their senders are to be trusted.
     pub fn not_spam(&mut self, threads: &[i64]) {
+        if self.junk.iter().any(|m| threads.contains(&m.thread)) {
+            return self.rescue(threads);
+        }
         self.teach(threads, false);
         self.unpick();
         self.close_reader();
@@ -161,10 +173,23 @@ impl App {
             self.store.learn(&words, spam, by).ok();
             if by > 0 {
                 self.store.trust(&m.address, !spam).ok();
+                crate::junk::set_blocked(&self.store, &m.address, spam);
                 self.store.set_verdict(m.id, None).ok();
             }
         }
+        if by < 0 && spam {
+            for m in self.store.some(ids).unwrap_or_default() {
+                crate::junk::set_blocked(&self.store, &m.address, false);
+            }
+        }
+        self.blocked = crate::junk::blocked(&self.store);
         self.suspects = self.store.verdicts().unwrap_or_default();
+    }
+
+    /// Stops sending a sender's mail straight to junk.
+    pub fn unblock(&mut self, address: &str) {
+        crate::junk::set_blocked(&self.store, address, false);
+        self.blocked = crate::junk::blocked(&self.store);
     }
 }
 

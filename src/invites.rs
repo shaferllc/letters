@@ -62,6 +62,9 @@ impl App {
     /// Archives invitations to what's over, and to what was cancelled once that's been read.
     /// Anything someone put back stays, and so does whatever is open.
     pub fn clear_invites(&mut self, now: i64) -> usize {
+        if !self.prefs.invites {
+            return 0;
+        }
         let spared = self.store.spared().unwrap_or_default();
         // What each cancellation takes with it, when it came, and whether it's for a whole series.
         let mut off: HashMap<&str, (i64, bool)> = HashMap::new();

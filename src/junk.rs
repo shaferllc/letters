@@ -1,0 +1,113 @@
+//! Each account's own junk folder, and moving junk there without being asked.
+
+use std::collections::HashSet;
+
+use rune::Tx;
+
+use crate::app::{App, Shelf, now, plural};
+use crate::store::{Change, Store};
+use crate::sync::Job;
+
+/// Seconds between looks at the junk folders.
+pub const LOOK: i64 = 900;
+/// How sure the filter has to be to move something by itself.
+pub const SURE: f64 = 8.0;
+/// Who moved it, in the activity.
+pub const FILTER: &str = "Junk filter";
+
+/// The senders whose mail someone has called junk.
+pub fn blocked(store: &Store) -> HashSet<String> {
+    store.setting("junked").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+}
+
+pub fn set_blocked(store: &Store, address: &str, on: bool) {
+    let mut all = blocked(store);
+    let changed = if on { all.insert(address.into()) } else { all.remove(address) };
+    if changed {
+        store.set_setting("junked", &serde_json::to_string(&all).unwrap_or_default()).ok();
+    }
+}
+
+impl App {
+    /// Whether a message is in its account's junk folder.
+    pub fn in_junk(&self, id: i64) -> bool {
+        self.junk.iter().any(|m| m.id == id)
+    }
+
+    pub fn open_junk(&mut self, tx: &mut Tx) {
+        self.look_in_junk();
+        self.shelve(Shelf::Junk, tx);
+    }
+
+    /// Lists one account's junk, or every one's.
+    pub fn junk_of(&mut self, account: Option<String>, tx: &mut Tx) {
+        self.only = account;
+        self.filter(None, tx);
+    }
+
+    pub fn look_in_junk(&mut self) {
+        for a in &self.accounts {
+            a.tell(Job::Junk);
+        }
+    }
+
+    /// Looks in an account's junk folder again if it's been a while.
+    pub fn junk_if_due(&mut self, email: &str, now: i64) {
+        let last = self.junk_at.entry(email.into()).or_insert(0);
+        if now - *last >= LOOK {
+            *last = now;
+            if let Some(a) = self.accounts.iter().find(|a| a.email == email) {
+                a.tell(Job::Junk);
+            }
+        }
+    }
+
+    /// Moves messages to junk on the filter's word alone.
+    pub fn auto_junk(&mut self, ids: &[i64]) {
+        if ids.is_empty() {
+            return;
+        }
+        self.change(ids, Change::Junk);
+        self.store.log(now(), FILTER, Change::Junk, ids).ok();
+        self.refresh();
+    }
+
+    /// Moves everything waiting as suspected, if that's how someone wants it.
+    pub fn sweep_suspects(&mut self) {
+        if self.prefs.junk == "all" {
+            let ids: Vec<i64> = self.mail.iter().filter(|m| self.suspects.contains_key(&m.id) && self.open != Some(m.thread)).map(|m| m.id).collect();
+            self.auto_junk(&ids);
+        }
+    }
+
+    /// Moves everything listed in Junk to the trash, where the mail service keeps it a while.
+    pub fn empty_junk(&mut self, tx: &mut Tx) {
+        let all: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
+        self.trash_junk(&all, tx);
+    }
+
+    pub fn trash_junk(&mut self, threads: &[i64], tx: &mut Tx) {
+        let ids: Vec<i64> = self.junk.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let next = self.open.filter(|t| threads.contains(t)).and_then(|_| self.after(threads));
+        self.change(&ids, Change::Trash);
+        self.refresh();
+        self.say(&format!("Moved {} to the trash", plural(ids.len(), "junk message")));
+        if let Some(next) = next.filter(|_| self.prefs.after == "next") {
+            self.show(next, tx);
+        }
+    }
+
+    /// Puts conversations from junk in the inbox. Their senders are trusted from then on.
+    pub fn rescue(&mut self, threads: &[i64]) {
+        let ids: Vec<i64> = self.junk.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
+        self.learn(&ids, false, 1);
+        self.store.spare(&ids).ok();
+        self.change(&ids, Change::Unjunk);
+        self.close_reader();
+        self.refresh();
+        self.say("Moved to the inbox. Its sender won’t be junked again");
+    }
+}

@@ -292,6 +292,11 @@ impl Server for Gmail {
                     self.inbox.insert(self.next, i64::from(uid - ALL));
                 }
             }
+            ["UID", "SEARCH", "ALL"] => {
+                assert_eq!(folder, "[Gmail]/Spam");
+                let all: Vec<String> = self.spam.iter().map(|i| (*i as u32 + ALL).to_string()).collect();
+                out.push(format!("* SEARCH {}", all.join(" ")).into_bytes());
+            }
             ["UID", "SEARCH", "X-GM-MSGID", id] => {
                 let id: i64 = id.parse().unwrap();
                 let there = match folder.as_str() {
@@ -1322,6 +1327,7 @@ fn suspected_spam_waits_in_a_place_of_its_own() {
     let g = gmail();
     g.lock().unwrap().deliver(7, "PayPal Support <x8841@gmail.com>", "Final warning", "Verify your account now");
     let mut w = Window::open(signed_in);
+    w.with(|s, _| s.prefs.junk = "never".into());
     w.sync(&g, PASSWORD);
     assert_eq!(w.subjects().len(), 3);
     assert!(g.lock().unwrap().in_inbox().contains(&7), "nothing moved on the server");
@@ -1587,6 +1593,7 @@ fn notifications_are_for_people_trouble_and_bills() {
         assert!(s.bills_due(now).is_empty(), "once is enough");
     });
     w.with(|s, tx| s.command("settings", tx));
+    w.with(|s, _| s.pane = crate::settings::Pane::Notices);
     w.click("notify-errors");
     assert!(!w.rt.state.is_told("errors"));
 }
@@ -1708,9 +1715,11 @@ fn a_whole_tab_or_one_sender_is_cleared_at_once() {
 fn a_signature_goes_under_the_message_and_can_be_left_out() {
     let mut w = Window::open(demo::inbox);
     w.with(|s, tx| s.command("settings", tx));
-    w.click(&format!("sign-{}", demo::GMAIL));
+    w.with(|s, _| s.pane = crate::settings::Pane::Accounts);
+    w.click(&format!("edit-signature {}", demo::GMAIL));
     w.keys("Tom Shafer");
-    w.click("save-signature");
+    w.click("save-editing");
+    w.with(|s, _| s.peek = false);
     assert_eq!(w.rt.state.signature(demo::GMAIL), "Tom Shafer");
     w.with(|s, tx| s.show(1001, tx));
     w.keys("r");
@@ -1813,4 +1822,161 @@ fn an_answer_goes_from_the_address_it_came_to() {
     assert_eq!(w.rt.state.writing.as_ref().unwrap().draft.sender(), "me@shop.test");
     w.with(|s, _| s.write_from(demo::GMAIL));
     assert_eq!(w.rt.state.writing.as_ref().unwrap().draft.sender(), demo::GMAIL);
+}
+
+#[test]
+fn sure_junk_moves_itself_and_can_be_brought_back() {
+    let g = gmail();
+    g.lock().unwrap().deliver(7, "PayPal Support <x8841@gmail.com>", "Final warning", "Verify your account now");
+    g.lock().unwrap().deliver(8, "Netflix <news@odd.test>", "Hello", "Something new");
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().spam, [7].into(), "only what it's sure of");
+    assert_eq!(w.rt.state.junk_count, 1);
+    // The service's own filter put one there, which Letters has never seen.
+    g.lock().unwrap().deliver(9, "Winner <w@odd.test>", "You won", "Claim it");
+    g.lock().unwrap().inbox.retain(|_, i| *i != 9);
+    g.lock().unwrap().spam.insert(9);
+    w.jobs.push(Job::Junk);
+    w.sync(&g, PASSWORD);
+    w.click("junk");
+    assert_eq!(w.subjects().len(), 2);
+    assert!(w.rt.state.mail.iter().all(|m| m.id != id(9)), "it stays out of the inbox");
+    w.with(|s, tx| s.show(id(7), tx));
+    w.click("not-spam");
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().in_inbox().contains(&7) && g.lock().unwrap().spam == [9].into());
+    assert!(w.rt.state.mail.iter().any(|m| m.id == id(7)) && !w.rt.state.suspects.contains_key(&id(7)));
+    w.click("empty-junk");
+    w.sync(&g, PASSWORD);
+    assert_eq!((g.lock().unwrap().trash.clone(), w.rt.state.junk_count), ([9].into(), 0));
+    // Emptied elsewhere, it empties here.
+    g.lock().unwrap().deliver(10, "PayPal Support <x9@gmail.com>", "Final warning", "Verify your account now");
+    w.sync(&g, PASSWORD);
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.rt.state.junk_count, 1);
+    g.lock().unwrap().spam.clear();
+    w.jobs.push(Job::Junk);
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.rt.state.junk_count, 0);
+}
+
+#[test]
+fn a_sender_called_junk_goes_straight_there_until_allowed() {
+    let g = gmail();
+    g.lock().unwrap().deliver(7, "Pushy <hi@pushy.test>", "One", "Buy");
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    w.with(|s, tx| s.report_spam(&[id(7)], tx));
+    w.sync(&g, PASSWORD);
+    g.lock().unwrap().deliver(8, "Pushy <hi@pushy.test>", "Two", "Buy more");
+    w.sync(&g, PASSWORD);
+    w.sync(&g, PASSWORD);
+    assert_eq!(g.lock().unwrap().spam, [7, 8].into());
+    // Undoing the filter's move from the activity trusts the sender again.
+    w.with(|s, tx| s.command("activity", tx));
+    let n = w.rt.state.activity.iter().find(|l| l.who == crate::junk::FILTER).unwrap().n;
+    w.with(|s, _| s.undo_logged(n));
+    assert!(w.rt.state.blocked.is_empty());
+    w.sync(&g, PASSWORD);
+    g.lock().unwrap().deliver(9, "Pushy <hi@pushy.test>", "Three", "Buy more");
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().in_inbox().contains(&9) && g.lock().unwrap().in_inbox().contains(&8));
+}
+
+fn put(s: &mut App, id: i64, from: &str, subject: &str, ago: i64, bulk: bool) {
+    let m = crate::message::Parsed { name: from.into(), address: from.into(), subject: subject.into(), body: "x".into(), bulk, ..Default::default() };
+    let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
+    s.store.add(demo::GMAIL, &e, crate::app::now() - ago, &m, true).unwrap();
+}
+
+#[test]
+fn categories_fill_move_and_tidy_themselves() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        put(s, 81, "track@ups.com", "Out for delivery", 9 * 86_400, true);
+        put(s, 82, "track@ups.com", "Out for delivery", 3600, true);
+        put(s, 83, "dana@old.test", "Your package", 90 * 86_400, false);
+        put(s, 84, "billing@power.test", "Your bill is ready", 90 * 86_400, true);
+        s.refresh();
+    });
+    use crate::sorts::Sort;
+    assert_eq!(w.rt.state.sort_counts[&Sort::Deliveries], 2);
+    w.click("sort-deliveries");
+    assert_eq!(w.rt.state.rows.len(), 2);
+    w.with(|s, _| assert_eq!(s.tidy(crate::app::now()), 1));
+    let here = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id);
+    assert!(!here(&w, 81) && here(&w, 82) && here(&w, 83) && here(&w, 84), "people's mail and what's kept stay");
+    // What's put back isn't tidied twice.
+    w.with(|s, _| {
+        s.unarchive(&[81]);
+        assert_eq!(s.tidy(crate::app::now()), 0);
+        s.sort_sender("billing@power.test", Some(Sort::Orders));
+    });
+    assert!(!w.rt.state.sort_counts.contains_key(&Sort::Bills));
+    let menu = crate::ui::thread_menu(&w.rt.state, 84, demo::GMAIL, "billing@power.test", "Power", rune::PopupMenu::new());
+    menu.validate(&mut Default::default()).unwrap();
+    w.with(|s, tx| s.command("settings", tx));
+    w.with(|s, _| s.pane = crate::settings::Pane::Sorting);
+    w.click("stays-orders-30");
+    w.with(|s, _| assert_eq!(s.tidy(crate::app::now()), 1));
+}
+
+#[test]
+fn a_used_code_archives_its_email_and_old_ones_can_go_too() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        put(s, 91, "no-reply@site.test", "482913 is your verification code", 60, true);
+        put(s, 92, "no-reply@site.test", "482914 is your verification code", 2 * 86_400, true);
+        s.refresh();
+        s.copy_code(91, "482913", tx);
+        assert!(s.mail.iter().all(|m| m.id != 91) && s.mail.iter().any(|m| m.id == 92));
+        assert_eq!(s.clear_codes(crate::app::now()), 0);
+        s.prefer(|p| p.codes = "day".into(), tx);
+        assert_eq!(s.clear_codes(crate::app::now()), 1);
+        s.prefer(|p| p.codes = "never".into(), tx);
+        put(s, 93, "no-reply@site.test", "482915 is your verification code", 60, true);
+        s.refresh();
+        s.copy_code(93, "482915", tx);
+        assert!(s.mail.iter().any(|m| m.id == 93));
+    });
+}
+
+#[test]
+fn settings_are_kept_and_do_what_they_say() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("settings", tx));
+    for pane in ["general", "accounts", "reading", "writing", "notices", "sorting", "tidying", "privacy", "claude", "keys"] {
+        w.click(&format!("pane-{pane}"));
+    }
+    w.click("pane-general");
+    w.click("theme-dark");
+    w.click("counts-all");
+    w.click("pane-reading");
+    w.click("right-snooze");
+    w.click("left-nothing");
+    w.click("after-list");
+    w.click("pane-writing");
+    w.click("wait-30");
+    w.click("remind-4");
+    let p = crate::prefs::Prefs::read(&w.rt.state.store);
+    assert_eq!((p.theme.as_str(), p.right.as_str(), p.wait, p.remind), ("dark", "snooze", 30, 4));
+    assert_eq!(p, w.rt.state.prefs);
+    let s = &w.rt.state;
+    assert_eq!((s.slides(true), s.slides(false)), (("snooze", "archive"), ("delete", "snooze")));
+    assert_eq!((s.long_swipe(true).as_deref(), s.long_swipe(false)), (Some("snooze"), None));
+    let all = s.shown_in_menu_bar();
+    assert!(all.count > 0 && all.newest.len() <= 6);
+    let quiet = crate::prefs::Prefs { quiet: true, ..Default::default() };
+    assert!(quiet.hushed(23) && quiet.hushed(3) && !quiet.hushed(7));
+    // Settings kept by an older or newer Letters still read.
+    let kept: crate::prefs::Prefs = serde_json::from_str(r#"{"wait":20,"unheard_of":1}"#).unwrap();
+    assert_eq!((kept.wait, kept.right.as_str()), (20, "archive"));
+    w.with(|s, tx| {
+        s.peek = false;
+        s.show(1001, tx);
+        s.command("archive", tx);
+        assert!(s.open.is_none(), "it goes back to the list");
+    });
 }

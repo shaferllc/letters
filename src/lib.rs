@@ -18,18 +18,23 @@ mod faces;
 mod files;
 mod imap;
 mod invites;
+mod junk;
 mod lists;
 mod mcp;
 mod message;
 mod money;
+mod menubar;
 mod notices;
 mod pages;
 mod pick;
+mod prefs;
 mod provider;
 mod rules;
+mod settings;
 mod setup;
 mod slide;
 mod smtp;
+mod sorts;
 mod spam;
 mod store;
 mod sync;
@@ -65,6 +70,12 @@ fn spec(init: fn() -> App) -> AppSpec<App> {
 fn build(init: fn() -> App) -> rune::App<App> {
     let app = rune::App::new(spec(init))
         .titlebar(Titlebar::new(ui::BAR_H))
+        .keep_running()
+        .on_close(|s: &mut App, tx: &mut Tx| {
+            if !s.prefs.menu_bar {
+                tx.quit();
+            }
+        })
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
     menus().into_iter().fold(app, rune::App::menu_item)
 }
@@ -111,7 +122,8 @@ fn menus() -> Vec<MenuItem<App>> {
         gap("View"),
         item!("View", "Drafts", "drafts", "cmd+shift+d"),
         item!("View", "Snoozed", "snoozed", ""),
-        item!("View", "Suspected Spam", "suspects", ""),
+        item!("View", "Junk", "junk", ""),
+        item!("View", "Maybe Junk", "suspects", ""),
         gap("View"),
         item!("View", "Brief", "brief", "cmd+b"),
         item!("View", "Ask Your Mail", "ask", ""),
@@ -131,8 +143,8 @@ fn menus() -> Vec<MenuItem<App>> {
         gap("Message"),
         item!("Message", "Mark as Read", "read", ""),
         item!("Message", "Mark as Unread", "unread", "cmd+u"),
-        item!("Message", "Report Spam", "spam", ""),
-        item!("Message", "Not Spam", "not-spam", ""),
+        item!("Message", "Mark as Junk", "spam", ""),
+        item!("Message", "Not Junk", "not-spam", ""),
         gap("Message"),
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),

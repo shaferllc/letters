@@ -51,7 +51,41 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("settings", |s| {
         *s = two();
         s.watched = vec!["deals@stackyard.test".into()];
-        s.page = Page::Settings;
+        s.peek = true;
+    }),
+    ("sorting", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Sorting;
+    }),
+    ("tidying", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Tidying;
+    }),
+    ("accounts", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Accounts;
+    }),
+    ("reading", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Reading;
+    }),
+    ("junk", |s| {
+        *s = two();
+        for (n, account, name, subject, body) in [(61, GMAIL, "PayPal Support", "Final warning", "Verify your account now or it will be closed."), (62, GMAIL, "Rank Agency", "First page of Google", "Guaranteed backlinks for your site."), (63, ICLOUD, "Prize Desk", "You have won", "Claim your reward today.")] {
+            let m = Parsed { name: name.into(), address: format!("x{n}@gmail.com"), subject: subject.into(), body: body.into(), ..Parsed::default() };
+            let e = Entry { uid: 0, id: n, key: n.to_string(), thread: n, link: String::new(), seen: true };
+            s.store.add(account, &e, now() - n * 900, &m, false).unwrap();
+            s.store.set_junk(n, true).unwrap();
+        }
+        s.store.set_verdict(61, Some("It calls itself PayPal Support but it’s from gmail.com, and it says “verify your account”")).unwrap();
+        s.suspects = s.store.verdicts().unwrap();
+        s.shelf = crate::app::Shelf::Junk;
+        s.open = Some(61);
+        s.refresh();
     }),
     ("code", |s| {
         *s = two();

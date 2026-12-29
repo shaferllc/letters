@@ -17,6 +17,7 @@ use crate::message::Extra;
 use crate::provider::{Kind, domain};
 use crate::rules::Rule;
 use crate::setup::Setup;
+use crate::sorts::Sort;
 use crate::store::{Change, Edit, Logged, Mail, Store};
 use crate::sync::{self, Arrived, Job, Login, News};
 use crate::tidy::RuleForm;
@@ -38,6 +39,8 @@ pub enum Shelf {
     Snoozed,
     /// What looks like spam and hasn't been called either way.
     Suspects,
+    /// The mail services' own junk folders.
+    Junk,
 }
 
 /// What the right side shows.
@@ -56,7 +59,6 @@ pub enum Page {
     Ask,
     Money,
     Unanswered,
-    Settings,
 }
 
 /// What a notice offers to take back.
@@ -104,6 +106,7 @@ pub struct Row {
     pub count: usize,
     pub unread: bool,
     pub tab: Tab,
+    pub sort: Option<Sort>,
     /// Whether it was snoozed and has come back.
     pub back: bool,
 }
@@ -210,6 +213,18 @@ pub struct App {
     pub tab_counts: [usize; 5],
     /// Where senders were put by hand, by address.
     pub placed: HashMap<String, String>,
+    /// The category each sender was put in.
+    pub sorted: HashMap<String, String>,
+    /// The category being looked at.
+    pub sort: Option<Sort>,
+    pub sort_counts: HashMap<Sort, usize>,
+    pub junk: Vec<Mail>,
+    /// How many conversations are in junk.
+    pub junk_count: usize,
+    /// When each account's junk was last looked at.
+    pub junk_at: HashMap<String, i64>,
+    /// Senders whose mail goes straight to junk.
+    pub blocked: HashSet<String>,
     /// Inbox messages that offer a way to unsubscribe.
     pub leavable: HashSet<i64>,
     /// The invitations in the inbox, by message.
@@ -237,8 +252,17 @@ pub struct App {
     pub mark: Option<crate::web::Mark>,
     /// How wide drawn pages are on screen, for placing what's selected.
     pub page_shown: f32,
-    /// The signature being changed, and whose it is.
-    pub signing: Option<(String, TextEdit)>,
+    /// The setting being typed, by the name it's kept under.
+    pub editing: Option<(String, TextEdit)>,
+    pub prefs: crate::prefs::Prefs,
+    pub pane: crate::settings::Pane,
+    pub settings_open: bool,
+    /// Shows Settings in the main window, for tests and pictures of it.
+    pub peek: bool,
+    pub tray: Option<rune::Tray>,
+    pub shown: crate::menubar::Shown,
+    /// A code to copy by itself.
+    pub to_copy: Option<String>,
     pub contacts: Vec<(String, String)>,
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
@@ -330,9 +354,16 @@ impl App {
             bar: None,
             bar_at: 0,
             page: Page::Read,
-            tab: Tab::default(),
+            tab: Tab::of(&crate::prefs::Prefs::read(&store).tab).unwrap_or_default(),
             tab_counts: [0; 5],
             placed: Self::kept_tabs(&store),
+            sorted: Self::kept_sorts(&store),
+            sort: None,
+            sort_counts: HashMap::new(),
+            junk: Vec::new(),
+            junk_count: 0,
+            junk_at: HashMap::new(),
+            blocked: crate::junk::blocked(&store),
             leavable: HashSet::new(),
             invites: HashMap::new(),
             cleared: 0,
@@ -350,7 +381,14 @@ impl App {
             used_codes: HashSet::new(),
             mark: None,
             page_shown: crate::web::WIDE,
-            signing: None,
+            editing: None,
+            prefs: crate::prefs::Prefs::read(&store),
+            pane: crate::settings::Pane::default(),
+            settings_open: false,
+            peek: false,
+            tray: None,
+            shown: crate::menubar::Shown::default(),
+            to_copy: None,
             contacts: Vec::new(),
             outbox: Vec::new(),
             everywhere: None,
@@ -391,6 +429,18 @@ impl App {
 
     /// Called once the window is up.
     pub fn ready(&mut self, handle: AppHandle<Self>) {
+        let ticks = handle.clone();
+        // The window's own clock may rest while it's closed, and what's snoozed or set for later can't.
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            ticks.update(|app, tx| {
+                app.poll_time(tx);
+            });
+        });
+        handle.update(|app, tx| {
+            app.apply_look(tx);
+            app.set_menu_bar();
+        });
         self.handle = Some(handle);
         if self.tells() {
             // macOS asks once, the first time.
@@ -535,6 +585,9 @@ impl App {
                             let now = there.get(id);
                             if now.is_some() != *inbox && !held.0.contains(id) {
                                 s.set_inbox(*id, now.is_some())?;
+                                if now.is_some() {
+                                    s.set_junk(*id, false)?;
+                                }
                             }
                             if let Some(now) = now.filter(|n| *n != seen && !held.1.contains(id)) {
                                 s.set_seen(*id, *now)?;
@@ -574,12 +627,41 @@ impl App {
                 let bodies: Vec<String> = sent.into_iter().map(|p| p.body).collect();
                 self.got_samples(&email, &bodies);
             }
+            News::Junked(arrived) => {
+                let kept = self.store.known(&email).unwrap_or_default();
+                self.store
+                    .together(|s| {
+                        arrived.iter().filter(|a| !kept.contains_key(&a.entry.id)).try_for_each(|a| s.add(&email, &a.entry, a.received, &a.parsed, false))
+                    })
+                    .ok();
+            }
+            News::Junk(entries) => {
+                let held = self.held(&email).0;
+                let there: HashSet<i64> = entries.iter().map(|e| e.id).collect();
+                self.store
+                    .together(|s| {
+                        for id in s.junk_of(&email)?.into_iter().filter(|id| !there.contains(id) && !held.contains(id)) {
+                            s.set_junk(id, false)?;
+                        }
+                        for id in there.iter().filter(|id| !held.contains(id)) {
+                            s.set_junk(*id, true)?;
+                            s.set_gone(*id, true)?;
+                        }
+                        Ok(())
+                    })
+                    .ok();
+                self.refresh();
+            }
             News::Done => {
                 self.accounts[i].status = Status::Checked(now());
                 if self.apply_rules(&email, &[], now()) > 0 {
                     self.refresh();
                 }
                 self.clear_invites(now());
+                self.clear_codes(now());
+                self.tidy(now());
+                self.sweep_suspects();
+                self.junk_if_due(&email, now());
                 self.look_for_logos();
             }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
@@ -594,6 +676,7 @@ impl App {
         let before = self.store.known(email).unwrap_or_default();
         // Something done here since the server was asked counts for more than its answer.
         let held = self.held(email);
+        let mut sure: Vec<i64> = Vec::new();
         self.store
             .together(|s| {
                 for a in arrived {
@@ -609,7 +692,11 @@ impl App {
                     // An answer to something snoozed wakes it.
                     if was.is_none() {
                         s.set_asleep(a.entry.thread, None)?;
-                        s.set_verdict(id, crate::spam::judge(s, id, &a.parsed).as_deref())?;
+                        let judged = crate::spam::weigh(s, id, &a.parsed);
+                        if judged.as_ref().is_some_and(|(n, _)| *n >= crate::junk::SURE) {
+                            sure.push(id);
+                        }
+                        s.set_verdict(id, judged.as_ref().map(|(_, why)| why.as_str()))?;
                     }
                 }
                 Ok(())
@@ -626,6 +713,9 @@ impl App {
         self.suspects = self.store.verdicts().unwrap_or_default();
         let new: Vec<&Arrived> = arrived.iter().filter(|a| !before.contains_key(&a.entry.id)).collect();
         let ids: Vec<i64> = new.iter().map(|a| a.entry.id).collect();
+        if self.prefs.junk != "never" {
+            self.auto_junk(&sure);
+        }
         // Before the rules, which may archive it.
         self.feed_lists();
         self.apply_rules(email, &ids, now());
@@ -636,9 +726,15 @@ impl App {
             }
             let here = self.mail.iter().find(|m| m.id == a.entry.id && !self.is_aside(m, now())).cloned();
             let Some(m) = here else { continue };
-            if let Some(code) = crate::codes::find(&a.parsed.subject, &a.parsed.body).filter(|_| self.is_told("codes")) {
-                tell_code(&m, &code);
-            } else if self.is_news(&m, now()) {
+            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour);
+            if let Some(code) = crate::codes::find(&a.parsed.subject, &a.parsed.body) {
+                if self.prefs.copies_codes {
+                    self.to_copy = Some(code.clone());
+                }
+                if self.is_told("codes") {
+                    tell_code(&m, &code);
+                }
+            } else if self.is_news(&m, now()) && !hushed {
                 notify(a);
             }
         }
@@ -713,6 +809,7 @@ impl App {
                     to => {
                         s.set_inbox(*id, to.to_inbox())?;
                         s.set_gone(*id, matches!(to, Change::Trash | Change::Junk))?;
+                        s.set_junk(*id, to == Change::Junk)?;
                     }
                 }
                 s.wait(*id, change)?;
@@ -758,7 +855,10 @@ impl App {
     pub fn refresh(&mut self) {
         self.mail = self.store.inbox().unwrap_or_default();
         self.leavable = self.store.leavable().unwrap_or_default();
+        self.junk = self.store.junk().unwrap_or_default();
+        self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
         self.read_invites();
+        self.count_sorts();
         self.look_for_code();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
@@ -769,6 +869,7 @@ impl App {
             self.sender = None;
         }
         self.list();
+        self.set_menu_bar();
     }
 
     fn correspondents(&self, only: Option<&String>) -> Vec<Correspondent> {
@@ -829,15 +930,24 @@ impl App {
         let found: Option<HashSet<i64>> =
             (!query.is_empty()).then(|| self.store.search(&query, far).unwrap_or_default().into_iter().collect());
         self.results = match &found {
+            Some(_) if self.shelf == Shelf::Junk => Vec::new(),
             Some(ids) if far => self.store.some(&ids.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
             _ => Vec::new(),
         };
         let now = now();
-        let pool = if far { &self.results } else { &self.mail };
+        let pool = if self.shelf == Shelf::Junk { &self.junk } else if far { &self.results } else { &self.mail };
         let wanted: HashSet<i64> = (pool.iter())
             .filter(|m| self.only.as_ref().is_none_or(|o| *o == m.account))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
-            .filter(|m| found.as_ref().is_none_or(|f| f.contains(&m.id)))
+            .filter(|m| self.sort.is_none_or(|s| self.sort_of(m) == Some(s)))
+            .filter(|m| match &found {
+                None => true,
+                Some(_) if self.shelf == Shelf::Junk => {
+                    let all = format!("{} {} {} {}", m.name, m.address, m.subject, m.snippet).to_lowercase();
+                    query.to_lowercase().split_whitespace().all(|w| all.contains(w))
+                }
+                Some(f) => f.contains(&m.id),
+            })
             // A search finds what's snoozed too.
             .filter(|m| {
                 found.is_some()
@@ -845,6 +955,7 @@ impl App {
                         Shelf::Inbox => !self.is_aside(m, now),
                         Shelf::Snoozed => self.is_asleep(m.thread, now),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
+                        Shelf::Junk => true,
                     }
             })
             .map(|m| m.thread)
@@ -880,6 +991,7 @@ impl App {
                 count: 1,
                 unread: !m.seen,
                 tab: self.tab_of(m),
+                sort: if self.shelf == Shelf::Junk { None } else { self.sort_of(m) },
                 back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
             });
         }
@@ -904,7 +1016,7 @@ impl App {
 
     /// The mail being looked through: the inbox, or what a wider search found.
     fn pool(&self) -> &[Mail] {
-        if self.everywhere.is_some() { &self.results } else { &self.mail }
+        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() { &self.results } else { &self.mail }
     }
 
     /// Looks through everything on the servers for what's in the search box.
@@ -941,6 +1053,10 @@ impl App {
             })
             .collect();
         letters.reverse();
+        if self.prefs.pictures {
+            let safe: Vec<i64> = letters.iter().map(|l| l.mail.id).filter(|id| !self.suspects.contains_key(id) && !self.in_junk(*id)).collect();
+            self.with_pictures.extend(safe);
+        }
         self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
         self.over = None;
         self.mark = None;
@@ -961,7 +1077,7 @@ impl App {
         self.open = Some(thread);
         self.load();
         let unread: Vec<i64> = (self.mail.iter())
-            .filter(|m| m.thread == thread && !m.seen)
+            .filter(|m| self.prefs.marks_read && m.thread == thread && !m.seen)
             .map(|m| m.id)
             .collect();
         if !unread.is_empty() {
@@ -1034,6 +1150,7 @@ impl App {
 
     pub fn filter(&mut self, address: Option<String>, tx: &mut Tx) {
         self.sender = address;
+        self.sort = None;
         self.unpick();
         self.close_reader();
         if self.page != Page::Write {
@@ -1052,6 +1169,12 @@ impl App {
 
     /// Moves conversations out: to the archive, the trash or the spam folder.
     pub fn go(&mut self, threads: &[i64], change: Change, tx: &mut Tx) {
+        if self.shelf == Shelf::Junk {
+            if change == Change::Trash {
+                self.trash_junk(threads, tx);
+            }
+            return;
+        }
         let threads: HashSet<i64> = threads.iter().copied().collect();
         // Only what's in the inbox can be archived. What a search found can go to the trash too.
         let from = if change == Change::Trash { self.pool() } else { &self.mail };
@@ -1071,11 +1194,11 @@ impl App {
         let n = plural(threads.len(), "conversation");
         let what = match change {
             Change::Trash => format!("Moved {n} to the trash"),
-            Change::Junk => format!("Moved {n} to spam"),
+            Change::Junk => format!("Moved {n} to junk"),
             _ => format!("Archived {n}"),
         };
         self.say_with(&what, Undo::Archive);
-        if let Some(next) = next {
+        if let Some(next) = next.filter(|_| self.prefs.after == "next") {
             self.show(next, tx);
         }
     }
@@ -1135,7 +1258,13 @@ impl App {
         self.change(ids, change.back());
         self.store.set_undone(logged).ok();
         if change == Change::Junk {
-            self.learn(ids, true, -1);
+            let mine = self.store.logged().unwrap_or_default().iter().any(|l| l.n == logged && l.who == crate::junk::FILTER);
+            if mine {
+                // The filter was wrong, which is worth learning from.
+                self.learn(ids, false, 1);
+            } else {
+                self.learn(ids, true, -1);
+            }
         }
     }
 
@@ -1163,6 +1292,9 @@ impl App {
 
     /// Puts the open conversation back in the inbox.
     pub fn move_to_inbox(&mut self) {
+        if let Some(t) = self.open.filter(|t| self.junk.iter().any(|m| m.thread == *t)) {
+            return self.rescue(&[t]);
+        }
         let ids = self.open_ids();
         self.unarchive(&ids);
         self.say("Moved to the inbox");
@@ -1236,6 +1368,7 @@ impl App {
             }
             "delete" => self.delete(tx),
             "suspects" => self.shelve(Shelf::Suspects, tx),
+            "junk" => self.open_junk(tx),
             "spam" => {
                 let threads = self.meant();
                 self.report_spam(&threads, tx);
@@ -1248,7 +1381,7 @@ impl App {
             "ask" => self.ask_page("", tx),
             "write-for-me" => self.write_for_me(),
             "bar" => self.open_bar(tx),
-            "settings" => self.turn_to(Page::Settings, tx),
+            "settings" => self.open_settings(tx),
             "logos" => {
                 let on = !self.has_logos();
                 self.store.set_setting("logos", if on { "on" } else { "off" }).ok();
@@ -1340,6 +1473,10 @@ impl App {
 
     /// Keeps the list to the search, and takes the notice down when its time is up.
     pub fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
+        if let Some(code) = self.to_copy.take() {
+            tx.copy(&code);
+            self.say(&format!("Copied {}, which just came", crate::codes::spaced(&code)));
+        }
         let typed = self.search.text != self.listed;
         if typed {
             self.list();
@@ -1377,6 +1514,7 @@ impl App {
             if now - self.cleared > 900 {
                 self.cleared = now;
                 changed |= self.clear_invites(now) > 0;
+                changed |= self.clear_codes(now) > 0;
             }
             if self.handle.is_some() {
                 self.tell_bills();
@@ -1394,7 +1532,7 @@ impl App {
 
     fn poll_notice(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(n) = &mut self.notice else { return false };
-        let lasts = if n.undo == Undo::Send { crate::compose::WAIT as f64 } else { NOTICE };
+        let lasts = if n.undo == Undo::Send { self.prefs.wait as f64 } else { NOTICE };
         let until = *n.until.get_or_insert(clock + lasts);
         if clock >= until {
             self.notice = None;

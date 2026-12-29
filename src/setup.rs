@@ -280,7 +280,11 @@ impl App {
         let login = t.who.login;
         self.setup.trouble = Some(match t.who.kind {
             Kind::Google => "Gmail didn’t accept that. Check the address, and that this is an app password, not your usual one.".into(),
-            Kind::Proton => "Bridge didn’t accept that. Copy the password it shows under Mailbox Details, not your Proton one.".into(),
+            Kind::Proton if t.who.password.len() != 22 => format!(
+                "Bridge didn’t accept that. Its own passwords are usually 22 characters, and this one is {}. Copy the one under Mailbox Details in Bridge, not your Proton password.",
+                t.who.password.chars().count()
+            ),
+            Kind::Proton => format!("Bridge didn’t accept that for {login}. Check that the address is on the account signed in to Bridge, and copy the password again."),
             Kind::Apple if is_icloud(&login) => {
                 format!("iCloud didn’t accept that. Check {login}, and that this is an app-specific password.")
             }

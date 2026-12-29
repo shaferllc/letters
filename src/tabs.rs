@@ -84,9 +84,15 @@ impl App {
         self.list();
     }
 
+    pub fn unplace(&mut self, address: &str) {
+        self.placed.remove(address);
+        self.store.set_setting("tabs", &serde_json::to_string(&self.placed).unwrap_or_default()).ok();
+        self.list();
+    }
+
     /// Whether the list is the inbox as a whole, which is what the tabs divide.
     pub fn is_tabbed(&self) -> bool {
-        self.shelf == Shelf::Inbox && self.sender.is_none() && self.search.text.trim().is_empty()
+        self.shelf == Shelf::Inbox && self.sort.is_none() && self.sender.is_none() && self.search.text.trim().is_empty()
     }
 
     pub fn turn_tab(&mut self, tab: Tab, tx: &mut Tx) {

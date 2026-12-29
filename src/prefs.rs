@@ -1,0 +1,149 @@
+//! What someone has chosen in Settings.
+
+use rune::Tx;
+use serde::{Deserialize, Serialize};
+
+use crate::app::App;
+use crate::store::Store;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    /// system, light or dark.
+    pub theme: String,
+    /// The tab to begin on.
+    pub tab: String,
+    /// Shorter rows, with no preview.
+    pub compact: bool,
+    /// The size of plain messages, in points.
+    pub size: i64,
+    /// What opens after archiving or deleting: next, or nothing.
+    pub after: String,
+    /// Whether opening a message marks it read.
+    pub marks_read: bool,
+    /// Whether people's mail is shown as designed too.
+    pub designed: bool,
+    /// Whether pictures load without asking.
+    pub pictures: bool,
+    /// What a long swipe does each way: archive, delete, mark, snooze or nothing.
+    pub right: String,
+    pub left: String,
+    /// How long a message can be called back, in seconds.
+    pub wait: i64,
+    /// The account new messages go from.
+    pub from: String,
+    /// Days to wait for an answer before saying there's been none.
+    pub remind: i64,
+    /// Whether a new sign-in code is copied by itself.
+    pub copies_codes: bool,
+    /// When messages with codes are archived: used, day or never.
+    pub codes: String,
+    pub invites: bool,
+    /// Whether nothing but sign-in codes is told from 10 PM to 7 AM.
+    pub quiet: bool,
+    pub menu_bar: bool,
+    /// What the number in the menu bar counts: people, all or none.
+    pub counts: String,
+    /// Whether the Dock shows that number too.
+    pub badge: bool,
+    /// How soon mail is suspected: low, normal or high.
+    pub spam: String,
+    /// What the filter moves to junk by itself: sure, all or never.
+    pub junk: String,
+    /// Days each category stays in the inbox, where someone has chosen.
+    pub stays: std::collections::HashMap<String, i64>,
+    /// The hour the daily brief is made.
+    pub hour: i64,
+    pub model: String,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            theme: "system".into(),
+            tab: "tab-people".into(),
+            compact: false,
+            size: 14,
+            after: "next".into(),
+            marks_read: true,
+            designed: false,
+            pictures: false,
+            right: "archive".into(),
+            left: "delete".into(),
+            wait: 10,
+            from: String::new(),
+            remind: 0,
+            copies_codes: false,
+            codes: "used".into(),
+            invites: true,
+            quiet: false,
+            menu_bar: true,
+            counts: "people".into(),
+            badge: true,
+            spam: "normal".into(),
+            junk: "sure".into(),
+            stays: std::collections::HashMap::new(),
+            hour: 6,
+            model: "sonnet".into(),
+        }
+    }
+}
+
+impl Prefs {
+    pub fn read(store: &Store) -> Self {
+        store.setting("prefs").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default()
+    }
+
+    /// Whether it's a time to keep quiet, by the hour.
+    pub fn hushed(&self, hour: u32) -> bool {
+        self.quiet && !(7..22).contains(&hour)
+    }
+
+    /// How many points against a message make it suspect.
+    pub fn enough(&self, normal: f64) -> f64 {
+        match self.spam.as_str() {
+            "low" => normal + 1.5,
+            "high" => normal - 1.0,
+            _ => normal,
+        }
+    }
+}
+
+impl App {
+    /// Changes a setting, keeps it, and makes it so.
+    pub fn prefer(&mut self, change: impl FnOnce(&mut Prefs), tx: &mut Tx) {
+        change(&mut self.prefs);
+        self.store.set_setting("prefs", &serde_json::to_string(&self.prefs).unwrap_or_default()).ok();
+        self.apply_look(tx);
+        self.set_menu_bar();
+        self.sweep_suspects();
+        self.list();
+    }
+
+    /// Matches the window frames to the colours inside them.
+    pub fn apply_look(&self, tx: &mut Tx) {
+        tx.set_color_scheme(match self.prefs.theme.as_str() {
+            "light" => rune::ColorScheme::Light,
+            "dark" => rune::ColorScheme::Dark,
+            _ => rune::ColorScheme::System,
+        });
+    }
+
+    pub fn open_settings(&mut self, tx: &mut Tx) {
+        if cfg!(test) {
+            self.peek = true;
+        } else if self.settings_open {
+            tx.focus_window("settings");
+        } else {
+            self.settings_open = true;
+            tx.open_shared_window(
+                rune::SharedWindowSpec::new("settings", "Letters Settings", (780.0, 600.0), crate::settings::view)
+                    .min_size((680.0, 420.0))
+                    .on_close(|s: &mut App, _| {
+                        s.settings_open = false;
+                        s.editing = None;
+                    }),
+            );
+        }
+    }
+}

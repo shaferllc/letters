@@ -42,7 +42,13 @@ pub fn send(kind: Kind, user: &str, password: &str, letter: &Letter) -> Result<(
             let mut s = Session { s: BufReader::new(s) };
             s.submit(user, password, letter)
         }
-        Kind::Proton => bridge(crate::bridge::smtp_port().map_err(failed)?, user, password, letter),
+        Kind::Proton => match crate::bridge::smtp_port().map_err(failed)? {
+            (port, true) => {
+                let s = tls::secure_bridge(tls::dial_bridge(port).map_err(failed)?).map_err(failed)?;
+                Session::new(s)?.submit(user, password, letter)
+            }
+            (port, false) => bridge(port, user, password, letter),
+        },
     }
 }
 
