@@ -3992,3 +3992,39 @@ fn the_cover_hides_what_was_read_and_lifts() {
     w.click("cover");
     assert_eq!(w.rt.state.rows.len(), all);
 }
+
+/// How long things take on a real mailbox: LETTERS_DB=<a copy> cargo test --release --lib measure -- --ignored --nocapture
+#[test]
+#[ignore]
+fn measure() {
+    let path = std::env::var("LETTERS_DB").expect("LETTERS_DB says which copy to open");
+    let clock = |name: &str, times: u32, f: &mut dyn FnMut()| {
+        let mut all: Vec<f64> = (0..times).map(|_| { let t = std::time::Instant::now(); f(); t.elapsed().as_secs_f64() * 1000.0 }).collect();
+        all.sort_by(f64::total_cmp);
+        println!("{name:<28}{:>9.2} ms", all[all.len() / 2]);
+    };
+    let open = || App::with(Store::open(std::path::Path::new(&path)).unwrap(), Credentials::memory());
+    open();
+    clock("open", 5, &mut || drop(open()));
+    let mut s = open();
+    // A full inbox, whatever is in it now: everything kept, put back.
+    let everything = std::env::var("LETTERS_FULL").is_ok();
+    if everything {
+        s.store.put_all_back();
+    }
+    clock("refresh", 9, &mut || s.refresh());
+    println!("{:<28}{:>9}", "messages in the inbox", s.mail.len());
+    clock("list", 9, &mut || s.list());
+    clock("today", 9, &mut || s.look_at_today());
+    clock("look back", 5, &mut || s.look_back(crate::app::now()));
+    let threads: Vec<i64> = s.rows.iter().take(40).map(|r| r.thread).collect();
+    let mut i = 0;
+    clock("open a conversation", 40, &mut || {
+        if let Some(t) = threads.get(i % threads.len().max(1)) {
+            s.open = Some(*t);
+            s.load();
+        }
+        i += 1;
+    });
+    clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
+}

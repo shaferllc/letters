@@ -11,6 +11,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [ ] One accent color per account
+- [ ] A smaller, faster app with every minor release
 - [x] A wheel: a radial menu for doing things with a message
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized
