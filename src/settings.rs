@@ -39,7 +39,8 @@ const PANES: [(Pane, &str, &str, &Icon); 10] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 26] = [
+const KEYS: [(&str, &str); 28] = [
+    ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
     ("Select all", "⌘A"), ("Search", "/ or ⌘F"), ("Search all your mail", "⌘⇧F"), ("Find anything", "⌘K"), ("Copy sign-in code", "⌘⇧C"),
@@ -272,6 +273,7 @@ impl Set<'_> {
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("size", "Text size", "For messages shown as text", &p.size.to_string(), &[("13", "Small"), ("14", "Medium"), ("16", "Large"), ("18", "Larger")], |p, v| p.size = v.parse().unwrap_or(14)),
+                self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
                 self.flips("marks-read", "Mark as read when opened", "", p.marks_read, |p, on| p.marks_read = on),
                 self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
                 self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),

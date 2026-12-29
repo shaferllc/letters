@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod aim;
 mod app;
 mod background;
 mod bar;

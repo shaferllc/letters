@@ -73,6 +73,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.peek = true;
         s.pane = crate::settings::Pane::Reading;
     }),
+    ("aim", |s| {
+        *s = two();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+        s.point(s.rows[1].thread);
+    }),
     ("junk", |s| {
         *s = two();
         for (n, account, name, subject, body) in [(61, GMAIL, "PayPal Support", "Final warning", "Verify your account now or it will be closed."), (62, GMAIL, "Rank Agency", "First page of Google", "Guaranteed backlinks for your site."), (63, ICLOUD, "Prize Desk", "You have won", "Claim your reward today.")] {

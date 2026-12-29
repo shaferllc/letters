@@ -34,6 +34,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Categories** (Orders, Deliveries, Bills, Travel, Sign-ins, Systems, Social, Newsletters, Offers, Updates) fill themselves by rules on this Mac. Right-click to change a sender's. Each can be archived after a day, a week or a month. Deliveries, Social and Offers start at a week, the rest are kept.
 - **Sign-in codes** are archived once copied.
 - **The menu bar** shows how many conversations are unread, the newest of them, and the latest code. Closing the window leaves Letters running there.
+- **Point and press**: with the mouse over a conversation in the list, E archives it, Delete deletes it, S snoozes it, U marks it, ! junks it and X picks it, without opening it.
 - **Settings** has a window of its own (Command-comma).
 - **Pages** drawn as they were designed, with scripts off and pictures only when you ask.
 - **Attachments** to open, save, send and forward.

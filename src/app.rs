@@ -277,6 +277,7 @@ pub struct App {
     /// The search the list was last worked out for.
     listed: String,
     /// The rows picked, by key, and the one picking began at.
+    pub aim: crate::aim::Aim,
     pub picked: HashSet<String>,
     pub anchor: Option<String>,
     pub open: Option<i64>,
@@ -410,6 +411,7 @@ impl App {
             sender: None,
             search: TextEdit::new(""),
             listed: String::new(),
+            aim: crate::aim::Aim::default(),
             picked: HashSet::new(),
             anchor: None,
             open: None,
@@ -1098,6 +1100,7 @@ impl App {
 
     /// Opens the conversation `by` rows on from the open one, past any that stand for several.
     pub fn step(&mut self, by: isize, tx: &mut Tx) {
+        self.stop_pointing();
         let single: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
         let at = self.open.and_then(|t| single.iter().position(|s| *s == t));
         let to = match at {
@@ -1437,6 +1440,11 @@ impl App {
         if tx.text_focused() {
             return false;
         }
+        if !e.mods.shift || matches!(e.key, Key::Text(_)) {
+            if self.aim_key(e, tx) {
+                return true;
+            }
+        }
         match &e.key {
             Key::Down if e.mods.shift => self.pick_step(1, tx),
             Key::Up if e.mods.shift => self.pick_step(-1, tx),
@@ -1457,6 +1465,7 @@ impl App {
                 "z" => self.undo(tx),
                 "u" => self.mark_unread(),
                 "#" => self.delete(tx),
+                "!" => self.command("spam", tx),
                 "f" => self.forward(tx),
                 "r" => self.reply(false, tx),
                 "a" => self.reply(true, tx),

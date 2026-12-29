@@ -1980,3 +1980,42 @@ fn settings_are_kept_and_do_what_they_say() {
         assert!(s.open.is_none(), "it goes back to the list");
     });
 }
+
+#[test]
+fn keys_act_on_the_conversation_being_pointed_at() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.turn_tab(crate::tabs::Tab::All, tx));
+    w.with(|s, tx| s.show(1001, tx));
+    let to = |w: &mut Window, i: usize| {
+        let key = w.rt.state.rows[i].key.clone();
+        // The middle of the row, going by where a click on it lands.
+        let (x, y) = w.rt.find(&key).unwrap();
+        w.rt.pointer_move(x, y);
+        w.frames(3);
+        w.rt.state.rows[i].thread
+    };
+    let (t, next) = (w.rt.state.rows[1].thread, w.rt.state.rows[2].thread);
+    assert_eq!(to(&mut w, 1), t);
+    assert_eq!(w.rt.state.aimed(), Some(t));
+    assert!(w.rt.find("offer-delete").is_some());
+    w.rt.key(KeyEvent::from(Key::Backspace));
+    w.frames(3);
+    assert!(w.rt.state.mail.iter().all(|m| m.thread != t));
+    assert_eq!(w.rt.state.open, Some(1001), "what's open stays open");
+    // The next one slides under a mouse at rest, ready for the same key.
+    assert_eq!(w.rt.state.aimed(), Some(next));
+    w.keys("e");
+    assert!(w.rt.state.mail.iter().all(|m| m.thread != next));
+    // Going through the list by keys hands the keys back to the open one.
+    w.keys("j");
+    let open = w.rt.state.open.unwrap();
+    assert_eq!(w.rt.state.aimed(), None);
+    w.keys("e");
+    assert!(w.rt.state.mail.iter().all(|m| m.thread != open));
+    let t = to(&mut w, 1);
+    let was = w.rt.state.rows[1].unread;
+    w.keys("u");
+    assert_ne!(w.rt.state.rows.iter().find(|r| r.thread == t).unwrap().unread, was);
+    w.with(|s, tx| s.prefer(|p| p.points = false, tx));
+    assert_eq!(w.rt.state.aimed(), None);
+}

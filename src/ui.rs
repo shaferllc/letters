@@ -804,8 +804,12 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         });
     let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
     let key = r.key.clone();
-    let row = el().w_full().h(row_h(app)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx));
-    let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else { return row.child(e) };
+    let row = el().w_full().h(row_h(app)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
+        .on_pointer_move(move |s: &mut App, _| s.point(thread))
+        .on_hover_change(move |s: &mut App, over, _| s.point_change(thread, over));
+    let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
+        return row.child(e).children((app.aimed() == Some(thread)).then(|| offers(app, t, thread)));
+    };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
         col()
@@ -1144,6 +1148,35 @@ pub fn ask_when(s: &mut App, tx: &mut Tx) {
             s.snooze_all(&threads, Some(at), tx);
         }
     });
+}
+
+/// Asks when a conversation being pointed at should come back.
+pub fn snooze_from(s: &mut App, thread: i64, tx: &mut Tx) {
+    let row = s.rows.iter().find(|r| r.thread == thread).map(|r| r.key.clone()).unwrap_or_default();
+    tx.popup_menu(pages::snooze_menu(), row.as_str(), move |s: &mut App, picked, tx| {
+        if let Some(at) = crate::aim::snoozes(picked) {
+            s.snooze_all(&[thread], Some(at), tx);
+        }
+    });
+}
+
+/// What can be done with the conversation being pointed at, with the key for each.
+fn offers(app: &App, t: &Theme, thread: i64) -> El {
+    row().key("offers").pin(None, Some(6.0), Some(6.0), None).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
+        .children(crate::aim::offers(app).iter().map(|(id, name, key)| {
+            let glyph = match *id {
+                "archive" => &icons::ARCHIVE,
+                "delete" => &icons::TRASH,
+                "snooze" => &icons::CLOCK,
+                "junk" => &icons::INBOX,
+                _ => &icons::UNREAD,
+            };
+            row().key(format!("offer-{id}")).role("button").label((*name).to_string()).help(format!("{name} ({key})"))
+                .h(24.0).px(6.0).gap(4.0).items_center().radius(6.0).hover(t.hover).press(t.press)
+                .child(icon(glyph, 15.0).color(t.text))
+                .child(text(*key).font(font(11.0, 650.0)).color(t.soft))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(thread, id, tx))
+        }))
 }
 
 fn invitation(app: &App, t: &Theme, e: &Event, latest: bool) -> El {

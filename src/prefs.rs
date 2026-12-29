@@ -15,6 +15,8 @@ pub struct Prefs {
     pub tab: String,
     /// Shorter rows, with no preview.
     pub compact: bool,
+    /// Whether keys act on the conversation being pointed at.
+    pub points: bool,
     /// The size of plain messages, in points.
     pub size: i64,
     /// What opens after archiving or deleting: next, or nothing.
@@ -63,6 +65,7 @@ impl Default for Prefs {
             theme: "system".into(),
             tab: "tab-people".into(),
             compact: false,
+            points: true,
             size: 14,
             after: "next".into(),
             marks_read: true,
