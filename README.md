@@ -14,6 +14,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Roadmap** (Help menu) comes from `ROADMAP.md`, where each feature is marked done as it ships.
 - **Delete and block** (⇧D) deletes what a sender has in the inbox and blocks them, and Undo takes both back.
 - **Help and tutorials** (?) from `HELP.md`. Tests fail if a command or a key is missing from it.
+- **Two-minute sweep:** one message at a time against a clock, or straight through what’s new.
 - **Your Week** looks back on what came, what’s never opened and which lists kept sending. Any category can arrive at set hours.
 - **Piles:** Reply Later (Q), answered in one sitting, and Set Aside (D).
 - **The wheel:** hold the mouse down on a message (or press W) and move toward what you want done.

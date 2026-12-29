@@ -90,6 +90,7 @@ mod ui;
 mod updates;
 mod web;
 mod tryout;
+mod sweep;
 mod week;
 mod wheel;
 mod welcome;
@@ -196,11 +197,14 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("View", "Group by Sender, or Don’t", "group", "cmd+g"),
         item!("View", "Fold All Groups", "fold-all", ""),
         item!("View", "Open All Groups", "unfold-all", ""),
+        item!("View", "Cover What I’ve Seen, or Lift", "cover", ""),
         gap("View"),
         item!("View", "Only the Message, or Everything", "focus", "cmd+shift+m"),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("Go", "Today", "today", "cmd+t"),
         item!("Go", "Clear the Inbox", "pass", "cmd+shift+p"),
+        item!("Go", "Two-Minute Sweep", "sweep", ""),
+        item!("Go", "Go Through New Mail", "power", ""),
         item!("Go", "This Week’s Reading", "issue", "cmd+ctrl+r"),
         item!("Go", "Your Week", "week", ""),
         gap("Go"),

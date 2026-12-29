@@ -90,6 +90,8 @@ pub enum Page {
     Together,
     /// The week, looked back on.
     Week,
+    /// One message at a time.
+    Sweep,
 }
 
 /// What a notice offers to take back.
@@ -240,6 +242,9 @@ pub struct App {
     /// What's typed to find a setting.
     pub setting_find: TextEdit,
     pub week: crate::week::Week,
+    pub sweep: crate::sweep::Sweep,
+    /// How many conversations are under the cover.
+    pub covered: usize,
     /// Messages shown in their own colours though the window is dark.
     pub own_colors: HashSet<i64>,
     /// The link under the pointer, and the message it's in.
@@ -517,6 +522,8 @@ impl App {
             room: std::cell::Cell::new((1200.0, 780.0)),
             setting_find: TextEdit::default(),
             week: crate::week::Week::default(),
+            sweep: crate::sweep::Sweep::default(),
+            covered: 0,
             own_colors: HashSet::new(),
             over: None,
             wanted: Vec::new(),
@@ -1349,6 +1356,14 @@ impl App {
             self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
             rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
         }
+        // What's been read goes under the cover, but for what's pinned or being read now.
+        self.covered = 0;
+        if self.prefs.cover && self.is_tabbed() && query.is_empty() && self.sender.is_none() && self.sort.is_none() {
+            let was = rows.len();
+            let open = self.open;
+            rows.retain(|r| r.unread || r.pinned || r.back || open == Some(r.thread));
+            self.covered = was - rows.len();
+        }
         self.arrange(rows);
         let keys: HashSet<&String> = self.rows.iter().map(|r| &r.key).collect();
         self.picked.retain(|k| keys.contains(k));
@@ -1905,6 +1920,13 @@ impl App {
             "clips" => self.open_clips(tx),
             "issue" => self.open_issue(tx),
             "week" => self.open_week(tx),
+            "sweep" | "power" => self.start_sweep(id == "sweep", tx),
+            "cover" => {
+                let on = !self.prefs.cover;
+                self.prefer(|p| p.cover = on, tx);
+                self.list();
+                self.say(if on { "What you’ve seen is covered" } else { "The cover is off" });
+            }
             "coming" => self.shelve(Shelf::Coming, tx),
             "together" => {
                 let threads = self.meant();
@@ -2050,10 +2072,13 @@ impl App {
         if self.page == Page::Gate {
             return self.gate_key(e, tx);
         }
+        if self.page == Page::Sweep && self.sweep_key(e, tx) {
+            return true;
+        }
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2135,8 +2160,9 @@ impl App {
         let dealt = self.poll_deck(clock, tx);
         let left = self.poll_flight(clock, tx);
         let toured = self.poll_tour(clock, tx);
+        let swept = self.poll_sweep(clock, tx);
         self.set_menus();
-        typed || ended || time || dealt || left || toured
+        typed || ended || time || dealt || left || toured || swept
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.

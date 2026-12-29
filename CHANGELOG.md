@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.29.3 - 2026-12-29
+
+- **Two-minute sweep:** a clock, one message at a time, one key for each, and a tally at the end. [Try It](help-The two-minute sweep)
+- **Go Through New Mail:** the same without the clock, only for what you haven’t read. [Try It](help-The two-minute sweep)
+- **Group by effort:** seconds, minutes, or needs a sit-down. It’s in the menu beside the search box. [Try It](help-Group and sort)
+- **A cover** for what you’ve already seen, so the inbox shows only what’s new. It’s in the View menu, and Lift takes it off. [Try It](help-Cover what you’ve seen)
+
 ## 0.29.2 - 2026-12-29
 
 - **Your Week:** how much came and from whom, what you never open, and whether the lists you left have stopped. It’s in the Go menu. [Try It](week)

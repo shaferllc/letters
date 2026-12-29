@@ -57,6 +57,8 @@ pub struct Prefs {
     pub designed: bool,
     /// Whether pictures load without asking.
     pub pictures: bool,
+    /// Whether what's been read is put under a cover in the inbox.
+    pub cover: bool,
     /// Whether a right-click opens the wheel instead of the menu.
     pub wheel: bool,
     /// Whether designed mail turns dark with the window.
@@ -152,6 +154,7 @@ impl Default for Prefs {
             marks_read: true,
             designed: false,
             pictures: false,
+            cover: false,
             wheel: false,
             dark_mail: true,
             right: "archive".into(),

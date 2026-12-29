@@ -3941,3 +3941,54 @@ fn codes_senders_leave_in_are_taken_out_and_typed_ones_stay() {
     assert_eq!(uncoded("Write &nbsp; for a space"), "Write &nbsp; for a space");
     assert_eq!(uncoded("Q&A; and more"), "Q&A; and more");
 }
+
+#[test]
+fn a_sweep_goes_one_at_a_time_until_the_clock_runs_out() {
+    let mut w = Window::open(demo::inbox);
+    let was = w.rt.state.mail.len();
+    w.with(|s, tx| s.command("sweep", tx));
+    let n = w.rt.state.sweep.threads.len();
+    assert!(n > 5 && w.rt.find("sweep-subject").is_some());
+    let first = w.rt.state.sweep_mail().unwrap().thread;
+    w.keys("e");
+    assert!(w.rt.state.mail.iter().all(|m| m.thread != first));
+    w.keys("z");
+    assert_eq!((w.rt.state.mail.len(), w.rt.state.sweep_mail().unwrap().thread), (was, first), "and back");
+    w.keys("kq");
+    assert_eq!(w.rt.state.in_pile(crate::piles::Pile::Later), 1);
+    w.with(|s, tx| {
+        s.poll_sweep(1000.0, tx);
+        s.sweep.ends = Some(1000.5);
+        s.poll_sweep(1001.0, tx);
+    });
+    assert!(w.rt.state.sweep.over && w.rt.find("sweep-more").is_some());
+    assert_eq!(w.rt.state.sweep_told(), "1 to answer later, 1 kept");
+    w.click("sweep-more");
+    assert!(!w.rt.state.sweep.over && w.rt.state.sweep.at == 2);
+}
+
+#[test]
+fn going_through_new_mail_only_brings_up_what_is_unread() {
+    let mut w = Window::open(demo::inbox);
+    let new: std::collections::HashSet<i64> = w.rt.state.mail.iter().filter(|m| !m.seen).map(|m| m.thread).collect();
+    w.with(|s, tx| s.command("power", tx));
+    assert!(!w.rt.state.sweep.timed && w.rt.state.sweep.threads.iter().all(|t| new.contains(t)));
+    for _ in 0..w.rt.state.sweep.threads.len() {
+        w.keys("k");
+    }
+    assert!(w.rt.state.sweep.over);
+    w.with(|s, tx| s.command("power", tx));
+    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Nothing new to go through");
+}
+
+#[test]
+fn the_cover_hides_what_was_read_and_lifts() {
+    let mut w = Window::open(demo::inbox);
+    let all = w.rt.state.rows.len();
+    let seen = w.rt.state.rows.iter().filter(|r| !r.unread && !r.pinned).count();
+    assert!(seen > 0);
+    w.with(|s, tx| s.command("cover", tx));
+    assert_eq!((w.rt.state.covered, w.rt.state.rows.len()), (seen, all - seen));
+    w.click("cover");
+    assert_eq!(w.rt.state.rows.len(), all);
+}

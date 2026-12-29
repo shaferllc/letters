@@ -211,6 +211,18 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Week;
         s.look_back(now());
     }),
+    ("sweep", |s| {
+        *s = newsletters();
+        s.page = Page::Sweep;
+        s.sweep = crate::sweep::Sweep { threads: s.rows.iter().map(|r| r.thread).chain([1801]).collect(), at: 0, timed: true, left: 87, ..Default::default() };
+    }),
+    ("covered", |s| {
+        *s = inbox();
+        s.prefs.cover = true;
+        s.tab = crate::tabs::Tab::All;
+        s.prefs.layout.group = "effort".into();
+        s.list();
+    }),
     ("wheel", |s| {
         *s = inbox();
         let t = s.rows.first().map(|r| r.thread).unwrap_or_default();

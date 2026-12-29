@@ -10,6 +10,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
+- [ ] One accent color per account
 - [x] A wheel: a radial menu for doing things with a message
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized
@@ -77,17 +78,17 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.29: Clearing
 
-- [ ] Two-minute sweep: a timer, one message at a time, and a tally at the end
-- [ ] Inbox by effort: seconds, minutes, needs a sit-down
+- [x] Two-minute sweep: a timer, one message at a time, and a tally at the end
+- [x] Inbox by effort: seconds, minutes, needs a sit-down
 - [x] Set aside: a small pile at the bottom for things you’ll need soon
 - [x] Reply later: mark now, then answer them all in one sitting
-- [x] Delivery times: newsletters arrive at 5 PM, alerts on the hour
-- [ ] Power through new mail, top to bottom, without touching the list
+- [x] Delivery times: any category can arrive at 7 AM, noon, 5 PM or 8 PM
+- [x] Power through new mail, top to bottom, without touching the list
 - [ ] Duplicate finder
 - [ ] Storage view: the largest mail and files, by sender
 - [x] Unsubscribe report: who kept sending afterward
 - [x] Undo a whole day
-- [ ] A cover you can pull over mail you’ve already seen
+- [x] A cover you can pull over mail you’ve already seen
 - [ ] Clean out old mail: “offers older than a year” across an account, with a preview
 - [x] A weekly look back: what came, what you answered, what you never open
 

@@ -223,6 +223,17 @@ S puts a conversation away until later today, tomorrow, Monday, a week, a month,
 It’s only hidden in Letters. Your other devices still show it. Snoozed, on the left, lists what’s waiting, and a right-click brings one back now.
 [Show Me](snoozed)
 
+### The two-minute sweep
+Two-Minute Sweep, in the Go menu and on Today, shows your inbox one message at a time against a two-minute clock, the quickest first. The list stays out of the way.
+- **E** archives, **Delete** deletes, **Q** puts it on Reply Later, **D** sets it aside, and **K** or the right arrow keeps it.
+- **Z** or the left arrow goes back one, and takes back what was done.
+- **Return** opens the message in full. **Esc** stops.
+At the end it says what you did and how many are left, with Two More Minutes if you want them.
+Go Through New Mail, also in the Go menu, is the same without the clock, and only for mail you haven’t read. Each message is marked read as it’s shown, if Letters marks what you open.
+
+### Cover what you’ve seen
+Cover What I’ve Seen, or Lift, in the View menu, hides everything in the inbox you’ve read, so only what’s new shows. A line at the top says how many are under it, and Lift takes the cover off. Pinned mail is never covered. Nothing is moved, and search still finds it all.
+
 ### Reply later
 Q puts a conversation on the Reply Later pile, for mail that needs an answer you don’t have time for now. The pile is on the left while there’s something on it. Answer Them All, at its top, opens the oldest with a reply started. Send it and the next one comes up. An answer takes its conversation off the pile. Stop whenever you like, and the rest stay.
 Q again takes one off. It’s only in Letters, so your other devices still show the mail in the inbox.
@@ -249,8 +260,9 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
 
 ### Group and sort
-G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date or account, groups again inside each, and sorts the groups and what’s in them. Everything Else keeps an arrangement of its own.
+G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Everything Else keeps an arrangement of its own.
 Press a heading to fold it. Fold All Groups and Open All Groups are in the View menu.
+Effort puts what takes seconds first, then minutes, then what needs a sit-down. It’s a guess from how long a message is, whether it asks something and whether it has files.
 
 ## Find mail
 
@@ -649,6 +661,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
+- **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
+- **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
 - **Sum Up With Claude:** sums the open conversation up.
@@ -676,8 +690,8 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
-- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

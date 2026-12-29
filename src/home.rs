@@ -38,6 +38,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(icon(&icons::INBOX, 19.0).color(t.accent))
                 .child(text(if let Some(o) = of { format!("{} in {}", plural(n, "message"), app.short(o)) } else { format!("{} in your inbox", plural(n, "message")) }).font(font(14.0, 600.0)).color(t.text).grow(1.0))
                 .child(button(t, "see-inbox", "Open Inbox", false).on_press(|s: &mut App, tx: &mut Tx| s.choose(s.today_of.clone(), tx)))
+                .children((n > 4).then(|| button(t, "start-sweep", "Two-Minute Sweep", false).on_press(go("sweep"))))
                 .child(button(t, "start-pass", "Clear It (P)", true).on_press(go("pass"))),
         );
     }

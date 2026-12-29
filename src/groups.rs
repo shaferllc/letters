@@ -11,8 +11,8 @@ use crate::tabs::Tab;
 use crate::provider::domain;
 use crate::sorts::Sort;
 
-pub const BY: [(&str, &str); 6] =
-    [("none", "Nothing"), ("sender", "Sender"), ("company", "Company"), ("category", "Category"), ("day", "Date"), ("account", "Account")];
+pub const BY: [(&str, &str); 7] =
+    [("none", "Nothing"), ("sender", "Sender"), ("company", "Company"), ("category", "Category"), ("day", "Date"), ("effort", "Effort"), ("account", "Account")];
 const ORDER: [(&str, &str); 5] =
     [("newest", "Newest First"), ("oldest", "Oldest First"), ("unread", "Unread First"), ("subject", "Subject"), ("name", "Sender’s Name")];
 const GROUPS: [(&str, &str); 3] = [("newest", "Newest First"), ("most", "Most Mail First"), ("name", "Name")];
@@ -120,6 +120,12 @@ impl App {
                     rank = n;
                     (n.to_string(), name)
                 }
+                "effort" => {
+                    let id = self.pool().iter().filter(|m| m.thread == r.thread).max_by_key(|m| m.received).map(|m| m.id).unwrap_or_default();
+                    let (body, files) = self.store.body(id).ok().flatten().unwrap_or_default();
+                    rank = crate::sweep::effort(r.tab == Tab::Rest, &body, !files.is_empty());
+                    (rank.to_string(), ["Seconds", "Minutes", "Needs a Sit-Down"][rank as usize].to_string())
+                }
                 _ => (r.account.clone(), r.account.clone()),
             };
             match out.iter_mut().find(|p| p.id == id) {
@@ -132,6 +138,10 @@ impl App {
             if p.order != "oldest" {
                 out.reverse();
             }
+            return out;
+        }
+        if by == "effort" {
+            out.sort_by_key(|o| o.rank);
             return out;
         }
         let newest = |p: &Part| Reverse(p.rows.iter().map(|i| rows[*i].received).max());
@@ -206,7 +216,7 @@ impl App {
         };
         for part in self.parts(&p, &p.group, &rows, &all, now) {
             // One message needs no heading. A date does, or the one above it would seem to cover it.
-            if part.rows.len() == 1 && p.group != "day" {
+            if part.rows.len() == 1 && !matches!(p.group.as_str(), "day" | "effort") {
                 add(&part, true, &mut lines);
                 continue;
             }
@@ -306,7 +316,7 @@ pub fn menu(p: &Layout) -> PopupMenu {
     if p.group != "none" {
         let inner = if p.inner == p.group { "none" } else { &p.inner };
         m = m.submenu("Inside Each Group, Group By", of("inner", &BY, inner, &p.group));
-        if p.group != "day" {
+        if p.group != "day" && p.group != "effort" {
             m = m.submenu("Order Groups By", of("groups", &GROUPS, &p.groups, ""));
         }
     }

@@ -596,6 +596,12 @@ pub fn clean(app: &App, t: &Theme, body: &str) -> El {
         .children(set(app, t, &p))
 }
 
+/// A message's own words, set for reading.
+pub fn body(app: &App, t: &Theme, bulk: bool, body: &str) -> El {
+    let p = pieces(bulk, body);
+    if p.is_empty() { soft(t, "There’s no text to show this way.") } else { col().w_full().gap(12.0).children(set(app, t, &p[..p.len().min(60)])) }
+}
+
 /// Pieces of a message, set for reading.
 fn set(app: &App, t: &Theme, p: &[Part]) -> Vec<El> {
     let size = app.prefs.size as f32 + 2.0;

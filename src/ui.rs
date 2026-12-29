@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !(self.alone && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep)
     }
 }
 
@@ -113,6 +113,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Issue => crate::reading::issue(app, &t, &kit, hair),
             Page::Together => crate::reading::together(app, &t, &kit, hair),
             Page::Week => crate::week::page(app, &t, &kit, hair),
+            Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
     root = root.children(crate::tour::card(app, &t));
@@ -177,7 +178,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -774,6 +775,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(wider(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
         .children((app.pull > 0.0).then(|| pulled(t, app.pull)))
+        .children((app.covered > 0).then(|| row().key("covered").w_full().h(38.0).pl(18.0).pr(8.0).gap(8.0).items_center().fill(t.accent.alpha(if t.dark { 0.12 } else { 0.07 }))
+            .child(text(format!("{} you’ve seen, under the cover", app.covered)).font(font(12.5, 550.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+            .child(pages::button(t, "cover", "Lift", false).h(26.0).on_press(command("cover")))))
         .child(body)
 }
 
