@@ -1,6 +1,6 @@
 #!/bin/bash
 # Releases the version in Cargo.toml: tests it, builds it, and puts it on GitHub with its part of the
-# changelog. Every Letters that's running finds it within a few hours. --install puts it in here too.
+# changelog. Every Letters that's running finds it within a few hours.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=shaferllc/letters
@@ -13,7 +13,8 @@ notes=$(awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md)
 
 cargo test --release --locked --lib
 scripts/mac-app.sh
-codesign -dvv dist/Letters.app 2>&1 | grep -q '^Authority=Apple Development' || { echo "It isn't signed, so no Letters would take it."; exit 1; }
+signed=$(codesign -dvv dist/Letters.app 2>&1)
+[[ $signed == *"Authority=Apple Development"* ]] || { echo "It isn't signed, so no Letters would take it."; exit 1; }
 zip="dist/Letters-$version.zip"
 rm -f "$zip"
 ditto -c -k --keepParent dist/Letters.app "$zip"
