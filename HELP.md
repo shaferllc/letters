@@ -578,7 +578,7 @@ Developer, under Tools, gathers a month of error alerts. The same error in the s
 [Show Me](dev)
 
 ### Open an alert in Claude Code
-Open in Claude Code, on an alert or its message, opens your terminal in that project with the alert to read. Letters finds the folder by the name in brackets in the subject, or by its git address, under Projects, Code, Sites or Developer. If it can’t, it asks once and remembers. Claude Code is told to treat the alert as information, not instructions, and to change nothing until you say so. It counts toward your Claude usage.
+Open in Claude Code, on an alert or its message, opens your terminal in that project with the alert to read. Letters finds the folder by the name in brackets in the subject, or by its git address, under Projects, Code, Sites or Developer. If it can’t, or two fit equally well, it asks once and remembers. Forget the Folders I Chose, under the list, starts that over. Claude Code is told to treat the alert as information, not instructions, and to change nothing until you say so. It counts toward your Claude usage.
 [Show Me](dev)
 
 ### Pull requests

@@ -4071,7 +4071,7 @@ fn measure() {
         s.find_money();
         s.purse.all.iter().for_each(|t| println!("{:?} | {} | {} | {} | {:?}", t.said.kind, t.mail.name, t.mail.subject.chars().take(70).collect::<String>(), t.said.sum, t.said.by.map(|d| d - crate::app::now() / 86_400)));
         s.read_dev();
-        s.dev.errors.iter().take(40).for_each(|e| println!("Broke | {} | {} | {} | {} | {:?}", e.app, e.what.chars().take(90).collect::<String>(), e.place, e.mail.len(), std::env::var_os("HOME").and_then(|h| crate::dev::find_repo(std::path::Path::new(&h), &e.app))));
+        s.dev.errors.iter().take(40).for_each(|e| println!("Broke | {} | {} | {} | {} | {:?}", e.app, e.what.chars().take(90).collect::<String>(), e.place, e.mail.len(), std::env::var_os("HOME").map(|h| crate::dev::find_repos(std::path::Path::new(&h), &e.app))));
         s.dev.history.iter().for_each(|(n, d)| println!("App | {n} | {}", d.iter().map(|x| match x { Some(true) => '+', Some(false) => 'x', None => '.' }).collect::<String>()));
         s.ideas().iter().for_each(|i| println!("Idea | {} | {}", i.what, i.why));
         s.bills.iter().for_each(|b| println!("Bill | {} | {:?}", b.name, b.amount));

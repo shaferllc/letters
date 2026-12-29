@@ -112,6 +112,20 @@ pub fn broke(subject: &str, body: &str) -> (String, String) {
     (what, place_in(body))
 }
 
+/// The same failure told twice reads the same: the workflow without its branch, title and commit, and
+/// an error without the particulars in brackets.
+fn kind(what: &str) -> String {
+    let low = what.to_lowercase();
+    if let Some(i) = low.find("run failed: ") {
+        let run = low[i + 12..].split(" - ").next().unwrap_or_default();
+        return format!("run {}", run.split(", attempt #").next().unwrap_or_default().trim());
+    }
+    if low.starts_with("sqlstate") {
+        return low.split(" (").next().unwrap_or_default().to_string();
+    }
+    crate::lists::alike(what)
+}
+
 /// The pull request a message links to.
 pub fn pull_in(body: &str) -> Option<(String, u64)> {
     body.match_indices("https://github.com/").find_map(|(i, _)| {
@@ -143,11 +157,12 @@ fn plain(s: &str) -> String {
     s.to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect()
 }
 
-/// The folder a project is in: one of that name, or whose git remote is, near the top of a few usual places.
-pub fn find_repo(home: &Path, app: &str) -> Option<PathBuf> {
+/// The folders a project could be in: of that name, or else whose git remote is, near the top of a few
+/// usual places. More than one when they fit equally well.
+pub fn find_repos(home: &Path, app: &str) -> Vec<PathBuf> {
     let want = plain(app);
     if want.len() < 3 {
-        return None;
+        return Vec::new();
     }
     let mut near: Vec<PathBuf> = ["Projects", "Code", "Sites", "Developer", "src", "code", "dev"].iter().map(|d| home.join(d)).filter(|d| d.is_dir()).collect();
     let mut found: Vec<(u8, PathBuf)> = Vec::new();
@@ -178,7 +193,9 @@ pub fn find_repo(home: &Path, app: &str) -> Option<PathBuf> {
         near.truncate(300);
     }
     found.sort();
-    found.into_iter().next().map(|(_, p)| p)
+    found.dedup();
+    let best = found.first().map(|f| f.0);
+    found.into_iter().filter(|f| Some(f.0) == best).map(|(_, p)| p).collect()
 }
 
 fn dig(name: &str, kind: &str) -> Vec<String> {
@@ -322,13 +339,17 @@ impl App {
             }
             // A person writing about an error isn't an alert, and neither is an offer.
             // Being up or down is for the other list.
+            // A service telling everyone about its own troubles isn't one's own app.
+            if m.subject.to_lowercase().contains("incident") && app_in(&m.subject).is_none() {
+                continue;
+            }
             if !crate::lists::is_trouble(&m.subject) || crate::closes::state(&m.subject).is_some_and(|(_, what)| health.iter().any(|h| h.things.iter().any(|t| t.what == what))) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_mine(&m.account, &m.address) || self.sort_of(&m) != Some(crate::sorts::Sort::Systems) {
                 continue;
             }
             let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
             let (what, place) = broke(&m.subject, &body);
             let app = app_in(&m.subject).or_else(|| crate::board::named(&m.subject, &self.boards).cloned()).unwrap_or_else(|| m.name.clone());
-            let same = |t: &&mut Trouble| t.app == app && if place.is_empty() || t.place.is_empty() { crate::lists::alike(&t.what) == crate::lists::alike(&what) } else { t.place == place && t.what.split(':').next() == what.split(':').next() };
+            let same = |t: &&mut Trouble| t.app == app && if place.is_empty() || t.place.is_empty() { kind(&t.what) == kind(&what) } else { t.place == place && t.what.split(':').next() == what.split(':').next() };
             match out.iter_mut().find(same) {
                 Some(t) => {
                     t.mail.push(m.id);
@@ -347,6 +368,12 @@ impl App {
                 each.entry((h.name.clone(), what)).or_default().push((m.received, up));
             }
         }
+        // What someone said was fixed was up from then on.
+        for (what, at) in self.fixed_by_hand() {
+            if let Some((_, e)) = each.iter_mut().find(|((_, w), _)| *w == what) {
+                e.push((at, true));
+            }
+        }
         self.dev.history = health.iter().map(|h| {
             let all: Vec<Vec<Option<bool>>> = each.iter().filter(|((n, _), _)| *n == h.name).map(|(_, e)| days(e, now)).collect();
             let merged = (0..30).map(|i| all.iter().map(|d| d[i]).fold(None, |a, d| match (a, d) { (Some(false), _) | (_, Some(false)) => Some(false), (Some(true), _) | (_, Some(true)) => Some(true), _ => None })).collect();
@@ -354,24 +381,29 @@ impl App {
         }).collect();
     }
 
-    fn repo_key(app: &str) -> String {
-        format!("repo {}", app.to_lowercase())
+    /// The folder someone chose for each app.
+    pub fn repos(&self) -> HashMap<String, String> {
+        self.store.setting("repos").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
 
     /// Opens Claude Code in the project an alert is about, with the alert to read.
     pub fn fix_with_claude(&mut self, id: i64, tx: &mut Tx) {
         let Ok(Some(m)) = self.store.get(id) else { return };
         let app = app_in(&m.subject).or_else(|| crate::board::named(&m.subject, &self.boards).cloned()).unwrap_or_else(|| m.name.clone());
-        let kept = self.store.setting(&Self::repo_key(&app)).map(PathBuf::from).filter(|p| p.is_dir());
+        let kept = self.repos().get(&app.to_lowercase()).map(PathBuf::from).filter(|p| p.is_dir());
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        if let Some(p) = kept.or_else(|| find_repo(&home, &app)) {
-            return self.open_claude(&p, id);
+        let found = find_repos(&home, &app);
+        // Two that fit as well as each other are for someone to choose from.
+        if let Some(p) = kept.as_ref().or(if found.len() == 1 { found.first() } else { None }) {
+            return self.open_claude(p, id);
         }
         // It's asked for once, and remembered for that app.
-        let options = FileDialogOptions { title: format!("Which folder is {app} in?"), ..FileDialogOptions::default() };
+        let options = FileDialogOptions { title: format!("Which folder is {app} in?"), directory: found.first().and_then(|p| p.parent()).map(Path::to_path_buf), ..FileDialogOptions::default() };
         tx.open_folder(options, move |s: &mut Self, picked, _| {
             if let Ok(Some(p)) = picked {
-                s.store.set_setting(&Self::repo_key(&app), &p.to_string_lossy()).ok();
+                let mut all = s.repos();
+                all.insert(app.to_lowercase(), p.to_string_lossy().into_owned());
+                s.store.set_setting("repos", &serde_json::to_string(&all).unwrap_or_default()).ok();
                 s.open_claude(&p, id);
             }
         });
@@ -540,7 +572,11 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                             .child(text([x.app.clone(), x.place.clone(), times].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())
                             .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(open, tx)))
                         .child(button(t, &format!("error-{i}-fix"), "Open in Claude Code", false).help("Opens the project in your terminal, with this alert to read").on_press(move |s: &mut App, tx: &mut Tx| s.fix_with_claude(id, tx)))
-                }).collect())).child(soft(t, "The same error in the same place is one line. Claude Code reads the alert, and changes nothing until you say so."));
+                }).collect())).child(soft(t, "The same error in the same place is one line. Claude Code reads the alert, and changes nothing until you say so."))
+                    .children((!app.repos().is_empty()).then(|| row().child(button(t, "repos-again", "Forget the Folders I Chose", false).on_press(|s: &mut App| {
+                        s.store.set_setting("repos", "").ok();
+                        s.say("Forgotten. Letters asks again when it can’t tell");
+                    }))));
             }
         }
         Tab::Apps => {
@@ -662,6 +698,9 @@ mod tests {
         let body = "Critical alert\nSQLSTATE[08006] [7] connection to server failed (Connection: pgsql, SQL: select 1)\n/app/vendor/laravel/framework/src/Conn.php:825\n/app/app/Jobs/Dispatch.php:42";
         assert_eq!(broke("[Bilge] Job failed: Dispatch", body), ("SQLSTATE[08006] [7] connection to server failed".into(), "app/Jobs/Dispatch.php:42".into()));
         assert_eq!(broke("[Space Walk] Something", "ErrorException: Undefined key at src/a.ts:9:14"), ("ErrorException: Undefined key at src/a.ts:9:14".into(), "src/a.ts:9".into()));
+    assert_eq!(kind("PR run failed: CI and deploy, Attempt #2 - Fix it (5a42d25)"), kind("Run failed: CI and deploy - main (76b423b)"));
+        assert_ne!(kind("Run failed: CI - main"), kind("Run failed: Audit - main"));
+        assert_eq!(kind("SQLSTATE[08006] [7] connection to pg (13.1.2.3) failed"), kind("SQLSTATE[08006] [7] connection to pg (15.0.0.1) failed"));
         assert_eq!(broke("[x] Run failed: Go", "See https://github.com/a/b/x.rs:12 at 10:42").1, "");
     }
 
@@ -713,7 +752,7 @@ mod tests {
             std::fs::create_dir_all(home.join(p).join(".git")).unwrap();
             std::fs::write(home.join(p).join(".git/config"), format!("[remote \"origin\"]\n\turl = {url}\n")).unwrap();
         }
-        let find = |n: &str| find_repo(&home, n).map(|p| p.file_name().unwrap().to_string_lossy().to_string());
+        let find = |n: &str| find_repos(&home, n).first().map(|p| p.file_name().unwrap().to_string_lossy().to_string());
         assert_eq!((find("Laneshift"), find("watcher"), find("Bilge"), find("nothing"), find("ab")), (Some("laneshift".into()), Some("tsmonitor".into()), Some("bilge-project".into()), None, None));
         std::fs::remove_dir_all(home).ok();
     }

@@ -33,7 +33,7 @@ impl Health {
 }
 
 impl App {
-    fn fixed_by_hand(&self) -> HashMap<String, i64> {
+    pub fn fixed_by_hand(&self) -> HashMap<String, i64> {
         self.store.setting("fixed by hand").and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default()
     }
 
