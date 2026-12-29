@@ -112,7 +112,7 @@ impl App {
 pub fn beside(app: &App, t: &Theme, e: &Event) -> Option<El> {
     let (from, _) = span(e).filter(|(_, to)| *to > crate::app::now())?;
     if !app.uses_calendar() {
-        return (crate::web::can_draw() || cfg!(debug_assertions)).then(|| {
+        return (crate::web::can_draw() || cfg!(any(test, debug_assertions))).then(|| {
             row().w_full().mt(8.0).child(
                 text("Show my calendar for that day").key("see-day").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent).on_press(|s: &mut App| s.use_calendar(true)),
             )
