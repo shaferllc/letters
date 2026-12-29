@@ -34,16 +34,26 @@ fn answer(said: &str) -> Result<Value, String> {
     if v["result"]["isError"] == true { Err(text.chars().take(160).collect()) } else { Ok(serde_json::from_str(text).unwrap_or(Value::Null)) }
 }
 
-/// Adds something to do to a board, under To do when it has that and wherever it puts new things when it doesn't.
+/// Adds something to do to a board, under To do when it has that, or else under the first heading that isn't for what's done.
 fn put(board: &str, name: &str, about: &str) -> Result<Value, String> {
     let mut what = json!({"board": board, "items": [{"name": name, "description": about, "group": "To do"}]});
     tool("add_items", &what).or_else(|e| {
         if !e.contains("group") {
             return Err(e);
         }
-        what["items"][0].as_object_mut().map(|i| i.remove("group"));
+        let whole = tool("get_board", &json!({"board": board}))?;
+        match open_group(&whole) {
+            Some(g) => what["items"][0]["group"] = json!(g),
+            None => {
+                tool("create_group", &json!({"board": board, "name": "To do"}))?;
+            }
+        }
         tool("add_items", &what)
     })
+}
+
+fn open_group(board: &Value) -> Option<String> {
+    board["groups"].as_array()?.iter().filter_map(|g| g["name"].as_str()).find(|n| !["done", "archive", "archived", "shipped"].contains(&n.to_lowercase().as_str())).map(Into::into)
 }
 
 /// Words, each once and lowercase, with nothing between them but a space.
@@ -190,6 +200,13 @@ mod tests {
         assert!(all.as_array().unwrap().iter().any(|b| b["name"] == board.as_str()));
         assert!(put(&board, "Test from Letters", "Safe to delete").is_ok());
         assert!(put("No such board", "x", "").is_err());
+    }
+
+    #[test]
+    fn a_new_item_never_starts_out_done() {
+        let of = |names: &[&str]| open_group(&json!({"groups": names.iter().map(|n| json!({"name": n})).collect::<Vec<_>>()}));
+        assert_eq!(of(&["Done", "Launch gates"]).as_deref(), Some("Launch gates"));
+        assert_eq!(of(&["Done"]), None);
     }
 
     #[test]

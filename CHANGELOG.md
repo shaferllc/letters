@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.20.2 - 2026-12-28
+
+- **Add to Manifest** never puts something new under Done.
+
 ## 0.20.1 - 2026-12-28
 
 - **Subscriptions** count receipts you’ve thrown away, and tell apart the ones Apple, Google and PayPal bill for.
