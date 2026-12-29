@@ -34,6 +34,18 @@ fn answer(said: &str) -> Result<Value, String> {
     if v["result"]["isError"] == true { Err(text.chars().take(160).collect()) } else { Ok(serde_json::from_str(text).unwrap_or(Value::Null)) }
 }
 
+/// Adds something to do to a board, under To do when it has that and wherever it puts new things when it doesn't.
+fn put(board: &str, name: &str, about: &str) -> Result<Value, String> {
+    let mut what = json!({"board": board, "items": [{"name": name, "description": about, "group": "To do"}]});
+    tool("add_items", &what).or_else(|e| {
+        if !e.contains("group") {
+            return Err(e);
+        }
+        what["items"][0].as_object_mut().map(|i| i.remove("group"));
+        tool("add_items", &what)
+    })
+}
+
 /// Words, each once and lowercase, with nothing between them but a space.
 fn plain(s: &str) -> String {
     format!(" {} ", s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))
@@ -121,14 +133,11 @@ impl App {
         let body = self.store.body(id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
         let said: String = crate::claude::own_words(&body).trim().chars().take(1500).collect();
         let about = format!("From {} <{}>, {}\n\n{said}", m.name, m.address, crate::ui::moment(m.received));
-        let what = json!({"board": board, "items": [{"name": item(&m.subject), "description": about}]});
-        let mut first = what.clone();
-        first["items"][0]["group"] = json!("To do");
+        let name = item(&m.subject);
         let Some(handle) = self.handle.clone() else { return };
         let board = board.to_string();
         std::thread::spawn(move || {
-            // A board without a To do group takes it wherever it puts new things.
-            let got = tool("add_items", &first).or_else(|e| if e.contains("group") { tool("add_items", &what) } else { Err(e) });
+            let got = put(&board, &name, &about);
             handle.update(move |app, _| match got {
                 Ok(_) => {
                     done.insert(id.to_string(), json!(board));
@@ -170,6 +179,17 @@ mod tests {
         assert_eq!(item("Triage: Stripe webhooks are down"), "Stripe webhooks are down");
         assert_eq!(item("[Urgent]"), "[Urgent]");
         assert_eq!(item(""), "Something from mail");
+    }
+
+    /// Adds to a real board, named in LETTERS_BOARD. Whoever runs it takes it off again.
+    #[test]
+    #[ignore = "needs Manifest"]
+    fn manifest_takes_an_item() {
+        let board = std::env::var("LETTERS_BOARD").unwrap();
+        let all = tool("list_boards", &json!({})).unwrap();
+        assert!(all.as_array().unwrap().iter().any(|b| b["name"] == board.as_str()));
+        assert!(put(&board, "Test from Letters", "Safe to delete").is_ok());
+        assert!(put("No such board", "x", "").is_err());
     }
 
     #[test]

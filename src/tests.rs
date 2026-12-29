@@ -2660,7 +2660,12 @@ fn everything_with_someone_is_in_one_place() {
 #[test]
 fn subscriptions_are_found_in_receipts() {
     let mut w = Window::open(demo::subs);
-    w.with(|s, tx| s.command("subs", tx));
+    // Receipts that are thrown away still count.
+    w.with(|s, tx| {
+        let threads: Vec<i64> = s.mail.iter().filter(|m| m.address == "billing@northwind.test").map(|m| m.thread).collect();
+        s.go(&threads, Change::Trash, tx);
+        s.command("subs", tx);
+    });
     let all = w.rt.state.subs.clone();
     let of = |n: &str| all.iter().find(|s| s.name == n);
     assert_eq!(of("Northwind Hosting").map(|s| (s.cents, s.every, s.charges)), Some((2400, crate::subs::Every::Month, 3)));

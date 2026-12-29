@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.20.1 - 2026-12-28
+
+- **Subscriptions** count receipts you’ve thrown away, and tell apart the ones Apple, Google and PayPal bill for.
+
 ## 0.20.0 - 2026-12-28
 
 - **New senders wait:** mail from someone who’s never written before stays in New Senders, and on Today, until you let them in or block them. Codes, invitations and answers to you come straight through.

@@ -466,7 +466,7 @@ pub fn subs(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     use crate::subs::{Sub, dollars};
     let (at, going) = (now(), app.subs.iter().filter(|s| !s.stopped).count());
     let row_of = |i: usize, s: &Sub| {
-        let (id, gone) = (s.id, s.address.clone());
+        let (id, gone) = (s.id, s.key.clone());
         let days = (s.next - at).div_euclid(86_400);
         let next = if s.stopped { format!("Last paid {}", when(s.at)) } else if days < 0 { "Due about now".into() } else { format!("Renews about {}", when(s.next)) };
         let rose = s.was.filter(|w| *w < s.cents).map(|w| format!(" · up from {}", dollars(w))).unwrap_or_default();

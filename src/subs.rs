@@ -73,6 +73,8 @@ impl Every {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sub {
+    /// What tells it from the others. A shop that bills for many sends them all from one address.
+    pub key: String,
     pub address: String,
     pub name: String,
     /// The newest charge.
@@ -120,6 +122,13 @@ pub fn dollars(cents: i64) -> String {
     if cents % 100 == 0 { format!("${out}") } else { format!("${out}.{:02}", cents % 100) }
 }
 
+/// What a charge goes by: its sender, and the sum too when that sender bills for other people's things.
+fn key(address: &str, cents: i64) -> String {
+    let d = crate::provider::domain(address);
+    let many = ["apple.com", "google.com", "paypal.com"].iter().any(|s| d == *s || d.ends_with(&format!(".{s}")));
+    if many { format!("{address} {cents}") } else { address.into() }
+}
+
 /// What a sender's charges, newest first, add up to: how often, how much and when next. None when they're just purchases.
 fn read(address: &str, name: &str, charges: &[Charge], now: i64) -> Option<Sub> {
     let last = charges.first()?;
@@ -142,7 +151,7 @@ fn read(address: &str, name: &str, charges: &[Charge], now: i64) -> Option<Sub> 
     });
     let next = said.filter(|n| *n > last.at + DAY && *n < last.at + (every.days() + 40) * DAY).unwrap_or(last.at + every.days() * DAY);
     Some(Sub {
-        address: address.into(), name: name.into(), id: last.id, at: last.at, cents: last.cents,
+        key: key(address, last.cents), address: address.into(), name: name.into(), id: last.id, at: last.at, cents: last.cents,
         was: pair.map(|(_, c)| c.cents).filter(|c| *c != last.cents),
         every, next, charges: charges.len(), stopped: now > next + (every.days() / 5).max(7) * DAY,
     })
@@ -163,10 +172,12 @@ impl App {
     /// Goes through the receipts in the mail kept here.
     pub fn read_subs(&mut self) {
         let (now, no, blocked) = (now(), self.not_subs(), crate::junk::blocked(&self.store));
-        let mut from: Vec<(String, String, Vec<Charge>)> = Vec::new();
+        let mut from: Vec<(String, String, String, Vec<Charge>)> = Vec::new();
+        const ABOUT: [&str; 9] = ["receipt", "invoice", "order", "payment", "you paid", "purchase", "billing", "renew", "cancel"];
         let mut ended: Vec<(String, i64)> = Vec::new();
-        for m in self.store.lately(50_000).unwrap_or_default() {
-            if m.received < now - 420 * DAY || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || blocked.contains(&m.address) || no.contains(&m.address) || self.is_mine(&m.account, &m.address) {
+        // A receipt that's been thrown away was still paid.
+        for m in self.store.about(&ABOUT, now - 420 * DAY).unwrap_or_default() {
+            if self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || blocked.contains(&m.address) || self.is_mine(&m.account, &m.address) {
                 continue;
             }
             let subject = m.subject.to_lowercase();
@@ -184,13 +195,22 @@ impl App {
                 continue;
             }
             let Some(cents) = total(&text).as_deref().and_then(cents) else { continue };
+            let sent = crate::message::Parsed { name: m.name.clone(), address: m.address.clone(), subject: m.subject.clone(), body, extra: self.store.extra(m.id), bulk: m.bulk, ..Default::default() };
+            // One that was thrown away may have been a fake.
+            if crate::spam::weigh(&self.store, m.id, &sent).is_some() {
+                continue;
+            }
             let c = Charge { id: m.id, at: m.received, cents, low: text.to_lowercase() };
-            match from.iter_mut().find(|(a, ..)| *a == m.address) {
+            let key = key(&m.address, cents);
+            if no.contains(&key) {
+                continue;
+            }
+            match from.iter_mut().find(|(k, ..)| *k == key) {
                 Some((.., all)) => all.push(c),
-                None => from.push((m.address.clone(), m.name.clone(), vec![c])),
+                None => from.push((key, m.address.clone(), m.name.clone(), vec![c])),
             }
         }
-        self.subs = from.iter().filter_map(|(a, n, all)| read(a, n, all, now)).filter(|s| !ended.iter().any(|(a, at)| *a == s.address && *at > s.at)).collect();
+        self.subs = from.iter().filter_map(|(_, a, n, all)| read(a, n, all, now)).filter(|s| !ended.iter().any(|(a, at)| *a == s.address && *at > s.at)).collect();
         self.subs.sort_by_key(|s| (s.stopped, s.next));
     }
 
@@ -199,9 +219,9 @@ impl App {
         self.subs.iter().filter(|s| !s.stopped).map(Sub::a_year).sum()
     }
 
-    pub fn not_a_sub(&mut self, address: &str) {
+    pub fn not_a_sub(&mut self, key: &str) {
         let mut all = self.not_subs();
-        all.push(address.into());
+        all.push(key.into());
         self.store.set_setting("not subscriptions", &serde_json::to_string(&all).unwrap_or_default()).ok();
         self.read_subs();
         self.say("Left out from now on");
@@ -238,6 +258,16 @@ mod tests {
         assert!(read("a", "Shop", &[charge(100, "$99", "thank you for your order. monthly deals inside")], 101 * DAY).is_none());
         let s = read("a", "App", &[charge(100, "$5", "membership, $5 per month")], 160 * DAY).unwrap();
         assert!(s.stopped, "nothing came when it should have");
+    }
+
+    #[test]
+    fn a_shop_that_bills_for_many_has_each_apart() {
+        assert_ne!(key("no_reply@email.apple.com", 1299), key("no_reply@email.apple.com", 299));
+        assert_eq!(key("a@pineapple.com", 1299), key("a@pineapple.com", 299));
+        let apple = "receipt monthly renews january 28, 2027 $12.99 subtotal $12.99 tax $1.16 apple card $14.15";
+        let at = 1_798_480_000 / DAY;
+        let s = read("no_reply@email.apple.com", "Apple", &[charge(at, "$14.15", apple)], (at + 1) * DAY).unwrap();
+        assert_eq!((s.every, s.next), (Every::Month, crate::imap::days(2027, 1, 28) * DAY));
     }
 
     #[test]

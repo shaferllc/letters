@@ -630,6 +630,13 @@ impl Store {
         self.db.prepare(&sql)?.query_map(params![address, like, most as i64], mail)?.collect()
     }
 
+    /// Mail since a time with a subject like one of these, thrown away or not. Junk isn't among it.
+    pub fn about(&self, words: &[&str], since: i64) -> Result<Vec<Mail>> {
+        let any = words.iter().map(|_| "subject LIKE ?").collect::<Vec<_>>().join(" OR ");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) ORDER BY received DESC, id DESC");
+        self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words.iter().map(|w| format!("%{w}%"))), mail)?.collect()
+    }
+
     /// How many messages kept here a sender has sent before one.
     pub fn sent_before(&self, address: &str, id: i64) -> i64 {
         let sql = "SELECT count(*) FROM mail WHERE address = ? AND id != ? AND id NOT IN (SELECT id FROM gone)";
