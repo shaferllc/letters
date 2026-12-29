@@ -113,8 +113,8 @@ pub enum News {
     Junked(Vec<Arrived>),
     /// What the junk folder holds now.
     Junk(Vec<Entry>, usize),
-    /// Who's been written to lately.
-    Wrote(Vec<String>),
+    /// Who's been written to lately, and the messages those were answers to.
+    Wrote(Vec<String>, Vec<String>),
     /// How many went to the trash when junk was emptied.
     Emptied(usize),
     /// Finished looking.
@@ -327,9 +327,9 @@ fn round<S: Read + Write>(
         imap.select("INBOX")?;
     }
     if todo.wrote {
-        let to = imap.written_to(2000)?;
+        let (to, answers) = imap.written_to(2000)?;
         todo.wrote = false;
-        tell(News::Wrote(to));
+        tell(News::Wrote(to, answers));
         imap.select("INBOX")?;
     }
     if todo.empty {

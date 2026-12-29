@@ -143,6 +143,11 @@ impl App {
         self.store.setting(&format!("wrote {account}")).is_some()
     }
 
+    /// Whether its sent mail has been looked at since yesterday.
+    pub fn knows_sent_lately(&self, account: &str) -> bool {
+        self.store.setting(&format!("wrote {account}")).and_then(|t| t.parse::<i64>().ok()).is_some_and(|t| now() - t < 20 * 3600)
+    }
+
     /// Learns who an account has written to, from its sent mail.
     pub fn learned_sent(&mut self, account: &str, to: &[String]) {
         self.store.set_setting(&format!("wrote {account}"), &now().to_string()).ok();

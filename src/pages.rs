@@ -126,6 +126,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .on_press(go("write-for-me")),
         )
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
+        .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
         .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
         .child(crate::ui::icon_button(t, "send-later", "Send Later (⌘⇧Return)", &icons::CLOCK))
@@ -223,6 +224,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .caret(t.accent, t.accent.alpha(0.25))
                 .no_focus_ring()
                 .on_edit(|s: &mut App| &mut writing(s).body)
+                .on_input_paste(|s: &mut App, c, _| s.paste_in(c))
                 // Return starts a new line. Sending takes a button or ⌘Return.
                 .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx))
         })

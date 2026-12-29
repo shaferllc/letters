@@ -4,6 +4,7 @@ import AppKit
 import Contacts
 import EventKit
 import ImageIO
+import LocalAuthentication
 import PDFKit
 import Vision
 import WebKit
@@ -136,7 +137,23 @@ func words(_ from: String, _ to: String) -> Int32 {
     return (try? String(out.prefix(200_000)).write(toFile: to, atomically: false, encoding: .utf8)) == nil ? 6 : 0
 }
 
+/// LettersWeb unlock: has macOS make sure it's the person whose Mac this is.
+func unlock() -> Int32 {
+    let context = LAContext()
+    var why: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &why) else { return 4 }
+    let wait = DispatchSemaphore(value: 0)
+    var yes = false
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "open Letters") { done, _ in
+        yes = done
+        wait.signal()
+    }
+    wait.wait()
+    return yes ? 0 : 7
+}
+
 let args = CommandLine.arguments
+if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 4 && args[1] == "words" { exit(words(args[2], args[3])) }
 if args.count == 5 && args[1] == "icon" { exit(shrink(args[2], args[3], Int(args[4]) ?? 96)) }

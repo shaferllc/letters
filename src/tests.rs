@@ -72,7 +72,7 @@ impl Server for Cloud {
         let here = self.folders.entry(folder.clone()).or_default();
         let literal = |start: String, raw: &str| [format!("{start} {{{}}}\r\n{raw}", raw.len()).as_bytes(), b")"].concat();
         let head = |raw: &str| {
-            let keep = |l: &&str| ["message-id:", "date:", "from:", "subject:", "to:", "cc:"].iter().any(|h| l.to_lowercase().starts_with(h));
+            let keep = |l: &&str| ["message-id:", "date:", "from:", "subject:", "to:", "cc:", "in-reply-to:"].iter().any(|h| l.to_lowercase().starts_with(h));
             let lines: Vec<&str> = raw.split("\r\n\r\n").next().unwrap().split("\r\n").filter(keep).collect();
             format!("{}\r\n\r\n", lines.join("\r\n"))
         };
@@ -3183,8 +3183,112 @@ fn a_rule_can_be_a_block_for_a_whole_place() {
 #[test]
 fn who_was_written_to_comes_from_sent_mail() {
     let c = cloud();
-    c.lock().unwrap().put("Sent Messages", ("Message-ID: <s1@x.test>\r\nTo: Dana <Dana@A.test>, sam@b.test\r\nCc: kim@c.test\r\nSubject: Hi\r\n\r\nHello\r\n".into(), true, false));
+    c.lock().unwrap().put("Sent Messages", ("Message-ID: <s1@x.test>\r\nTo: Dana <Dana@A.test>, sam@b.test\r\nIn-Reply-To: <q9@a.test>\r\nCc: kim@c.test\r\nSubject: Hi\r\n\r\nHello\r\n".into(), true, false));
     let mut imap = Imap::new(serve(c), Kind::Apple, demo::ICLOUD).unwrap();
     imap.login("tom.s", "aaaa-bbbb").unwrap();
-    assert_eq!(imap.written_to(10).unwrap(), ["dana@a.test", "kim@c.test", "sam@b.test"]);
+    let (to, answers) = imap.written_to(10).unwrap();
+    assert_eq!(to, ["dana@a.test", "kim@c.test", "sam@b.test"]);
+    assert_eq!(answers, ["q9@a.test"]);
+}
+
+#[test]
+fn people_still_waiting_come_back_to_today() {
+    let mut w = Window::open(demo::slow);
+    w.with(|s, tx| s.command("today", tx));
+    let names = |w: &Window| w.rt.state.today.slow.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&w), ["Marlo Finch", "Ines Okafor"], "longest first, and only who asked something");
+    w.click("slow-done-0");
+    assert_eq!(names(&w), ["Ines Okafor"]);
+    // An answer sent from the phone takes someone off too.
+    w.with(|s, _| {
+        s.store.set_answered("961@people.test").unwrap();
+        s.look_at_today();
+    });
+    assert!(names(&w).is_empty());
+}
+
+#[test]
+fn an_offer_is_put_away_once_it_ends() {
+    let mut w = Window::open(demo::two);
+    let now = crate::app::now();
+    let there = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id);
+    w.with(|s, _| {
+        put(s, 971, "deals@shoes.test", "40% off sale ends tonight", 3 * 86_400, true);
+        put(s, 972, "deals@hats.test", "40% off sale ends tonight", 0, true);
+        put(s, 973, "deals@coats.test", "Big sale: 20% off everything", 3 * 86_400, true);
+        put(s, 974, "dana@people.test", "The sale ends tonight, 40% off", 3 * 86_400, false);
+        for shop in ["shoes", "hats", "coats"] {
+            s.sorted.insert(format!("deals@{shop}.test"), "offers".into());
+        }
+        s.refresh();
+        s.prefs.expires = false;
+        assert_eq!(s.clear_expired(now), 0);
+        s.prefs.expires = true;
+        assert_eq!(s.clear_expired(now), 1);
+        s.refresh();
+    });
+    assert!(!there(&w, 971) && there(&w, 972) && there(&w, 973) && there(&w, 974));
+}
+
+#[test]
+fn a_draft_can_go_back() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("write", tx));
+    w.with(|_, tx| tx.focus("body", false));
+    let long = "A first version that says quite a lot about the plan for the spring.";
+    w.keys(long);
+    w.with(|s, _| {
+        s.save_writing();
+        s.writing.as_mut().unwrap().body = rune::TextEdit::new("Short.");
+        s.save_writing();
+    });
+    let id = w.rt.state.writing.as_ref().unwrap().draft.id;
+    let all = w.rt.state.store.earlier(id).unwrap();
+    assert_eq!((all.len(), all[0].2.as_str()), (1, long), "what a big cut took is kept");
+    w.with(|s, tx| s.go_back_to(all[0].0, tx));
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, long);
+    assert_eq!(w.rt.state.store.earlier(id).unwrap()[0].2, "Short.", "so it can be undone");
+    w.with(|s, _| s.store.drop_draft(id).unwrap());
+    assert!(w.rt.state.store.earlier(id).unwrap().is_empty());
+}
+
+#[test]
+fn a_picture_is_pasted_as_an_attachment_and_words_as_words() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("write", tx));
+    w.with(|s, _| {
+        let words = rune::ClipboardContent::new("hello");
+        assert!(!s.paste_in(&words));
+        let shot = rune::ClipboardImage::from_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+        assert!(s.paste_in(&rune::ClipboardContent::default().with_image(shot)));
+        s.save_writing();
+    });
+    let d = &w.rt.state.writing.as_ref().unwrap().draft;
+    assert_eq!(d.files.len(), 1);
+    let name = d.files[0].file_name().unwrap().to_string_lossy();
+    assert!(name.starts_with("Screenshot 20") && name.ends_with(".png"), "{name}");
+    assert!(std::fs::read(&d.files[0]).unwrap().starts_with(b"\x89PNG"), "the message keeps its own copy");
+}
+
+#[test]
+fn locked_it_shows_and_does_nothing() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        s.prefs.lock = "5".into();
+        s.watch_focus_at(false, 1000);
+        s.watch_focus_at(true, 1000 + 299);
+        assert!(!s.lock.on, "not away long enough");
+        s.watch_focus_at(false, 2000);
+        s.watch_focus_at(true, 2000 + 300);
+        assert!(s.lock.on);
+    });
+    let n = w.rt.state.mail.len();
+    w.keys("e");
+    w.with(|s, tx| s.command("archive", tx));
+    assert_eq!((w.rt.state.mail.len(), w.rt.state.shown_in_menu_bar().count), (n, 0));
+    assert!(w.rt.find("unlock").is_some() && w.rt.find("sidebar").is_none());
+    w.with(|s, _| s.asked_to_unlock(false));
+    assert!(w.rt.state.lock.on);
+    w.with(|s, _| s.asked_to_unlock(true));
+    assert!(!w.rt.state.lock.on);
 }

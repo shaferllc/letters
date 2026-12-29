@@ -26,6 +26,7 @@ mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
 mod event;
+mod expire;
 mod faces;
 mod files;
 mod gate;
@@ -42,6 +43,7 @@ mod jot;
 mod junk;
 mod links;
 mod lists;
+mod lock;
 mod mcp;
 mod md;
 mod message;
@@ -110,6 +112,7 @@ fn build(init: fn() -> App) -> rune::App<App> {
                 tx.quit();
             }
         })
+        .on_focus(|s: &mut App, front, _| s.watch_focus(front))
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
     menus().into_iter().fold(app, rune::App::menu_item)
 }
@@ -175,6 +178,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),
         gap("View"),
+        item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("View", "Find Anything…", "bar", "cmd+k"),
         item!("Message", "Reply", "reply", "cmd+shift+r"),
         item!("Message", "Reply All", "reply-all", ""),

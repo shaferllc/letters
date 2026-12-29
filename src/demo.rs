@@ -104,6 +104,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing { looks: true, ..Writing::new(d, "Tom Shafer".into()) });
         s.page = Page::Write;
     }),
+    ("locked", |s| {
+        *s = two();
+        s.lock.on = true;
+    }),
+    ("slow", |s| {
+        *s = slow();
+        s.look_at_today();
+        s.page = Page::Today;
+    }),
     ("settings", |s| {
         *s = two();
         s.watched = vec!["deals@stackyard.test".into()];
@@ -706,4 +715,23 @@ pub fn gate(s: &mut App) {
     s.refresh();
     s.page = Page::Gate;
     s.read_gate();
+}
+
+/// Two people who asked something weeks ago, in mail that has been archived since.
+#[cfg(any(test, debug_assertions))]
+pub fn slow() -> App {
+    let s = two();
+    for (id, name, subject, body, days) in [
+        (960, "Marlo Finch", "Photos from the shoot", "Did you get the photos I sent over? The client is asking.", 19),
+        (961, "Ines Okafor", "Lunch next month", "Would the second week of January suit you?", 6),
+        (962, "Rob Hale", "Thanks", "Got it, thank you.", 9),
+    ] {
+        let from = format!("{}@people.test", name.split(' ').next().unwrap_or_default().to_lowercase());
+        s.store.trust(&from, true).unwrap();
+        let extra = crate::message::Extra { message_id: format!("{id}@people.test"), ..Default::default() };
+        let m = crate::message::Parsed { name: name.into(), address: from, subject: subject.into(), body: body.into(), extra, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
+        s.store.add(GMAIL, &e, now() - days * 86_400, &m, false).unwrap();
+    }
+    s
 }

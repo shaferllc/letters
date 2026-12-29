@@ -174,6 +174,9 @@ fn key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    if app.lock.on {
+        return crate::lock::view(app, cx);
+    }
     cx.keyboard_focus_only();
     let (t, _, hair) = crate::ui::look(app, cx);
     let t = &t;

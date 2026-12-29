@@ -63,6 +63,8 @@ pub fn date(now: i64) -> String {
 pub struct Today {
     pub waiting: Vec<Mail>,
     pub more: usize,
+    /// People who asked something a while ago, in mail that has left the inbox, the longest first.
+    pub slow: Vec<Mail>,
     pub soon: Vec<Soon>,
     /// Trouble, with how many times it was said.
     pub trouble: Vec<(Mail, usize)>,
@@ -85,6 +87,9 @@ impl Today {
         let n = self.waiting.len() + self.more;
         if n > 0 {
             out.push(format!("{n} {} waiting on you", if n == 1 { "person is" } else { "people are" }));
+        }
+        if !self.slow.is_empty() {
+            out.push(format!("{} still waiting for an answer", if self.slow.len() == 1 { "1 person".to_string() } else { format!("{} people", self.slow.len()) }));
         }
         if self.owed > 0 {
             out.push(format!("{} to keep", plural(self.owed, "promise")));
@@ -131,6 +136,13 @@ impl App {
         tx.scroll_to_instant("page", 0.0, 0.0);
     }
 
+    /// Stops saying that a message is waiting for an answer.
+    pub fn no_answer_needed(&mut self, id: i64) {
+        let message = self.store.extra(id).message_id;
+        self.store.set_answered(&message).ok();
+        self.look_at_today();
+    }
+
     pub fn look_at_today(&mut self) {
         let now = now();
         if now - self.today.looked >= FRESH {
@@ -162,6 +174,15 @@ impl App {
                 waiting.push(m.clone());
             }
         }
+        let mut asked: HashSet<i64> = HashSet::new();
+        let slow: Vec<Mail> = self.store.slow(now - 60 * 86_400, now - 2 * 86_400).unwrap_or_default().into_iter()
+            .filter(|m| mine(m) && !self.is_mine(&m.account, &m.address) && asked.insert(m.thread))
+            .filter(|m| {
+                let message = self.store.extra(m.id).message_id;
+                let own = self.store.body(m.id).ok().flatten().map(|(b, _)| crate::claude::own_words(&b)).unwrap_or_default();
+                own.contains('?') && !message.is_empty() && !self.store.is_answered(&message) && !going.contains(&message)
+            })
+            .take(MOST).collect();
         waiting.sort_by_key(|m| (m.seen, std::cmp::Reverse(m.received)));
         let more = waiting.len().saturating_sub(MOST);
         waiting.truncate(MOST);
@@ -211,7 +232,7 @@ impl App {
         let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).flat_map(|l| &l.ids).filter(|id| from(**id)).count();
         let owed = self.promises.iter().filter(|p| p.due <= now).count();
         let callers = self.callers(of.as_deref()).len();
-        self.today = Today { health, callers, fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
+        self.today = Today { health, callers, fixed, owed, waiting, more, slow, soon, trouble, boxes, looked: self.today.looked };
     }
 }
 

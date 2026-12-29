@@ -100,6 +100,10 @@ pub struct Prefs {
     pub inside: bool,
     /// Whether read messages in a long conversation start folded.
     pub folds: bool,
+    /// When the window locks. The words are in `lock.rs`.
+    pub lock: String,
+    /// Whether offers are put away once they've ended.
+    pub expires: bool,
     /// Whether marks like **this** become formatting.
     pub rich: bool,
     /// The hour the day's digest is made up.
@@ -151,6 +155,8 @@ impl Default for Prefs {
             strict: true,
             checks: true,
             anywhere: "ctrl+alt+m".into(),
+            lock: String::new(),
+            expires: true,
             rich: true,
             inside: true,
             folds: true,

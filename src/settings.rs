@@ -58,6 +58,9 @@ const KEYS: [(&str, &str); 40] = [
 ];
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    if app.lock.on {
+        return crate::lock::view(app, cx);
+    }
     cx.keyboard_focus_only();
     let (t, kit, hair) = look(app, cx);
     let side = col().w(190.0).h_full().fill(t.side).px(10.0).child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag()).children(PANES.iter().map(|(pane, key, name, glyph)| {
@@ -397,6 +400,7 @@ impl Set<'_> {
 self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
+                self.flips("expires", "Put offers away once they end", "A sale’s email is archived the day after its last day. Pinned mail stays", p.expires, |p, on| p.expires = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
             ]))
             .child(self.head("Daily digest"))
@@ -483,6 +487,18 @@ self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in
         let p = &app.prefs;
         col().w_full().gap(8.0)
             .child(self.card(vec![
+                self.line("Lock Letters", "With Touch ID or your Mac’s password. ⌃⌘L locks it any time", {
+                    let now = p.lock.clone();
+                    let name = crate::lock::WHEN.iter().find(|(v, _)| *v == now).map_or("Never", |(_, n)| n);
+                    button(self.t, "lock-when", name, false).on_press(|_: &mut App, tx: &mut Tx| {
+                        let menu = crate::lock::WHEN.iter().fold(rune::PopupMenu::new(), |m, (v, n)| m.item(rune::PopupItem::new(if v.is_empty() { "never" } else { v }, *n)));
+                        tx.popup_menu(menu, "lock-when", |s: &mut App, picked, _| {
+                            if let Some(p) = picked {
+                                s.choose_lock(if p == "never" { String::new() } else { p.into() });
+                            }
+                        });
+                    })
+                }),
                 self.flips("pictures", "Load pictures in email", "Senders can tell when you open a message with pictures in it. Tracking pixels are always taken out, and suspected spam never loads any", p.pictures, |p, on| p.pictures = on),
                 self.line("Company logos", "Fetched once from each company’s own website when its mail first comes, then kept here. Opening mail fetches nothing", self.switch("logos", "Company logos", app.has_logos(), |s, tx| s.command("logos", tx))),
                 self.line("Search inside attachments", "PDFs, documents and pictures are read on this Mac, for the last two years of mail. The words stay here and the files aren’t kept", self.switch("inside", "Search inside attachments", p.inside, |s, tx| {

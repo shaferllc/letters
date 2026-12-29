@@ -55,6 +55,9 @@ fn short(s: &str, most: usize) -> String {
 impl App {
     /// What's unread and counted, by conversation.
     pub fn shown_in_menu_bar(&self) -> Shown {
+        if self.lock.on {
+            return Shown::default();
+        }
         let now = crate::app::now();
         let mut threads: Vec<i64> = Vec::new();
         let mut newest = Vec::new();

@@ -54,6 +54,9 @@ fn row_h(app: &App, own: bool) -> f32 {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    if app.lock.on {
+        return crate::lock::view(app, cx);
+    }
     if app.jot.peek {
         return crate::jot::view(app, cx);
     }

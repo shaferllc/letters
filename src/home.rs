@@ -61,6 +61,16 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             body = body.child(row().child(button(t, "more-people", &format!("{} More", d.more), false).on_press(go("tab-people"))));
         }
     }
+    if !d.slow.is_empty() {
+        let lines = d.slow.iter().enumerate().map(|(i, m)| {
+            let (id, done) = (m.id, m.id);
+            let days = (at - m.received) / 86_400;
+            let l = line(app, t, format!("slow-{i}"), &m.address, &m.name, &format!("{} ago", plural(days as usize, "day")), words(t, m.subject.clone(), 13.0, 400.0))
+                .child(col().h_full().justify_center().child(button(t, &format!("slow-done-{i}"), "Done", false).on_press(move |s: &mut App| s.no_answer_needed(done))));
+            opens(t, l, id, format!("{}: {}", m.name, m.subject))
+        });
+        body = body.child(title(t, &icons::HOURGLASS, "Still waiting for an answer")).child(group(t, hair, lines.collect()));
+    }
     let callers = app.callers(of);
     if !callers.is_empty() {
         let lines = callers.iter().take(5).enumerate().map(|(i, c)| {

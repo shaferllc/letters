@@ -5,6 +5,10 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
 - **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too. With more than one account, pick one along the top for its own day and its own brief.
+- **Slow to answer:** Today lists who asked something in the last two months and never heard back.
+- **Offers that end** are archived the day after their last day.
+- **Paste** a screenshot or copied files into a message, and go back to **earlier versions** of it with the hourglass.
+- **Lock** with Touch ID or the Mac's password: when you've been away, at launch, or with ⌃⌘L.
 - **Summaries:** Sum Up (M) on a long conversation gives what it's about, what's settled and what's still open.
 - **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
 - **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and Tidying turns it off.

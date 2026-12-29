@@ -142,6 +142,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS ai (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS gate (who TEXT PRIMARY KEY, allowed INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS was (n INTEGER PRIMARY KEY, draft INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -1010,8 +1011,28 @@ impl Store {
         Ok(())
     }
 
+    /// Earlier versions of a draft, newest first.
+    pub fn earlier(&self, draft: i64) -> Result<Vec<(i64, i64, String)>> {
+        (self.db.prepare("SELECT n, at, body FROM was WHERE draft = ? ORDER BY n DESC LIMIT 20")?).query_map([draft], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    }
+
+    pub fn keep_version(&self, draft: i64, at: i64, body: &str) -> Result<()> {
+        self.db.execute("INSERT INTO was (draft, at, body) VALUES (?, ?, ?)", params![draft, at, body])?;
+        self.db.execute("DELETE FROM was WHERE draft = ?1 AND n NOT IN (SELECT n FROM was WHERE draft = ?1 ORDER BY n DESC LIMIT 20)", [draft])?;
+        Ok(())
+    }
+
+    /// Mail from people written to before that asks something and has had no answer, longest first.
+    pub fn slow(&self, from: i64, to: i64) -> Result<Vec<Mail>> {
+        (self.db.prepare(&format!("SELECT {COLUMNS} FROM mail m WHERE NOT inbox AND NOT bulk AND received BETWEEN ? AND ? AND (subject || ' ' || body) LIKE '%?%'
+            AND (address IN (SELECT address FROM trusted) OR address IN (SELECT who FROM gate WHERE allowed))
+            AND id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk)
+            AND NOT EXISTS (SELECT 1 FROM mail x WHERE x.thread = m.thread AND x.received > m.received) ORDER BY received LIMIT 60"))?).query_map([from, to], mail)?.collect()
+    }
+
     pub fn drop_draft(&self, id: i64) -> Result<()> {
         self.db.execute("DELETE FROM draft WHERE id = ?", [id])?;
+        self.db.execute("DELETE FROM was WHERE draft = ?", [id])?;
         Ok(())
     }
 

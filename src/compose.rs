@@ -78,6 +78,8 @@ pub struct Writing {
     pub notes: Vec<crate::check::Note>,
     /// Whether it's shown the way it will look.
     pub looks: bool,
+    /// When a version was last kept.
+    pub kept_at: i64,
 }
 
 impl Writing {
@@ -92,6 +94,7 @@ impl Writing {
             trouble: (!draft.trouble.is_empty()).then(|| draft.trouble.clone()),
             notes: Vec::new(),
             looks: false,
+            kept_at: now(),
             draft,
         }
     }
@@ -406,6 +409,13 @@ impl App {
         let Some(w) = &mut self.writing else { return };
         let typed = w.typed();
         if typed != w.draft || typed.trouble != w.trouble.clone().unwrap_or_default() {
+            let (id, old) = (w.draft.id, w.draft.body.clone());
+            // What a big cut took is kept straight away. Otherwise a version every two minutes will do.
+            let cut = old.chars().count() > typed.body.chars().count() + 40;
+            if id != 0 && old != typed.body && !old.trim().is_empty() && (cut || w.kept_at + 120 <= now()) {
+                self.store.keep_version(id, now(), &old).ok();
+                w.kept_at = now();
+            }
             w.draft = typed;
             w.draft.trouble = w.trouble.clone().unwrap_or_default();
             // One with nothing in it isn't kept until there is.
@@ -415,6 +425,62 @@ impl App {
                 self.store.set_draft(&w.draft, None).ok();
             }
         }
+    }
+
+    /// Lists earlier versions of the message being written, to go back to one.
+    pub fn show_earlier(&mut self, tx: &mut Tx) {
+        self.save_writing();
+        let Some(id) = self.writing.as_ref().map(|w| w.draft.id) else { return };
+        let all = self.store.earlier(id).unwrap_or_default();
+        if all.is_empty() {
+            return self.say("There are no earlier versions yet. One is kept every couple of minutes as you write");
+        }
+        let menu = all.iter().fold(rune::PopupMenu::new(), |m, (n, at, body)| {
+            let start: String = body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(46).collect();
+            m.item(rune::PopupItem::new(n.to_string(), format!("{}  {start}…", crate::ui::clock(&rune::LocalTime::at(at * 1000)))))
+        });
+        tx.popup_menu(menu, "earlier", move |s: &mut App, picked, tx| {
+            if let Some(n) = picked.and_then(|p| p.parse().ok()) {
+                s.go_back_to(n, tx);
+            }
+        });
+    }
+
+    /// Puts back an earlier version. What it takes the place of is kept too.
+    pub fn go_back_to(&mut self, n: i64, tx: &mut Tx) {
+        let Some(w) = &mut self.writing else { return };
+        let Some((_, _, body)) = self.store.earlier(w.draft.id).unwrap_or_default().into_iter().find(|(x, _, _)| *x == n) else { return };
+        self.store.keep_version(w.draft.id, now(), &w.body.text).ok();
+        w.kept_at = now();
+        w.body = TextEdit::new(body);
+        self.save_writing();
+        tx.focus("body", false);
+        self.say("Went back to that version");
+    }
+
+    /// Takes a picture or files off the clipboard as attachments. False leaves the paste to the text.
+    pub fn paste_in(&mut self, c: &rune::ClipboardContent) -> bool {
+        if !c.text().is_empty() || self.writing.is_none() {
+            return false;
+        }
+        let files: Vec<PathBuf> = c.files().iter().map(|f| f.to_path_buf()).collect();
+        if !files.is_empty() {
+            self.attach_files(&files);
+            return true;
+        }
+        let Some(image) = c.image() else { return false };
+        self.attach_picture(image.png());
+        true
+    }
+
+    pub fn attach_picture(&mut self, png: &[u8]) {
+        let t = rune::LocalTime::at(now() * 1000);
+        let dir = std::env::temp_dir().join(format!("letters-paste-{}", std::process::id()));
+        let file = dir.join(format!("Screenshot {:04}-{:02}-{:02} at {:02}.{:02}.{:02}.png", t.year, t.month, t.day, t.hour, t.minute, t.second));
+        if std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, png)).is_ok() {
+            self.attach_files(&[file]);
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// Leaves the draft for later, unless there's nothing in it.

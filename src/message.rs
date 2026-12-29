@@ -98,7 +98,10 @@ fn extra(m: &mail_parser::Message<'_>) -> Extra {
     let all = |a: Option<mail_parser::AddressList<'_>>| -> Vec<String> {
         a.into_iter().flat_map(|a| a.mailboxes()).filter_map(|a| a.address()).map(str::to_lowercase).collect()
     };
-    let ids = m.references().map(|l| l.iter().map(|id| id.to_string()).collect()).unwrap_or_default();
+    let mut ids: Vec<String> = m.references().map(|l| l.iter().map(|id| id.to_string()).collect()).unwrap_or_default();
+    if ids.is_empty() {
+        ids = m.in_reply_to().map(|l| l.iter().map(|id| id.to_string()).collect()).unwrap_or_default();
+    }
     // A calendar part is the invitation. Google attaches the same thing again as a file.
     let calendar = m.parts().find(|p| p.is_content_type("text", "calendar") || p.is_content_type("application", "ics"));
     Extra {

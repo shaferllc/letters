@@ -281,6 +281,7 @@ pub struct App {
     pub leaving: bool,
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
+    pub lock: crate::lock::Lock,
     /// What the allow and block lists say, and the page of them.
     pub lists_say: HashMap<String, bool>,
     pub deck: crate::gate::Deck,
@@ -418,6 +419,7 @@ impl App {
     pub fn launch() -> Self {
         let store = folder().and_then(|d| Store::open(&d.join("mail.db")).ok());
         let mut app = Self::with(store.unwrap_or_else(Store::memory), Credentials::system());
+        app.lock_at_start();
         if !app.creds.is_persistent() {
             app.setup.trouble = Some("Letters can’t reach the Keychain, so it will ask again next time.".into());
         }
@@ -489,6 +491,7 @@ impl App {
             slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
             jot: crate::jot::Jot::default(),
+            lock: crate::lock::Lock::default(),
             lists_say: HashMap::new(),
             deck: crate::gate::Deck::default(),
             names: HashMap::new(),
@@ -616,6 +619,7 @@ impl App {
             app.back_up_if_due();
             app.learn_boards();
             app.set_shortcut();
+            app.unlock();
             let new = app.is_new_version() && !app.setting_up();
             if new {
                 app.open_news(tx);
@@ -762,11 +766,14 @@ impl App {
         match news {
             News::Connected => {
                 self.accounts[i].status = Status::Checking;
-                if !self.knows_sent(&email) {
+                if !self.knows_sent_lately(&email) {
                     self.accounts[i].tell(Job::Wrote);
                 }
             }
-            News::Wrote(to) => self.learned_sent(&email, &to),
+            News::Wrote(to, answers) => {
+                self.store.together(|s| answers.iter().try_for_each(|a| s.set_answered(a))).ok();
+                self.learned_sent(&email, &to);
+            }
             News::Inbox(entries) => {
                 let held = self.held(&email);
                 let known = self.store.known(&email).unwrap_or_default();
@@ -872,6 +879,7 @@ impl App {
                 self.look_for_receipts();
                 self.sweep_suspects();
                 self.junk_if_due(&email, now());
+                self.next_inside();
                 self.look_for_logos();
             }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
@@ -942,6 +950,13 @@ impl App {
             let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || !self.is_aside(m, now()))).cloned();
             let Some(m) = here else { continue };
             let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour);
+            // Locked, a notice says that something came and nothing about it.
+            if self.lock.on {
+                if self.is_news(&m, now()) && !hushed {
+                    post_notice(&format!("mail {}", a.entry.id), "New message", "Unlock Letters to read it", a.entry.thread);
+                }
+                continue;
+            }
             if let Some(code) = crate::codes::find(&a.parsed.subject, &a.parsed.body) {
                 if self.prefs.copies_codes {
                     self.to_copy = Some(code.clone());
@@ -1597,6 +1612,10 @@ impl App {
     }
 
     pub fn command(&mut self, id: &str, tx: &mut Tx) {
+        // Locked, the menus don't do anything but unlock.
+        if self.lock.on {
+            return self.unlock();
+        }
         // The menus stay usable while setup covers the mail, but they mustn't act on it unseen.
         if self.setting_up() && id != "add-account" {
             return;
@@ -1662,6 +1681,10 @@ impl App {
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
             "gate" => self.open_gate(tx),
+            "lock" => {
+                self.lock_now();
+            }
+            "earlier" => self.show_earlier(tx),
             "digest" => self.shelve(Shelf::Digest, tx),
             "clear-digest" => self.clear_digest(None),
             "mute" => {
@@ -1765,6 +1788,12 @@ impl App {
 
     /// Keys pressed anywhere but in a text field.
     pub fn key(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.lock.on {
+            if matches!(e.key, Key::Enter) {
+                self.unlock();
+            }
+            return true;
+        }
         if self.setting_up() {
             return false;
         }
@@ -1891,6 +1920,7 @@ impl App {
                 self.cleared = now;
                 changed |= self.clear_invites(now) > 0;
                 changed |= self.clear_codes(now) > 0;
+                changed |= self.clear_expired(now) > 0;
                 self.back_up_if_due();
                 self.next_inside();
             }

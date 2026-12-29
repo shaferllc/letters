@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.26.0 - 2026-12-28
+
+- **Slow to answer:** Today lists people who asked you something up to two months ago and never heard back, longest first. Answers you sent from other apps count.
+- **Offers that end:** a sale's email is archived the day after its last day. Pinned mail stays. Settings can turn it off.
+- **Paste a screenshot:** ⌘V in a message attaches a picture or files you copied.
+- **Earlier versions:** the hourglass while writing goes back to how a message was before.
+- **Lock with Touch ID:** Letters can lock when you've been away, or with ⌃⌘L. It hides who wrote in the menu bar and in notifications. Turn it on in Settings.
+- **Search in attachments:** files are now read after your accounts connect. Before, they never were.
+
 ## 0.25.0 - 2026-12-28
 
 - **Who Gets In:** an allow list and a block list, and everyone waits until they're allowed. Go through who's waiting a card at a time: drag right to let someone in, left to block them, or use the arrow keys.

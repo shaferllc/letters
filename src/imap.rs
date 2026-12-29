@@ -646,17 +646,19 @@ impl<S: Read + Write> Imap<S> {
         self.fetch(&uids, most)
     }
 
-    /// The addresses the newest sent messages went to.
-    pub fn written_to(&mut self, count: u32) -> Result<Vec<String>> {
-        let Some(folder) = self.sent()? else { return Ok(Vec::new()) };
+    /// The addresses the newest sent messages went to, and the messages they answered.
+    pub fn written_to(&mut self, count: u32) -> Result<(Vec<String>, Vec<String>)> {
+        let Some(folder) = self.sent()? else { return Ok((Vec::new(), Vec::new())) };
         let n = self.select(&folder)?.exists;
-        let mut out = Vec::new();
+        let (mut out, mut answers) = (Vec::new(), Vec::new());
         let mut from = n.saturating_sub(count - 1).max(1);
         while n > 0 && from <= n {
             let to = (from + 499).min(n);
-            let replies = self.run(&format!("FETCH {from}:{to} (UID BODY.PEEK[HEADER.FIELDS (TO CC)])"))?;
+            let replies = self.run(&format!("FETCH {from}:{to} (UID BODY.PEEK[HEADER.FIELDS (TO CC IN-REPLY-TO)])"))?;
             for f in fetches(&replies) {
                 if let Some(p) = body(f).and_then(message::read) {
+                    // What it answers is the last of what it refers to.
+                    answers.extend(p.extra.references.last().cloned());
                     out.extend(p.extra.to.into_iter().chain(p.extra.cc).map(|a| a.to_lowercase()));
                 }
             }
@@ -664,7 +666,7 @@ impl<S: Read + Write> Imap<S> {
         }
         out.sort();
         out.dedup();
-        Ok(out)
+        Ok((out, answers))
     }
 
     /// One whole message, from the inbox or failing that the archive.
