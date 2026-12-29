@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.20.3 - 2026-12-28
+
+- **Subscriptions** show the day a receipt gives, not the day before.
+
 ## 0.20.2 - 2026-12-28
 
 - **Add to Manifest** never puts something new under Done.

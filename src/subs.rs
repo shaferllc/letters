@@ -147,7 +147,8 @@ fn read(address: &str, name: &str, charges: &[Charge], now: i64) -> Option<Sub> 
     let said = ["renews on", "renews", "next payment", "next billing", "next charge", "renewal date"].iter().find_map(|w| {
         let i = last.low.find(w)?;
         let near: String = last.low[i + w.len()..].chars().take(60).collect();
-        crate::money::due(&format!("due {near}"), last.at)
+        // That's midnight in Greenwich, which is still the day before in America. Noon is the same day in both.
+        crate::money::due(&format!("due {near}"), last.at).map(|d| d + DAY / 2)
     });
     let next = said.filter(|n| *n > last.at + DAY && *n < last.at + (every.days() + 40) * DAY).unwrap_or(last.at + every.days() * DAY);
     Some(Sub {
@@ -267,7 +268,7 @@ mod tests {
         let apple = "receipt monthly renews january 28, 2027 $12.99 subtotal $12.99 tax $1.16 apple card $14.15";
         let at = 1_798_480_000 / DAY;
         let s = read("no_reply@email.apple.com", "Apple", &[charge(at, "$14.15", apple)], (at + 1) * DAY).unwrap();
-        assert_eq!((s.every, s.next), (Every::Month, crate::imap::days(2027, 1, 28) * DAY));
+        assert_eq!((s.every, s.next), (Every::Month, crate::imap::days(2027, 1, 28) * DAY + DAY / 2));
     }
 
     #[test]
