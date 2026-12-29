@@ -1918,7 +1918,7 @@ fn categories_fill_move_and_tidy_themselves() {
         assert_eq!(s.tidy(crate::app::now()), 0);
         s.sort_sender("billing@power.test", Some(Sort::Orders));
     });
-    assert!(w.rt.state.mail.iter().all(|m| w.rt.state.sort_of(m) != Some(Sort::Bills)));
+    assert!(w.rt.state.mail.iter().all(|m| m.address != "billing@power.test" || w.rt.state.sort_of(m) == Some(Sort::Orders)));
     assert_eq!(w.rt.state.store.misses().unwrap()[0]["is"], "Orders");
     let menu = crate::ui::thread_menu(&w.rt.state, 84, demo::GMAIL, "billing@power.test", "Power", rune::PopupMenu::new());
     menu.validate(&mut Default::default()).unwrap();
