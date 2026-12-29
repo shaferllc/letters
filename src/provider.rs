@@ -4,7 +4,11 @@
 pub enum Kind {
     Google,
     Apple,
+    /// Proton's Bridge app, which runs on this Mac and does the decrypting.
+    Proton,
 }
+
+const PROTON: [&str; 3] = ["proton.me", "protonmail.com", "pm.me"];
 
 /// The endings of addresses Apple gives out itself.
 const APPLE: [&str; 3] = ["icloud.com", "me.com", "mac.com"];
@@ -14,17 +18,19 @@ impl Kind {
         match self {
             Self::Google => "google",
             Self::Apple => "apple",
+            Self::Proton => "proton",
         }
     }
 
     pub fn from_code(s: &str) -> Option<Self> {
-        [Self::Google, Self::Apple].into_iter().find(|k| k.code() == s)
+        [Self::Google, Self::Apple, Self::Proton].into_iter().find(|k| k.code() == s)
     }
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Google => "Gmail",
             Self::Apple => "iCloud",
+            Self::Proton => "Proton",
         }
     }
 
@@ -33,6 +39,7 @@ impl Kind {
         match self {
             Self::Google => "Gmail",
             Self::Apple => "iCloud Mail",
+            Self::Proton => "Proton Mail",
         }
     }
 
@@ -40,6 +47,7 @@ impl Kind {
         match self {
             Self::Google => "imap.gmail.com",
             Self::Apple => "imap.mail.me.com",
+            Self::Proton => "127.0.0.1",
         }
     }
 
@@ -48,6 +56,7 @@ impl Kind {
         match self {
             Self::Google => "app.letters.gmail",
             Self::Apple => "app.letters.icloud",
+            Self::Proton => "app.letters.proton",
         }
     }
 
@@ -55,6 +64,7 @@ impl Kind {
     pub fn of_address(email: &str) -> Option<Self> {
         match domain(email) {
             "gmail.com" | "googlemail.com" => Some(Self::Google),
+            d if PROTON.contains(&d) => Some(Self::Proton),
             d if APPLE.contains(&d) => Some(Self::Apple),
             _ => None,
         }
@@ -71,6 +81,8 @@ impl Kind {
             Some(Self::Google)
         } else if named(&["mail.icloud.com"]) {
             Some(Self::Apple)
+        } else if named(&["protonmail.ch"]) {
+            Some(Self::Proton)
         } else {
             None
         }
@@ -134,6 +146,8 @@ mod tests {
         assert_eq!(Kind::of_address("a@example.test"), None);
         assert_eq!(Kind::of_servers("10 mx01.mail.icloud.com.\n10 mx02.mail.icloud.com.\n"), Some(Kind::Apple));
         assert_eq!(Kind::of_servers("1 ASPMX.L.GOOGLE.COM."), Some(Kind::Google));
+        assert_eq!(Kind::of_servers("10 mail.protonmail.ch.\n20 mailsec.protonmail.ch."), Some(Kind::Proton));
+        assert_eq!(Kind::of_address("a@pm.me"), Some(Kind::Proton));
         assert_eq!(Kind::of_servers("0 x.mail.protection.outlook.com."), None);
         assert_eq!(Kind::of_servers("0 mx.notgoogle.com."), None);
         assert!(is_address("tj@example.test"));

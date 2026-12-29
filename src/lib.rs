@@ -1,4 +1,4 @@
-//! Letters: a small, quick mail app for Gmail and iCloud.
+//! Letters: a small, quick mail app for Gmail, iCloud and Proton.
 
 #![forbid(unsafe_code)]
 

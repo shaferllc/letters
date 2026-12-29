@@ -314,7 +314,7 @@ fn fetch<S: Read + Write>(imap: &mut Imap<S>, account: &str, batch: &[Entry]) ->
         .filter_map(|f| {
             let mut entry = batch.iter().find(|e| e.uid == f.uid)?.clone();
             let parsed = message::read(&f.raw).unwrap_or_default();
-            if imap.kind == Kind::Apple {
+            if imap.kind != Kind::Google {
                 let root = if parsed.root.is_empty() { &entry.key } else { &parsed.root };
                 entry.thread = provider::id(account, root);
             }

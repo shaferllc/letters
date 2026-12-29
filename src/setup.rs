@@ -243,10 +243,13 @@ impl App {
             self.setup.trouble = Some("Enter the whole address, ending in @icloud.com.".into());
             tx.focus("login", false);
         } else if password.is_empty() {
-            self.setup.trouble = Some("Paste the app password here.".into());
+            self.setup.trouble = Some("Paste the password here.".into());
             tx.focus("password", false);
         } else {
             self.setup.trouble = None;
+            if kind == Kind::Proton {
+                crate::tls::forget_bridge();
+            }
             let who = Login { email, kind, login, password };
             let (run, jobs) = self.connect(&who);
             self.setup.trying = Some(Trying { run, jobs, who });
@@ -265,6 +268,7 @@ impl App {
         let login = t.who.login;
         self.setup.trouble = Some(match t.who.kind {
             Kind::Google => "Gmail didn’t accept that. Check the address, and that this is an app password, not your usual one.".into(),
+            Kind::Proton => "Bridge didn’t accept that. Copy the password it shows under Mailbox Details, not your Proton one.".into(),
             Kind::Apple if is_icloud(&login) => {
                 format!("iCloud didn’t accept that. Check {login}, and that this is an app-specific password.")
             }

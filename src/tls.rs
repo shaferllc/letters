@@ -2,7 +2,8 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const CONNECT: Duration = Duration::from_secs(15);
@@ -67,6 +68,109 @@ pub fn secure(tcp: TcpStream, host: &str) -> io::Result<Tls> {
         .with_no_client_auth();
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(io::Error::other)?;
     let tls = rustls::ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
+    Ok(rustls::StreamOwned::new(tls, tcp))
+}
+
+/// Where Proton's Bridge listens on this Mac.
+pub const BRIDGE_IMAP: u16 = 1143;
+pub const BRIDGE_SMTP: u16 = 1025;
+
+pub fn dial_bridge(port: u16) -> io::Result<TcpStream> {
+    let here = SocketAddr::from(([127, 0, 0, 1], port));
+    first([here].into_iter()).map_err(|_| io::Error::other("Proton Mail Bridge isn’t running. Open it and sign in there."))
+}
+
+/// Bridge makes its own certificate, which no one vouches for. The first one seen is kept, and
+/// from then on only that one will do, so nothing else on this Mac can stand in for it.
+#[derive(Debug)]
+struct Same {
+    file: Option<PathBuf>,
+    seen: Mutex<Option<Vec<u8>>>,
+    provider: rustls::crypto::CryptoProvider,
+}
+
+fn bridge_file() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::app::folder().map(|d| d.join("bridge.der"))
+}
+
+/// Takes whatever certificate Bridge shows next, as when someone signs in to it again.
+pub fn forget_bridge() {
+    if let Some(f) = bridge_file() {
+        std::fs::remove_file(f).ok();
+    }
+}
+
+impl rustls::client::danger::ServerCertVerifier for Same {
+    fn verify_server_cert(
+        &self,
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        if let Some(kept) = self.file.as_ref().and_then(|f| std::fs::read(f).ok())
+            && kept != cert.as_ref()
+        {
+            return Err(rustls::Error::General("Proton Mail Bridge has a new certificate. Sign in to this account again if you reinstalled it.".into()));
+        }
+        if let Ok(mut seen) = self.seen.lock() {
+            *seen = Some(cert.to_vec());
+        }
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.provider.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+/// Encrypts a connection to Bridge. Only ever for this Mac's own address.
+pub fn secure_bridge(tcp: TcpStream) -> io::Result<Tls> {
+    if !tcp.peer_addr()?.ip().is_loopback() {
+        return Err(io::Error::other("That isn’t on this Mac."));
+    }
+    #[allow(deprecated)] // As above.
+    let provider = rustls::crypto::ring::default_provider();
+    let same = Arc::new(Same { file: bridge_file(), seen: Mutex::new(None), provider: provider.clone() });
+    let config = rustls::ClientConfig::builder_with_provider(provider.into())
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .dangerous()
+        .with_custom_certificate_verifier(same.clone())
+        .with_no_client_auth();
+    let name = rustls::pki_types::ServerName::try_from("127.0.0.1").map_err(io::Error::other)?;
+    let mut tls = rustls::ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
+    let mut tcp = tcp;
+    while tls.is_handshaking() {
+        tls.complete_io(&mut tcp)?;
+    }
+    if let (Some(f), Ok(seen)) = (&same.file, same.seen.lock())
+        && let Some(cert) = seen.as_ref().filter(|_| !f.exists())
+    {
+        std::fs::write(f, cert)?;
+    }
     Ok(rustls::StreamOwned::new(tls, tcp))
 }
 

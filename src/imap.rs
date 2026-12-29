@@ -223,23 +223,52 @@ const GLANCE: Duration = Duration::from_millis(400);
 
 /// Connects over TLS.
 pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
+    if kind == Kind::Proton {
+        return bridge(tls::BRIDGE_IMAP, account);
+    }
     let tcp = tls::dial(kind.host(), 993)?;
     Imap::new(tls::secure(tcp, kind.host())?, kind, account)
+}
+
+/// Signs on to Proton's Bridge, which speaks in the clear until it's asked to encrypt.
+pub fn bridge(port: u16, account: &str) -> Result<Imap<Tls>> {
+    let tcp = tls::dial_bridge(port)?;
+    let mut plain = BufReader::new(tcp);
+    let line = |plain: &mut BufReader<_>| -> Result<String> {
+        let mut said = String::new();
+        plain.by_ref().take(2000).read_line(&mut said)?;
+        Ok(said)
+    };
+    let odd = || Error::Lost("Proton Mail Bridge said something Letters didn’t expect.".into());
+    if !line(&mut plain)?.starts_with("* OK") {
+        return Err(odd());
+    }
+    plain.get_mut().write_all(b"s STARTTLS\r\n")?;
+    // Anything it sent early came unencrypted, so it's refused.
+    if !line(&mut plain)?.starts_with("s OK") || !plain.buffer().is_empty() {
+        return Err(odd());
+    }
+    Ok(Imap::over(tls::secure_bridge(plain.into_inner())?, Kind::Proton, account))
 }
 
 impl<S: Read + Write> Imap<S> {
     /// Waits for the server's greeting.
     pub fn new(stream: S, kind: Kind, account: &str) -> Result<Self> {
-        let mut imap = Self {
+        let mut imap = Self::over(stream, kind, account);
+        imap.reply()?;
+        Ok(imap)
+    }
+
+    /// One whose greeting has been read already.
+    fn over(stream: S, kind: Kind, account: &str) -> Self {
+        Self {
             s: BufReader::new(stream),
             tag: 0,
             kind,
             account: account.into(),
             can: None,
             keys: (0, HashMap::new()),
-        };
-        imap.reply()?;
-        Ok(imap)
+        }
     }
 
     /// One whole reply, with any literals in place.
@@ -376,7 +405,7 @@ impl<S: Read + Write> Imap<S> {
                         .into(),
                 )
             }),
-            Kind::Apple => {
+            Kind::Apple | Kind::Proton => {
                 if let Some(name) = self.folder("\\Archive", &["Archive"])? {
                     return Ok(name);
                 }
@@ -445,7 +474,7 @@ impl<S: Read + Write> Imap<S> {
         let replies = self.flags(&set(uids))?;
         let keys = match self.kind {
             Kind::Google => HashMap::new(),
-            Kind::Apple => self.names(&format!("UID FETCH {}", set(uids)))?.into_iter().collect(),
+            Kind::Apple | Kind::Proton => self.names(&format!("UID FETCH {}", set(uids)))?.into_iter().collect(),
         };
         Ok(self.read(&replies, &keys))
     }
@@ -453,7 +482,7 @@ impl<S: Read + Write> Imap<S> {
     fn flags(&mut self, which: &str) -> Result<Vec<Vec<Value>>> {
         self.run(&match self.kind {
             Kind::Google => format!("UID FETCH {which} (UID FLAGS X-GM-MSGID X-GM-THRID)"),
-            Kind::Apple => format!("UID FETCH {which} (UID FLAGS)"),
+            Kind::Apple | Kind::Proton => format!("UID FETCH {which} (UID FLAGS)"),
         })
     }
 
@@ -488,7 +517,7 @@ impl<S: Read + Write> Imap<S> {
     /// looking in, a folder at a time. `with` gets them while their folder is selected.
     pub fn look(&mut self, query: &str, most: usize, mut with: impl FnMut(&mut Self, Vec<Entry>) -> Result<()>) -> Result<()> {
         let mut folders = vec![self.archive()?];
-        if self.kind == Kind::Apple {
+        if self.kind != Kind::Google {
             folders.extend(self.sent()?);
         }
         for folder in folders {
@@ -600,7 +629,7 @@ impl<S: Read + Write> Imap<S> {
         }
         // iCloud can't move. It can copy and say which messages it copied, and then remove those
         // from here by number. Without both, or without its word, the messages stay where they are.
-        let refuse = || Error::Refused("iCloud didn’t confirm the move, so the mail was left alone.".into());
+        let refuse = || Error::Refused("The mail service didn’t confirm the move, so the mail was left alone.".into());
         if !self.can("UIDPLUS")? {
             return Err(refuse());
         }

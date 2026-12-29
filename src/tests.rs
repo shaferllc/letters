@@ -1584,3 +1584,90 @@ fn notifications_are_for_people_trouble_and_bills() {
     w.click("notify-errors");
     assert!(!w.rt.state.is_told("errors"));
 }
+
+/// A pretend Bridge: takes one connection in the clear, encrypts it when asked, and then says
+/// what it's told to for each line. Returns its port and what it heard.
+fn bridge(hello: &'static str, start: &'static str, go: &'static str, says: fn(&str) -> String) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+    use std::net::TcpListener;
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = door.local_addr().unwrap().port();
+    let heard = std::thread::spawn(move || {
+        let (tcp, _) = door.accept().unwrap();
+        let mut plain = BufReader::new(tcp);
+        write!(plain.get_mut(), "{hello}\r\n").unwrap();
+        loop {
+            let mut line = String::new();
+            plain.read_line(&mut line).unwrap();
+            if line.trim_end() == start {
+                break;
+            }
+            write!(plain.get_mut(), "{}", says(line.trim_end())).unwrap();
+        }
+        write!(plain.get_mut(), "{go}\r\n").unwrap();
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let cert = rustls::pki_types::CertificateDer::from(include_bytes!("../assets/test/c.der").to_vec());
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(include_bytes!("../assets/test/k.der").to_vec());
+        let config = rustls::ServerConfig::builder_with_provider(provider.into()).with_safe_default_protocol_versions().unwrap()
+            .with_no_client_auth().with_single_cert(vec![cert], key.into()).unwrap();
+        let tls = rustls::ServerConnection::new(config.into()).unwrap();
+        let mut s = BufReader::new(rustls::StreamOwned::new(tls, plain.into_inner()));
+        let mut heard = Vec::new();
+        let mut line = String::new();
+        while s.read_line(&mut line).unwrap_or(0) > 0 {
+            let said = line.trim_end().to_string();
+            line.clear();
+            let answer = says(&said);
+            heard.push(said);
+            if !answer.is_empty() {
+                s.get_mut().write_all(answer.as_bytes()).unwrap();
+                s.get_mut().flush().unwrap();
+            }
+        }
+        heard
+    });
+    (port, heard)
+}
+
+#[test]
+fn proton_is_read_and_sent_through_its_bridge() {
+    let (port, heard) = bridge("* OK Proton Mail Bridge", "s STARTTLS", "s OK go", |l| {
+        let (tag, rest) = l.split_once(' ').unwrap();
+        let more = match rest {
+            r if r.starts_with("LIST") => "* LIST () \"/\" \"INBOX\"\r\n* LIST (\\Archive) \"/\" \"Archive\"\r\n* LIST (\\Trash) \"/\" \"Trash\"\r\n* LIST (\\Junk) \"/\" \"Spam\"\r\n",
+            r if r.starts_with("SELECT") => "* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n",
+            r if r.contains("X-GM") => return format!("{tag} BAD what\r\n"),
+            _ => "",
+        };
+        format!("{more}{tag} OK done\r\n")
+    });
+    let mut imap = crate::imap::bridge(port, "tom@pm.me").unwrap();
+    imap.login("tom@pm.me", "from bridge").unwrap();
+    assert_eq!((imap.archive().unwrap(), imap.trash().unwrap(), imap.junk().unwrap()), ("Archive".into(), "Trash".into(), "Spam".into()));
+    assert_eq!(imap.select("INBOX").unwrap().exists, 1);
+    drop(imap);
+    assert!(heard.join().unwrap()[0].contains("LOGIN \"tom@pm.me\" \"from bridge\""));
+
+    let (port, heard) = bridge("220 hi", "STARTTLS", "220 go", |l| match l {
+        l if l.starts_with("EHLO") => "250-here\r\n250 AUTH PLAIN\r\n".into(),
+        l if l.starts_with("AUTH") => "235 in\r\n".into(),
+        "DATA" => "354 go on\r\n".into(),
+        l if l.starts_with("MAIL") || l.starts_with("RCPT") || l == "." => "250 ok\r\n".into(),
+        _ => String::new(),
+    });
+    let letter = crate::smtp::Letter { from: "tom@pm.me".into(), to: vec!["dana@a.test".into()], raw: b"Subject: Hi\r\n\r\nHello\r\n".to_vec() };
+    crate::smtp::bridge(port, "tom@pm.me", "from bridge", &letter).unwrap();
+    assert!(heard.join().unwrap().contains(&"Hello".to_string()));
+}
+
+#[test]
+fn a_proton_address_is_told_about_bridge() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| s.command("add-account", tx));
+    w.keys("tom@proton.me\n");
+    assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Proton));
+    w.click("password");
+    w.keys("from-bridge");
+    w.click("sign-in");
+    assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.login, "tom@proton.me");
+}

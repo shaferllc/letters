@@ -42,7 +42,17 @@ pub fn send(kind: Kind, user: &str, password: &str, letter: &Letter) -> Result<(
             let mut s = Session { s: BufReader::new(s) };
             s.submit(user, password, letter)
         }
+        Kind::Proton => bridge(tls::BRIDGE_SMTP, user, password, letter),
     }
+}
+
+/// Hands a message to Proton's Bridge on this Mac.
+pub fn bridge(port: u16, user: &str, password: &str, letter: &Letter) -> Result<(), Error> {
+    let mut s = Session::new(tls::dial_bridge(port).map_err(failed)?)?;
+    s.ask("EHLO letters.local", 250)?;
+    s.ask("STARTTLS", 220)?;
+    let mut s = Session { s: BufReader::new(tls::secure_bridge(s.into_plain()?).map_err(failed)?) };
+    s.submit(user, password, letter)
 }
 
 pub struct Session<S: Read + Write> {

@@ -14,6 +14,7 @@ const GOOGLE_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 const GOOGLE_TWO_STEP: &str = "https://myaccount.google.com/signinoptions/twosv";
 const APPLE_ACCOUNT: &str = "https://account.apple.com/account/manage";
 const APPLE_MAIL: &str = "https://www.icloud.com/mail/";
+const PROTON_BRIDGE: &str = "https://proton.me/mail/bridge";
 
 pub fn welcome(app: &App, t: &Theme) -> El {
     let s = &app.setup;
@@ -139,7 +140,7 @@ fn address(app: &App, t: &Theme) -> El {
         .gap(8.0)
         .child(title(t, if first { "Welcome to Letters" } else { "Add an account" }))
         .child(
-            para(t, "Letters works with Gmail and iCloud, including your own domain or a work address if either one runs its mail.")
+            para(t, "Letters works with Gmail, iCloud and Proton, including your own domain or a work address if one of them runs its mail.")
                 .mb(10.0),
         )
         .child(label(t, "Email address"))
@@ -190,7 +191,7 @@ fn who(app: &App, t: &Theme, elsewhere: bool) -> El {
     let d = app.setup.address();
     let d = domain(&d).to_string();
     let why = if elsewhere {
-        format!("{d} doesn’t seem to use Gmail or iCloud, the only two Letters can read so far. If you know it does, choose which.")
+        format!("{d} doesn’t seem to use Gmail, iCloud or Proton, the only ones Letters can read so far. If you know it does, choose which.")
     } else {
         format!("Letters couldn’t look up {d}. Choose who runs its mail.")
     };
@@ -204,7 +205,8 @@ fn who(app: &App, t: &Theme, elsewhere: bool) -> El {
                 .w_full()
                 .gap(10.0)
                 .child(button(t, "pick-google".into(), "Gmail").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Google, tx)))
-                .child(button(t, "pick-apple".into(), "iCloud").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Apple, tx))),
+                .child(button(t, "pick-apple".into(), "iCloud").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Apple, tx)))
+                .child(button(t, "pick-proton".into(), "Proton").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Proton, tx))),
         )
         .children(trouble(app, t))
         .child(row().w_full().justify_center().mt(8.0).child(link(t, "back", "Use a different address", App::setup_back)))
@@ -271,6 +273,18 @@ fn password(app: &App, t: &Theme, kind: Kind) -> El {
                     para(t, "Google shows the 16 letters once. Copy them."),
                 ]))
                 .child(step(t, 3, "Paste them here", vec![secret("abcd efgh ijkl mnop")]));
+        }
+        Kind::Proton => {
+            intro = "Proton keeps mail encrypted, so other apps read it through Proton Mail Bridge, a small app that runs on this Mac. It needs a paid Proton plan.";
+            steps = steps
+                .child(step(t, 1, "Install Bridge and sign in to it", vec![
+                    para(t, "Leave it running. It can open by itself when your Mac starts."),
+                    open("Get Proton Mail Bridge", PROTON_BRIDGE),
+                ]))
+                .child(step(t, 2, "Choose your account in Bridge, then Mailbox Details", vec![
+                    para(t, "Copy the password there. Bridge makes it up for apps like this one."),
+                ]))
+                .child(step(t, 3, "Paste it here", vec![secret("The password from Bridge")]));
         }
         Kind::Apple => {
             intro = "iCloud wants an app-specific password here, one that works only for Letters. Your Apple Account password won’t work.";

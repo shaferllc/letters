@@ -1156,6 +1156,7 @@ impl App {
                 format!("https://mail.google.com/mail/?authuser={}#all/{}", a.email, last.mail.link)
             }
             Kind::Apple => "https://www.icloud.com/mail/".into(),
+            Kind::Proton => "https://mail.proton.me/".into(),
         };
         tx.open_url(&url).ok();
     }

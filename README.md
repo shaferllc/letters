@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.11.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.11.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -114,7 +114,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | File | What it does |
 | --- | --- |
 | `src/imap.rs` | The connection to a mail server |
-| `src/provider.rs` | What differs between Gmail and iCloud |
+| `src/provider.rs` | What differs between the mail services |
 | `src/sync.rs` | Each account's background thread, which keeps both sides the same |
 | `src/message.rs` | Reads messages and turns HTML into text |
 | `src/store.rs` | The SQLite database |
