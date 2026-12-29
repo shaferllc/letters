@@ -85,10 +85,14 @@ pub fn parts(body: &str) -> Vec<Part> {
 
 /// How long it takes to read, in minutes.
 pub fn minutes(parts: &[Part]) -> usize {
-    let n: usize = parts.iter().map(|p| match p {
+    length(parts).div_ceil(230).max(1)
+}
+
+/// How many words there are to read.
+fn length(parts: &[Part]) -> usize {
+    parts.iter().map(|p| match p {
         Part::Head(w) | Part::Words(w) | Part::Item(w) => w.split_whitespace().count(),
-    }).sum();
-    n.div_ceil(230).max(1)
+    }).sum()
 }
 
 /// Words kept from a message.
@@ -126,6 +130,8 @@ pub struct Reading {
     pub renaming: Option<(i64, TextEdit)>,
     pub clips: Vec<Clip>,
     pub issue: Vec<Story>,
+    /// The messages being read on one page.
+    pub together: Vec<(crate::store::Mail, Vec<Part>)>,
     /// The voice, and what it's reading.
     voice: Option<(i64, Child)>,
 }
@@ -235,12 +241,17 @@ impl App {
 
     pub fn make_issue(&mut self, now: i64) {
         let all = self.store.lately(1200).unwrap_or_default();
+        // One that came to two addresses is one story, and a line or two isn't something to read.
+        let mut told = std::collections::HashSet::new();
         let mut out: Vec<Story> = all.iter()
             .filter(|m| m.received > now - WEEK && m.bulk && !self.is_blocked(&m.address) && !self.suspects.contains_key(&m.id))
             .filter(|m| matches!(self.sort_of(m), Some(crate::sorts::Sort::Letters)))
             .filter_map(|m| {
                 let body = self.store.body(m.id).ok().flatten()?.0;
                 let p = parts(&body);
+                if length(&p) < 120 || !told.insert((m.address.clone(), m.subject.clone())) {
+                    return None;
+                }
                 let start = p.iter().find_map(|p| match p { Part::Words(w) if w.chars().count() > 60 => Some(w.clone()), _ => None })?;
                 Some(Story { thread: m.thread, id: m.id, name: m.name.clone(), address: m.address.clone(), subject: m.subject.clone(), start: start.chars().take(280).collect(), minutes: minutes(&p), received: m.received, seen: m.seen })
             })
@@ -258,6 +269,72 @@ impl App {
     pub fn read_story(&mut self, thread: i64, id: i64, tx: &mut Tx) {
         self.reading_in.clean.insert(id);
         self.show(thread, tx);
+    }
+
+    // Several at once
+
+    /// Shows several conversations on one page, oldest first, as clean text.
+    pub fn read_together(&mut self, threads: &[i64], tx: &mut Tx) {
+        let mut all: Vec<crate::store::Mail> = self.pool().iter().chain(&self.mail).filter(|m| threads.contains(&m.thread)).cloned().collect();
+        if all.is_empty() {
+            all = self.store.lately(1200).unwrap_or_default().into_iter().filter(|m| threads.contains(&m.thread)).collect();
+        }
+        all.sort_by_key(|m| (m.received, m.id));
+        all.dedup_by_key(|m| m.id);
+        let unread: Vec<i64> = all.iter().filter(|m| self.prefs.marks_read && !m.seen).map(|m| m.id).collect();
+        let pages = all.into_iter().filter_map(|m| {
+            let body = self.store.body(m.id).ok().flatten()?.0;
+            Some((m, parts(crate::thread::parted(&body).0)))
+        }).collect();
+        self.unpick();
+        self.turn_to(Page::Together, tx);
+        self.reading_in.together = pages;
+        if !unread.is_empty() {
+            self.change(&unread, crate::store::Change::Read);
+            self.refresh();
+        }
+    }
+
+    /// Makes several conversations one, here only.
+    pub fn merge(&mut self, threads: &[i64], tx: &mut Tx) {
+        let of: Vec<(i64, String, i64)> = self.mail.iter().filter(|m| threads.contains(&m.thread)).map(|m| (m.thread, m.account.clone(), m.received)).collect();
+        let Some((whole, account, _)) = of.iter().max_by_key(|(_, _, at)| *at).cloned() else { return };
+        if of.iter().any(|(_, a, _)| *a != account) {
+            return self.say("Those are in different accounts, so they can’t be one conversation");
+        }
+        let rest: Vec<i64> = threads.iter().copied().filter(|t| *t != whole).collect();
+        if rest.is_empty() {
+            return;
+        }
+        if self.store.merge(whole, &rest).is_err() {
+            return self.say("Those couldn’t be merged");
+        }
+        self.unpick();
+        self.refresh();
+        self.show(whole, tx);
+        self.say("Now one conversation. Right-click it to separate them again");
+    }
+
+    pub fn part(&mut self, whole: i64, tx: &mut Tx) {
+        if self.store.part(whole).is_ok() {
+            self.refresh();
+            if self.open == Some(whole) {
+                self.show(whole, tx);
+            }
+            self.say("Separated");
+        }
+    }
+
+    /// Copies the biggest table in the open conversation, ready to paste into cells.
+    pub fn copy_table(&mut self, tx: &mut Tx) {
+        let found = self.letters.iter().rev().filter(|l| l.has_html).find_map(|l| crate::cells::biggest(&self.store.html(l.mail.id)?));
+        match found {
+            Some(rows) => {
+                tx.copy(&crate::cells::tabbed(&rows));
+                self.say(&format!("Copied {}. Paste into a spreadsheet", plural(rows.len(), "row")));
+            }
+            None => self.say("There’s no table in this message"),
+        }
     }
 
     // Read aloud
@@ -299,21 +376,48 @@ impl App {
 
 /// A message as clean text.
 pub fn clean(app: &App, t: &Theme, body: &str) -> El {
-    let size = app.prefs.size as f32 + 2.0;
     let p = parts(body);
     if p.is_empty() {
         return soft(t, "There’s no text to show this way.").mt(16.0);
     }
-    let face = |s: f32| read_in(if app.prefs.face.is_empty() { "serif" } else { &app.prefs.face }, s);
     col().key("clean").w_full().max_w(640.0).pt(14.0).gap(14.0)
         .child(text(plural(minutes(&p), "minute")).font(font(12.5, 500.0)).color(t.soft))
-        .children(p.into_iter().map(|p| match p {
+        .children(set(app, t, &p))
+}
+
+/// Pieces of a message, set for reading.
+fn set(app: &App, t: &Theme, p: &[Part]) -> Vec<El> {
+    let size = app.prefs.size as f32 + 2.0;
+    let face = |s: f32| read_in(if app.prefs.face.is_empty() { "serif" } else { &app.prefs.face }, s);
+    p.iter().cloned().map(|p| match p {
             Part::Head(w) => text(w).font(leaded(size + 3.0, 700.0, (size + 3.0) * 1.35)).color(t.text).wrap().selectable(true).w_full().mt(8.0),
             Part::Words(w) => text(w).font(face(size)).color(t.text).wrap_anywhere().selectable(true).w_full(),
             Part::Item(w) => row().w_full().gap(10.0)
                 .child(text("•").font(face(size)).color(t.accent))
                 .child(text(w).font(face(size)).color(t.text).wrap_anywhere().selectable(true).grow(1.0).min_w(0.0)),
-        }))
+        }).collect()
+}
+
+/// Several messages, one after another.
+pub fn together(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
+    let all = &app.reading_in.together;
+    let long: usize = all.iter().map(|(_, p)| minutes(p)).sum();
+    let mut body = col().w_full().max_w(640.0).gap(14.0)
+        .child(text("Read Together").font(font(13.0, 600.0)).color(t.soft))
+        .child(words(t, format!("{}, about {}", plural(all.len(), "message"), plural(long, "minute")), 21.0, 700.0));
+    for (i, (m, p)) in all.iter().enumerate() {
+        let thread = m.thread;
+        body = body.children((i > 0).then(|| el().w_full().h(hair).fill(t.edge).mt(18.0).mb(4.0)))
+            .child(row().key(format!("part-{:x}", m.id)).role("button").label(format!("Open {}", m.subject)).focusable(true).w_full().px(8.0).py(8.0).ml(-8.0).gap(10.0).items_center().radius(9.0).hover(t.hover)
+                .child(crate::ui::avatar(app, &m.address, &m.name, m.bulk, 30.0))
+                .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                    .child(text(app.called.get(&thread).cloned().unwrap_or_else(|| m.subject.clone())).font(font(15.0, 700.0)).color(t.text).truncate().w_full())
+                    .child(text(m.name.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                .child(text(crate::ui::when(m.received)).font(font(12.5, 400.0)).color(t.soft))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.show(thread, tx)))
+            .children(if p.is_empty() { vec![soft(t, "There’s no text to show this way.")] } else { set(app, t, p) });
+    }
+    crate::home::wide(t, kit, "page", body, 760.0)
 }
 
 /// The note on the open conversation, or the box to write one.
@@ -376,7 +480,11 @@ pub fn issue(app: &App, t: &Theme, kit: &rune_kit::Kit, _: f32) -> El {
     let mut body = col().w_full().gap(10.0)
         .child(text(crate::today::date(now())).font(font(13.0, 600.0)).color(t.soft))
         .child(text("This Week’s Reading").font(rune::TextStyle { weight: 700.0, ..read_in("serif", 34.0) }).color(t.text).wrap().w_full())
-        .child(text(if all.is_empty() { "No newsletters came this week.".to_string() } else { format!("{}, about {} to read", plural(all.len(), "newsletter"), plural(long, "minute")) }).font(font(13.5, 400.0)).color(t.soft).mb(6.0));
+        .child(text(if all.is_empty() { "No newsletters came this week.".to_string() } else { format!("{}, about {} to read", plural(all.len(), "newsletter"), plural(long, "minute")) }).font(font(13.5, 400.0)).color(t.soft).mb(6.0))
+        .children((all.len() > 1).then(|| row().child(button(t, "issue-all", "Read It All on One Page", false).on_press(|s: &mut App, tx: &mut Tx| {
+            let threads: Vec<i64> = s.reading_in.issue.iter().map(|s| s.thread).collect();
+            s.read_together(&threads, tx);
+        }))));
     let by = |s: &Story, big: bool| {
         row().w_full().gap(8.0).items_center()
             .child(crate::ui::avatar(app, &s.address, &s.name, true, if big { 26.0 } else { 22.0 }))

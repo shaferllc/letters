@@ -95,8 +95,17 @@ Pictures aren’t loaded, because loading one tells the sender you looked. Press
 V, or Reader View above a long newsletter, shows a message as clean text: no pictures, buttons or footers, in a serif face you can change in Settings, Reading. It says about how many minutes it takes. Press it again to go back.
 
 ### This week’s reading
-This Week’s Reading, in the View menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category.
+This Week’s Reading, in the View menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category. Ones with only a line or two are left out.
 [Show Me](issue)
+
+### Read several on one page
+Pick several conversations and press Read Together. They show one after another, oldest first, as clean text. Press a heading to open that one. Read It All on One Page, in This Week’s Reading, does the same for the whole issue. Either way they’re marked as read, if Letters marks what you open.
+
+### Make several conversations one
+Pick the ones that belong together, right-click and choose Make These One Conversation. They need to be in the same account. New replies to any of them join it. It only changes how Letters shows them, not your account. Right-click it and choose Separate These Again to undo it.
+
+### Copy a table into a spreadsheet
+Copy Table for a Spreadsheet, in the Message menu, copies the biggest table in the open conversation. Paste it into Numbers, Excel or Google Sheets and each value gets its own cell. It’s only there when the message has a table.
 
 ### Read a message aloud
 Read Aloud, or Stop, in the Message menu, reads the open message in the Mac’s own voice. Choose it again to stop. It stops when you open another conversation. The words don’t leave this Mac.
@@ -587,6 +596,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
 - **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
 - **Note to Yourself** and **Call It Something Else:** only you see either.
+- **Read Together:** what you’ve picked, on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
 - **Sum Up With Claude:** sums the open conversation up.
@@ -615,7 +625,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
 - **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, This Week’s Reading, Clips, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else… and Open on the Web.
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else…, Read Together, Copy Table for a Spreadsheet and Open on the Web.
 - **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

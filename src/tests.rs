@@ -3625,3 +3625,58 @@ fn clips_are_kept_with_a_way_back() {
     w.click(&format!("clip-drop-{n}"));
     assert!(w.rt.state.store.clips().unwrap().is_empty());
 }
+
+#[test]
+fn several_newsletters_read_on_one_page() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| s.command("issue", tx));
+    w.click("issue-all");
+    let ids: Vec<i64> = w.rt.state.reading_in.together.iter().map(|(m, _)| m.id).collect();
+    assert_eq!(ids, [1804, 1803, 1802, 1801], "oldest first");
+    assert!(w.rt.state.mail.iter().filter(|m| m.id > 1800 && m.id < 1805).all(|m| m.seen));
+    w.click(&format!("part-{:x}", 1804));
+    assert_eq!(w.rt.state.open, Some(1804));
+}
+
+#[test]
+fn an_issue_tells_a_story_once_and_skips_a_line_or_two() {
+    let mut s = demo::newsletters();
+    let body = s.store.body(1801).unwrap().unwrap().0;
+    for (id, subject, body) in [(1901, "What the monsoon left behind", body.as_str()), (1902, "Eight dollars", "Subscribe by January to start with our next issue, and it is only eight dollars for the year.")] {
+        let m = crate::message::Parsed { name: "The Desert Dispatch".into(), address: "hello@thedesertdispatch.test".into(), subject: subject.into(), body: body.into(), bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+        s.store.add("tj@shaferhouse.test", &e, crate::app::now() - 60, &m, true).unwrap();
+    }
+    s.refresh();
+    s.make_issue(crate::app::now());
+    assert_eq!(s.reading_in.issue.len(), 4);
+}
+
+#[test]
+fn merged_conversations_stay_merged_until_separated() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| s.merge(&[1802, 1801, 1803], tx));
+    assert_eq!(w.rt.state.open, Some(1801), "the newest takes the others in");
+    assert_eq!(w.rt.state.letters.len(), 3);
+    // Something new in one of them, and one that's read again from the server, both go along.
+    w.with(|s, tx| {
+        for (id, thread) in [(1950, 1802), (1803, 1803)] {
+            let m = crate::message::Parsed { name: "Small Kitchens".into(), address: "hello@smallkitchens.test".into(), subject: "Re: Nine soups".into(), body: "One more".into(), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread, link: String::new(), seen: true };
+            s.store.add(s.mail.iter().find(|m| m.id == 1801).unwrap().account.clone().as_str(), &e, crate::app::now(), &m, true).unwrap();
+        }
+        s.refresh();
+        s.show(1801, tx);
+    });
+    assert_eq!(w.rt.state.letters.len(), 4);
+    // Merging the whole into another, and then separating, gives back every one.
+    w.with(|s, tx| {
+        s.merge(&[1801, 1804], tx);
+        let whole = s.open.unwrap();
+        assert_eq!(s.letters.len(), 5);
+        s.part(whole, tx);
+    });
+    let of = |id: i64| w.rt.state.mail.iter().find(|m| m.id == id).unwrap().thread;
+    assert_eq!([1801, 1802, 1803, 1804, 1950].map(of), [1801, 1802, 1803, 1804, 1802]);
+    assert!([1801, 1802, 1803, 1804].iter().all(|t| !w.rt.state.store.is_whole(*t)));
+}

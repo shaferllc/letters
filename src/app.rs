@@ -80,6 +80,8 @@ pub enum Page {
     Clips,
     /// The week's newsletters, together.
     Issue,
+    /// Several conversations on one page.
+    Together,
 }
 
 /// What a notice offers to take back.
@@ -297,7 +299,7 @@ pub struct App {
     pub pull: f32,
     pub scrolled: std::rc::Rc<std::cell::Cell<f32>>,
     /// Which of the menu items that come and go are there.
-    menus: u32,
+    menus: u64,
     /// When checklists were last looked for.
     pub lists_looked: i64,
     /// Who was just blocked, for Undo.
@@ -306,6 +308,8 @@ pub struct App {
     pub reading_in: crate::reading::Reading,
     /// What someone calls conversations, by conversation.
     pub called: HashMap<i64, String>,
+    /// Whether what's open has a table worth copying.
+    pub has_table: bool,
     pub tour: crate::tour::Tours,
     /// How many times another list has been shown. That one is just there, with nothing moving.
     pub lists_shown: usize,
@@ -539,6 +543,7 @@ impl App {
             help: crate::help::Help::default(),
             reading_in: crate::reading::Reading::default(),
             called: HashMap::new(),
+            has_table: false,
             tour: crate::tour::Tours::default(),
             lists_shown: 0,
             alone: false,
@@ -1384,6 +1389,7 @@ impl App {
         self.within = if looking.is_empty() { HashMap::new() } else {
             letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &looking)?))).collect()
         };
+        self.has_table = letters.iter().any(|l| l.has_html && self.store.html(l.mail.id).is_some_and(|h| crate::cells::biggest(&h).is_some()));
         self.letters = letters;
         self.draw_pages();
         self.look_at_day();
@@ -1703,6 +1709,8 @@ impl App {
             "attach" | "send" | "send-later" => self.writing.is_some(),
             "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.rows.is_empty(),
             "undo-archive" => !self.undo.is_empty(),
+            "together" => self.picked.len() > 1,
+            "copy-table" => reading && self.has_table,
             "focus" => self.alone || reading || self.page == Page::Write,
             _ => true,
         }
@@ -1715,11 +1723,11 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 32] = [
+        const DEPENDS: [&str; 34] = [
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
-            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone",
+            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table",
         ];
-        let now = DEPENDS.iter().enumerate().fold(0_u32, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
+        let now = DEPENDS.iter().enumerate().fold(0_u64, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
         if now == self.menus {
             return;
         }
@@ -1833,6 +1841,11 @@ impl App {
             "road" => self.open_road(tx),
             "clips" => self.open_clips(tx),
             "issue" => self.open_issue(tx),
+            "together" => {
+                let threads = self.meant();
+                self.read_together(&threads, tx);
+            }
+            "copy-table" => self.copy_table(tx),
             "clean" => self.toggle_clean(),
             "aloud" => self.read_aloud(),
             "note" => self.edit_note(tx),
@@ -1963,7 +1976,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

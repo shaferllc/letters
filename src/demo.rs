@@ -178,6 +178,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Issue;
         s.make_issue(now());
     }),
+    ("together", |s| {
+        *s = newsletters();
+        s.reading_in.together = (s.store.lately(1200).unwrap().into_iter().filter(|m| [1802, 1803].contains(&m.id)))
+            .map(|m| (m.clone(), crate::reading::parts(&s.store.body(m.id).unwrap().unwrap().0))).collect();
+        s.page = Page::Together;
+    }),
     ("reader", |s| {
         *s = newsletters();
         s.open = Some(1801);

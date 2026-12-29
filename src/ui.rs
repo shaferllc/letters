@@ -57,7 +57,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !(self.alone && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together)
     }
 }
 
@@ -107,6 +107,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Help => crate::help::page(app, &t, &kit, hair),
             Page::Clips => crate::reading::clips(app, &t, &kit, hair),
             Page::Issue => crate::reading::issue(app, &t, &kit, hair),
+            Page::Together => crate::reading::together(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
     root = root.children(crate::tour::card(app, &t));
@@ -170,7 +171,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -1116,6 +1117,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     let menu = PopupMenu::new()
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
+    let menu = menu.separator().item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1186,6 +1188,12 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
     menu = menu.item(PopupItem::new("clean", "Reader View")).item(PopupItem::new("aloud", "Read Aloud, or Stop")).item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
+    if app.store.is_whole(thread) {
+        menu = menu.item(PopupItem::new("part", "Separate These Again"));
+    }
+    if app.open == Some(thread) && app.has_table {
+        menu = menu.item(PopupItem::new("copy-table", "Copy Table for a Spreadsheet"));
+    }
     menu.item(PopupItem::new("gist", "Sum Up With Claude")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web"))
 }
 
@@ -1280,6 +1288,10 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "aloud" => opened(s, "aloud"),
         "note" => opened(s, "note"),
         "call" => opened(s, "call"),
+        "copy-table" => opened(s, "copy-table"),
+        "together" => s.read_together(threads, tx),
+        "merge" => s.merge(threads, tx),
+        "part" => threads.iter().for_each(|t| s.part(*t, tx)),
         "heads" => opened(s, "headers"),
         what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
         what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
@@ -1394,6 +1406,7 @@ fn several(app: &App, t: &Theme) -> El {
                 .child(does("archive-picked", "Archive", true, "archive"))
                 .child(does("delete-picked", "Delete", false, "delete"))
                 .child(pages::button(t, "snooze", "Snooze", false).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx)))
+                .child(does("together", "Read Together", false, "together"))
                 .child(does("read-picked", "Read", false, "read"))
                 .child(does("unread-picked", "Unread", false, "unread"))
                 .child(does("spam-picked", "Junk", false, "spam"))

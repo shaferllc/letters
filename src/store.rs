@@ -145,6 +145,8 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS was (n INTEGER PRIMARY KEY, draft INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS note (thread INTEGER PRIMARY KEY, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS called (thread INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS joined (thread INTEGER PRIMARY KEY, whole INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS parted (id INTEGER PRIMARY KEY, thread INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
@@ -322,6 +324,11 @@ impl Store {
                 snippet(&m.body), received, e.seen, m.bulk, inbox, m.body,
                 m.attachments.join("\n"), json(&m.extra)
             ])?;
+        // New mail in a conversation someone merged goes where the rest of it went.
+        if let Some(whole) = self.db.prepare_cached("SELECT whole FROM joined WHERE thread = ?")?.query_row([e.thread], |r| r.get::<_, i64>(0)).optional()? {
+            self.db.execute("INSERT OR REPLACE INTO parted VALUES (?, ?)", [e.id, e.thread])?;
+            self.db.execute("UPDATE mail SET thread = ? WHERE id = ?", [whole, e.id])?;
+        }
         self.db.execute("DELETE FROM gone WHERE id = ?", [e.id])?;
         if !m.html.is_empty() {
             self.db.prepare_cached("INSERT OR REPLACE INTO html VALUES (?, ?)")?.execute(params![e.id, m.html])?;
@@ -1042,6 +1049,32 @@ impl Store {
             self.db.execute("INSERT OR REPLACE INTO note (thread, body) VALUES (?, ?)", params![thread, body])?;
         }
         Ok(())
+    }
+
+    /// Makes conversations part of another, remembering which each message came from.
+    pub fn merge(&self, whole: i64, rest: &[i64]) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        for t in rest.iter().filter(|t| **t != whole) {
+            tx.execute("INSERT OR IGNORE INTO parted SELECT id, thread FROM mail WHERE thread = ?", [t])?;
+            tx.execute("UPDATE joined SET whole = ? WHERE whole = ?", [whole, *t])?;
+            tx.execute("INSERT OR REPLACE INTO joined VALUES (?, ?)", [*t, whole])?;
+            tx.execute("UPDATE mail SET thread = ? WHERE thread = ?", [whole, *t])?;
+        }
+        tx.commit()
+    }
+
+    /// Whether a conversation was made of several.
+    pub fn is_whole(&self, thread: i64) -> bool {
+        self.db.query_row("SELECT 1 FROM joined WHERE whole = ?", [thread], |_| Ok(())).is_ok()
+    }
+
+    /// Puts what was merged back as it was.
+    pub fn part(&self, whole: i64) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute("UPDATE mail SET thread = (SELECT thread FROM parted WHERE parted.id = mail.id) WHERE thread = ? AND id IN (SELECT id FROM parted)", [whole])?;
+        tx.execute("DELETE FROM parted WHERE id IN (SELECT id FROM mail WHERE thread IN (SELECT thread FROM joined WHERE whole = ?))", [whole])?;
+        tx.execute("DELETE FROM joined WHERE whole = ?", [whole])?;
+        tx.commit()
     }
 
     /// What someone calls conversations, instead of their subjects.

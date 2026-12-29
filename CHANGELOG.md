@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.28.1 - 2026-12-29
+
+- **Read Together:** pick several conversations and read them on one page. This Week’s Reading can do it for the whole issue.
+- **Make These One Conversation:** right-click several that belong together. It can be undone the same way.
+- **Copy a table** from a message and paste it into a spreadsheet, each value in its own cell.
+- **This Week’s Reading** shows a newsletter once when it came to two of your addresses, and leaves out ones with only a line or two.
+
 ## 0.28.0 - 2026-12-29
 
 - **This Week’s Reading:** your newsletters from the last seven days as one issue. It’s ⌃⌘R, or in the View menu.
