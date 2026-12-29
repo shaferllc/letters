@@ -1295,3 +1295,89 @@ fn a_forwarded_message_waits_for_its_files() {
     });
     assert!(!files[0].exists(), "the copy goes when the draft does");
 }
+
+#[test]
+fn an_answer_in_time_is_not_chased_and_silence_is() {
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    let sent = |n: &str| crate::compose::Draft { from: demo::GMAIL.into(), to: "dana@a.test".into(), subject: "Boat".into(), body: "Coming?".into(), remind: 2, message: n.into(), ..Default::default() };
+    let soon = crate::app::now() + 1000;
+    w.with(|s, _| {
+        s.store.follow("m1@me", &sent("m1@me"), soon).unwrap();
+        s.store.follow("m2@me", &sent("m2@me"), crate::app::now() - 5).unwrap();
+        s.look_for_unanswered();
+    });
+    assert_eq!((w.rt.state.unanswered.len(), w.rt.state.next_unanswered), (1, Some(soon)));
+    g.lock().unwrap().deliver(9, "Dana <dana@a.test>", "Re: Boat", "Yes");
+    let raw = "From: Dana <dana@a.test>\r\nIn-Reply-To: <m1@me>\r\nSubject: Re: Boat\r\n\r\nYes\r\n";
+    g.lock().unwrap().all.get_mut(&9).unwrap().0 = raw.into();
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.rt.state.next_unanswered, None, "she answered the first");
+    w.click("unanswered");
+    w.click("again-0");
+    let d = &w.rt.state.writing.as_ref().unwrap().draft;
+    assert_eq!((d.to.as_str(), d.subject.as_str(), d.answers.as_str()), ("dana@a.test", "Re: Boat", "m2@me"));
+    assert!(w.rt.state.unanswered.is_empty());
+}
+
+#[test]
+fn the_bar_finds_commands_people_and_lists() {
+    let mut w = Window::open(demo::changes);
+    w.cmd('k');
+    w.with(|s, tx| s.open_bar(tx));
+    w.keys("list");
+    let told: Vec<String> = w.rt.state.hits().iter().map(|h| h.told().0).collect();
+    assert!(told.contains(&"Listing changes".to_string()), "{told:?}");
+    let at = told.iter().position(|t| t == "Listing changes").unwrap();
+    for _ in 0..at {
+        w.rt.key(KeyEvent::from(Key::Down));
+    }
+    w.frames(2);
+    w.keys("\n");
+    assert_eq!((w.rt.state.page, w.rt.state.list_open), (crate::app::Page::Tasks, 1));
+    assert!(w.rt.state.bar.is_none());
+    w.with(|s, tx| s.open_bar(tx));
+    w.keys("dana");
+    let hits = w.rt.state.hits();
+    assert!(hits.iter().any(|h| matches!(h, crate::bar::Hit::From(n, _) if n == "Dana Whitlock")));
+    let to = hits.iter().position(|h| matches!(h, crate::bar::Hit::To(..))).unwrap();
+    w.with(|s, tx| s.take_hit(to, tx));
+    assert!(w.rt.state.writing.as_ref().unwrap().to.text.contains("dana@whitlock.test"));
+}
+
+#[test]
+fn claude_writes_only_into_a_draft_nobody_changed() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.show(1001, tx));
+    w.keys("r");
+    w.keys("say yes");
+    w.with(|s, _| {
+        s.ghost = true;
+        s.written("say yes", Ok("Yes, both by Thursday.\n\nTom".into()));
+    });
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Yes, both by Thursday.\n\nTom");
+    assert!(w.rt.state.outbox.is_empty(), "it's never sent by itself");
+    w.with(|s, _| s.written("say yes", Ok("Late".into())));
+    assert!(w.rt.state.writing.as_ref().unwrap().body.text.starts_with("Yes, both"));
+    w.with(|s, _| s.got_samples(demo::GMAIL, &["Short one".into(), "Sounds good, see you at noon then.\n\nOn Dec 1, X wrote:\n> hi".into()]));
+    assert!(w.rt.state.store.setting("voice tom@example.test").unwrap().contains("see you at noon then."));
+}
+
+#[test]
+fn errors_from_several_places_are_one_list_that_counts_repeats() {
+    let mut w = Window::open(demo::changes);
+    w.with(|s, tx| {
+        for (n, from, subject) in [(41, "a@look.test", "[Bilge] Exception: Timeout 12"), (42, "a@look.test", "[Bilge] Exception: Timeout 98"), (43, "cron@w.test", "Cron failed on web1")] {
+            let m = crate::message::Parsed { name: from.into(), address: from.into(), subject: subject.into(), bulk: true, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: n, key: n.to_string(), thread: n, link: String::new(), seen: false };
+            s.store.add(demo::GMAIL, &e, crate::app::now() - n, &m, true).unwrap();
+        }
+        s.refresh();
+        s.edit_list(crate::lists::List::default(), tx);
+    });
+    w.click("alerts");
+    w.click("save-list");
+    let tasks = &w.rt.state.tasks;
+    assert_eq!(tasks.iter().map(|t| t.ids.len()).collect::<Vec<_>>(), [2, 1]);
+}

@@ -62,11 +62,16 @@ fn shape() -> Value {
         "properties": {"summary": {"type": "string"}, "answer": list("id"), "due": list("id"), "archive": list("sender")}})
 }
 
-fn ask(mail: &str) -> Result<String, String> {
+/// Puts something to Claude, and returns its answer in the shape asked for.
+pub fn ask(words: &str, shape: &Value) -> Result<Value, String> {
+    run(words, shape).and_then(|said| answer(&said))
+}
+
+fn run(words: &str, shape: &Value) -> Result<String, String> {
     let tool = tool().ok_or("Claude Code isn’t installed on this Mac.")?;
     let mut child = Command::new(tool)
         .args(["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"])
-        .args(["--model", "sonnet", "--output-format", "json", "--json-schema", &shape().to_string()])
+        .args(["--model", "sonnet", "--output-format", "json", "--json-schema", &shape.to_string()])
         // Away from any project, so nothing in one is picked up.
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
@@ -75,7 +80,7 @@ fn ask(mail: &str) -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("Claude Code didn’t start: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("Claude Code didn’t listen.")?;
-    let words = format!("{ASK}\n\n{mail}");
+    let words = words.to_string();
     std::thread::spawn(move || stdin.write_all(words.as_bytes()));
     let mut out = child.stdout.take().ok_or("Claude Code didn’t answer.")?;
     let reader = std::thread::spawn(move || {
@@ -95,8 +100,8 @@ fn ask(mail: &str) -> Result<String, String> {
     reader.join().map_err(|_| "Claude Code stopped.")?.map_err(|e| e.to_string())
 }
 
-/// The brief in what Claude Code prints.
-pub fn read(said: &str) -> Result<Brief, String> {
+/// The answer in what Claude Code prints.
+pub fn answer(said: &str) -> Result<Value, String> {
     let v: Value = serde_json::from_str(said.trim()).map_err(|_| "Claude Code didn’t give an answer Letters can read.")?;
     // Some versions print every step, and the last one is the answer.
     let v = v.as_array().and_then(|a| a.last()).unwrap_or(&v);
@@ -104,7 +109,7 @@ pub fn read(said: &str) -> Result<Brief, String> {
         return Err(format!("Claude Code said: {}", v["result"].as_str().unwrap_or("something went wrong")));
     }
     if v["structured_output"].is_object() {
-        return serde_json::from_value(v["structured_output"].clone()).map_err(|e| e.to_string());
+        return Ok(v["structured_output"].clone());
     }
     let text = v["result"].as_str().unwrap_or_default();
     let (from, to) = (text.find('{').unwrap_or(0), text.rfind('}').map_or(0, |i| i + 1));
@@ -143,7 +148,7 @@ impl App {
         let mail = self.brief_mail(now());
         if let Some(handle) = self.handle.clone() {
             std::thread::spawn(move || {
-                let done = ask(&mail).and_then(|said| read(&said));
+                let done = ask(&format!("{ASK}\n\n{mail}"), &shape()).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
                 handle.update(move |app, _| app.briefed(done));
             });
         }
@@ -187,6 +192,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read(said: &str) -> Result<Brief, String> {
+        answer(said).map(|v| serde_json::from_value(v).unwrap())
+    }
 
     #[test]
     fn answers_read_in_each_form() {

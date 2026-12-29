@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.8.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.9.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -15,6 +15,11 @@ A small, native mail app for Gmail and iCloud on the Mac. Personal project, vers
 - **Search** your inbox at once, or all your mail on Gmail and iCloud.
 - New mail as it arrives, with notifications for the senders you choose.
 - **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
+- **⌘K** finds any command, person or list.
+- **Ask Your Mail:** Claude answers a question from the mail kept here, with the messages it came from.
+- **Write With Claude:** a draft in your style from what you've typed, for you to change and send.
+- **No Answer Yet:** says when nobody has answered something you sent.
+- **Bills and Deliveries** found in your mail.
 - An MCP server, so Claude can read, archive, snooze and leave drafts.
 - **Delete** moves mail to the trash on Gmail or iCloud, which empty it after about 30 days.
 - **Activity** lists everything archived, deleted or marked as spam, and who did it, with an undo for each.
@@ -35,9 +40,10 @@ A separate helper draws a message with the Mac's own web engine and hands Letter
 forms and frames are taken out. Until you press Load Pictures nothing in the page can reach the internet, and
 pictures too small to see, which only report that you looked, are always dropped.
 
-## The brief
+## Claude
 
-It gives the last four days of your inbox to the Claude Code on this Mac, with every tool turned off, so all
+The brief, Ask Your Mail and Write With Claude all run the Claude Code on this Mac with every tool off, and only
+when you ask. Each page says what it sends. The brief gives the last four days of your inbox to the Claude Code on this Mac, with every tool turned off, so all
 that can come back is text. It counts toward your Claude usage, and only runs when you ask or turn on the
 morning one.
 
@@ -83,6 +89,7 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | C | New message |
 | R, A | Reply, reply all |
 | Command-Return | Send |
+| Command-K | Find anything |
 | Command-click, Shift-click | Select one more, or everything in between |
 | Shift-Up, Shift-Down, Command-A | Select from the keyboard |
 | F | Forward |
@@ -119,6 +126,8 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
-| `src/brief.rs` | The brief |
+| `src/brief.rs`, `src/claude.rs` | What Claude is asked, and how |
+| `src/money.rs` | Bills and deliveries |
+| `src/bar.rs` | The bar that finds anything |
 | `src/ui.rs`, `src/pages.rs`, `src/theme.rs` | The window |
 | `src/agent.rs`, `src/mcp.rs` | What agents can do, and how they connect |

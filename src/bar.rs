@@ -1,0 +1,124 @@
+//! The bar that finds anything by typing: commands, people, lists and accounts.
+
+use rune::{Key, TextEdit, Tx};
+
+use crate::app::App;
+
+const MOST: usize = 8;
+
+const COMMANDS: [(&str, &str); 24] = [
+    ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
+    ("Delete", "delete"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Report Spam", "spam"), ("Unsubscribe", "unsubscribe"),
+    ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Suspected Spam", "suspects"),
+    ("Drafts", "drafts"), ("Rules", "rules"), ("New Rule", "new-rule"), ("New Checklist", "new-list"), ("Activity", "activity"),
+    ("Brief", "brief"), ("Bills and Deliveries", "money"), ("People First, On or Off", "people"), ("Add Account", "add-account"),
+];
+
+/// Something to go to or do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Hit {
+    Command(&'static str, &'static str),
+    List(i64, String),
+    Account(String),
+    /// Someone's mail in the inbox.
+    From(String, String),
+    /// A message to someone.
+    To(String, String),
+    Search(String),
+    Ask(String),
+}
+
+impl Hit {
+    pub fn told(&self) -> (String, &'static str) {
+        match self {
+            Self::Command(name, _) => ((*name).into(), ""),
+            Self::List(_, name) => (name.clone(), "Checklist"),
+            Self::Account(email) => (email.clone(), "Account"),
+            Self::From(name, _) => (format!("Mail from {name}"), "Inbox"),
+            Self::To(name, address) => (format!("Write to {}", if name.is_empty() { address } else { name }), ""),
+            Self::Search(q) => (format!("Search all your mail for “{q}”"), ""),
+            Self::Ask(q) => (format!("Ask Claude: “{q}”"), ""),
+        }
+    }
+}
+
+/// Whether every word typed starts a word of the name.
+fn fits(name: &str, typed: &str) -> bool {
+    let name = name.to_lowercase();
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).collect();
+    typed.split_whitespace().all(|t| words.iter().any(|w| w.starts_with(t)))
+}
+
+impl App {
+    pub fn open_bar(&mut self, tx: &mut Tx) {
+        self.contacts = self.store.contacts().unwrap_or_default();
+        self.bar = Some(TextEdit::new(""));
+        self.bar_at = 0;
+        tx.focus("bar", false);
+    }
+
+    pub fn close_bar(&mut self, tx: &mut Tx) {
+        self.bar = None;
+        tx.blur();
+    }
+
+    pub fn hits(&self) -> Vec<Hit> {
+        let Some(bar) = &self.bar else { return Vec::new() };
+        let raw = bar.text.trim();
+        let typed = raw.to_lowercase();
+        let mut out: Vec<Hit> = COMMANDS.iter().filter(|(n, _)| fits(n, &typed)).map(|(n, id)| Hit::Command(n, id)).take(5).collect();
+        if typed.is_empty() {
+            return out;
+        }
+        out.extend(self.lists.iter().filter(|l| fits(&l.name, &typed)).map(|l| Hit::List(l.n, l.name.clone())));
+        out.extend(self.accounts.iter().filter(|a| a.email.contains(&typed)).map(|a| Hit::Account(a.email.clone())));
+        let person = |n: &str, a: &str| fits(n, &typed) || a.starts_with(&typed);
+        out.extend(self.senders.iter().filter(|s| person(&s.name, &s.address)).take(3).map(|s| Hit::From(s.name.clone(), s.address.clone())));
+        out.extend(self.contacts.iter().filter(|(n, a)| person(n, a)).take(2).map(|(n, a)| Hit::To(n.clone(), a.clone())));
+        out.truncate(MOST - 2);
+        out.extend([Hit::Search(raw.into()), Hit::Ask(raw.into())]);
+        out
+    }
+
+    pub fn take_hit(&mut self, i: usize, tx: &mut Tx) {
+        let mut hits = self.hits();
+        if hits.is_empty() {
+            return;
+        }
+        let hit = hits.swap_remove(i.min(hits.len() - 1));
+        self.close_bar(tx);
+        match hit {
+            Hit::Command(_, id) => self.command(id, tx),
+            Hit::List(n, _) => self.open_list(n, tx),
+            Hit::Account(email) => self.choose(Some(email), tx),
+            Hit::From(_, address) => {
+                self.choose(None, tx);
+                self.filter(Some(address), tx);
+            }
+            Hit::To(name, address) => {
+                self.write_new(tx);
+                if let Some(w) = &mut self.writing {
+                    w.to = TextEdit::new(if name.is_empty() { address } else { format!("\"{}\" <{address}>", name.replace('"', "")) });
+                    tx.focus("subject", false);
+                }
+            }
+            Hit::Search(q) => {
+                self.search = TextEdit::new(q);
+                self.search_everywhere();
+            }
+            Hit::Ask(q) => self.ask_page(&q, tx),
+        }
+    }
+
+    /// The keys that work while the bar is open.
+    pub fn bar_key(&mut self, key: &Key, tx: &mut Tx) -> bool {
+        let last = self.hits().len().saturating_sub(1);
+        match key {
+            Key::Down => self.bar_at = (self.bar_at + 1).min(last),
+            Key::Up => self.bar_at = self.bar_at.saturating_sub(1),
+            Key::Escape => self.close_bar(tx),
+            _ => return false,
+        }
+        true
+    }
+}

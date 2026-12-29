@@ -52,9 +52,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Tasks => pages::tasks(app, &t, &kit, hair),
             Page::ListForm => pages::list_form(app, &t, &kit, hair),
             Page::Activity => pages::activity(app, &t, &kit, hair),
+            Page::Ask => pages::ask(app, &t, &kit, hair),
+            Page::Money => pages::money(app, &t, &kit, hair),
+            Page::Unanswered => pages::unanswered(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
+    }
+    if app.bar.is_some() {
+        root = root.child(pages::bar(app, &t));
     }
     if let Some(req) = &app.menu {
         let mut layer = Vec::new();
@@ -113,11 +119,16 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if suspected > 0 || app.shelf == Shelf::Suspects {
         shelves.push(side_row(t, "suspects", "Suspected Spam", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
+    if !app.unanswered.is_empty() {
+        shelves.push(side_row(t, "unanswered", "No Answer Yet", app.unanswered.len(), app.page == Page::Unanswered).on_press(command("unanswered")));
+    }
     if !app.drafts.is_empty() || app.page == Page::Drafts {
         shelves.push(side_row(t, "drafts", "Drafts", app.drafts.len(), app.page == Page::Drafts).on_press(command("drafts")));
     }
     shelves.push(side_row(t, "rules", "Rules", app.rules.len(), matches!(app.page, Page::Rules | Page::Rule)).on_press(command("rules")));
     shelves.push(side_row(t, "activity", "Activity", 0, app.page == Page::Activity).on_press(command("activity")));
+    shelves.push(side_row(t, "money", "Bills and Deliveries", 0, app.page == Page::Money).on_press(command("money")));
+    shelves.push(side_row(t, "ask", "Ask Your Mail", 0, app.page == Page::Ask).on_press(command("ask")));
     shelves.push(side_row(t, "brief", "Brief", 0, app.page == Page::Brief).on_press(command("brief")));
     let accounts = row()
         .w_full()
@@ -340,6 +351,7 @@ fn status(app: &App, t: &Theme) -> El {
 
 fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let mut search = row()
+        .key("search-box")
         .grow(1.0)
         .min_w(0.0)
         .h(30.0)

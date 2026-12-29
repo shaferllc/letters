@@ -1,0 +1,154 @@
+//! Bills and deliveries, found in mail by what it says. It's a guess made here on the Mac, so
+//! each one leads to its message.
+
+use crate::app::{App, now};
+use crate::imap::days;
+
+const BACK: i64 = 45 * 86_400;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bill {
+    pub id: i64,
+    pub name: String,
+    pub amount: Option<String>,
+    /// Seconds since 1970, at the start of the day.
+    pub due: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delivery {
+    pub id: i64,
+    pub name: String,
+    pub subject: String,
+    pub state: &'static str,
+    pub tracking: Option<(String, String)>,
+}
+
+/// The first dollar amount after some words that announce one, or the first at all.
+pub fn amount(text: &str) -> Option<String> {
+    let low = text.to_lowercase();
+    let after = ["amount due", "total due", "balance due", "payment due", "minimum payment", "statement balance", "total"];
+    let from = after.iter().filter_map(|w| low.find(w)).find(|i| low[*i..].chars().take(120).any(|c| c == '$'));
+    let rest = text.get(from.unwrap_or(0)..).unwrap_or(text);
+    let at = rest.find('$')?;
+    let sum: String = rest[at + 1..].trim_start().chars().take_while(|c| c.is_ascii_digit() || matches!(c, ',' | '.')).collect();
+    let sum = sum.trim_end_matches(['.', ',']);
+    (sum.chars().any(|c| c.is_ascii_digit())).then(|| format!("${sum}"))
+}
+
+/// The first date after the word "due", such as `January 14, 2027`, `Jan 14` or `1/14/2027`.
+pub fn due(text: &str, received: i64) -> Option<i64> {
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let low = text.to_lowercase();
+    let year = i64::from(rune::LocalTime::at_offset(received * 1000, 0).year);
+    for (i, _) in low.match_indices("due") {
+        let near: String = low[i..].chars().take(70).collect();
+        let words: Vec<&str> = near.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect();
+        for (n, w) in words.iter().enumerate() {
+            let parts: Vec<i64> = w.trim_matches(|c: char| !c.is_ascii_digit()).split('/').filter_map(|p| p.parse().ok()).collect();
+            let found = if let [m, d, rest @ ..] = parts.as_slice() {
+                Some((rest.first().map(|y| if *y < 100 { y + 2000 } else { *y }), *m, *d))
+            } else {
+                let month = MONTHS.iter().position(|m| w.starts_with(m) && w.len() <= 10);
+                let day = words.get(n + 1).and_then(|d| d.trim_end_matches(|c: char| !c.is_ascii_digit()).parse().ok());
+                let said = words.get(n + 2).and_then(|y| y.trim_matches('.').parse().ok()).filter(|y| (2000..2100).contains(y));
+                month.zip(day).map(|(m, d)| (said, m as i64 + 1, d))
+            };
+            let Some((y, m, d)) = found.filter(|(_, m, d)| (1..=12).contains(m) && (1..=31).contains(d)) else { continue };
+            let at = days(y.unwrap_or(year), m, d) * 86_400;
+            // One with no year that's long past means next year's.
+            return Some(if y.is_none() && at < received - 60 * 86_400 { days(year + 1, m, d) * 86_400 } else { at });
+        }
+    }
+    None
+}
+
+/// A tracking number and the page that follows it.
+pub fn tracking(text: &str) -> Option<(String, String)> {
+    let low = text.to_lowercase();
+    text.split(|c: char| !c.is_ascii_alphanumeric()).find_map(|w| {
+        let digits = w.chars().all(|c| c.is_ascii_digit());
+        let page = if w.len() == 18 && w.starts_with("1Z") {
+            "https://www.ups.com/track?tracknum="
+        } else if digits && w.len() == 22 && w.starts_with('9') {
+            "https://tools.usps.com/go/TrackConfirmAction?tLabels="
+        } else if digits && (w.len() == 12 || w.len() == 15) && low.contains("fedex") {
+            "https://www.fedex.com/fedextrack/?trknbr="
+        } else {
+            return None;
+        };
+        Some((w.to_string(), format!("{page}{w}")))
+    })
+}
+
+fn state(text: &str) -> Option<&'static str> {
+    let has = |any: &[&str]| any.iter().any(|w| text.contains(w));
+    if has(&["was delivered", "has been delivered", "been delivered", "delivered:"]) {
+        Some("Delivered")
+    } else if has(&["out for delivery", "arriving today", "arrives today"]) {
+        Some("Out for delivery")
+    } else if has(&["has shipped", "have shipped", "is on its way", "is on the way", "shipped:", "your package", "shipment"]) {
+        Some("On its way")
+    } else {
+        None
+    }
+}
+
+impl App {
+    pub fn find_money(&mut self) {
+        let now = now();
+        let (mut bills, mut boxes): (Vec<Bill>, Vec<Delivery>) = (Vec::new(), Vec::new());
+        for m in self.store.lately(1500).unwrap_or_default() {
+            if m.received < now - BACK || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
+                continue;
+            }
+            let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
+            let start: String = body.chars().take(4000).collect();
+            let text = format!("{}\n{start}", m.subject);
+            let low = text.to_lowercase();
+            let subject = m.subject.to_lowercase();
+            let bill = ["bill is", "statement is", "invoice", "payment due", "amount due", "bill for", "payment reminder", "balance due"];
+            let paid = ["thank you for your payment", "payment received", "you paid", "receipt", "payment was successful"];
+            let owes = bill.iter().any(|w| subject.contains(w)) || ["amount due", "payment due date", "balance due"].iter().any(|w| low.contains(w));
+            if owes && !paid.iter().any(|w| low.contains(w)) && bills.iter().all(|b| b.name != m.name) {
+                let (sum, day) = (amount(&text), due(&text, m.received));
+                // Without either there's nothing to go by.
+                if (sum.is_some() || day.is_some()) && day.is_none_or(|d| d > now - 14 * 86_400) {
+                    bills.push(Bill { id: m.id, name: m.name.clone(), amount: sum, due: day });
+                    continue;
+                }
+            }
+            let number = tracking(&text);
+            let ships = ["ship", "deliver", "package", "on its way", "arriv"].iter().any(|w| subject.contains(w));
+            if (number.is_some() || (ships && m.bulk))
+                && let Some(state) = state(&low)
+                && boxes.iter().all(|b| b.tracking != number || (number.is_none() && b.name != m.name))
+            {
+                boxes.push(Delivery { id: m.id, name: m.name.clone(), subject: m.subject.clone(), state, tracking: number });
+            }
+        }
+        bills.sort_by_key(|b| b.due.unwrap_or(i64::MAX));
+        boxes.sort_by_key(|b| b.state == "Delivered");
+        boxes.truncate(20);
+        (self.bills, self.boxes) = (bills, boxes);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amounts_dates_and_tracking_numbers_are_found() {
+        assert_eq!(amount("Save $5! Amount due: $1,064.12 by"), Some("$1,064.12".into()));
+        assert_eq!(amount("Pay $20."), Some("$20".into()));
+        assert_eq!(amount("cost $ none"), None);
+        let at = days(2026, 12, 20) * 86_400;
+        assert_eq!(due("Payment due January 14.", at), Some(days(2027, 1, 14) * 86_400));
+        assert_eq!(due("Due date: 12/31/26", at), Some(days(2026, 12, 31) * 86_400));
+        assert_eq!(due("due on Jan 5, 2027", at), Some(days(2027, 1, 5) * 86_400));
+        assert_eq!(due("due to weather we maybe closed", at), None);
+        assert!(tracking("UPS 1Z999AA10123456784 now").unwrap().1.contains("ups.com"));
+        assert!(tracking("order 123456789012").is_none() && tracking("FedEx 123456789012").is_some());
+    }
+}

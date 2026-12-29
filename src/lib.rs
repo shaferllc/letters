@@ -5,7 +5,9 @@
 mod agent;
 mod app;
 mod background;
+mod bar;
 mod brief;
+mod claude;
 mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
@@ -15,6 +17,7 @@ mod imap;
 mod lists;
 mod mcp;
 mod message;
+mod money;
 mod pages;
 mod pick;
 mod provider;
@@ -82,6 +85,10 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Mailbox", "Activity", "activity", ""),
         item!("Mailbox", "New Checklist…", "new-list", ""),
         item!("Mailbox", "Brief", "brief", "cmd+b"),
+        item!("Mailbox", "Ask Your Mail", "ask", ""),
+        item!("Mailbox", "Bills and Deliveries", "money", ""),
+        MenuItem::separator().menu("Mailbox"),
+        item!("Mailbox", "Find Anything…", "bar", "cmd+k"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         MenuItem::separator().menu("Mailbox"),

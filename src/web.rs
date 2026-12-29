@@ -23,7 +23,6 @@ pub enum Web {
 }
 
 pub struct Page {
-    pub height: f32,
     /// The page from top to bottom in pieces, each with its height.
     pub tiles: Vec<(Pixels, f32)>,
     pub links: Vec<Link>,
@@ -42,7 +41,6 @@ pub struct Link {
 
 #[derive(Deserialize)]
 struct Said {
-    height: f32,
     cut: bool,
     tiles: Vec<Tile>,
     links: Vec<Link>,
@@ -150,7 +148,7 @@ fn draw(html: &str, dir: &Path) -> Option<Page> {
         tiles.push((Pixels::from_rgba(t.width, t.height, bytes), t.height as f32 / SCALE as f32));
     }
     let links = said.links.into_iter().filter(|l| ["https://", "http://", "mailto:"].iter().any(|s| l.url.starts_with(s))).collect();
-    Some(Page { height: said.height, tiles, links, cut: said.cut })
+    Some(Page { tiles, links, cut: said.cut })
 }
 
 impl App {

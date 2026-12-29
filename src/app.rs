@@ -52,6 +52,9 @@ pub enum Page {
     Tasks,
     ListForm,
     Activity,
+    Ask,
+    Money,
+    Unanswered,
 }
 
 /// What a notice offers to take back.
@@ -192,6 +195,17 @@ pub struct App {
     /// Files asked for that haven't come yet.
     pub wanted: Vec<(i64, crate::files::Want)>,
     pub activity: Vec<Logged>,
+    pub asking: crate::claude::Asking,
+    /// Whether Claude is writing the draft on screen.
+    pub ghost: bool,
+    pub bills: Vec<crate::money::Bill>,
+    pub boxes: Vec<crate::money::Delivery>,
+    /// Sent messages nobody answered in time, by Message-ID, and when the next one is due.
+    pub unanswered: Vec<(String, Draft)>,
+    pub next_unanswered: Option<i64>,
+    /// The bar that finds anything, and the line of it that's picked.
+    pub bar: Option<TextEdit>,
+    pub bar_at: usize,
     pub page: Page,
     /// Whether automatic mail is gathered up under people's.
     pub people_first: bool,
@@ -281,6 +295,14 @@ impl App {
             over: None,
             wanted: Vec::new(),
             activity: Vec::new(),
+            asking: crate::claude::Asking::default(),
+            ghost: false,
+            bills: Vec::new(),
+            boxes: Vec::new(),
+            unanswered: Vec::new(),
+            next_unanswered: None,
+            bar: None,
+            bar_at: 0,
             page: Page::Read,
             people_first: store.setting("people first").as_deref() != Some("off"),
             leaving: false,
@@ -319,6 +341,7 @@ impl App {
         };
         app.refresh();
         app.feed_lists();
+        app.look_for_unanswered();
         app
     }
 
@@ -498,7 +521,10 @@ impl App {
                     .ok();
             }
             News::Whole(id, raw) => self.got_files(id, raw),
-            News::Samples(_) => {}
+            News::Samples(sent) => {
+                let bodies: Vec<String> = sent.into_iter().map(|p| p.body).collect();
+                self.got_samples(&email, &bodies);
+            }
             News::Done => {
                 self.accounts[i].status = Status::Checked(now());
                 if self.apply_rules(&email, &[], now()) > 0 {
@@ -538,6 +564,13 @@ impl App {
                 Ok(())
             })
             .ok();
+        let answers: Vec<String> = (arrived.iter())
+            .filter(|a| !self.is_mine(email, &a.parsed.address))
+            .flat_map(|a| a.parsed.extra.references.iter().cloned().chain([a.parsed.root.clone(), a.parsed.answers.clone()]))
+            .collect();
+        if self.store.followed(&answers).unwrap_or(false) {
+            self.look_for_unanswered();
+        }
         self.asleep = self.store.asleep().unwrap_or_default();
         self.suspects = self.store.verdicts().unwrap_or_default();
         let new: Vec<&Arrived> = arrived.iter().filter(|a| !before.contains_key(&a.entry.id)).collect();
@@ -1141,6 +1174,14 @@ impl App {
                 self.not_spam(&threads);
             }
             "forward" => self.forward(tx),
+            "ask" => self.ask_page("", tx),
+            "write-for-me" => self.write_for_me(),
+            "bar" => self.open_bar(tx),
+            "unanswered" => self.turn_to(Page::Unanswered, tx),
+            "money" => {
+                self.turn_to(Page::Money, tx);
+                self.find_money();
+            }
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
@@ -1169,7 +1210,13 @@ impl App {
 
     /// Keys pressed anywhere but in a text field.
     pub fn key(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.setting_up() || tx.text_focused() {
+        if self.setting_up() {
+            return false;
+        }
+        if self.bar.is_some() {
+            return self.bar_key(&e.key, tx);
+        }
+        if tx.text_focused() {
             return false;
         }
         match &e.key {
@@ -1228,6 +1275,10 @@ impl App {
                 changed = true;
             }
             self.looked = now;
+            if self.next_unanswered.is_some_and(|d| d <= now) {
+                self.look_for_unanswered();
+                changed = true;
+            }
             let had = self.outbox.len();
             self.post(now);
             changed |= had != self.outbox.len();
@@ -1238,7 +1289,7 @@ impl App {
         if changed {
             self.refresh();
         }
-        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).min();
+        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).chain(&self.next_unanswered).min();
         // Looked at every ten minutes at least, for the brief.
         tx.wake_at_unix(next.map_or(now + 600, |t| (*t).min(now + 600)) * 1000);
         changed
@@ -1258,6 +1309,10 @@ impl App {
 }
 
 impl Account {
+    pub fn can_tell(&self) -> bool {
+        self.jobs.is_some()
+    }
+
     /// Gives its thread something to do.
     pub fn tell(&self, job: Job) {
         if let Some(jobs) = &self.jobs {

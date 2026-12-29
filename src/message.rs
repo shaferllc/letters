@@ -19,6 +19,8 @@ pub struct Parsed {
     pub bulk: bool,
     /// The Message-ID its conversation began with, as far as it says.
     pub root: String,
+    /// The Message-ID it answers.
+    pub answers: String,
     pub extra: Extra,
     /// Its HTML with the pictures it carries put in place, when it has any worth showing.
     pub html: String,
@@ -74,6 +76,7 @@ pub fn read(raw: &[u8]) -> Option<Parsed> {
         body,
         attachments: m.attachments().filter_map(|a| a.attachment_name().map(tidy)).collect(),
         bulk: m.list_unsubscribe().is_some() || automatic(&m, &address),
+        answers: m.in_reply_to().and_then(|l| l.first().map(|id| id.to_string())).unwrap_or_default(),
         extra: extra(&m),
         html: page(&m),
         root: (m.references().and_then(|l| l.first().map(|id| id.to_string())))

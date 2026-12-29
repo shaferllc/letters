@@ -128,6 +128,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS verdict (id INTEGER PRIMARY KEY, why TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS trusted (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS token (word TEXT PRIMARY KEY, spam INTEGER NOT NULL, ham INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS follow (message TEXT PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -564,6 +565,35 @@ impl Store {
             self.db.prepare_cached("UPDATE item SET done = ? WHERE list = ? AND id = ?")?.execute([done, n, *id])?;
         }
         Ok(())
+    }
+
+    /// The newest messages kept here, wherever they are but the trash.
+    pub fn lately(&self, most: usize) -> Result<Vec<Mail>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
+        self.db.prepare(&sql)?.query_map([most as i64], mail)?.collect()
+    }
+
+    /// Waits for an answer to something sent, until a time.
+    pub fn follow(&self, message: &str, sent: &Draft, due: i64) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO follow VALUES (?, ?, ?)", params![message, json(sent), due])?;
+        Ok(())
+    }
+
+    /// Stops waiting for answers to these messages. Returns whether any were waited for.
+    pub fn followed(&self, messages: &[String]) -> Result<bool> {
+        let mut any = false;
+        for m in messages {
+            any |= self.db.prepare_cached("DELETE FROM follow WHERE message = ?")?.execute([m])? > 0;
+        }
+        Ok(any)
+    }
+
+    /// Messages waited on, with when to stop waiting, the soonest first.
+    pub fn following(&self) -> Result<Vec<(String, Draft, i64)>> {
+        let all: Vec<(String, String, i64)> = (self.db.prepare("SELECT message, what, due FROM follow ORDER BY due")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(m, w, due)| Some((m, serde_json::from_str(&w).ok()?, due))).collect())
     }
 
     /// Messages someone put back, which rules leave alone from then on.

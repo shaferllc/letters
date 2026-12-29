@@ -88,9 +88,14 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let id = w.draft.id;
     let bar = row()
         .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New Message" } else { "Reply" }).grow(1.0))
+        .child(
+            button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
+                .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
+                .on_press(go("write-for-me")),
+        )
         .child(button(t, "attach", "Attach", false).on_press(go("attach")))
-        .child(button(t, "discard", "Throw Away", false).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
-        .child(button(t, "stop-writing", "Save for Later", false).on_press(go("stop-writing")))
+        .child(button(t, "discard", "Discard", false).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
+        .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
         .child(button(t, "send", "Send", true).help("Send (⌘Return)").on_press(go("send")));
     let line = |label: &str, inside: Vec<El>| {
         col()
@@ -186,6 +191,19 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 // Return starts a new line. Sending takes a button or ⌘Return.
                 .on_submit(|s: &mut App, _: &mut Tx| writing(s).body.insert("\n")),
         );
+    body = body.child(
+        row().w_full().gap(6.0).mt(18.0).items_center()
+            .child(text("Tell me if no one answers in").font(font(12.5, 400.0)).color(t.soft))
+            .children([(0, "Off"), (2, "2 days"), (4, "4 days"), (7, "A week")].into_iter().map(|(n, name)| {
+                chip(t, format!("remind-{n}"), name, w.draft.remind == n).on_press(move |s: &mut App| {
+                    writing(s).draft.remind = n;
+                    if s.writing.as_ref().is_some_and(|w| w.draft.id != 0) {
+                        let d = s.writing.as_ref().map(|w| w.draft.clone()).unwrap_or_default();
+                        s.store.set_draft(&d, None).ok();
+                    }
+                })
+            })),
+    );
     if !w.draft.quoted.is_empty() {
         let quoted: String = w.draft.quoted.chars().take(4000).collect();
         body = body
@@ -564,10 +582,13 @@ pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let asked = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
     let mut body = col()
         .gap(6.0)
+        .children((n == 0 && !app.alert_senders().is_empty()).then(|| {
+            row().child(button(t, "alerts", "Start With Errors and Alerts", false).on_press(|s: &mut App| s.list_of_alerts()))
+        }))
         .child(label("Name"))
         .child(boxed(field(t, "list-name", "Name", "Such as: Listing changes", &f.name, |s| &mut s.list_form.name, "list-from")))
         .child(label("Fed by mail from"))
-        .child(boxed(field(t, "list-from", "Sender’s address", "Anyone", &f.address, |s| &mut s.list_form.address, "list-says")))
+        .child(boxed(field(t, "list-from", "Senders’ addresses", "Anyone. Separate addresses with commas", &f.address, |s| &mut s.list_form.address, "list-says")))
         .child(label("With a subject that says any of"))
         .child(boxed(field(t, "list-says", "Words in the subject", "Anything. Separate words with commas", &f.says, |s| &mut s.list_form.says, "list-name")));
     if asked {
@@ -663,4 +684,174 @@ pub fn activity(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         body = body.child(line);
     }
     page(t, kit, hair, bar, body)
+}
+
+/// A line that leads to a message.
+fn leads_to(t: &Theme, key: String, id: i64, title: String, about: String) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(format!("{title}, {about}"))
+        .focusable(true)
+        .w_full()
+        .px(14.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .radius(8.0)
+        .fill(t.field)
+        .hover(t.hover)
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))
+        .child(
+            col().grow(1.0).min_w(0.0).gap(2.0)
+                .child(text(title).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                .child(text(about).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()),
+        )
+}
+
+pub fn ask(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let a = &app.asking;
+    let bar = row().child(heading(t, "Ask Your Mail"));
+    let mut body = col().gap(10.0).child(
+        row().w_full().gap(8.0)
+            .child(row().grow(1.0).min_w(0.0).h(38.0).px(12.0).items_center().radius(8.0).fill(t.field).child(
+                text_input(&a.question, font(14.0, 400.0))
+                    .key("question")
+                    .label("Question")
+                    .placeholder("When is the vet appointment?", t.faint)
+                    .on_edit(|s: &mut App| &mut s.asking.question)
+                    .single_line()
+                    .color(t.text)
+                    .caret(t.accent, t.accent.alpha(0.25))
+                    .align_y(Align::Center)
+                    .no_focus_ring()
+                    .grow(1.0)
+                    .h_full()
+                    .on_submit(|s: &mut App, _: &mut Tx| s.ask_mail()),
+            ))
+            .child(button(t, "ask-now", if a.busy { "Looking…" } else { "Ask" }, true).h(38.0).on_press(|s: &mut App| s.ask_mail())),
+    );
+    if let Some(e) = &a.trouble {
+        body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full());
+    }
+    if let Some(answer) = &a.answer {
+        body = body.child(words(t, answer.answer.clone(), 16.0, 500.0).selectable(true).mt(10.0));
+        let from = app.sources();
+        if !from.is_empty() {
+            body = body.child(text("From").font(font(13.0, 700.0)).color(t.text).mt(10.0));
+        }
+        for m in from {
+            body = body.child(leads_to(t, format!("source-{}", m.id), m.id, m.subject.clone(), format!("{} · {}", m.name, crate::ui::when(m.received))));
+        }
+    }
+    body = body.child(soft(t, "This looks through the newest 700 messages Letters keeps on this Mac. It sends their subjects, and the few that look right, to Claude through your Claude Code, and counts toward your Claude usage.").mt(18.0));
+    page(t, kit, hair, bar, body)
+}
+
+pub fn money(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let bar = row().child(heading(t, "Bills and Deliveries"));
+    let mut body = col().gap(8.0);
+    let head = |s: &str| text(s.to_string()).font(font(13.0, 700.0)).color(t.text);
+    body = body.child(head("Bills"));
+    if app.bills.is_empty() {
+        body = body.child(soft(t, "None found in the last 45 days."));
+    }
+    let today = now();
+    for b in &app.bills {
+        let due = b.due.map(|d| {
+            let day = rune::LocalTime::at_offset(d * 1000, 0);
+            let said = format!("{} {}", crate::ui::month(day.month), day.day);
+            if d + 86_400 < today { format!("Was due {said}") } else { format!("Due {said}") }
+        });
+        let about: Vec<String> = b.amount.clone().into_iter().chain(due).collect();
+        body = body.child(leads_to(t, format!("bill-{}", b.id), b.id, b.name.clone(), about.join(" · ")));
+    }
+    body = body.child(head("Deliveries").mt(18.0));
+    if app.boxes.is_empty() {
+        body = body.child(soft(t, "None found in the last 45 days."));
+    }
+    for d in &app.boxes {
+        let mut line = leads_to(t, format!("box-{}", d.id), d.id, d.name.clone(), format!("{} · {}", d.state, d.subject));
+        if let Some((number, url)) = &d.tracking {
+            let url = url.clone();
+            line = line.child(button(t, &format!("track-{}", d.id), "Track", false).help(number.clone()).on_press(move |_: &mut App, tx: &mut Tx| {
+                tx.open_url(&url).ok();
+            }));
+        }
+        body = body.child(line);
+    }
+    body = body.child(soft(t, "Letters works these out from what messages say, so check the message before paying anything.").mt(18.0));
+    page(t, kit, hair, bar, body)
+}
+
+pub fn unanswered(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let bar = row().child(heading(t, "No Answer Yet"));
+    let mut body = col().gap(8.0);
+    if app.unanswered.is_empty() {
+        body = body.child(soft(t, "Everyone has answered. When you write, you can ask to be told if no one does."));
+    }
+    for (i, (m, d)) in app.unanswered.iter().enumerate() {
+        let (again, stop) = (m.clone(), m.clone());
+        body = body.child(
+            row().key(format!("wait-{i}")).w_full().px(14.0).py(10.0).gap(8.0).items_center().radius(8.0).fill(t.field)
+                .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                    .child(text(d.to.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                    .child(text(format!("{} · no answer in {}", d.subject, crate::app::plural(d.remind as usize, "day"))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                .child(button(t, &format!("again-{i}"), "Write Again", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_again(&again, tx)))
+                .child(button(t, &format!("stop-{i}"), "Stop Waiting", false).on_press(move |s: &mut App| s.stop_waiting(&stop))),
+        );
+    }
+    page(t, kit, hair, bar, body)
+}
+
+/// The bar that finds anything.
+pub fn bar(app: &App, t: &Theme) -> El {
+    let Some(value) = &app.bar else { return el() };
+    let mut out = col()
+        .key("bar-panel")
+        .role("dialog")
+        .label("Find anything")
+        .w(520.0)
+        .px(8.0)
+        .py(8.0)
+        .gap(2.0)
+        .radius(12.0)
+        .fill(t.bg)
+        .shadow(10.0, 40.0, t.shadow)
+        .anchored("search-box", rune::Side::Bottom, Align::Start, 10.0)
+        .child(row().w_full().h(42.0).px(12.0).items_center().radius(8.0).fill(t.field).child(
+            text_input(value, font(15.0, 400.0))
+                .key("bar")
+                .label("Find anything")
+                .placeholder("Type a command, a name or a question", t.faint)
+                .on_edit(|s: &mut App| s.bar.get_or_insert_with(|| TextEdit::new("")))
+                .single_line()
+                .color(t.text)
+                .caret(t.accent, t.accent.alpha(0.25))
+                .align_y(Align::Center)
+                .no_focus_ring()
+                .grow(1.0)
+                .h_full()
+                .on_submit(|s: &mut App, tx: &mut Tx| s.take_hit(s.bar_at, tx)),
+        ));
+    let hits = app.hits();
+    let at = app.bar_at.min(hits.len().saturating_sub(1));
+    for (i, h) in hits.iter().enumerate() {
+        let (name, kind) = h.told();
+        let line = row()
+            .key(format!("hit-{i}"))
+            .role("option")
+            .label(name.clone())
+            .w_full()
+            .h(34.0)
+            .px(12.0)
+            .gap(10.0)
+            .items_center()
+            .radius(7.0)
+            .child(text(name).font(font(13.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+            .child(text(kind).font(font(12.0, 400.0)).color(t.soft))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.take_hit(i, tx));
+        out = out.child(if i == at { line.fill(t.accent.alpha(if t.dark { 0.25 } else { 0.12 })) } else { line.hover(t.hover) });
+    }
+    out
 }

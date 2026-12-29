@@ -48,6 +48,29 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
+    ("bar", |s| {
+        *s = changes();
+        s.contacts = s.store.contacts().unwrap();
+        s.bar = Some(TextEdit::new("re"));
+    }),
+    ("money", |s| {
+        *s = two();
+        let more = [(31, "Desert Power", "Your bill is ready", "Amount due: $182.40. Payment due January 9."), (32, "Boot Barn", "Your order has shipped", "Your package is on its way. UPS 1Z999AA10123456784")];
+        for (n, name, subject, body) in more {
+            let m = Parsed { name: name.into(), address: format!("a{n}@x.test"), subject: subject.into(), body: body.into(), bulk: true, ..Parsed::default() };
+            let e = Entry { uid: 0, id: n, key: n.to_string(), thread: n, link: String::new(), seen: true };
+            s.store.add(GMAIL, &e, now() - n * 3000, &m, true).unwrap();
+        }
+        s.refresh();
+        s.find_money();
+        s.page = Page::Money;
+    }),
+    ("ask", |s| {
+        *s = two();
+        s.asking.question = TextEdit::new("When is dinner with the Whitlocks?");
+        s.asking.answer = Some(crate::claude::Answer { answer: "It’s on Tuesday, January 5 at 7 PM, at Mesa Cantina, 12 Main St.".into(), ids: vec!["5".into()] });
+        s.page = Page::Ask;
+    }),
     ("activity", |s| {
         *s = two();
         let ids: Vec<i64> = s.mail.iter().filter(|m| m.address == "deals@stackyard.test").map(|m| m.id).collect();
@@ -196,6 +219,7 @@ fn filled(accounts: &[(&str, Kind)]) -> App {
             root: String::new(),
             extra: extra(*id, account),
             html: String::new(),
+            answers: String::new(),
         };
         let e = Entry { uid: 0, id: *id, key: id.to_string(), thread: *thread, link: format!("{thread:x}"), seen: *seen };
         store.add(account, &e, now() - ago * 60, &m, true).unwrap();

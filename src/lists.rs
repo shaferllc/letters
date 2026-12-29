@@ -39,7 +39,8 @@ impl List {
         if self.address.is_empty() && says.peek().is_none() {
             return false;
         }
-        (self.address.is_empty() || self.address == address) && (says.peek().is_none() || says.any(|s| subject.contains(&s)))
+        let from = self.address.is_empty() || self.address.split(',').any(|a| a.trim() == address);
+        from && (says.peek().is_none() || says.any(|s| subject.contains(&s)))
     }
 }
 
@@ -100,6 +101,19 @@ pub fn fields(body: &str) -> Vec<(String, String)> {
     out
 }
 
+/// A name with its numbers made the same, so the same error on another day is the same error.
+fn alike(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.to_lowercase().chars() {
+        if !c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.ends_with('#') {
+            out.push('#');
+        }
+    }
+    out
+}
+
 fn is_link(value: &str) -> bool {
     (value.starts_with("https://") || value.starts_with("http://")) && !value.contains(char::is_whitespace)
 }
@@ -153,7 +167,7 @@ impl App {
                 done: finished,
                 away: !finished && !here.contains(&m.id),
             };
-            match out.iter_mut().find(|o| l.together && o.title == t.title && o.done == t.done) {
+            match out.iter_mut().find(|o| l.together && alike(&o.title) == alike(&t.title) && o.done == t.done) {
                 Some(o) => {
                     o.ids.push(m.id);
                     o.away &= t.away;
@@ -242,6 +256,28 @@ impl App {
         // The label that says the same as the subject does is the item's name.
         let title = fields(&body).into_iter().find(|(_, v)| named.is_some_and(|n| v.lines().next().is_some_and(|v| v.starts_with(n))));
         List { address: m.address, says: kind, title: title.map(|(l, _)| l).unwrap_or_default(), ..List::default() }
+    }
+
+    /// Senders whose mail reads like alerts from a program, for a list that gathers them.
+    pub fn alert_senders(&self) -> Vec<String> {
+        const SAYS: [&str; 8] = ["exception", "error", "failed", "failure", "is down", "cron", "critical", "incident"];
+        let mut out: Vec<String> = Vec::new();
+        for m in self.store.lately(1500).unwrap_or_default() {
+            let subject = m.subject.to_lowercase();
+            if m.bulk && SAYS.iter().any(|w| subject.contains(w)) && !out.contains(&m.address) {
+                out.push(m.address);
+            }
+        }
+        out
+    }
+
+    /// Fills the form in for a list of errors.
+    pub fn list_of_alerts(&mut self) {
+        self.list_form.name = TextEdit::new("Errors");
+        self.list_form.address = TextEdit::new(self.alert_senders().join(", "));
+        self.list_form.says = TextEdit::new("exception, error, failed, failure, down, cron, critical");
+        self.list_form.title = SUBJECT.into();
+        self.list_form.together = true;
     }
 
     fn formed_list(&self) -> List {

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Letter, Page, Undo, now, plural};
 use crate::event::Answer;
-use crate::provider::{Kind, domain, id, is_address};
+use crate::provider::{Kind, domain, is_address};
 use crate::smtp;
 use crate::sync::Job;
 
@@ -39,6 +39,10 @@ pub struct Draft {
     pub event: String,
     /// Whether it passes a message on.
     pub forwards: bool,
+    /// How many days to wait for an answer before saying there's been none. 0 for not at all.
+    pub remind: i64,
+    /// Its own Message-ID, once it's on its way.
+    pub message: String,
     /// Copies of what goes with it.
     pub files: Vec<PathBuf>,
     /// What went wrong last time.
@@ -428,7 +432,9 @@ impl App {
         let ready: Vec<i64> = self.outbox.iter().filter(|(_, due)| *due <= now).map(|(id, _)| *id).collect();
         self.outbox.retain(|(_, due)| *due > now);
         for id in ready {
-            let Some(d) = self.store.draft(id) else { continue };
+            let Some(mut d) = self.store.draft(id) else { continue };
+            let n = crate::provider::id(&d.from, &format!("{} {:?} {}", d.id, std::time::SystemTime::now(), d.body));
+            d.message = format!("{n:x}.{now}@{}", domain(&d.from));
             self.store.set_draft(&d, Some(0)).ok();
             match self.sealed(&d, now) {
                 Ok((kind, user, password, letter)) => {
@@ -449,8 +455,7 @@ impl App {
     pub fn sealed(&self, d: &Draft, now: i64) -> Result<(Kind, String, String, smtp::Letter), String> {
         let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
         let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
-        let n = id(&d.from, &format!("{} {:?} {}", d.id, std::time::SystemTime::now(), d.body));
-        let (to, raw) = mime(d, &self.my_name(&d.from), &format!("{n:x}.{now}@{}", domain(&d.from)), now)?;
+        let (to, raw) = mime(d, &self.my_name(&d.from), &d.message, now)?;
         Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.from.clone(), to, raw }))
     }
 
@@ -460,6 +465,10 @@ impl App {
             Ok(()) => {
                 crate::files::forget(&d.files);
                 self.store.drop_draft(id).ok();
+                if d.remind > 0 {
+                    self.store.follow(&d.message, &Draft { files: Vec::new(), ..d.clone() }, now() + d.remind * 86_400).ok();
+                    self.look_for_unanswered();
+                }
                 // Someone written to is someone known.
                 for (_, a) in people(&d.to).into_iter().chain(people(&d.cc)).flatten() {
                     self.store.trust(&a, true).ok();
@@ -494,6 +503,39 @@ impl App {
         if n > 0 {
             self.say(&format!("{} didn’t finish sending. See Drafts", plural(n, "message")));
         }
+    }
+
+    // Waiting for answers
+
+    /// Works out which messages have gone unanswered for as long as someone said to wait.
+    pub fn look_for_unanswered(&mut self) {
+        let all = self.store.following().unwrap_or_default();
+        self.next_unanswered = all.iter().map(|(.., due)| *due).find(|d| *d > now());
+        self.unanswered = all.into_iter().filter(|(.., due)| *due <= now()).map(|(m, d, _)| (m, d)).collect();
+    }
+
+    pub fn stop_waiting(&mut self, message: &str) {
+        self.store.followed(&[message.to_string()]).ok();
+        self.look_for_unanswered();
+    }
+
+    /// Starts another message to someone who hasn't answered, after the first.
+    pub fn write_again(&mut self, message: &str, tx: &mut Tx) {
+        let Some((_, d)) = self.unanswered.iter().find(|(m, _)| m == message).cloned() else { return };
+        self.stop_waiting(message);
+        let mut references = d.references.clone();
+        if !d.answers.is_empty() {
+            references.push(d.answers.clone());
+        }
+        let subject = if d.subject.to_lowercase().starts_with("re:") { d.subject.clone() } else { format!("Re: {}", d.subject) };
+        let quoted: String = d.body.lines().map(|l| format!("> {l}\n")).collect();
+        let next = Draft {
+            from: d.from, to: d.to, cc: d.cc, subject, references,
+            quoted: format!("I wrote:\n{quoted}"),
+            answers: message.into(),
+            ..Draft::default()
+        };
+        self.start_writing(next, "body", tx);
     }
 
     // Invitations
