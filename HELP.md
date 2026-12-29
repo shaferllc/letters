@@ -167,6 +167,7 @@ O opens it at Gmail. For iCloud and Proton it opens your mail there, since they 
 E archives: the message leaves the inbox and stays findable. Delete moves it to the trash at your mail service. Gmail and iCloud empty theirs after about 30 days.
 Z takes back the last thing you did, and again for the one before.
 Activity, in the Go menu, lists everything archived, deleted or marked as junk, by you, a rule, an agent or Letters itself. Each line has an Undo.
+Undo Today…, at the top of Activity, takes back everything you did since midnight, or everything anyone did, rules too. It goes as far back as the list does, which is the last 200 moves.
 [Show Me](activity)
 
 ### Clear it a sender at a time
@@ -221,6 +222,13 @@ Someone’s own page (I) has Block… too, which can also delete everything from
 S puts a conversation away until later today, tomorrow, Monday, a week, a month, or a day you pick. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
 It’s only hidden in Letters. Your other devices still show it. Snoozed, on the left, lists what’s waiting, and a right-click brings one back now.
 [Show Me](snoozed)
+
+### Reply later
+Q puts a conversation on the Reply Later pile, for mail that needs an answer you don’t have time for now. The pile is on the left while there’s something on it. Answer Them All, at its top, opens the oldest with a reply started. Send it and the next one comes up. An answer takes its conversation off the pile. Stop whenever you like, and the rest stay.
+Q again takes one off. It’s only in Letters, so your other devices still show the mail in the inbox.
+
+### Set aside
+D sets a conversation aside: tickets, an address, anything you’ll want at hand soon. It leaves the inbox and waits under Set Aside on the left. D again puts it back. With either pile, something new in the conversation brings it back to the inbox.
 
 ### Pin
 Full stop keeps a conversation at the top of the list, above any sorting or grouping. Nothing archives it by itself. Press it again to let it go.
@@ -579,6 +587,8 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌃⌥M:** a new message in a small window, from any app
 - **V:** reader view, on or off
 - **Y:** note to yourself
+- **Q:** reply later, or not
+- **D:** set aside, or put back
 - **W:** open the wheel, or pick what it’s toward
 - **⌃⌘R:** this week’s reading
 - **E:** archive
@@ -627,6 +637,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
 - **Note to Yourself** and **Call It Something Else:** only you see either.
 - **Open the Wheel:** on the open conversation.
+- **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
@@ -656,9 +667,9 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, This Week’s Reading, Drafts, Snoozed, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, This Week’s Reading, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
-- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
+- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

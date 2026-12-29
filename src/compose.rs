@@ -580,6 +580,8 @@ impl App {
         w.draft.later = later.unwrap_or(0);
         let (draft, name) = (w.draft.clone(), w.name.text.trim().to_string());
         self.store.set_setting(&format!("name {}", draft.from), &name).ok();
+        // Only an answer comes off the pile, not something passed on.
+        let to = (!draft.answers.is_empty() && !draft.forwards).then_some(self.open).flatten();
         let first = people(&draft.to).ok().and_then(|p| p.first().map(|(_, a)| a.clone())).unwrap_or_default();
         self.done_writing(tx);
         match later {
@@ -589,6 +591,7 @@ impl App {
                 self.fly();
             }
         }
+        self.answered_one(to, tx);
     }
 
     /// Sends a message in ten seconds, unless it's called back.

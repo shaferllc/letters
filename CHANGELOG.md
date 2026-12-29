@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.29.1 - 2026-12-29
+
+- **Reply Later:** press Q on mail that needs an answer. It waits on its own pile, and Answer Them All brings up one after another. [Try It](help-Reply later)
+- **Set Aside:** press D on what you’ll need soon. It leaves the inbox and stays a click away on the left. [Try It](help-Set aside)
+- **Undo a whole day,** in Activity: what you did today, or everything, rules too. [Try It](activity)
+- **Two more tutorials:** the wheel and the piles, and reading in peace. [Try It](tutorials)
+
 ## 0.29.0 - 2026-12-29
 
 - **The wheel:** hold the mouse down on a message, or press W while pointing at one. Eight things to do circle the pointer. Go toward one and let go. A setting can put it on right-click instead. [Try It](wheel)

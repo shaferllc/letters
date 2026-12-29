@@ -56,6 +56,7 @@ mod notices;
 mod pages;
 mod pass;
 mod pick;
+mod piles;
 mod prefs;
 mod promise;
 mod provider;
@@ -203,6 +204,8 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         gap("Go"),
         item!("Go", "Drafts", "drafts", "cmd+shift+d"),
         item!("Go", "Snoozed", "snoozed", ""),
+        item!("Go", "Set Aside", "show-aside", ""),
+        item!("Go", "Reply Later", "show-later", ""),
         item!("Go", "Junk", "junk", ""),
         item!("Go", "Maybe Junk", "suspects", ""),
         gap("Go"),
@@ -242,6 +245,8 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Conversation", "Categorize…", "sort", "cmd+l"),
         item!("Conversation", "Pin to the Top, or Not", "pin", ""),
         item!("Conversation", "Mute, or Not", "mute", ""),
+        item!("Conversation", "Set Aside, or Put Back", "aside", ""),
+        item!("Conversation", "Reply Later, or Not", "later", ""),
         item!("Conversation", "Note to Yourself…", "note", ""),
         item!("Conversation", "Call It Something Else…", "call", ""),
         item!("Conversation", "Add to Manifest", "to-board", "cmd+b"),

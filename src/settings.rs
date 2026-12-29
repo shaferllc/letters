@@ -50,10 +50,10 @@ const PANES: [(Pane, &str, &str, &Icon); 14] = [
 /// The groups they're listed in, and where each begins.
 const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6), ("Letters Itself", 10)];
 
-pub const KEYS: [(&str, &str); 47] = [
+pub const KEYS: [(&str, &str); 49] = [
     ("Letters Help", "?"),
     ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("Open the wheel, or pick what it’s toward", "W"), ("This week’s reading", "⌃⌘R"),
-    ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
+    ("Quick Look at the files", "Space"), ("Mute, or not", "N"), ("Set aside, or put back", "D"), ("Reply later, or not", "Q"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
     ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
@@ -668,6 +668,21 @@ impl Set<'_> {
         };
         let top = row().child(row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).child(one(false, "What Moved")).child(one(true, "Live Server Activity")));
         let body = col().w_full().gap(12.0).child(top);
+        let (mine, all) = (app.done_today(true).len(), app.done_today(false).len());
+        let body = body.children((!app.live && all > 0).then(|| row().child(button(t, "undo-today", "Undo Today…", false).on_press(move |_: &mut App, tx: &mut Tx| {
+            let mut menu = PopupMenu::new();
+            if mine > 0 {
+                menu = menu.item(PopupItem::new("mine", format!("Undo What You Did Today ({mine})")));
+            }
+            if all > mine {
+                menu = menu.item(PopupItem::new("all", format!("Undo Everything Today, Rules Too ({all})")));
+            }
+            tx.popup_menu(menu, "undo-today", |s: &mut App, picked, _| {
+                if let Some(p) = picked {
+                    s.undo_today(p == "mine");
+                }
+            });
+        }))));
         if app.live { body.child(self.live()) } else { body.children(self.misses()).child(crate::pages::activity(app, t)) }
     }
 

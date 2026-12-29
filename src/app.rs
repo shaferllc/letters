@@ -18,6 +18,7 @@ use crate::provider::{Kind, domain};
 use crate::rules::Rule;
 use crate::setup::Setup;
 use crate::sorts::Sort;
+use crate::piles::Pile;
 use crate::store::{Change, Edit, Logged, Mail, Store};
 use crate::sync::{self, Arrived, Job, Login, News};
 use crate::tidy::RuleForm;
@@ -45,6 +46,9 @@ pub enum Shelf {
     Door,
     /// Mail that comes once a day.
     Digest,
+    /// The two piles.
+    Aside,
+    Later,
 }
 
 /// What the right side shows.
@@ -211,6 +215,10 @@ pub struct App {
     pub list_form: ListForm,
     /// Conversations put off, and until when.
     pub asleep: HashMap<i64, i64>,
+    /// What's on a pile, when each conversation last had mail, and what's been brought up while answering them all.
+    pub piles: HashMap<i64, (crate::piles::Pile, i64)>,
+    pub newest: HashMap<i64, i64>,
+    pub answering: Option<HashSet<i64>>,
     /// Senders whose mail makes a notification.
     pub watched: Vec<String>,
     /// Why each suspected message looks like spam.
@@ -490,6 +498,9 @@ impl App {
             left: Vec::new(),
             list_form: ListForm::default(),
             asleep: store.asleep().unwrap_or_default(),
+            piles: store.piles().unwrap_or_default(),
+            newest: HashMap::new(),
+            answering: None,
             watched: store.watched().unwrap_or_default(),
             suspects: store.verdicts().unwrap_or_default(),
             shelf: Shelf::Inbox,
@@ -1163,6 +1174,11 @@ impl App {
     /// Works out the lists again from what is kept.
     pub fn refresh(&mut self) {
         self.mail = self.store.inbox().unwrap_or_default();
+        self.newest.clear();
+        for m in &self.mail {
+            let at = self.newest.entry(m.thread).or_insert(m.received);
+            *at = m.received.max(*at);
+        }
         self.leavable = self.store.leavable().unwrap_or_default();
         self.junk = self.store.junk().unwrap_or_default();
         self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
@@ -1218,7 +1234,7 @@ impl App {
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
     pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
-        self.is_asleep(m.thread, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
+        self.is_asleep(m.thread, now) || self.pile_of(m).is_some() || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
     }
 
     pub fn suspected(&self) -> usize {
@@ -1269,6 +1285,8 @@ impl App {
                     || match self.shelf {
                         Shelf::Inbox => !self.is_aside(m, now),
                         Shelf::Snoozed => self.is_asleep(m.thread, now),
+                        Shelf::Aside => self.pile_of(m) == Some(Pile::Aside),
+                        Shelf::Later => self.pile_of(m) == Some(Pile::Later),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
                         Shelf::Junk => true,
                         Shelf::Door => self.held.contains(&m.id),
@@ -1645,6 +1663,24 @@ impl App {
     }
 
     /// Takes back one line of the activity.
+    /// What's been done since midnight and can still be undone: by you alone, or by anything.
+    pub fn done_today(&self, only_you: bool) -> Vec<i64> {
+        let t = rune::LocalTime::at(now() * 1000);
+        let midnight = now() - i64::from(t.hour * 3600 + t.minute * 60 + t.second);
+        let moves = |c: Change| matches!(c, Change::Archive | Change::Trash | Change::Junk);
+        self.activity.iter().filter(|l| l.at >= midnight && !l.undone && moves(l.change) && (!only_you || l.who == "You")).map(|l| l.n).collect()
+    }
+
+    /// Takes back a whole day, newest first.
+    pub fn undo_today(&mut self, only_you: bool) {
+        self.activity = self.store.logged().unwrap_or_default();
+        let all = self.done_today(only_you);
+        for n in &all {
+            self.undo_logged(*n);
+        }
+        self.say(&format!("Took back {} from today", plural(all.len(), "move")));
+    }
+
     pub fn undo_logged(&mut self, n: i64) {
         let Some(l) = self.activity.iter().find(|l| l.n == n && !l.undone).cloned() else { return };
         self.undo.retain(|s| s.logged != n);
@@ -1716,7 +1752,9 @@ impl App {
         match id {
             "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
             "archive" => meant && !self.open_is_archived(),
-            "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
+            "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" | "aside" | "later" => meant,
+            "show-aside" => self.in_pile(Pile::Aside) > 0,
+            "show-later" | "answer-all" => self.in_pile(Pile::Later) > 0,
             "spam" => meant && !self.is_among_junk(),
             "not-spam" => meant && self.is_among_junk(),
             "unsubscribe" => reading && self.open.is_some_and(|t| self.can_leave(t)),
@@ -1739,9 +1777,9 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 35] = [
+        const DEPENDS: [&str; 39] = [
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
-            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate",
+            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate", "aside", "later", "show-aside", "show-later",
         ];
         let now = DEPENDS.iter().enumerate().fold(0_u64, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
         if now == self.menus {
@@ -1931,6 +1969,13 @@ impl App {
                 }
             }
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
+            "show-aside" => self.shelve(Shelf::Aside, tx),
+            "show-later" => self.shelve(Shelf::Later, tx),
+            "answer-all" => self.answer_all(tx),
+            "aside" | "later" => {
+                let threads = self.meant();
+                self.to_pile(&threads, if id == "aside" { Pile::Aside } else { Pile::Later }, tx);
+            }
             "tab-people" | "tab-invites" | "tab-rest" | "tab-all" => {
                 self.turn_tab(Tab::of(id).unwrap_or_default(), tx);
             }
@@ -2047,6 +2092,8 @@ impl App {
                 "b" => self.command("to-board", tx),
                 "i" => self.command("person", tx),
                 "n" => self.command("mute", tx),
+                "d" => self.command("aside", tx),
+                "q" => self.command("later", tx),
                 "l" => self.command("sort", tx),
                 "v" => self.command("clean", tx),
                 "y" => self.command("note", tx),

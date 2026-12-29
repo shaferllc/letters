@@ -41,6 +41,8 @@ pub struct Before {
     blocked: bool,
     group: String,
     unread: usize,
+    pins: usize,
+    aside: usize,
 }
 
 impl Before {
@@ -48,6 +50,7 @@ impl Before {
         Self {
             open: s.open, did: s.pass.did.len(), decided: s.lists_say.len(), outbox: s.outbox.len(), rules: s.rules.len(), blocked: s.deck.blocked,
             group: s.layout().group.clone(), unread: s.rows.iter().filter(|r| r.unread).count(),
+            pins: s.pins.len(), aside: s.in_pile(crate::piles::Pile::Aside),
         }
     }
 }
@@ -65,7 +68,7 @@ fn wrote(s: &App, what: fn(&crate::compose::Writing) -> &rune::TextEdit) -> bool
     s.writing.as_ref().is_some_and(|w| what(w).text.trim().chars().count() > 2)
 }
 
-pub const TOURS: [Tour; 7] = [
+pub const TOURS: [Tour; 9] = [
     Tour { id: "first", name: "The first five minutes", about: "Getting around, and where things are", steps: &[
         Step { what: "Open Today", key: "T", about: "Today is who’s waiting on you, what’s due and what broke. It’s at the top left, and Letters opens on it.", done: |s, _| s.page == Page::Today },
         Step { what: "Go to your inbox", key: "⌘1", about: "People has mail that people wrote. Everything Else, beside it, has what companies and programs send.", done: |s, _| reads_inbox(s) },
@@ -80,6 +83,19 @@ pub const TOURS: [Tour; 7] = [
         Step { what: "Choose for one sender", key: "K, E or D", about: "K keeps their mail, E archives it all and D deletes it all. K is the safe one to try.", done: |s, b| s.pass.did.len() > b.did },
         Step { what: "Go back a step", key: "Z", about: "Z puts back what the last choice moved, and asks again.", done: |s, b| s.pass.did.len() < b.did },
         Step { what: "Go on, or stop", key: "Esc", about: "Stop whenever you like. Everything you moved is in Activity, in the Go menu, with an Undo for each.", done: |s, _| s.page != Page::Pass },
+    ] },
+    Tour { id: "wheel", name: "The wheel and the piles", about: "Do things to mail without aiming, and put it where you’ll find it", steps: &[
+        Step { what: "Open the wheel", key: "", about: "Hold the mouse down on a conversation in the list until a circle opens. Or point at one and press W.", done: |s, _| s.wheel.is_some() },
+        Step { what: "Pin with it", key: "", about: "Move toward Pin, at the lower right, and let go, or click. If it was pinned already, this unpins it. Esc closes the wheel and does nothing.", done: |s, b| s.pins.len() != b.pins },
+        Step { what: "Set one aside", key: "D", about: "Point at a conversation and press D. It leaves the inbox and waits under Set Aside, on the left.", done: |s, b| s.in_pile(crate::piles::Pile::Aside) > b.aside },
+        Step { what: "Look at the pile", key: "", about: "Press Set Aside on the left. It’s only there while there’s something in it.", done: |s, _| s.shelf == Shelf::Aside },
+        Step { what: "Put it back", key: "D", about: "Point at it and press D again. Q does the same for Reply Later, whose Answer Them All brings up one answer after another.", done: |s, b| s.in_pile(crate::piles::Pile::Aside) < b.aside },
+    ] },
+    Tour { id: "reading", name: "Read in peace", about: "Newsletters as one issue, clean text, and notes", steps: &[
+        Step { what: "Open This Week’s Reading", key: "⌃⌘R", about: "The last seven days of newsletters on one page. If there are none, press Next.", done: |s, _| s.page == Page::Issue },
+        Step { what: "Open something as clean text", key: "V", about: "Press a story, or open any message and press V. V again goes back to how it came.", done: |s, _| s.page == Page::Read && s.letters.iter().any(|l| s.reading_in.clean.contains(&l.mail.id)) },
+        Step { what: "Start a note", key: "Y", about: "It stays at the top of the conversation, and only you see it.", done: |s, _| s.reading_in.noting.is_some() },
+        Step { what: "Save it, or cancel", key: "", about: "To keep a few words from a message instead, select them, right-click and choose Keep This Clip.", done: |s, _| s.reading_in.noting.is_none() },
     ] },
     Tour { id: "gate", name: "Let people in", about: "Who reaches your inbox, and who waits", steps: &[
         Step { what: "Open Who Gets In", key: "", about: "It’s on the left. Mail from anyone who isn’t on your list waits there. Codes, invitations and answers to you come straight in.", done: |s, _| s.page == Page::Gate },

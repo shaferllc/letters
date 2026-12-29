@@ -3822,3 +3822,64 @@ fn other_languages_are_told_from_english() {
     assert!(!is_foreign("Hi Tom, the invoice for La Casa de las Flores in El Paso is due on Friday and you can pay it from the page."));
     assert!(!is_foreign("Gracias!"));
 }
+
+#[test]
+fn the_reply_later_pile_is_answered_one_after_another() {
+    let mut w = Window::open(demo::inbox);
+    let two: Vec<i64> = w.rt.state.rows.iter().filter(|r| r.tab == crate::tabs::Tab::People).take(2).map(|r| r.thread).collect();
+    w.with(|s, tx| s.to_pile(&two, crate::piles::Pile::Later, tx));
+    let listed = |w: &Window, t: i64| w.rt.state.rows.iter().any(|r| r.thread == t);
+    assert!(two.iter().all(|t| !listed(&w, *t)), "they leave the inbox");
+    w.click("show-later");
+    assert_eq!(w.rt.state.rows.len(), 2);
+    w.click("answer-all");
+    for left in [1, 0] {
+        assert!(w.rt.state.writing.is_some());
+        w.with(|s, tx| {
+            s.writing.as_mut().unwrap().body = rune::TextEdit::new("Yes, that works.");
+            s.send(tx);
+            // Said once, and sent the second time.
+            if s.in_pile(crate::piles::Pile::Later) > left {
+                s.send(tx);
+            }
+        });
+        assert_eq!(w.rt.state.in_pile(crate::piles::Pile::Later), left);
+    }
+    assert!(w.rt.state.answering.is_none() && w.rt.state.writing.is_none());
+    assert!(two.iter().all(|t| w.rt.state.mail.iter().any(|m| m.thread == *t)), "nothing was archived by it");
+}
+
+#[test]
+fn what_is_set_aside_comes_back_with_new_mail_or_on_its_own_key() {
+    let mut w = Window::open(demo::inbox);
+    let t = w.rt.state.rows[0].thread;
+    w.with(|s, tx| s.show(t, tx));
+    w.keys("d");
+    let listed = |w: &Window| w.rt.state.rows.iter().any(|r| r.thread == t);
+    assert!(!listed(&w) && w.rt.state.in_pile(crate::piles::Pile::Aside) == 1);
+    let account = w.rt.state.mail.iter().find(|m| m.thread == t).unwrap().account.clone();
+    w.with(|s, tx| {
+        s.to_pile(&[t], crate::piles::Pile::Aside, tx);
+        assert!(s.rows.iter().any(|r| r.thread == t));
+        s.to_pile(&[t], crate::piles::Pile::Aside, tx);
+        let m = crate::message::Parsed { name: "Priya".into(), address: "priya@x.test".into(), subject: "One more".into(), body: "Hi".into(), ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id: 7001, key: "7001".into(), thread: t, link: String::new(), seen: false };
+        s.store.add(&account, &e, crate::app::now() + 60, &m, true).unwrap();
+        s.refresh();
+    });
+    assert!(listed(&w));
+}
+
+#[test]
+fn a_whole_day_is_taken_back() {
+    let mut w = Window::open(demo::inbox);
+    let was = w.rt.state.mail.len();
+    let threads: Vec<i64> = w.rt.state.rows.iter().take(4).map(|r| r.thread).collect();
+    w.with(|s, tx| {
+        s.archive(&threads[..2], tx);
+        s.go(&threads[2..], crate::store::Change::Trash, tx);
+        assert!(s.mail.len() < was);
+        s.undo_today(true);
+    });
+    assert_eq!(w.rt.state.mail.len(), was);
+}

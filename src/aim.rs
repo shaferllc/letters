@@ -84,6 +84,8 @@ impl App {
                 "b" => "to-board",
                 "i" => "person",
                 "n" => "mute",
+                "d" => "aside",
+                "q" => "later",
                 "r" => "reply",
                 "a" => "reply-all",
                 "f" => "forward",
@@ -125,6 +127,8 @@ impl App {
             ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
             ("pin", Target::Row(t)) => self.pin(*t),
             ("mute", _) => self.mute(&threads, tx),
+            ("aside", _) => self.to_pile(&threads, crate::piles::Pile::Aside, tx),
+            ("later", _) => self.to_pile(&threads, crate::piles::Pile::Later, tx),
             ("to-board", Target::Row(t)) => {
                 if let Some(id) = self.mail.iter().find(|m| m.thread == *t).map(|m| m.id) {
                     self.to_board(id, format!("t{t:x}"));

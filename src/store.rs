@@ -145,6 +145,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS was (n INTEGER PRIMARY KEY, draft INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS note (thread INTEGER PRIMARY KEY, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS called (thread INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS pile (thread INTEGER PRIMARY KEY, later INTEGER NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS joined (thread INTEGER PRIMARY KEY, whole INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS parted (id INTEGER PRIMARY KEY, thread INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
@@ -888,6 +889,20 @@ impl Store {
 
     pub fn drop_rule(&self, n: i64) -> Result<()> {
         self.db.execute("DELETE FROM rule WHERE n = ?", [n])?;
+        Ok(())
+    }
+
+    /// Conversations on a pile: which one, and since when.
+    pub fn piles(&self) -> Result<HashMap<i64, (crate::piles::Pile, i64)>> {
+        use crate::piles::Pile;
+        self.db.prepare("SELECT thread, later, at FROM pile")?.query_map([], |r| Ok((r.get(0)?, (if r.get(1)? { Pile::Later } else { Pile::Aside }, r.get(2)?))))?.collect()
+    }
+
+    pub fn set_pile(&self, thread: i64, to: Option<(bool, i64)>) -> Result<()> {
+        match to {
+            Some((later, at)) => self.db.execute("INSERT OR REPLACE INTO pile VALUES (?, ?, ?)", params![thread, later, at])?,
+            None => self.db.execute("DELETE FROM pile WHERE thread = ?", [thread])?,
+        };
         Ok(())
     }
 

@@ -16,6 +16,7 @@ use crate::app::{Account, App, LIST, Letter, Page, READER, Row, Shelf, Status, U
 use crate::event::{Answer, Event};
 use crate::files::{self, Want};
 use crate::pages;
+use crate::piles::Pile;
 use crate::pick::How;
 use crate::provider::Kind;
 use crate::store::Change;
@@ -184,6 +185,12 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     let mut shelves = Vec::new();
     if snoozed > 0 || app.shelf == Shelf::Snoozed {
         shelves.push(side_row(t, "snoozed", &icons::CLOCK, "Snoozed", snoozed, app.shelf == Shelf::Snoozed).on_press(command("snoozed")));
+    }
+    for (shelf, id, glyph, name, pile) in [(Shelf::Later, "show-later", &icons::REPLY, "Reply Later", Pile::Later), (Shelf::Aside, "show-aside", &icons::BOX, "Set Aside", Pile::Aside)] {
+        let n = app.in_pile(pile);
+        if n > 0 || app.shelf == shelf {
+            shelves.push(side_row(t, id, glyph, name, n, app.shelf == shelf).on_press(command(id)));
+        }
     }
     let suspected = app.suspected();
     if suspected > 0 || app.shelf == Shelf::Suspects {
@@ -632,7 +639,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -679,6 +686,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             pages::button(t, "empty-junk", "Delete All", false).h(26.0).on_press(|s: &mut App, tx: &mut Tx| s.ask_to_empty(tx))
         }));
     }
+    if app.shelf == Shelf::Later && !app.rows.is_empty() {
+        head = head.child(pages::button(t, "answer-all", "Answer Them All", true).h(26.0).on_press(command("answer-all")));
+    }
     if app.shelf == Shelf::Door && !app.rows.is_empty() {
         head = head.child(pages::button(t, "all-in", "Let Everyone In", false).h(26.0).on_press(|s: &mut App| s.let_everyone_in()));
     }
@@ -700,6 +710,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             "Nothing in the digest"
         } else if app.shelf == Shelf::Snoozed {
             "Nothing is snoozed"
+        } else if matches!(app.shelf, Shelf::Aside | Shelf::Later) {
+            "Nothing on this pile"
         } else if app.status() == Status::Checking {
             "Getting your mail…"
         } else if app.mail.is_empty() {
@@ -1145,7 +1157,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
     let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
-    let menu = menu.item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
+    let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1170,6 +1182,11 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete"));
     } else {
         menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox"));
+    }
+    if here {
+        let on = app.mail.iter().find(|m| m.thread == thread).and_then(|m| app.pile_of(m));
+        menu = menu.item(PopupItem::new("later", if on == Some(Pile::Later) { "Take Off Reply Later" } else { "Reply Later" }))
+            .item(PopupItem::new("aside", if on == Some(Pile::Aside) { "Back to the Inbox" } else { "Set Aside" }));
     }
     menu = menu.separator();
     if !mine {
@@ -1381,6 +1398,8 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         }
         "let-in" => s.let_in(address),
         "mute" => s.mute(threads, tx),
+        "aside" => s.to_pile(threads, Pile::Aside, tx),
+        "later" => s.to_pile(threads, Pile::Later, tx),
         "turn-away" => s.turn_away(address, tx),
         b if b.starts_with("board ") => {
             let newest = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t).map(|m| m.id));

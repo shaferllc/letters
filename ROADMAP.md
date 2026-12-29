@@ -13,6 +13,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized
 - [x] Complete help and step-by-step tutorials inside Letters
+- [x] Tutorials for the wheel, the piles and reading
 - [x] Delete and block a contact in one step
 - [x] A lot more on a right-click, with blocking
 - [x] Checklists that make themselves
@@ -77,14 +78,14 @@ Every action happens at once, and the movement only shows where things went. All
 
 - [ ] Two-minute sweep: a timer, one message at a time, and a tally at the end
 - [ ] Inbox by effort: seconds, minutes, needs a sit-down
-- [ ] Set aside: a small pile at the bottom for things you’ll need soon
-- [ ] Reply later: mark now, then answer them all in one sitting
+- [x] Set aside: a small pile at the bottom for things you’ll need soon
+- [x] Reply later: mark now, then answer them all in one sitting
 - [ ] Delivery times: newsletters arrive at 5 PM, alerts on the hour
 - [ ] Power through new mail, top to bottom, without touching the list
 - [ ] Duplicate finder
 - [ ] Storage view: the largest mail and files, by sender
 - [ ] Unsubscribe report: who kept sending afterward
-- [ ] Undo a whole day
+- [x] Undo a whole day
 - [ ] A cover you can pull over mail you’ve already seen
 - [ ] Clean out old mail: “offers older than a year” across an account, with a preview
 - [ ] A weekly look back: what came, what you answered, what you never open
