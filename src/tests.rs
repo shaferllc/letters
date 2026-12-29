@@ -237,6 +237,11 @@ impl Server for Gmail {
                 let found: Vec<String> = all.map(|(id, _)| (*id as u32 + ALL).to_string()).collect();
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
             }
+            ["UID", "FETCH", uid, "(UID", "BODY.PEEK[HEADER])"] => {
+                let id = if folder == "INBOX" { self.inbox[&uid.parse().unwrap()] } else { i64::from(uid.parse::<u32>().unwrap() - ALL) };
+                let raw = self.all[&id].0.split_once("\r\n\r\n").unwrap().0;
+                out.push([format!("* 1 FETCH (UID {uid} BODY[HEADER] {{{}}}\r\n{raw}\r\n\r\n", raw.len() + 4).as_bytes(), b")"].concat());
+            }
             ["UID", "FETCH", uid, "(UID", "BODY.PEEK[])"] => {
                 let uid: u32 = uid.parse().unwrap();
                 let id = if folder == "INBOX" { self.inbox[&uid] } else { i64::from(uid - ALL) };
@@ -800,13 +805,13 @@ fn tabs_part_the_inbox_and_a_sender_can_be_moved() {
     let mut w = Window::open(demo::inbox);
     let all = w.rt.state.rows.len();
     let mut seen = 0;
-    for tab in [Tab::People, Tab::Invites, Tab::News, Tab::Alerts] {
+    for tab in [Tab::People, Tab::Invites, Tab::Rest] {
         w.click(tab.word());
         assert!(w.rt.state.rows.iter().all(|r| r.tab == tab));
         assert!(!w.rt.state.rows.is_empty(), "{tab:?}");
         seen += w.rt.state.rows.len();
     }
-    assert_eq!((seen, w.rt.state.tab_counts[4]), (all, all), "everything is in one tab");
+    assert_eq!((seen, w.rt.state.tab_counts[3]), (all, all), "everything is in one tab");
     let who = w.rt.state.rows[0].address.clone();
     let before = w.rt.state.rows.len();
     w.with(|s, _| s.place(&who, Tab::People));
@@ -815,14 +820,14 @@ fn tabs_part_the_inbox_and_a_sender_can_be_moved() {
     assert!(w.rt.state.rows.iter().any(|r| r.address == who));
     assert!(App::kept_tabs(&w.rt.state.store).contains_key(&who));
     // Something opened from elsewhere is never hidden by the tab.
-    let news = w.rt.state.mail.iter().find(|m| w.rt.state.tab_of(m) == Tab::News).unwrap().thread;
+    let news = w.rt.state.mail.iter().find(|m| w.rt.state.tab_of(m) == Tab::Rest).unwrap().thread;
     w.with(|s, tx| s.show(news, tx));
     assert!(w.rt.state.rows.iter().any(|r| r.thread == news));
     // Archiving what's listed leaves the other tabs alone.
-    w.click("tab-news");
-    let (listed, had) = (w.rt.state.rows.len(), w.rt.state.tab_counts[4]);
+    w.click("tab-rest");
+    let (listed, had) = (w.rt.state.rows.len(), w.rt.state.tab_counts[3]);
     w.with(|s, tx| s.command("archive-all", tx));
-    assert_eq!(w.rt.state.tab_counts[4], had - listed);
+    assert_eq!(w.rt.state.tab_counts[3], had - listed);
 }
 
 fn swipe(w: &mut Window, key: &str, steps: &[(f32, f32)]) {
@@ -1140,8 +1145,8 @@ fn a_brief_shows_claude_only_recent_mail_and_points_only_at_mail_here() {
     });
     let b = w.rt.state.brief.as_ref().unwrap();
     assert_eq!((b.answer.len(), b.archive.len()), (1, 1));
-    w.click("brief-Waiting for you-0");
-    assert_eq!(w.rt.state.open, Some(1001));
+    assert_eq!(w.rt.state.page, crate::app::Page::Today);
+    assert!(w.rt.state.today.waiting.iter().all(|m| m.thread != 1001), "you had the last word there");
 }
 
 #[test]
@@ -1414,7 +1419,7 @@ fn an_answer_in_time_is_not_chased_and_silence_is() {
     g.lock().unwrap().all.get_mut(&9).unwrap().0 = raw.into();
     w.sync(&g, PASSWORD);
     assert_eq!(w.rt.state.next_unanswered, None, "she answered the first");
-    w.click("unanswered");
+    w.with(|s, tx| s.command("today", tx));
     w.click("again-0");
     let d = &w.rt.state.writing.as_ref().unwrap().draft;
     assert_eq!((d.to.as_str(), d.subject.as_str(), d.answers.as_str()), ("dana@a.test", "Re: Boat", "m2@me"));
@@ -1705,7 +1710,7 @@ fn a_whole_tab_or_one_sender_is_cleared_at_once() {
     assert!(w.rt.state.rows.iter().all(|r| r.address != "deals@stackyard.test"));
     w.keys("z");
     assert_eq!(w.rt.state.rows.len(), n);
-    w.click("tab-news");
+    w.click("tab-rest");
     w.click("clear");
     pick(&mut w, "archive");
     assert!(w.rt.state.rows.is_empty() && w.rt.state.tab_counts[0] > 0, "only this tab");
@@ -1902,8 +1907,7 @@ fn categories_fill_move_and_tidy_themselves() {
         s.refresh();
     });
     use crate::sorts::Sort;
-    assert_eq!(w.rt.state.sort_counts[&Sort::Deliveries], 2);
-    w.click("sort-deliveries");
+    w.with(|s, tx| s.show_sort(Sort::Deliveries, tx));
     assert_eq!(w.rt.state.rows.len(), 2);
     w.with(|s, _| assert_eq!(s.tidy(crate::app::now()), 1));
     let here = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id);
@@ -1914,7 +1918,8 @@ fn categories_fill_move_and_tidy_themselves() {
         assert_eq!(s.tidy(crate::app::now()), 0);
         s.sort_sender("billing@power.test", Some(Sort::Orders));
     });
-    assert!(!w.rt.state.sort_counts.contains_key(&Sort::Bills));
+    assert!(w.rt.state.mail.iter().all(|m| w.rt.state.sort_of(m) != Some(Sort::Bills)));
+    assert_eq!(w.rt.state.store.misses().unwrap()[0]["is"], "Orders");
     let menu = crate::ui::thread_menu(&w.rt.state, 84, demo::GMAIL, "billing@power.test", "Power", rune::PopupMenu::new());
     menu.validate(&mut Default::default()).unwrap();
     w.with(|s, tx| s.command("settings", tx));
@@ -2044,14 +2049,14 @@ fn the_list_is_grouped_and_sorted_inside_and_groups_are_dealt_with_whole() {
     assert_eq!(first(&w, 3), ["Apple sale 10% off", "Your order has shipped", "Zebra sale 20% off"]);
     w.with(|s, tx| s.arrange_by("inner", "category", tx));
     let inside: Vec<_> = heads(&w).into_iter().filter(|(k, _)| k.starts_with("g:a@shop.test/")).collect();
-    assert_eq!(inside.len(), 2);
+    assert_eq!(inside, [("g:a@shop.test/Updates".to_string(), 2)], "the one delivery needs no heading");
     for (by, order) in [("company", "most"), ("category", "name"), ("day", "newest"), ("account", "newest"), ("sender", "name")] {
         w.with(|s, tx| {
             s.arrange_by("group", by, tx);
             s.arrange_by("groups", order, tx);
         });
         assert_eq!(w.rt.state.rows.len(), n, "{by}");
-        crate::groups::menu(&w.rt.state.prefs).validate(&mut Default::default()).unwrap();
+        crate::groups::menu(w.rt.state.layout()).validate(&mut Default::default()).unwrap();
     }
     // A shut group is stepped over, and still dealt with whole.
     w.with(|s, tx| s.arrange_by("groups", "newest", tx));
@@ -2067,7 +2072,207 @@ fn the_list_is_grouped_and_sorted_inside_and_groups_are_dealt_with_whole() {
     w.keys("z");
     assert_eq!(w.rt.state.rows.len(), n);
     w.with(|s, tx| s.fold_all(true, tx));
-    assert!(w.rt.state.lines.iter().all(|l| matches!(l, Line::Group(_))));
+    assert!(w.rt.state.lines.iter().all(|l| match l { Line::Group(_) => true, Line::Row(i) => !w.rt.state.rows[*i].under.sender }), "only senders with one message show");
     w.with(|s, tx| s.command("group", tx));
     assert_eq!(w.rt.state.lines.len(), n);
+}
+
+#[test]
+fn everything_else_groups_itself_and_one_message_needs_no_heading() {
+    use crate::groups::Line;
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        put(s, 301, "a@shop.test", "Zebra sale 20% off", 60, true);
+        put(s, 302, "a@shop.test", "Apple sale 20% off", 70, true);
+        put(s, 303, "no-reply@one.test", "Your itinerary to Denver", 80, false);
+        s.refresh();
+    });
+    w.click("tab-rest");
+    let s = &w.rt.state;
+    let head = |k: &str| s.lines.iter().any(|l| matches!(l, Line::Group(g) if g.key == k));
+    assert!(head("g:Newsletters") || head("g:Offers") || head("g:Updates"));
+    assert!(!head("g:Travel") && s.rows.iter().any(|r| r.thread == 303 && !r.under.category), "a machine's mail isn't a person's, and one alone has no heading");
+    // Its arrangement is its own.
+    w.keys("g");
+    assert_eq!((w.rt.state.prefs.rest.group.as_str(), w.rt.state.prefs.layout.group.as_str()), ("sender", "none"));
+    // What 0.15 kept still counts.
+    w.with(|s, _| s.store.set_setting("prefs", r#"{"group":"company","order":"oldest"}"#).unwrap());
+    let p = crate::prefs::Prefs::read(&w.rt.state.store);
+    assert_eq!((p.layout.group.as_str(), p.layout.order.as_str(), p.rest.group.as_str()), ("company", "oldest", "category"));
+}
+
+#[test]
+fn today_gathers_what_needs_someone() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        put(s, 600, "sam@people.test", "Saturday", 120, false);
+        put(s, 599, "office@water.test", "Your December bill is ready", 120, false);
+        let d = rune::LocalTime::at((crate::app::now() + 2 * 86_400) * 1000);
+        let m = crate::message::Parsed { name: "Power".into(), address: "billing@power.test".into(), subject: "Your bill is ready".into(), body: format!("Amount due: $40.00. Payment due {}/{}/{}.", d.month, d.day, d.year), bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id: 601, key: "601".into(), thread: 601, link: String::new(), seen: true };
+        s.store.add(demo::GMAIL, &e, crate::app::now(), &m, true).unwrap();
+        put(s, 602, "alerts@flare.test", "[a] QueryException 1", 60, true);
+        put(s, 603, "alerts@flare.test", "[a] QueryException 2", 90, true);
+        s.refresh();
+        s.command("today", tx);
+    });
+    let d = w.rt.state.today.clone();
+    assert!(d.waiting.iter().all(|m| !m.bulk && !m.subject.contains("bill")) && !d.waiting.is_empty());
+    let bill = d.soon.iter().find(|s| s.bill).unwrap();
+    assert_eq!((bill.title.as_str(), bill.about.as_str(), bill.days), ("Power", "$40.00", 2));
+    assert_eq!((d.trouble.len(), d.trouble[0].1), (1, 2), "the same error is one line");
+    // Answering takes someone off it.
+    let n = d.waiting.len();
+    let first = d.waiting[0].id;
+    w.with(|s, _| {
+        let id = s.store.extra(first).message_id;
+        if id.is_empty() {
+            let m = crate::message::Parsed { address: "x@people.test".into(), extra: crate::message::Extra { message_id: "q@x".into(), ..Default::default() }, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: 604, key: "604".into(), thread: 604, link: String::new(), seen: false };
+            s.store.add(demo::GMAIL, &e, crate::app::now(), &m, true).unwrap();
+            s.refresh();
+            assert_eq!(s.today.waiting.len() + s.today.more, n + d.more + 1);
+            s.store.set_answered("q@x").unwrap();
+        } else {
+            s.store.set_answered(&id).unwrap();
+        }
+        s.refresh();
+        assert!(s.today.waiting.len() + s.today.more <= n + d.more);
+    });
+    w.click("waiting-0");
+    assert_eq!(w.rt.state.page, crate::app::Page::Read);
+    assert!(w.rt.state.open.is_some());
+    w.keys("t");
+    assert_eq!(w.rt.state.page, crate::app::Page::Today);
+}
+
+#[test]
+fn the_inbox_is_cleared_a_sender_at_a_time_and_any_step_goes_back() {
+    let mut w = Window::open(demo::inbox);
+    let all = w.rt.state.mail.len();
+    w.keys("p");
+    let who = w.rt.state.pass.who.clone();
+    assert_eq!(who[0], "deals@stackyard.test", "whoever has the most goes first");
+    let of = |w: &Window, a: &str| w.rt.state.mail.iter().filter(|m| m.address == a).count();
+    let had = of(&w, &who[0]);
+    w.keys("\n");
+    assert!(w.rt.state.pass.peek);
+    w.keys("a");
+    assert_eq!((of(&w, &who[0]), w.rt.state.pass.at), (0, 1));
+    assert!(w.rt.state.is_ruled(demo::GMAIL, &who[0]));
+    w.keys("z");
+    assert_eq!((of(&w, &who[0]), w.rt.state.pass.at), (had, 0));
+    assert!(!w.rt.state.is_ruled(demo::GMAIL, &who[0]), "the rule goes too");
+    w.keys("d");
+    w.keys("k");
+    w.keys("n");
+    assert_eq!(w.rt.state.pass.at, 3);
+    w.keys("zzz");
+    assert_eq!((w.rt.state.pass.at, w.rt.state.mail.len()), (0, all));
+    w.keys("k");
+    w.keys("n");
+    let skipped = who[1].clone();
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert_eq!(w.rt.state.page, crate::app::Page::Today);
+    w.keys("p");
+    assert!(!w.rt.state.pass.who.contains(&skipped) && w.rt.state.pass.who.contains(&who[0]));
+    for _ in 0..w.rt.state.pass.who.len() {
+        w.click("way-archive");
+    }
+    assert!(w.rt.find("pass-over").is_some());
+    w.click("pass-done");
+}
+
+#[test]
+fn headers_come_from_the_server_and_are_kept() {
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    w.with(|s, tx| s.show(id(1), tx));
+    w.keys("h");
+    assert!(w.rt.state.heads.as_ref().is_some_and(|h| h.raw.is_none()));
+    w.jobs = vec![Job::Head(id(1), "1".into())];
+    w.sync(&g, PASSWORD);
+    let raw = w.rt.state.heads.as_ref().unwrap().raw.clone().unwrap();
+    assert!(raw.starts_with("From:") && !raw.contains("\r\n\r\n"), "{raw}");
+    assert_eq!(w.rt.state.store.heads(id(1)), Some(raw));
+    w.click("close-headers");
+    assert!(w.rt.state.heads.is_none());
+    let all = crate::wire::all();
+    assert!(all.iter().any(|e| e.account == demo::GMAIL && e.what == "Signing in" && !e.line.contains(PASSWORD)));
+    assert!(all.iter().any(|e| e.what == "Getting headers"));
+}
+
+#[test]
+fn a_backup_holds_what_someone_chose_and_brings_it_back() {
+    let mut w = Window::open(demo::inbox);
+    let dir = std::env::temp_dir().join(format!("letters-backup-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    w.with(|s, tx| {
+        s.always_archive(&[demo::GMAIL.into()], "deals@stackyard.test", true, tx);
+        s.prefer(|p| p.wait = 30, tx);
+        let day = |n: i64| 1_798_000_000 + n * 86_400;
+        let first = s.back_up(&dir, day(0)).unwrap();
+        for n in 1..20 {
+            s.back_up(&dir, day(n)).unwrap();
+        }
+        let kept = crate::backup::list(&dir);
+        assert!(kept.len() == 14 && !kept.contains(&first));
+        let text = std::fs::read_to_string(&kept[0]).unwrap();
+        assert!(text.contains("deals@stackyard.test") && !text.contains("Final hours"), "no mail in it");
+        s.always_archive(&[demo::GMAIL.into()], "deals@stackyard.test", false, tx);
+        s.prefer(|p| p.wait = 5, tx);
+        let mail = s.mail.len();
+        s.restore(&kept[0]).unwrap();
+        assert_eq!((s.rules.len(), s.prefs.wait, s.mail.len()), (1, 30, mail));
+        assert!(dir.join("before-restore.json").exists());
+        std::fs::write(&kept[1], "{}").unwrap();
+        assert!(s.restore(&kept[1]).is_err() && s.rules.len() == 1, "a bad one changes nothing");
+    });
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn what_was_put_right_is_noted_and_learned_from() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        put(s, 81, "track@ups.com", "Out for delivery", 9 * 86_400, true);
+        s.refresh();
+        assert_eq!(s.tidy(crate::app::now()), 1);
+        s.unarchive(&[81]);
+        put(s, 82, "track@ups.com", "Out for delivery", 9 * 86_400, true);
+        s.refresh();
+        assert_eq!(s.tidy(crate::app::now()), 0, "that sender's mail stays from now on");
+        let m = &s.store.misses().unwrap()[0];
+        assert_eq!((m["kind"].as_str(), m["was"].as_str()), (Some("moved"), Some("Tidying up")));
+    });
+}
+
+/// Run by hand: `cargo test --release -- --ignored huge --nocapture`.
+#[test]
+#[ignore = "takes a while"]
+fn a_huge_mailbox_stays_quick() {
+    let mut s = demo::inbox();
+    s.store.together(|st| {
+        for i in 0..50_000_i64 {
+            let bulk = i % 4 != 0;
+            let m = crate::message::Parsed { name: format!("Sender {}", i % 900), address: format!("s{}@d{}.test", i % 900, i % 300), subject: format!("Subject {i} order shipped"), body: "Words that go on for a while. ".repeat(40), bulk, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: 10_000 + i, key: i.to_string(), thread: 10_000 + i, link: String::new(), seen: i % 3 == 0 };
+            st.add(demo::GMAIL, &e, crate::app::now() - i * 600, &m, i < 5000)?;
+        }
+        Ok(())
+    }).unwrap();
+    let mut time = |what: &str, f: &mut dyn FnMut(&mut App)| {
+        let t = std::time::Instant::now();
+        f(&mut s);
+        println!("{what}: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    };
+    time("refresh, 5,000 in the inbox", &mut |s| s.refresh());
+    time("list again", &mut |s| s.list());
+    time("group by sender", &mut |s| { s.prefs.layout.group = "sender".into(); s.list(); });
+    time("today", &mut |s| s.look_at_today());
+    time("search everything", &mut |s| { s.store.search("order 4321", true).unwrap(); });
+    time("archive one", &mut |s| { s.change(&[10_001], Change::Archive); s.refresh(); });
+    time("menu bar", &mut |s| { s.shown_in_menu_bar(); });
 }

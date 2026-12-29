@@ -6,6 +6,7 @@ mod agent;
 mod aim;
 mod app;
 mod background;
+mod backup;
 mod bar;
 mod bridge;
 mod brief;
@@ -18,16 +19,20 @@ mod event;
 mod faces;
 mod files;
 mod groups;
+mod heads;
+mod home;
 mod imap;
 mod invites;
 mod junk;
 mod lists;
 mod mcp;
 mod message;
+mod misses;
 mod money;
 mod menubar;
 mod notices;
 mod pages;
+mod pass;
 mod pick;
 mod prefs;
 mod provider;
@@ -46,9 +51,11 @@ mod tests;
 mod theme;
 mod tidy;
 mod tls;
+mod today;
 mod ui;
 mod web;
 mod welcome;
+mod wire;
 
 use app::App;
 use rune::{AppSpec, MenuItem, Shortcut, Titlebar, Tx};
@@ -116,11 +123,11 @@ fn menus() -> Vec<MenuItem<App>> {
         gap("Edit"),
         item!("Edit", "Search", "search", "cmd+f"),
         item!("Edit", "Search All Your Mail", "everywhere", "cmd+shift+f"),
+        item!("View", "Today", "today", "cmd+t"),
         item!("View", "People", "tab-people", "cmd+1"),
         item!("View", "Invites", "tab-invites", "cmd+2"),
-        item!("View", "News", "tab-news", "cmd+3"),
-        item!("View", "Alerts", "tab-alerts", "cmd+4"),
-        item!("View", "All", "tab-all", "cmd+5"),
+        item!("View", "Everything Else", "tab-rest", "cmd+3"),
+        item!("View", "All", "tab-all", "cmd+4"),
         gap("View"),
         item!("View", "Group by Sender, or Don’t", "group", "cmd+g"),
         item!("View", "Fold All Groups", "fold-all", ""),
@@ -131,11 +138,10 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Junk", "junk", ""),
         item!("View", "Maybe Junk", "suspects", ""),
         gap("View"),
-        item!("View", "Brief", "brief", "cmd+b"),
-        item!("View", "Ask Your Mail", "ask", ""),
-        item!("View", "Bills and Deliveries", "money", ""),
+        item!("View", "Clear the Inbox", "pass", "cmd+shift+p"),
         item!("View", "Rules", "rules", ""),
         item!("View", "Activity", "activity", ""),
+        item!("View", "Live Server Activity", "live", "cmd+shift+l"),
         gap("View"),
         item!("View", "Find Anything…", "bar", "cmd+k"),
         item!("Message", "Reply", "reply", "cmd+shift+r"),
@@ -153,6 +159,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Not Junk", "not-spam", ""),
         gap("Message"),
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
+        item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
     ]
 }

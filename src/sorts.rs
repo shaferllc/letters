@@ -145,32 +145,23 @@ impl App {
         if let Some(s) = self.sorted.get(&m.address).and_then(|w| Sort::of(w)) {
             return Some(s);
         }
-        (m.bulk && self.tab_of(m) != Tab::People).then(|| guess(&m.subject, &m.snippet, &m.address, self.leavable.contains(&m.id)))
+        (self.tab_of(m) == Tab::Rest).then(|| guess(&m.subject, &m.snippet, &m.address, self.leavable.contains(&m.id)))
     }
 
     /// Puts a sender's mail in one category from now on, or lets it sort itself again.
     pub fn sort_sender(&mut self, address: &str, sort: Option<Sort>) {
+        if let Some((m, to)) = self.mail.iter().find(|m| m.address == address).cloned().zip(sort) {
+            let was = self.sort_of(&m).map_or("People", Sort::name);
+            if was != to.name() {
+                self.missed("category", &m, was, to.name());
+            }
+        }
         match sort {
             Some(s) => self.sorted.insert(address.into(), s.word().into()),
             None => self.sorted.remove(address),
         };
         self.store.set_setting("sorts", &serde_json::to_string(&self.sorted).unwrap_or_default()).ok();
         self.refresh();
-    }
-
-    /// How many conversations each category has.
-    pub fn count_sorts(&mut self) {
-        let now = crate::app::now();
-        let mut out: HashMap<Sort, Vec<i64>> = HashMap::new();
-        for m in self.mail.iter().filter(|m| !self.is_aside(m, now)) {
-            if let Some(s) = self.sort_of(m) {
-                let threads = out.entry(s).or_default();
-                if !threads.contains(&m.thread) {
-                    threads.push(m.thread);
-                }
-            }
-        }
-        self.sort_counts = out.into_iter().map(|(s, t)| (s, t.len())).collect();
     }
 
     pub fn show_sort(&mut self, sort: Sort, tx: &mut Tx) {
@@ -191,7 +182,7 @@ impl App {
     pub fn tidy(&mut self, now: i64) -> usize {
         let spared = self.store.spared().unwrap_or_default();
         let ids: Vec<i64> = (self.mail.iter())
-            .filter(|m| !spared.contains(&m.id) && self.open != Some(m.thread) && !self.asleep.contains_key(&m.thread) && !self.watched.contains(&m.address))
+            .filter(|m| !spared.contains(&m.id) && self.open != Some(m.thread) && !self.asleep.contains_key(&m.thread) && !self.watched.contains(&m.address) && !self.lasting.contains(&m.address))
             .filter(|m| !self.suspects.contains_key(&m.id))
             .filter(|m| self.sort_of(m).map(|s| self.stays(s)).is_some_and(|d| d > 0 && m.received < now - d * 86_400))
             .map(|m| m.id)

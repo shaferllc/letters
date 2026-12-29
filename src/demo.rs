@@ -73,12 +73,57 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.peek = true;
         s.pane = crate::settings::Pane::Reading;
     }),
+    ("today", |s| {
+        *s = two();
+        let put = |n: i64, name: &str, address: &str, subject: &str, body: String, ago: i64, bulk: bool| {
+            let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body, bulk, ..Parsed::default() };
+            let e = Entry { uid: 0, id: n, key: n.to_string(), thread: n, link: String::new(), seen: false };
+            s.store.add(GMAIL, &e, now() - ago, &m, true).unwrap();
+        };
+        let d = rune::LocalTime::at((now() + 3 * 86_400) * 1000);
+        put(401, "Desert Power", "billing@desertpower.test", "Your bill is ready", format!("Amount due: $142.18. Payment due {}/{}/{}.", d.month, d.day, d.year), 90_000, true);
+        put(402, "Flare", "alerts@flare.test", "[storefront] QueryException: too many connections", "x".into(), 4000, true);
+        put(403, "Flare", "alerts@flare.test", "[storefront] QueryException: too many connections", "x".into(), 9000, true);
+        put(404, "Outfitters", "ship@outfitters.test", "Your order has shipped", "Your package is on its way. UPS 1Z999AA10123456784".into(), 30_000, true);
+        s.refresh();
+        s.look_at_today();
+        s.page = Page::Today;
+    }),
+    ("pass", |s| {
+        *s = two();
+        let who = ["deals@stackyard.test", "hello@homefinder.test", "a4@x.test"].map(String::from).to_vec();
+        let mut all = who;
+        all.extend(s.mail.iter().map(|m| m.address.clone()).filter(|a| !a.contains("stackyard") && !a.contains("homefinder")));
+        s.pass.who = all;
+        s.page = Page::Pass;
+    }),
+    ("headers", |s| {
+        *s = two();
+        s.open = Some(1001);
+        s.list();
+        let id = s.letters.last().unwrap().mail.id;
+        s.heads = Some(crate::heads::Heads { id, gone: false, raw: Some("Delivered-To: tom@example.test\r\nReceived: by 2002:a05:6402:4486 with SMTP id er6csp;\r\n Mon, 28 Dec 2026 18:07:09 -0700 (MST)\r\nReceived: from mail-sor-f41.studio.test (mail-sor-f41.studio.test. [209.85.220.41])\r\n by mx.google.com with SMTPS id y7sor; Mon, 28 Dec 2026 18:07:08 -0700\r\nReceived: from laptop.local by smtp.studio.test; Mon, 28 Dec 2026 17:58:02 -0700\r\nReturn-Path: <priya@studio.test>\r\nAuthentication-Results: mx.google.com;\r\n dkim=pass header.i=@studio.test; spf=pass smtp.mailfrom=priya@studio.test;\r\n dmarc=fail header.from=studio.test\r\nFrom: Priya Raman <priya@studio.test>\r\nTo: tom@example.test\r\nDate: Mon, 28 Dec 2026 17:58:00 -0700\r\nMessage-ID: <abc123@studio.test>\r\nSubject: Re: Listing pages for January\r\n".into()) });
+    }),
+    ("live", |s| {
+        *s = two();
+        for (a, c, d) in [(GMAIL, "SELECT \"INBOX\"", Some((true, "7 lines back. READ-WRITE INBOX selected"))), (GMAIL, "UID FETCH 1:* (UID FLAGS)", Some((true, "12 lines back. Success"))), (ICLOUD, "LOGIN \"tom\" \"pw\"", Some((false, "AUTHENTICATIONFAILED"))), (GMAIL, "UID MOVE 41,44 \"[Gmail]/All Mail\"", Some((true, "Success"))), (GMAIL, "IDLE", None)] {
+            let (what, line) = crate::wire::told(c);
+            let step = crate::wire::begin(a, &what, &line);
+            match d {
+                Some((ok, said)) => step.end(ok, said),
+                None => std::mem::forget(step),
+            }
+        }
+        s.live = true;
+        s.peek = true;
+        s.pane = crate::settings::Pane::Activity;
+    }),
     ("groups", |s| {
         *s = two();
         s.tab = crate::tabs::Tab::All;
-        s.prefs.group = "sender".into();
-        s.prefs.inner = "category".into();
-        s.prefs.groups = "most".into();
+        s.prefs.layout.group = "sender".into();
+        s.prefs.layout.inner = "category".into();
+        s.prefs.layout.groups = "most".into();
         s.list();
         s.fold("g:hello@homefinder.test");
         s.point(crate::aim::Target::Group(s.lines.iter().find_map(|l| match l { crate::groups::Line::Group(g) => Some(g.key.clone()), _ => None }).unwrap()));
@@ -108,7 +153,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         let m = Parsed { name: "Proton".into(), address: "no-reply@verify.proton.me".into(), subject: "Proton Verification Code".into(), body: "Your Proton verification code is:\n\n482913\n\nEnter this code in the Proton window.".into(), bulk: true, ..Parsed::default() };
         let e = Entry { uid: 0, id: 77, key: "77".into(), thread: 77, link: String::new(), seen: true };
         s.store.add(GMAIL, &e, now() - 60, &m, true).unwrap();
-        s.tab = crate::tabs::Tab::Alerts;
+        s.tab = crate::tabs::Tab::Rest;
         s.refresh();
         s.open = Some(77);
         s.refresh();
@@ -148,13 +193,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         }
         s.refresh();
         s.find_money();
-        s.page = Page::Money;
+        s.look_at_today();
+        s.page = Page::Today;
     }),
     ("ask", |s| {
         *s = two();
         s.asking.question = TextEdit::new("When is dinner with the Whitlocks?");
         s.asking.answer = Some(crate::claude::Answer { answer: "It’s on Tuesday, January 5 at 7 PM, at Mesa Cantina, 12 Main St.".into(), ids: vec!["5".into()] });
-        s.page = Page::Ask;
+        s.look_at_today();
+        s.page = Page::Today;
     }),
     ("activity", |s| {
         *s = two();
@@ -165,7 +212,8 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.store.set_undone(3).unwrap();
         s.refresh();
         s.activity = s.store.logged().unwrap();
-        s.page = Page::Activity;
+        s.peek = true;
+        s.pane = crate::settings::Pane::Activity;
     }),
     ("suspect", |s| {
         *s = two();
@@ -203,7 +251,8 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.store.set_rule(&Rule { unless: "error, failed".into(), ..Rule::from(GMAIL, "cron@web.test") }).unwrap();
         s.store.set_rule(&Rule { account: ICLOUD.into(), says: "sign-in code, verification code".into(), days: 1, ..Rule::default() }).unwrap();
         s.rules = s.store.rules().unwrap();
-        s.page = Page::Rules;
+        s.peek = true;
+        s.pane = crate::settings::Pane::Rules;
     }),
     ("rule", |s| {
         *s = two();
@@ -222,7 +271,8 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
             due: vec![item("13", "", "Water bill of $64.12, due January 14")],
             archive: vec![item("", "deals@stackyard.test", "Four sale emails, none opened")],
         });
-        s.page = Page::Brief;
+        s.look_at_today();
+        s.page = Page::Today;
     }),
     ("two", |s| {
         *s = two();

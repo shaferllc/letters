@@ -50,15 +50,12 @@ pub enum Page {
     Read,
     Write,
     Drafts,
-    Rules,
     Rule,
-    Brief,
     Tasks,
     ListForm,
-    Activity,
-    Ask,
-    Money,
-    Unanswered,
+    Today,
+    /// Clearing the inbox a sender at a time.
+    Pass,
 }
 
 /// What a notice offers to take back.
@@ -73,7 +70,7 @@ pub enum Undo {
 pub struct Step {
     ids: Vec<i64>,
     change: Change,
-    logged: i64,
+    pub logged: i64,
 }
 
 pub struct Notice {
@@ -109,6 +106,8 @@ pub struct Row {
     pub sort: Option<Sort>,
     /// Whether it was snoozed and has come back.
     pub back: bool,
+    /// What the headings over it say already.
+    pub under: crate::groups::Under,
 }
 
 /// Someone with mail in the inbox.
@@ -210,14 +209,22 @@ pub struct App {
     pub page: Page,
     pub tab: Tab,
     /// How many conversations each tab has, in the order they're shown.
-    pub tab_counts: [usize; 5],
+    pub tab_counts: [usize; 4],
     /// Where senders were put by hand, by address.
     pub placed: HashMap<String, String>,
     /// The category each sender was put in.
     pub sorted: HashMap<String, String>,
     /// The category being looked at.
     pub sort: Option<Sort>,
-    pub sort_counts: HashMap<Sort, usize>,
+    pub today: crate::today::Today,
+    pub pass: crate::pass::Pass,
+    /// The headers on screen.
+    pub heads: Option<crate::heads::Heads>,
+    /// Senders whose mail is never tidied away by age.
+    pub lasting: Vec<String>,
+    /// Whether Activity shows what's said to the servers, and how much of it has been drawn.
+    pub live: bool,
+    pub wired: (u64, u64),
     pub junk: Vec<Mail>,
     /// How many conversations are in junk.
     pub junk_count: usize,
@@ -293,7 +300,7 @@ pub struct App {
     /// What just happened, and when to stop saying so.
     pub notice: Option<Notice>,
     /// The messages each archive took, last one last.
-    undo: Vec<Step>,
+    pub undo: Vec<Step>,
     /// When the snoozed and the waiting were last looked at.
     looked: i64,
     pub menu: Option<PopupMenuRequest>,
@@ -362,11 +369,16 @@ impl App {
             bar_at: 0,
             page: Page::Read,
             tab: Tab::of(&crate::prefs::Prefs::read(&store).tab).unwrap_or_default(),
-            tab_counts: [0; 5],
+            tab_counts: [0; 4],
             placed: Self::kept_tabs(&store),
             sorted: Self::kept_sorts(&store),
             sort: None,
-            sort_counts: HashMap::new(),
+            today: crate::today::Today::default(),
+            pass: crate::pass::Pass::default(),
+            heads: None,
+            lasting: Vec::new(),
+            live: false,
+            wired: (0, 0),
             junk: Vec::new(),
             junk_count: 0,
             junk_at: HashMap::new(),
@@ -431,11 +443,25 @@ impl App {
             looked: 0,
             menu: None,
         };
+        app.read_choices();
         app.read_faces();
         app.refresh();
         app.feed_lists();
         app.look_for_unanswered();
         app
+    }
+
+    /// Reads everything someone has chosen, at the start and after going back to a backup.
+    pub fn read_choices(&mut self) {
+        let s = &self.store;
+        self.lasting = s.setting("lasting").and_then(|l| serde_json::from_str(&l).ok()).unwrap_or_default();
+        self.prefs = crate::prefs::Prefs::read(s);
+        self.rules = s.rules().unwrap_or_default();
+        self.lists = s.lists().unwrap_or_default();
+        self.watched = s.watched().unwrap_or_default();
+        self.placed = Self::kept_tabs(s);
+        self.sorted = Self::kept_sorts(s);
+        self.blocked = crate::junk::blocked(s);
     }
 
     /// Called once the window is up.
@@ -451,6 +477,10 @@ impl App {
         handle.update(|app, tx| {
             app.apply_look(tx);
             app.set_menu_bar();
+            app.back_up_if_due();
+            if app.prefs.home && app.page == Page::Read && app.open.is_none() && !app.setting_up() {
+                app.open_today(tx);
+            }
         });
         self.handle = Some(handle);
         if self.tells() {
@@ -634,6 +664,7 @@ impl App {
                     .ok();
             }
             News::Whole(id, raw) => self.got_files(id, raw),
+            News::Head(id, raw) => self.got_heads(id, raw),
             News::Samples(sent) => {
                 let bodies: Vec<String> = sent.into_iter().map(|p| p.body).collect();
                 self.got_samples(&email, &bodies);
@@ -729,6 +760,9 @@ impl App {
         }
         // Before the rules, which may archive it.
         self.feed_lists();
+        if !ids.is_empty() {
+            self.today.looked = 0;
+        }
         self.apply_rules(email, &ids, now());
         self.refresh();
         for a in new {
@@ -869,7 +903,6 @@ impl App {
         self.junk = self.store.junk().unwrap_or_default();
         self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
         self.read_invites();
-        self.count_sorts();
         self.look_for_code();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
@@ -881,6 +914,9 @@ impl App {
         }
         self.list();
         self.set_menu_bar();
+        if self.page == Page::Today {
+            self.look_at_today();
+        }
     }
 
     fn correspondents(&self, only: Option<&String>) -> Vec<Correspondent> {
@@ -1004,6 +1040,7 @@ impl App {
                 tab: self.tab_of(m),
                 sort: if self.shelf == Shelf::Junk { None } else { self.sort_of(m) },
                 back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
+                under: crate::groups::Under::default(),
             });
         }
         // One that was snoozed comes back to the top, as if it had just come in.
@@ -1085,6 +1122,9 @@ impl App {
         self.drafts = self.store.drafts().unwrap_or_default();
         self.page = Page::Read;
         self.unpick();
+        if self.open != Some(thread) {
+            self.heads = None;
+        }
         self.open = Some(thread);
         self.load();
         let unread: Vec<i64> = (self.mail.iter())
@@ -1131,6 +1171,7 @@ impl App {
     pub fn close_reader(&mut self) {
         self.webs.clear();
         self.over = None;
+        self.heads = None;
         self.open = None;
         self.letters.clear();
     }
@@ -1266,6 +1307,7 @@ impl App {
 
     /// Takes a move back, and what it taught the spam filter.
     fn reverse(&mut self, ids: &[i64], change: Change, logged: i64) {
+        self.brought_back(ids);
         self.store.spare(ids).ok();
         self.change(ids, change.back());
         self.store.set_undone(logged).ok();
@@ -1292,6 +1334,7 @@ impl App {
 
     /// Puts messages back in the inbox.
     pub fn unarchive(&mut self, ids: &[i64]) {
+        self.brought_back(ids);
         self.store.spare(ids).ok();
         self.change(ids, Change::Unarchive);
         self.refresh();
@@ -1370,12 +1413,23 @@ impl App {
             "unsubscribe" => self.unsubscribe(tx),
             "everywhere" => self.search_everywhere(),
             "drafts" => self.turn_to(Page::Drafts, tx),
-            "rules" => self.turn_to(Page::Rules, tx),
+            "rules" => self.open_settings_at(crate::settings::Pane::Rules, tx),
             "new-rule" => self.edit_rule(Rule::default(), tx),
             "new-list" => self.edit_list(List::default(), tx),
-            "brief" => self.turn_to(Page::Brief, tx),
+            "today" | "brief" | "money" | "ask" | "unanswered" => self.open_today(tx),
+            "pass" => self.start_pass(tx),
+            "headers" => {
+                if let Some(id) = self.letters.last().map(|l| l.mail.id) {
+                    self.show_heads(id);
+                }
+            }
+            "live" => {
+                self.live = true;
+                self.open_settings_at(crate::settings::Pane::Activity, tx);
+            }
             "activity" => {
-                self.turn_to(Page::Activity, tx);
+                self.live = false;
+                self.open_settings_at(crate::settings::Pane::Activity, tx);
                 self.activity = self.store.logged().unwrap_or_default();
             }
             "delete" => self.delete(tx),
@@ -1393,7 +1447,6 @@ impl App {
                 self.not_spam(&threads);
             }
             "forward" => self.forward(tx),
-            "ask" => self.ask_page("", tx),
             "write-for-me" => self.write_for_me(),
             "bar" => self.open_bar(tx),
             "settings" => self.open_settings(tx),
@@ -1412,15 +1465,10 @@ impl App {
             "snooze" => crate::ui::ask_when(self, tx),
             "photos" => self.use_photos(!self.has_photos()),
             "send-later" => crate::ui::ask_when_to_send(self, tx),
-            "unanswered" => self.turn_to(Page::Unanswered, tx),
-            "money" => {
-                self.turn_to(Page::Money, tx);
-                self.find_money();
-            }
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
-            "tab-people" | "tab-invites" | "tab-news" | "tab-alerts" | "tab-all" => {
+            "tab-people" | "tab-invites" | "tab-rest" | "tab-all" => {
                 self.turn_tab(Tab::of(id).unwrap_or_default(), tx);
             }
             "background" => self.set_background(!self.background),
@@ -1452,7 +1500,10 @@ impl App {
         if tx.text_focused() {
             return false;
         }
-        if !e.mods.shift || matches!(e.key, Key::Text(_)) {
+        if self.page == Page::Pass && self.pass_key(e, tx) {
+            return true;
+        }
+        if self.page != Page::Today && self.page != Page::Pass && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1485,6 +1536,9 @@ impl App {
                 "s" => crate::ui::ask_when(self, tx),
                 "o" => self.open_on_web(tx),
                 "g" => self.toggle_groups(tx),
+                "t" => self.open_today(tx),
+                "p" => self.start_pass(tx),
+                "h" => self.command("headers", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
             },
@@ -1537,6 +1591,7 @@ impl App {
                 self.cleared = now;
                 changed |= self.clear_invites(now) > 0;
                 changed |= self.clear_codes(now) > 0;
+                self.back_up_if_due();
             }
             if self.handle.is_some() {
                 self.tell_bills();

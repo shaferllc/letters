@@ -44,6 +44,8 @@ pub enum Job {
     Samples,
     /// Look in the junk folder.
     Junk,
+    /// Get one message's headers.
+    Head(i64, String),
 }
 
 /// What has piled up to do.
@@ -55,6 +57,7 @@ struct Todo {
     whole: Vec<(i64, String)>,
     samples: bool,
     junk: bool,
+    heads: Vec<(i64, String)>,
 }
 
 impl Todo {
@@ -68,6 +71,7 @@ impl Todo {
             Job::Whole(id, key) => self.whole.push((id, key)),
             Job::Samples => self.samples = true,
             Job::Junk => self.junk = true,
+            Job::Head(id, key) => self.heads.push((id, key)),
         }
     }
 }
@@ -91,6 +95,7 @@ pub enum News {
     Sent(Vec<Edit>),
     /// A message with what's attached, or nothing if the server no longer has it.
     Whole(i64, Option<Vec<u8>>),
+    Head(i64, Option<Vec<u8>>),
     Samples(Vec<Parsed>),
     /// Messages in junk that weren't kept here yet.
     Junked(Vec<Arrived>),
@@ -292,6 +297,12 @@ fn round<S: Read + Write>(
         let raw = imap.whole(&key, id)?;
         todo.whole.remove(0);
         tell(News::Whole(id, raw));
+        imap.select("INBOX")?;
+    }
+    while let Some((id, key)) = todo.heads.first().cloned() {
+        let raw = imap.heads(&key, id)?;
+        todo.heads.remove(0);
+        tell(News::Head(id, raw));
         imap.select("INBOX")?;
     }
     if std::mem::take(&mut todo.samples) {

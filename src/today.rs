@@ -1,0 +1,193 @@
+//! Today: who's waiting, what's coming up, what's broken and what's on its way, on one page.
+
+use std::collections::HashSet;
+
+use rune::{LocalTime, Tx};
+
+use crate::app::{App, Page, now, plural};
+use crate::lists::{alike, is_trouble};
+use crate::money::Delivery;
+use crate::sorts::{Sort, guess};
+use crate::store::Mail;
+use crate::tabs::Tab;
+
+const WAITS: i64 = 21 * 86_400;
+const AHEAD: i64 = 14;
+const LATE: i64 = 14;
+const TROUBLE: i64 = 2 * 86_400;
+const MOST: usize = 6;
+/// How long bills and deliveries stay as found before mail is looked through again.
+const FRESH: i64 = 600;
+
+/// Something with a day to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Soon {
+    pub id: i64,
+    /// Days from today. Less than none is late.
+    pub days: i64,
+    pub order: i64,
+    pub title: String,
+    pub about: String,
+    pub bill: bool,
+}
+
+impl Soon {
+    pub fn day(&self, now: i64) -> String {
+        match self.days {
+            n if n < 0 => format!("{} late", plural(n.unsigned_abs() as usize, "day")),
+            0 => "Today".into(),
+            1 => "Tomorrow".into(),
+            n => {
+                let d = LocalTime::at((now + n * 86_400) * 1000);
+                if n < 7 { WEEK[weekday(now + n * 86_400)].into() } else { format!("{} {}", crate::ui::month(d.month), d.day) }
+            }
+        }
+    }
+}
+
+const WEEK: [&str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+
+fn weekday(at: i64) -> usize {
+    // 1970 began on a Thursday.
+    (at + i64::from(LocalTime::at(at * 1000).offset)).div_euclid(86_400).rem_euclid(7) as usize
+}
+
+/// The day, written out.
+pub fn date(now: i64) -> String {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let t = LocalTime::at(now * 1000);
+    format!("{}, {} {}", WEEK[weekday(now)], MONTHS[(t.month as usize).clamp(1, 12) - 1], t.day)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Today {
+    pub waiting: Vec<Mail>,
+    pub more: usize,
+    pub soon: Vec<Soon>,
+    /// Trouble, with how many times it was said.
+    pub trouble: Vec<(Mail, usize)>,
+    pub boxes: Vec<Delivery>,
+    pub looked: i64,
+}
+
+impl Today {
+    /// The page in a line.
+    pub fn told(&self) -> String {
+        let mut out = Vec::new();
+        let n = self.waiting.len() + self.more;
+        if n > 0 {
+            out.push(format!("{n} {} waiting on you", if n == 1 { "person is" } else { "people are" }));
+        }
+        let bills = self.soon.iter().filter(|s| s.bill).count();
+        if bills > 0 {
+            out.push(format!("{} due", plural(bills, "bill")));
+        }
+        let events = self.soon.iter().filter(|s| !s.bill && s.days == 0).count();
+        if events > 0 {
+            out.push(format!("{} today", plural(events, "event")));
+        }
+        if !self.trouble.is_empty() {
+            out.push(format!("{} to look at", plural(self.trouble.len(), "problem")));
+        }
+        match out.as_slice() {
+            [] => "Nothing needs you right now.".into(),
+            [one] => format!("{one}."),
+            [rest @ .., last] => format!("{} and {last}.", rest.join(", ")),
+        }
+    }
+}
+
+impl App {
+    pub fn open_today(&mut self, tx: &mut Tx) {
+        self.turn_to(Page::Today, tx);
+        self.stop_pointing();
+        self.look_at_today();
+        tx.scroll_to_instant("page", 0.0, 0.0);
+    }
+
+    pub fn look_at_today(&mut self) {
+        let now = now();
+        if now - self.today.looked >= FRESH {
+            self.find_money();
+            self.today.looked = now;
+        }
+        let here = now + i64::from(LocalTime::at(now * 1000).offset);
+        let day = here.div_euclid(86_400);
+
+        // Someone waits when the last word in a conversation is theirs and hasn't been answered.
+        let mut seen: HashSet<i64> = HashSet::new();
+        let mut waiting: Vec<Mail> = Vec::new();
+        for m in self.mail.iter().filter(|m| m.received > now - WAITS && !self.is_aside(m, now)) {
+            if !seen.insert(m.thread) || self.tab_of(m) != Tab::People || self.is_mine(&m.account, &m.address) {
+                continue;
+            }
+            // A bill or a notice that looks like a letter isn't someone waiting, unless they ask something or are known.
+            let notice = guess(&m.subject, &m.snippet, &m.address, false) != Sort::Updates;
+            if notice && !self.store.is_trusted(&m.address) && !format!("{} {}", m.subject, m.snippet).contains('?') {
+                continue;
+            }
+            if !self.store.is_answered(&self.store.extra(m.id).message_id) {
+                waiting.push(m.clone());
+            }
+        }
+        waiting.sort_by_key(|m| (m.seen, std::cmp::Reverse(m.received)));
+        let more = waiting.len().saturating_sub(MOST);
+        waiting.truncate(MOST);
+
+        let mut soon: Vec<Soon> = Vec::new();
+        for b in &self.bills {
+            if let Some(d) = b.due.map(|d| d.div_euclid(86_400) - day).filter(|d| (-LATE..=AHEAD).contains(d)) {
+                soon.push(Soon { id: b.id, days: d, order: 0, title: b.name.clone(), about: b.amount.clone().unwrap_or_else(|| "A bill".into()), bill: true });
+            }
+        }
+        let mut events: HashSet<&str> = HashSet::new();
+        // The newest word on an event is the one that counts, and mail is newest first.
+        for (id, i) in self.mail.iter().filter_map(|m| self.invites.get(&m.id).map(|i| (m.id, i))) {
+            if !events.insert(&i.uid) || i.cancelled || i.is_past(now) {
+                continue;
+            }
+            let Some(at) = i.begins else { continue };
+            let d = (at + i64::from(LocalTime::at(at * 1000).offset)).div_euclid(86_400) - day;
+            if (0..=AHEAD).contains(&d) {
+                let place = if i.place.is_empty() { String::new() } else { format!(" · {}", i.place.lines().next().unwrap_or_default()) };
+                soon.push(Soon { id, days: d, order: at, title: i.title.clone(), about: format!("{}{place}", crate::ui::clock(&LocalTime::at(at * 1000))), bill: false });
+            }
+        }
+        // What the brief found that this didn't.
+        if let Some(b) = self.brief.as_ref().filter(|b| now - b.at < 86_400) {
+            for i in &b.due {
+                if let Some(m) = i.id.parse().ok().and_then(|id: i64| self.mail.iter().find(|m| m.id == id)).filter(|m| soon.iter().all(|s| s.id != m.id)) {
+                    soon.push(Soon { id: m.id, days: AHEAD, order: i64::MAX, title: m.name.clone(), about: i.text.clone(), bill: false });
+                }
+            }
+        }
+        soon.sort_by_key(|s| (s.days, s.order));
+
+        let mut trouble: Vec<(Mail, usize)> = Vec::new();
+        for m in self.mail.iter().filter(|m| m.received > now - TROUBLE && !self.is_aside(m, now) && self.tab_of(m) != Tab::People && is_trouble(&m.subject)) {
+            match trouble.iter_mut().find(|(t, _)| t.address == m.address && alike(&t.subject) == alike(&m.subject)) {
+                Some((_, n)) => *n += 1,
+                None => trouble.push((m.clone(), 1)),
+            }
+        }
+        trouble.truncate(MOST);
+        let boxes = self.boxes.iter().filter(|b| b.state != "Delivered").take(MOST).cloned().collect();
+        self.today = Today { waiting, more, soon, trouble, boxes, looked: self.today.looked };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_and_the_line_on_top_read_well() {
+        let now = 1_798_506_000; // Monday, December 28, 2026 in Arizona
+        let s = |days| Soon { id: 1, days, order: 0, title: String::new(), about: String::new(), bill: true };
+        assert_eq!((s(-2).day(now), s(1).day(now)), ("2 days late".into(), "Tomorrow".into()));
+        assert!(date(now).contains("December 2"));
+        assert_eq!(Today::default().told(), "Nothing needs you right now.");
+        let t = Today { more: 3, soon: vec![s(1)], ..Today::default() };
+        assert_eq!(t.told(), "3 people are waiting on you and 1 bill due.");
+    }
+}

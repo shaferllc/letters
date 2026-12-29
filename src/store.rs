@@ -105,6 +105,9 @@ pub struct Store {
     db: Connection,
 }
 
+/// The tables that go in a backup.
+const KEPT: [&str; 9] = ["accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss"];
+
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mail (
@@ -131,6 +134,9 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS trusted (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS token (word TEXT PRIMARY KEY, spam INTEGER NOT NULL, ham INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS follow (message TEXT PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS head (id INTEGER PRIMARY KEY, raw TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS answered (message TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -338,6 +344,90 @@ impl Store {
             .prepare(&sql)?
             .query_map(rusqlite::params_from_iter(words), |r| r.get(0))?
             .collect()
+    }
+
+    pub fn heads(&self, id: i64) -> Option<String> {
+        self.db.query_row("SELECT raw FROM head WHERE id = ?", [id], |r| r.get(0)).optional().ok()?
+    }
+
+    pub fn set_heads(&self, id: i64, raw: &str) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO head VALUES (?, ?)", params![id, raw])?;
+        Ok(())
+    }
+
+    /// Whether a message was answered from here, by its Message-ID.
+    pub fn is_answered(&self, message: &str) -> bool {
+        !message.is_empty() && self.db.query_row("SELECT 1 FROM answered WHERE message = ?", [message], |_| Ok(())).optional().ok().flatten().is_some()
+    }
+
+    pub fn set_answered(&self, message: &str) -> Result<()> {
+        if !message.is_empty() {
+            self.db.execute("INSERT OR IGNORE INTO answered VALUES (?)", [message])?;
+        }
+        Ok(())
+    }
+
+    pub fn miss(&self, m: &crate::misses::Miss) -> Result<()> {
+        self.db.execute("INSERT INTO miss (what) VALUES (?)", [json(m)])?;
+        self.db.execute("DELETE FROM miss WHERE n <= (SELECT max(n) FROM miss) - 500", [])?;
+        Ok(())
+    }
+
+    /// Where it guessed wrong, newest first.
+    pub fn misses(&self) -> Result<Vec<serde_json::Value>> {
+        Ok(column(&self.db, "SELECT what FROM miss ORDER BY n DESC")?.iter().filter_map(|m| serde_json::from_str(m).ok()).collect())
+    }
+
+    /// What can't be fetched again, as text. Accounts are in it, without their passwords.
+    pub fn export(&self) -> Result<String> {
+        let mut out = serde_json::Map::new();
+        for t in KEPT {
+            let mut q = self.db.prepare(&format!("SELECT * FROM {t}"))?;
+            let names: Vec<String> = q.column_names().into_iter().map(Into::into).collect();
+            let rows = q.query_map([], |r| {
+                names.iter().enumerate().map(|(i, _)| Ok(match r.get_ref(i)? {
+                    rusqlite::types::ValueRef::Integer(n) => n.into(),
+                    rusqlite::types::ValueRef::Text(s) => String::from_utf8_lossy(s).into_owned().into(),
+                    _ => serde_json::Value::Null,
+                })).collect::<Result<Vec<serde_json::Value>>>()
+            })?.collect::<Result<Vec<_>>>()?;
+            out.insert(t.into(), serde_json::json!({"columns": names, "rows": rows}));
+        }
+        Ok(serde_json::Value::Object(out).to_string())
+    }
+
+    /// Puts back what `export` wrote. An account that's here already stays as it is.
+    pub fn import(&mut self, text: &str) -> std::result::Result<(), String> {
+        let all: serde_json::Value = serde_json::from_str(text).map_err(|_| "That isn’t a backup Letters can read.")?;
+        if !all["setting"]["rows"].is_array() {
+            return Err("That isn’t a backup Letters can read.".into());
+        }
+        self.together(|s| {
+            for t in KEPT {
+                let (Some(names), Some(rows)) = (all[t]["columns"].as_array(), all[t]["rows"].as_array()) else { continue };
+                // Names come from the file, so only ones the table has are used.
+                let real: Vec<String> = s.db.prepare(&format!("SELECT * FROM {t}"))?.column_names().into_iter().map(Into::into).collect();
+                let names: Vec<&str> = names.iter().filter_map(|n| n.as_str()).collect();
+                if names.is_empty() || names.iter().any(|n| real.iter().all(|r| r != n)) {
+                    continue;
+                }
+                if t != "accounts" {
+                    s.db.execute(&format!("DELETE FROM {t}"), [])?;
+                }
+                let sql = format!("INSERT OR IGNORE INTO {t} ({}) VALUES ({})", names.join(", "), vec!["?"; names.len()].join(", "));
+                let mut q = s.db.prepare(&sql)?;
+                for row in rows.iter().filter_map(|r| r.as_array()).filter(|r| r.len() == names.len()) {
+                    let values = row.iter().map(|v| match v {
+                        serde_json::Value::Number(n) => rusqlite::types::Value::Integer(n.as_i64().unwrap_or_default()),
+                        serde_json::Value::String(s) => rusqlite::types::Value::Text(s.clone()),
+                        _ => rusqlite::types::Value::Null,
+                    });
+                    q.execute(rusqlite::params_from_iter(values))?;
+                }
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
     }
 
     pub fn invited(&self) -> Result<Vec<i64>> {
@@ -768,6 +858,7 @@ impl Store {
         self.together(|s| {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM head WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",

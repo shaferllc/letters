@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
 use crate::provider::Kind;
+use crate::wire;
 use crate::tls;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -119,11 +120,15 @@ impl<S: Read + Write> Session<S> {
             }
         }
         self.ask("EHLO letters.local", 250)?;
+        let step = wire::step("Signing in to send", "AUTH PLAIN ••••••");
         let plain = base64(format!("\0{user}\0{password}").as_bytes());
         self.put(&format!("AUTH PLAIN {plain}"))?;
-        if self.expect(235).is_err() {
+        let known = self.expect(235);
+        step.end(known.is_ok(), if known.is_ok() { "Accepted" } else { "Password refused" });
+        if known.is_err() {
             return Err(failed("The mail server didn’t accept the password for sending."));
         }
+        let step = wire::step("Giving the addresses", &format!("MAIL FROM:<{}> RCPT TO:<{}>", letter.from, letter.to.join("> <")));
         self.ask(&format!("MAIL FROM:<{}>", letter.from), 250)?;
         // All or nothing, so no one is left out without the sender knowing.
         for to in &letter.to {
@@ -132,6 +137,8 @@ impl<S: Read + Write> Session<S> {
                 return Err(failed(format!("{to} was refused: {why}")));
             }
         }
+        step.end(true, "Accepted");
+        let step = wire::step("Handing over the message", &format!("DATA ({} bytes)", letter.raw.len()));
         self.ask("DATA", 354)?;
         let mut body = Vec::with_capacity(letter.raw.len() + 100);
         for line in letter.raw.split(|b| *b == b'\n') {
@@ -148,7 +155,8 @@ impl<S: Read + Write> Session<S> {
         let w = self.s.get_mut();
         w.write_all(b".\r\n").and_then(|()| w.flush()).map_err(|_| Error::Unsure)?;
         match self.reply() {
-            Ok((250..=259, _)) => {}
+            // What it says here often has the number it's queued under, which helps to trace it.
+            Ok((code @ 250..=259, said)) => step.end(true, &format!("{code} {said}")),
             Ok((code, said)) => return Err(failed(format!("{said} ({code})"))),
             Err(_) => return Err(Error::Unsure),
         }

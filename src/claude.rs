@@ -7,7 +7,7 @@ use rune::{TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::app::{App, Page, now};
+use crate::app::{App, now};
 use crate::brief::ask;
 use crate::store::Mail;
 use crate::sync::Job;
@@ -60,7 +60,7 @@ impl App {
     // Asking
 
     pub fn ask_page(&mut self, question: &str, tx: &mut Tx) {
-        self.turn_to(Page::Ask, tx);
+        self.open_today(tx);
         if !question.is_empty() {
             self.asking.question = TextEdit::new(question);
             self.ask_mail();

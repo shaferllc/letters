@@ -103,6 +103,11 @@ impl App {
     /// Puts conversations from junk in the inbox. Their senders are trusted from then on.
     pub fn rescue(&mut self, threads: &[i64]) {
         let ids: Vec<i64> = self.junk.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
+        let mine = self.store.logged().unwrap_or_default();
+        for m in self.junk.iter().filter(|m| ids.contains(&m.id)).cloned().collect::<Vec<_>>() {
+            let by = if mine.iter().any(|l| l.who == FILTER && l.ids.contains(&m.id)) { FILTER } else { "The mail service" };
+            self.missed("not junk", &m, by, "inbox");
+        }
         self.learn(&ids, false, 1);
         self.store.spare(&ids).ok();
         self.change(&ids, Change::Unjunk);

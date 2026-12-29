@@ -1,4 +1,4 @@
-//! The inbox in parts: people, invitations, newsletters and alerts.
+//! The inbox in parts: people, invitations, and everything else.
 
 use std::collections::HashMap;
 
@@ -12,20 +12,19 @@ pub enum Tab {
     #[default]
     People,
     Invites,
-    News,
-    Alerts,
+    /// What machines and lists send, which sorts itself into categories.
+    Rest,
     All,
 }
 
 impl Tab {
-    pub const EACH: [Self; 5] = [Self::People, Self::Invites, Self::News, Self::Alerts, Self::All];
+    pub const EACH: [Self; 4] = [Self::People, Self::Invites, Self::Rest, Self::All];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::People => "People",
             Self::Invites => "Invites",
-            Self::News => "News",
-            Self::Alerts => "Alerts",
+            Self::Rest => "Everything Else",
             Self::All => "All",
         }
     }
@@ -34,27 +33,22 @@ impl Tab {
         match self {
             Self::People => "tab-people",
             Self::Invites => "tab-invites",
-            Self::News => "tab-news",
-            Self::Alerts => "tab-alerts",
+            Self::Rest => "tab-rest",
             Self::All => "tab-all",
         }
     }
 
     pub fn of(word: &str) -> Option<Self> {
+        // What these were called before they were one.
+        let word = if matches!(word, "tab-news" | "tab-alerts") { "tab-rest" } else { word };
         Self::EACH.into_iter().find(|t| t.word() == word)
     }
 }
 
-/// Whether a subject is about something that happened to this reader's own account or order.
-fn tells(subject: &str) -> bool {
-    const SAYS: [&str; 30] = [
-        "exception", "error", "failed", "failure", "is down", "cron", "critical", "incident", "outage", "receipt",
-        "invoice", "your bill", "payment", "statement", "your order", "order #", "order confirm", "shipped", "delivered",
-        "out for delivery", "tracking number", "appointment", "verify", "verification", "confirm your", "security",
-        "sign-in", "password", "renewal", "agreement",
-    ];
-    let subject = subject.to_lowercase();
-    SAYS.iter().any(|w| subject.contains(w))
+/// Whether an address is a machine's, whatever its mail looks like.
+fn is_machine(address: &str) -> bool {
+    let name = address.split('@').next().unwrap_or_default().replace(['-', '_', '.', '+'], "");
+    ["noreply", "donotreply", "notification", "mailer", "automated", "bounce", "postmaster"].iter().any(|w| name.contains(w))
 }
 
 impl App {
@@ -70,15 +64,17 @@ impl App {
         if let Some(t) = self.placed.get(&m.address).and_then(|w| Tab::of(w)) {
             return t;
         }
-        match m.bulk {
-            false => Tab::People,
-            true if self.leavable.contains(&m.id) && !tells(&m.subject) => Tab::News,
-            true => Tab::Alerts,
-        }
+        if m.bulk || is_machine(&m.address) { Tab::Rest } else { Tab::People }
     }
 
     /// Shows a sender's mail in one tab from now on.
     pub fn place(&mut self, address: &str, tab: Tab) {
+        if let Some(m) = self.mail.iter().find(|m| m.address == address).cloned() {
+            let was = self.tab_of(&m);
+            if was != tab {
+                self.missed("tab", &m, was.name(), tab.name());
+            }
+        }
         self.placed.insert(address.into(), tab.word().into());
         self.store.set_setting("tabs", &serde_json::to_string(&self.placed).unwrap_or_default()).ok();
         self.list();
@@ -106,11 +102,11 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::tells;
+    use super::*;
 
     #[test]
-    fn news_is_told_from_what_happened() {
-        assert!(tells("Your order has shipped") && tells("dply queue is down") && tells("Security alert"));
-        assert!(!tells("Unwrap 25% off") && !tells("Free delivery and a promo code") && !tells("December updates"));
+    fn machines_are_told_from_people() {
+        assert!(is_machine("no-reply@a.test") && is_machine("notifications+x@a.test") && !is_machine("nora@a.test"));
+        assert_eq!(Tab::of("tab-news"), Some(Tab::Rest));
     }
 }

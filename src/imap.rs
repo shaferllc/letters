@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::time::{Duration, Instant};
 
+use crate::wire;
 use crate::message;
 use crate::provider::{self, Kind};
 use crate::tls::{self, QUIET, Tls};
@@ -223,6 +224,13 @@ const GLANCE: Duration = Duration::from_millis(400);
 
 /// Connects over TLS.
 pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
+    let step = wire::begin(account, &format!("Connecting to {}", kind.name()), if kind == Kind::Proton { "Proton Mail Bridge on this Mac" } else { kind.host() });
+    let done = reach(kind, account);
+    step.end(done.is_ok(), &done.as_ref().err().map_or_else(|| "Encrypted".to_string(), ToString::to_string));
+    done
+}
+
+fn reach(kind: Kind, account: &str) -> Result<Imap<Tls>> {
     if kind == Kind::Proton {
         return bridge(crate::bridge::imap_port()?, account);
     }
@@ -306,6 +314,22 @@ impl<S: Read + Write> Imap<S> {
     fn tell_parts(&mut self, parts: &[Piece<'_>]) -> Result<(Vec<Vec<Value>>, String)> {
         self.tag += 1;
         let tag = format!("L{}", self.tag);
+        let plain: String = parts.iter().map(|p| match p {
+            Piece::Plain(s) => (*s).to_string(),
+            Piece::Text(s) => quote(s),
+            Piece::Bytes(b) => format!("({} bytes)", b.len()),
+        }).collect();
+        let (what, told) = wire::told(&plain);
+        let step = wire::begin(&self.account, &what, &told);
+        let done = self.speak(&tag, parts);
+        match &done {
+            Ok((replies, said)) => step.end(true, &if replies.is_empty() { said.clone() } else { format!("{} back. {said}", crate::app::plural(replies.len(), "line")) }),
+            Err(e) => step.end(false, &e.to_string()),
+        }
+        done
+    }
+
+    fn speak(&mut self, tag: &str, parts: &[Piece<'_>]) -> Result<(Vec<Vec<Value>>, String)> {
         let mut line = format!("{tag} ").into_bytes();
         for p in parts {
             let bytes = match p {
@@ -331,7 +355,7 @@ impl<S: Read + Write> Imap<S> {
         }
         line.extend_from_slice(b"\r\n");
         self.put(&line)?;
-        self.finish(&tag)
+        self.finish(tag)
     }
 
     fn put(&mut self, bytes: &[u8]) -> Result<()> {
@@ -582,18 +606,28 @@ impl<S: Read + Write> Imap<S> {
 
     /// One whole message, from the inbox or failing that the archive.
     pub fn whole(&mut self, key: &str, id: i64) -> Result<Option<Vec<u8>>> {
+        self.part(key, id, "BODY.PEEK[]")
+    }
+
+    /// A message's headers, as they came.
+    pub fn heads(&mut self, key: &str, id: i64) -> Result<Option<Vec<u8>>> {
+        self.part(key, id, "BODY.PEEK[HEADER]")
+    }
+
+    fn part(&mut self, key: &str, id: i64, what: &str) -> Result<Option<Vec<u8>>> {
         let inbox = self.select("INBOX")?;
-        let here = self.entries(inbox)?.into_iter().find(|e| e.id == id).map(|e| e.uid);
-        let at = match here {
-            Some(uid) => Some(uid),
-            None => {
-                let folder = self.archive()?;
-                let there = self.select(&folder)?;
-                self.find(key, there)?
-            }
-        };
+        let mut at = self.entries(inbox)?.into_iter().find(|e| e.id == id).map(|e| e.uid);
+        if at.is_none() {
+            let folder = self.archive()?;
+            let there = self.select(&folder)?;
+            at = self.find(key, there)?;
+        }
+        if at.is_none() && let Ok(folder) = self.junk() {
+            let there = self.select(&folder)?;
+            at = self.find(key, there)?;
+        }
         let Some(at) = at else { return Ok(None) };
-        let replies = self.run(&format!("UID FETCH {at} (UID BODY.PEEK[])"))?;
+        let replies = self.run(&format!("UID FETCH {at} (UID {what})"))?;
         Ok(fetches(&replies).find_map(|f| Some(body(f)?.to_vec())))
     }
 
@@ -732,6 +766,7 @@ impl<S: Read + Write + Patient> Imap<S> {
     pub fn idle(&mut self, most: Duration, mut stop: impl FnMut() -> bool) -> Result<()> {
         self.tag += 1;
         let tag = format!("L{}", self.tag);
+        let step = wire::begin(&self.account, "Waiting for new mail", "IDLE");
         self.put(format!("{tag} IDLE\r\n").as_bytes())?;
         loop {
             let said = self.reply()?;
@@ -767,6 +802,7 @@ impl<S: Read + Write + Patient> Imap<S> {
         done?;
         self.put(b"DONE\r\n")?;
         self.finish(&tag)?;
+        step.end(true, "Woke up");
         Ok(())
     }
 }

@@ -140,6 +140,9 @@ impl App {
             trouble: None,
         };
         self.page = Page::Rule;
+        if self.settings_open {
+            tx.focus_window("main");
+        }
         tx.focus(if self.rule.address.text.is_empty() { "rule-address" } else { "rule-says" }, false);
     }
 
@@ -181,7 +184,7 @@ impl App {
             return;
         }
         self.rules = self.store.rules().unwrap_or_default();
-        self.page = Page::Rules;
+        self.page = Page::Read;
         tx.blur();
         if takes.is_empty() {
             return self.say("Rule saved");
@@ -235,17 +238,24 @@ impl App {
 
     /// Stops a mailing list, going by the open message.
     pub fn unsubscribe(&mut self, tx: &mut Tx) {
-        let Some(l) = self.letters.last() else { return };
-        let Some(way) = l.extra.leave.clone() else { return };
-        let (account, address) = (l.mail.account.clone(), l.mail.address.clone());
+        let Some(id) = self.letters.last().map(|l| l.mail.id) else { return };
+        if !self.leaving {
+            self.leave_list(id, tx);
+        }
+    }
+
+    /// Stops the mailing list a message is from.
+    pub fn leave_list(&mut self, id: i64, tx: &mut Tx) {
+        let Some(way) = self.store.extra(id).leave else { return };
+        let Ok(Some(m)) = self.store.get(id) else { return };
+        let (account, address) = (m.account, m.address);
         if way.at_once && !way.web.is_empty() {
-            if self.leaving {
-                return;
-            }
             self.leaving = true;
             if let Some(handle) = self.handle.clone() {
                 std::thread::spawn(move || {
+                    let step = crate::wire::begin(&account, &format!("Unsubscribing from {address}"), "POST List-Unsubscribe=One-Click");
                     let done = tls::unsubscribe(&way.web).map_err(|e| e.to_string());
+                    step.end(done.is_ok(), done.as_ref().err().map_or("OK", String::as_str));
                     handle.update(move |app, tx| app.unsubscribed(&account, &address, &way.web, done, tx));
                 });
             }
@@ -267,6 +277,9 @@ impl App {
             .filter(|m| m.address == address && m.account == account && m.bulk)
             .map(|m| m.thread)
             .collect();
+        if threads.is_empty() {
+            return self.say(&format!("Unsubscribed from {address}"));
+        }
         self.archive(&threads, tx);
         self.say_with(&format!("Unsubscribed from {address}, and archived what was here"), Undo::Archive);
     }

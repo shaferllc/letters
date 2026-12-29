@@ -25,6 +25,12 @@ const PHRASES: [&str; 26] = [
     "increase your traffic", "first page of google",
 ];
 
+/// What strangers write to get someone to click.
+const LURES: [&str; 14] = [
+    "in your area she", "she's looking for", "she is looking for", "women near you", "girls near you", "singles near", "nearby prefers meeting",
+    "wants to meet you", "meet tonight", "hookup", "hook up tonight", "naughty", "private photos", "looking for a real conversation",
+];
+
 const FREE: [&str; 10] =
     ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "aol.com", "gmx.com", "mail.com", "proton.me", "icloud.com", "mail.ru"];
 
@@ -122,6 +128,9 @@ pub fn weigh(store: &Store, id: i64, m: &Parsed) -> Option<(f64, String)> {
     if !said.is_empty() {
         why.push(((said.len() as f64 * 1.5).min(4.0), format!("it says “{}”", said[0])));
     }
+    if LURES.iter().any(|p| text.contains(p)) {
+        why.push((if FREE.contains(&from) { 6.0 } else { 3.5 }, "it reads like a dating lure from a stranger".into()));
+    }
     let learned = learned(store, m);
     match learned {
         Some(p) if p > 0.97 => why.push((4.0, "it’s like mail you’ve called spam".into())),
@@ -145,6 +154,10 @@ pub fn weigh(store: &Store, id: i64, m: &Parsed) -> Option<(f64, String)> {
 impl App {
     /// Says conversations are spam: learns from them, and moves them to the server's spam folder.
     pub fn report_spam(&mut self, threads: &[i64], tx: &mut rune::Tx) {
+        let missed: Vec<_> = self.mail.iter().filter(|m| threads.contains(&m.thread) && !self.suspects.contains_key(&m.id)).cloned().collect();
+        for m in &missed {
+            self.missed("junk not caught", m, "inbox", "junk");
+        }
         self.teach(threads, true);
         self.go(threads, Change::Junk, tx);
     }

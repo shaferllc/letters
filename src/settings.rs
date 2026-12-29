@@ -4,7 +4,7 @@ use rune::{Align, Cx, El, Icon, ScrollSpec, TextEdit, Tx, col, el, icon, row, te
 
 use rune_kit::ScrollBar;
 
-use crate::app::{App, Status};
+use crate::app::{App, Status, plural};
 use crate::sorts::Sort;
 use crate::pages::button;
 use crate::prefs::Prefs;
@@ -21,12 +21,14 @@ pub enum Pane {
     Notices,
     Sorting,
     Tidying,
+    Rules,
+    Activity,
     Privacy,
     Claude,
     Keys,
 }
 
-const PANES: [(Pane, &str, &str, &Icon); 10] = [
+const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::General, "general", "General", &icons::GEAR),
     (Pane::Accounts, "accounts", "Accounts", &icons::PERSON),
     (Pane::Reading, "reading", "Reading", &icons::LETTER),
@@ -34,17 +36,20 @@ const PANES: [(Pane, &str, &str, &Icon); 10] = [
     (Pane::Notices, "notices", "Notifications", &icons::BELL),
     (Pane::Sorting, "sorting", "Categories", &icons::TAG),
     (Pane::Tidying, "tidying", "Junk and Tidying", &icons::BIN),
+    (Pane::Rules, "rules", "Rules", &icons::RULES),
+    (Pane::Activity, "activity", "Activity", &icons::ACTIVITY),
     (Pane::Privacy, "privacy", "Privacy", &icons::SHIELD),
     (Pane::Claude, "claude", "Claude", &icons::ASK),
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 29] = [
+const KEYS: [(&str, &str); 32] = [
+    ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
     ("Select all", "⌘A"), ("Search", "/ or ⌘F"), ("Search all your mail", "⌘⇧F"), ("Find anything", "⌘K"), ("Copy sign-in code", "⌘⇧C"),
-    ("Send", "⌘Return"), ("Send later", "⌘⇧Return"), ("Attach files", "⌘⇧A"), ("Tabs", "⌘1 to ⌘5"), ("Brief", "⌘B"), ("Drafts", "⌘⇧D"),
+    ("Send", "⌘Return"), ("Send later", "⌘⇧Return"), ("Attach files", "⌘⇧A"), ("Tabs", "⌘1 to ⌘4"), ("Drafts", "⌘⇧D"),
     ("Check for mail", "⌘R"), ("Archive everything listed", "⌘⇧E"), ("Open on the web", "O"), ("Settings", "⌘,"),
 ];
 
@@ -73,6 +78,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Pane::Notices => s.notices(),
         Pane::Sorting => s.sorting(),
         Pane::Tidying => s.tidying(),
+        Pane::Rules => crate::pages::rules(app, &t),
+        Pane::Activity => s.activity(),
         Pane::Privacy => s.privacy(),
         Pane::Claude => s.claude(),
         Pane::Keys => s.keys(),
@@ -168,7 +175,8 @@ impl Set<'_> {
             .child(self.card(vec![
                 self.choose("theme", "Appearance", "", &p.theme, &[("system", "Match Mac"), ("light", "Light"), ("dark", "Dark")], |p, v| p.theme = v.into()),
                 self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else { "roomy" }, &[("roomy", "Roomy"), ("compact", "Compact")], |p, v| p.compact = v == "compact"),
-                self.choose("tab", "Start on", "", &p.tab, &[("tab-people", "People"), ("tab-news", "News"), ("tab-alerts", "Alerts"), ("tab-all", "All")], |p, v| p.tab = v.into()),
+                self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
+                self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Everything Else"), ("tab-all", "All")], |p, v| p.tab = v.into()),
             ]))
             .child(self.head("Menu bar and Dock"))
             .child(self.card(vec![
@@ -354,16 +362,7 @@ impl Set<'_> {
                     let gone = who.clone();
                     self.line(who, "", button(t, &format!("unblock-{who}"), "Allow", false).on_press(move |s: &mut App| s.unblock(&gone)))
                 }).collect())
-            }))
-            .child(self.head("Rules"))
-            .child(self.card(vec![self.line(
-                &crate::app::plural(app.rules.len(), "rule"),
-                "Rules archive mail for you as it comes in",
-                button(t, "see-rules", "Show Rules", false).on_press(|s: &mut App, tx: &mut Tx| {
-                    s.command("rules", tx);
-                    tx.focus_window("main");
-                }),
-            )]));
+            }));
         if !placed.is_empty() {
             out = out.child(self.head("Senders you moved to a tab")).child(self.card(placed));
         }
@@ -404,6 +403,7 @@ impl Set<'_> {
 
     fn privacy(&self) -> El {
         let app = self.app;
+        let copies = app.backups();
         let p = &app.prefs;
         col().w_full().gap(8.0)
             .child(self.card(vec![
@@ -420,7 +420,110 @@ impl Set<'_> {
                         std::process::Command::new("/usr/bin/open").arg(f).status().ok();
                     }
                 }),
+            ), self.line(
+                "Backups",
+                &copies.first().map_or_else(|| "One is made each day of your settings, rules, checklists and what the junk filter learned".to_string(), |p| format!("Settings, rules, checklists and what the junk filter learned. The last is from {}, and two weeks are kept", crate::backup::day(p))),
+                if copies.is_empty() { el() } else {
+                    button(self.t, "restore", "Go Back To…", false).on_press(|s: &mut App, tx: &mut Tx| {
+                        let menu = s.backups().iter().enumerate().fold(rune::PopupMenu::new(), |m, (i, p)| m.item(rune::PopupItem::new(i.to_string(), crate::backup::day(p))));
+                        tx.popup_menu(menu, "restore", |s: &mut App, picked, tx| {
+                            let Some(path) = picked.and_then(|p| p.parse::<usize>().ok()).and_then(|i| s.backups().get(i).cloned()) else { return };
+                            let said = match s.restore(&path) {
+                                Ok(()) => format!("Went back to {}. How things were is kept beside it", crate::backup::day(&path)),
+                                Err(e) => format!("That didn’t work, and nothing changed: {e}"),
+                            };
+                            s.apply_look(tx);
+                            s.say(&said);
+                        });
+                    })
+                },
             )]))
+    }
+
+    fn activity(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let one = |live: bool, name: &'static str| {
+            let on = app.live == live;
+            let e = el().key(if live { "live-on" } else { "live-off" }).role("tab").label(name).focusable(true).h(28.0).px(13.0).center().radius(7.0)
+                .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text }))
+                .on_press(move |s: &mut App| {
+                    s.live = live;
+                    s.activity = s.store.logged().unwrap_or_default();
+                });
+            if on { e.fill(t.accent) } else { e.hover(t.hover) }
+        };
+        let top = row().child(row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).child(one(false, "What Moved")).child(one(true, "Live Server Activity")));
+        let body = col().w_full().gap(12.0).child(top);
+        if app.live { body.child(self.live()) } else { body.children(self.misses()).child(crate::pages::activity(app, t)) }
+    }
+
+    /// Where Letters guessed wrong, and a way to hand that on.
+    fn misses(&self) -> Option<El> {
+        let n = self.app.store.misses().map_or(0, |m| m.len());
+        (n > 0).then(|| self.card(vec![self.line(
+            &format!("You’ve corrected Letters {}", if n == 1 { "once".into() } else { format!("{n} times") }),
+            "Mail you brought back, junk it missed, and categories you changed. The list has senders and subjects, and stays on this Mac",
+            button(self.t, "copy-misses", "Copy List", false).on_press(|s: &mut App, tx: &mut Tx| {
+                let told = s.misses_told();
+                tx.copy(&told);
+                s.say("Copied what you’ve corrected");
+            }),
+        )]))
+    }
+
+    /// What's being said to each mail server, as it happens.
+    fn live(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let now = crate::wire::clock();
+        let lasted = |ms: i64| match ms {
+            ..1000 => format!("{ms} ms"),
+            1000..60_000 => format!("{:.1} s", ms as f64 / 1000.0),
+            _ => format!("{} min", ms / 60_000),
+        };
+        let accounts = app.accounts.iter().map(|a| {
+            let going = crate::wire::now(&a.email);
+            let (said, bad) = match (&a.status, &going) {
+                (Status::Denied, _) => ("Needs signing in again".into(), true),
+                (Status::Offline(why), None) => (format!("{why} Trying again soon"), true),
+                (_, Some(e)) => (format!("{} · {}", e.what, lasted(now - e.at)), false),
+                _ => ("Connected".into(), false),
+            };
+            let n = app.unsent(&a.email);
+            row().w_full().px(16.0).py(11.0).gap(12.0).items_center()
+                .child(el().size(8.0, 8.0).radius(4.0).fill(if bad { t.danger } else { t.accent }))
+                .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                    .child(text(a.email.clone()).font(font(13.5, 600.0)).color(t.text).truncate())
+                    .child(text(said).font(font(12.5, 400.0)).color(if bad { t.danger } else { t.soft }).truncate().w_full()))
+                .children((n > 0).then(|| text(format!("{} to send", plural(n, "change"))).font(font(12.5, 600.0)).color(t.accent)))
+        });
+        let lines = crate::wire::all().into_iter().take(150).map(|e| {
+            let at = rune::LocalTime::at(e.at);
+            let (end, color, said) = match &e.done {
+                None => (lasted(now - e.at), t.accent, "Now".to_string()),
+                Some(d) => (lasted(d.took), if d.ok { t.soft } else { t.danger }, d.said.clone()),
+            };
+            let bad = e.done.as_ref().is_some_and(|d| !d.ok);
+            col().key(format!("wire-{}", e.n)).w_full().px(16.0).py(8.0).gap(1.0)
+                .child(row().w_full().gap(10.0).items_center()
+                    .child(text(format!("{:02}:{:02}:{:02}", at.hour, at.minute, at.second)).font(font(12.0, 400.0)).color(t.soft).w(58.0))
+                    .child(text(e.what.clone()).font(font(13.0, 600.0)).color(if bad { t.danger } else { t.text }).truncate().grow(1.0).min_w(0.0))
+                    .child(text(app.short(&e.account)).font(font(12.0, 400.0)).color(t.soft))
+                    .child(text(end).font(font(12.0, 600.0)).color(color)))
+                .child(text(format!("{}  →  {said}", e.line)).font(font(11.5, 400.0).mono()).color(t.soft).truncate().selectable(true).w_full().pl(68.0))
+        });
+        let lines: Vec<El> = lines.collect();
+        col().w_full().gap(8.0)
+            .child(self.card(accounts.collect()))
+            .child(row().w_full().items_center().mt(8.0)
+                .child(self.head("Latest").mt(0.0).grow(1.0))
+                .child(button(t, "check-now", "Check Now", false).on_press(|s: &mut App| s.check()))
+                .child(button(t, "copy-live", "Copy", false).ml(8.0).on_press(|s: &mut App, tx: &mut Tx| {
+                    let all: Vec<String> = crate::wire::all().iter().rev().map(|e| format!("{} {} {} | {}", e.at, e.account, e.line, e.done.as_ref().map_or("…".into(), |d| format!("{} ms, {}", d.took, d.said)))).collect();
+                    tx.copy(&all.join("\n"));
+                    s.say("Copied the server activity");
+                })))
+            .child(if lines.is_empty() { text("Nothing yet").font(font(13.0, 400.0)).color(t.soft) } else { self.card(lines) })
+            .child(text("Kept in memory until you quit. Passwords are never in it.").font(font(12.5, 400.0)).color(t.soft).pl(2.0))
     }
 
     fn claude(&self) -> El {
@@ -456,3 +559,12 @@ fn save(s: &mut App, tx: &mut Tx) {
     }
 }
 
+
+/// Draws the live activity again when there's more of it, and each second while something's going on.
+pub fn poll(s: &mut App, clock: f64, _: &mut Tx) -> bool {
+    if s.pane != Pane::Activity || !s.live {
+        return false;
+    }
+    let now = (crate::wire::turn(), clock as u64);
+    std::mem::replace(&mut s.wired, now) != now
+}

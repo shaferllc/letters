@@ -6,23 +6,39 @@ use serde::{Deserialize, Serialize};
 use crate::app::App;
 use crate::store::Store;
 
+/// What a list is grouped by, what each group is grouped by, and the order of groups and of what's
+/// in them. The words are in `groups.rs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub group: String,
+    pub inner: String,
+    pub groups: String,
+    pub order: String,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self { group: "none".into(), inner: "none".into(), groups: "newest".into(), order: "newest".into() }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
     /// system, light or dark.
     pub theme: String,
+    /// Whether Letters opens on Today.
+    pub home: bool,
     /// The tab to begin on.
     pub tab: String,
     /// Shorter rows, with no preview.
     pub compact: bool,
     /// Whether keys act on the conversation being pointed at.
     pub points: bool,
-    /// What the list is grouped by, what each group is grouped by, and the order of groups and of
-    /// what's in them. The words are in `groups.rs`.
-    pub group: String,
-    pub inner: String,
-    pub groups: String,
-    pub order: String,
+    /// How the list is arranged, and how Everything Else is.
+    pub layout: Layout,
+    pub rest: Layout,
     /// Whether groups begin shut.
     pub folded: bool,
     /// The size of plain messages, in points.
@@ -71,13 +87,12 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            home: true,
             tab: "tab-people".into(),
             compact: false,
             points: true,
-            group: "none".into(),
-            inner: "none".into(),
-            groups: "newest".into(),
-            order: "newest".into(),
+            layout: Layout::default(),
+            rest: Layout { group: "category".into(), ..Layout::default() },
             folded: false,
             size: 14,
             after: "next".into(),
@@ -107,7 +122,13 @@ impl Default for Prefs {
 
 impl Prefs {
     pub fn read(store: &Store) -> Self {
-        store.setting("prefs").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default()
+        let Some(kept) = store.setting("prefs") else { return Self::default() };
+        let mut p: Self = serde_json::from_str(&kept).unwrap_or_default();
+        // 0.15 arranged every list alike.
+        if !kept.contains("\"layout\"") {
+            p.layout = serde_json::from_str(&kept).unwrap_or_default();
+        }
+        p
     }
 
     /// Whether it's a time to keep quiet, by the hour.
@@ -145,6 +166,12 @@ impl App {
         });
     }
 
+    pub fn open_settings_at(&mut self, pane: crate::settings::Pane, tx: &mut Tx) {
+        self.pane = pane;
+        self.activity = self.store.logged().unwrap_or_default();
+        self.open_settings(tx);
+    }
+
     pub fn open_settings(&mut self, tx: &mut Tx) {
         if cfg!(test) {
             self.peek = true;
@@ -155,6 +182,7 @@ impl App {
             tx.open_shared_window(
                 rune::SharedWindowSpec::new("settings", "Letters Settings", (780.0, 600.0), crate::settings::view)
                     .min_size((680.0, 420.0))
+                    .poll(crate::settings::poll)
                     .on_close(|s: &mut App, _| {
                         s.settings_open = false;
                         s.editing = None;

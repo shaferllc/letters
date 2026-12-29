@@ -6,7 +6,8 @@ use std::collections::HashSet;
 use rune::{LocalTime, PopupItem, PopupMenu, Tx};
 
 use crate::app::{App, LIST, Row, now};
-use crate::prefs::Prefs;
+use crate::prefs::Layout;
+use crate::tabs::Tab;
 use crate::provider::domain;
 use crate::sorts::Sort;
 
@@ -75,6 +76,14 @@ fn day(at: i64, now: i64) -> (i64, String) {
     (n, format!("{} {}", crate::ui::month(then.month), then.year))
 }
 
+/// What the headings over a row say already, so the row needn't.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Under {
+    pub sender: bool,
+    pub category: bool,
+    pub account: bool,
+}
+
 struct Part {
     id: String,
     name: String,
@@ -85,7 +94,12 @@ struct Part {
 }
 
 impl App {
-    fn parts(&self, by: &str, rows: &[Row], of: &[usize], now: i64) -> Vec<Part> {
+    /// How what's listed is arranged. Everything Else has its own way.
+    pub fn layout(&self) -> &Layout {
+        if self.is_tabbed() && self.tab == Tab::Rest { &self.prefs.rest } else { &self.prefs.layout }
+    }
+
+    fn parts(&self, p: &Layout, by: &str, rows: &[Row], of: &[usize], now: i64) -> Vec<Part> {
         let mut out: Vec<Part> = Vec::new();
         for &i in of {
             let r = &rows[i];
@@ -109,21 +123,21 @@ impl App {
                 _ => (r.account.clone(), r.account.clone()),
             };
             match out.iter_mut().find(|p| p.id == id) {
-                Some(p) => p.rows.push(i),
+                Some(o) => o.rows.push(i),
                 None => out.push(Part { address: (by == "sender").then(|| r.address.clone()), sort: r.sort.filter(|_| by == "category"), id, name, rank, rows: vec![i] }),
             }
         }
         if by == "day" {
-            out.sort_by_key(|p| p.rank);
-            if self.prefs.order != "oldest" {
+            out.sort_by_key(|o| o.rank);
+            if p.order != "oldest" {
                 out.reverse();
             }
             return out;
         }
         let newest = |p: &Part| Reverse(p.rows.iter().map(|i| rows[*i].received).max());
-        match self.prefs.groups.as_str() {
-            "name" => out.sort_by_key(|p| p.name.to_lowercase()),
-            "most" => out.sort_by_key(|p| (Reverse(p.rows.len()), newest(p))),
+        match p.groups.as_str() {
+            "name" => out.sort_by_key(|o| o.name.to_lowercase()),
+            "most" => out.sort_by_key(|o| (Reverse(o.rows.len()), newest(o))),
             _ => out.sort_by_key(newest),
         }
         out
@@ -131,7 +145,7 @@ impl App {
 
     /// Puts the rows in the order chosen, under their headings. They come newest first.
     pub fn arrange(&mut self, mut rows: Vec<Row>) {
-        let p: &Prefs = &self.prefs;
+        let p = self.layout().clone();
         match p.order.as_str() {
             "oldest" => rows.reverse(),
             "unread" => rows.sort_by_key(|r| !r.unread),
@@ -149,6 +163,17 @@ impl App {
         let all: Vec<usize> = (0..rows.len()).collect();
         let (mut lines, mut placed): (Vec<Line>, Vec<usize>) = (Vec::new(), Vec::new());
         let mut hidden = HashSet::new();
+        let mut said: Vec<Under> = vec![Under::default(); rows.len()];
+        let under = |said: &mut Vec<Under>, of: &[usize], by: &str| {
+            for i in of {
+                match by {
+                    "sender" => said[*i].sender = true,
+                    "category" => said[*i].category = true,
+                    "account" => said[*i].account = true,
+                    _ => {}
+                }
+            }
+        };
         let heading = |part: &Part, key: &str, inside: bool, folded: bool| {
             Line::Group(Group {
                 key: key.into(),
@@ -171,17 +196,28 @@ impl App {
                 placed.push(*i);
             }
         };
-        for part in self.parts(&p.group, &rows, &all, now) {
+        for part in self.parts(&p, &p.group, &rows, &all, now) {
+            // One message needs no heading. A date does, or the one above it would seem to cover it.
+            if part.rows.len() == 1 && p.group != "day" {
+                add(&part, true, &mut lines);
+                continue;
+            }
+            under(&mut said, &part.rows, &p.group);
             let key = format!("g:{}", part.id);
             let folded = self.is_folded(&key);
             lines.push(heading(&part, &key, false, folded));
-            let inner = if p.inner == "none" || p.inner == p.group { Vec::new() } else { self.parts(&p.inner, &rows, &part.rows, now) };
+            let inner = if p.inner == "none" || p.inner == p.group { Vec::new() } else { self.parts(&p, &p.inner, &rows, &part.rows, now) };
             // One group inside another says nothing.
             if inner.len() < 2 {
                 add(&part, !folded, &mut lines);
                 continue;
             }
             for sub in inner {
+                if sub.rows.len() == 1 && p.inner != "day" {
+                    add(&sub, !folded, &mut lines);
+                    continue;
+                }
+                under(&mut said, &sub.rows, &p.inner);
                 let key = format!("{key}/{}", sub.id);
                 let shut = self.is_folded(&key);
                 if !folded {
@@ -190,7 +226,7 @@ impl App {
                 add(&sub, !folded && !shut, &mut lines);
             }
         }
-        let mut from: Vec<Option<Row>> = rows.into_iter().map(Some).collect();
+        let mut from: Vec<Option<Row>> = rows.into_iter().zip(said).map(|(r, under)| Some(Row { under, ..r })).collect();
         self.rows = placed.into_iter().filter_map(|i| from[i].take()).collect();
         self.hidden = hidden;
         self.lines = lines;
@@ -230,19 +266,23 @@ impl App {
 
     /// Groups by sender, or stops grouping.
     pub fn toggle_groups(&mut self, tx: &mut Tx) {
-        let to = if self.prefs.group == "none" { "sender" } else { "none" };
+        let to = if self.layout().group == "sender" { "none" } else { "sender" };
         self.arrange_by("group", to, tx);
     }
 
     pub fn arrange_by(&mut self, what: &str, to: &str, tx: &mut Tx) {
         self.folds.clear();
         let to = to.to_string();
+        let rest = self.is_tabbed() && self.tab == Tab::Rest;
         self.prefer(
-            |p| match what {
-                "group" => p.group = to,
-                "inner" => p.inner = to,
-                "groups" => p.groups = to,
-                _ => p.order = to,
+            |p| {
+                let l = if rest { &mut p.rest } else { &mut p.layout };
+                match what {
+                    "group" => l.group = to,
+                    "inner" => l.inner = to,
+                    "groups" => l.groups = to,
+                    _ => l.order = to,
+                }
             },
             tx,
         );
@@ -250,7 +290,7 @@ impl App {
     }
 }
 
-pub fn menu(p: &Prefs) -> PopupMenu {
+pub fn menu(p: &Layout) -> PopupMenu {
     let of = |what: &str, all: &[(&str, &str)], now: &str, not: &str| {
         all.iter().filter(|(w, _)| *w != not || *w == "none").fold(PopupMenu::new(), |m, (w, name)| m.item(PopupItem::new(format!("{what} {w}"), *name).checked(*w == now)))
     };
@@ -270,7 +310,7 @@ pub fn menu(p: &Prefs) -> PopupMenu {
 }
 
 pub fn open_menu(s: &mut App, tx: &mut Tx) {
-    tx.popup_menu(menu(&s.prefs), "arrange", |s: &mut App, picked, tx| match picked.and_then(|p| p.split_once(' ')) {
+    tx.popup_menu(menu(s.layout()), "arrange", |s: &mut App, picked, tx| match picked.and_then(|p| p.split_once(' ')) {
         Some(("fold", _)) => s.fold_all(true, tx),
         Some(("unfold", _)) => s.fold_all(false, tx),
         Some((what, to)) => s.arrange_by(what, to, tx),

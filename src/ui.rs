@@ -43,15 +43,9 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
     (t, kit, if cx.env().scale >= 1.5 { 0.5 } else { 1.0 })
 }
 
-/// Whether rows are under headings that say this already.
-fn grouped_by(app: &App, what: &str) -> bool {
-    let p = &app.prefs;
-    p.group == what || (p.group != "none" && p.inner == what)
-}
-
-/// How tall a row in the list is.
-fn row_h(app: &App) -> f32 {
-    match (grouped_by(app, "sender"), app.prefs.compact) {
+/// How tall a row in the list is, with its sender or under their heading.
+fn row_h(app: &App, own: bool) -> f32 {
+    match (own, app.prefs.compact) {
         (true, true) => 36.0,
         (true, false) => 58.0,
         (false, true) => 56.0,
@@ -72,21 +66,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root = root
         .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
         .child(el().w(hair).h_full().fill(t.edge))
-        .child(conversations(app, &t, &kit, hair))
-        .child(el().w(hair).h_full().fill(t.edge))
+        .children((!matches!(app.page, Page::Today | Page::Pass)).then(|| conversations(app, &t, &kit, hair)))
+        .children((!matches!(app.page, Page::Today | Page::Pass)).then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
             Page::Drafts => pages::drafts(app, &t, &kit, hair),
-            Page::Rules => pages::rules(app, &t, &kit, hair),
             Page::Rule => pages::rule(app, &t, &kit, hair),
-            Page::Brief => pages::brief(app, &t, &kit, hair),
             Page::Tasks => pages::tasks(app, &t, &kit, hair),
             Page::ListForm => pages::list_form(app, &t, &kit, hair),
-            Page::Activity => pages::activity(app, &t, &kit, hair),
-            Page::Ask => pages::ask(app, &t, &kit, hair),
-            Page::Money => pages::money(app, &t, &kit, hair),
-            Page::Unanswered => pages::unanswered(app, &t, &kit, hair),
+            Page::Today => crate::home::today(app, &t, &kit, hair),
+            Page::Pass => crate::home::pass(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -140,7 +130,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox)
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx));
     let snoozed = app.snoozed();
     let mut shelves = Vec::new();
@@ -152,18 +142,11 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
     shelves.push(side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, app.shelf == Shelf::Junk).on_press(command("junk")));
-    if !app.unanswered.is_empty() {
-        shelves.push(side_row(t, "unanswered", &icons::HOURGLASS, "No Answer Yet", app.unanswered.len(), app.page == Page::Unanswered).on_press(command("unanswered")));
-    }
     let kept = app.drafts.len() + app.scheduled.len();
     if kept > 0 || app.page == Page::Drafts {
         shelves.push(side_row(t, "drafts", &icons::DRAFT, "Drafts", kept, app.page == Page::Drafts).on_press(command("drafts")));
     }
-    shelves.push(side_row(t, "rules", &icons::RULES, "Rules", app.rules.len(), matches!(app.page, Page::Rules | Page::Rule)).on_press(command("rules")));
-    shelves.push(side_row(t, "activity", &icons::ACTIVITY, "Activity", 0, app.page == Page::Activity).on_press(command("activity")));
-    shelves.push(side_row(t, "money", &icons::MONEY, "Bills and Deliveries", 0, app.page == Page::Money).on_press(command("money")));
-    shelves.push(side_row(t, "ask", &icons::ASK, "Ask Your Mail", 0, app.page == Page::Ask).on_press(command("ask")));
-    shelves.push(side_row(t, "brief", &icons::SUN, "Brief", 0, app.page == Page::Brief).on_press(command("brief")));
+    let today = side_row(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)).on_press(command("today"));
     let accounts = row()
         .w_full()
         .h(26.0)
@@ -179,7 +162,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .fill(t.side)
         .child(top)
         .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().pb(10.0)
-        .child(col().w_full().px(10.0).child(all).children(shelves))
+        .child(col().w_full().px(10.0).child(today).child(all).children(shelves))
         .child(
             row()
                 .w_full()
@@ -195,17 +178,6 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
             let n = l.n;
             side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
-        })))
-        .children((!app.sort_counts.is_empty()).then(|| {
-            row().w_full().h(26.0).pl(20.0).pr(10.0).mt(12.0).items_center()
-                .child(text("Categories").font(font(12.0, 600.0)).color(t.soft).grow(1.0))
-        }))
-        .child(col().w_full().px(10.0).children(Sort::EACH.into_iter().filter_map(|s| {
-            let n = app.sort_counts.get(&s).copied().unwrap_or(0);
-            (n > 0 || app.sort == Some(s)).then(|| {
-                side_row(t, &format!("sort-{}", s.word()), sort_icon(s), s.name(), n, app.sort == Some(s))
-                    .on_press(move |a: &mut App, tx: &mut Tx| a.show_sort(s, tx))
-            })
         })))
         .child(accounts)
         .child(col().w_full().px(10.0).children(app.accounts.iter().map(|a| account(app, t, a))))
@@ -349,7 +321,7 @@ fn sender_menu(app: &App, accounts: &[String], address: &str) -> PopupMenu {
         .item(PopupItem::new("rule", rule))
         .item(PopupItem::new("rule-form", "Make a Rule…"))
         .item(PopupItem::new("list-form", "Make a Checklist…"))
-        .submenu("Show In", [Tab::People, Tab::News, Tab::Alerts].into_iter().fold(PopupMenu::new(), |m, tab| {
+        .submenu("Show In", [Tab::People, Tab::Rest].into_iter().fold(PopupMenu::new(), |m, tab| {
             let at = app.mail.iter().find(|m| m.address == address).map(|m| app.tab_of(m));
             m.item(PopupItem::new(tab.word(), tab.name()).checked(at == Some(tab)))
         }))
@@ -399,9 +371,11 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
 
 fn status(app: &App, t: &Theme) -> El {
     let now_status = app.status();
+    let unsent: usize = app.accounts.iter().map(|a| app.unsent(&a.email)).sum();
     let (what, color) = match &now_status {
         Status::Checking => ("Checking for mail…".to_string(), t.soft),
         Status::Checked(at) => match (now() - at) / 60 {
+            _ if unsent > 0 => (format!("Sending {}…", plural(unsent, "change")), t.soft),
             ..1 => ("Up to date".into(), t.soft),
             n => (format!("Checked {} ago", plural(n as usize, "minute")), t.soft),
         },
@@ -418,6 +392,8 @@ fn status(app: &App, t: &Theme) -> El {
             .help(format!("{email} needs its password again"))
             .focusable(true)
             .on_press(move |s: &mut App, tx: &mut Tx| s.sign_in_again(&email, tx));
+    } else {
+        words = words.role("button").focusable(true).on_press(command("live"));
     }
     row()
         .w_full()
@@ -551,8 +527,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             match app.tab {
                 Tab::People => "No one’s waiting on you",
                 Tab::Invites => "No invitations",
-                Tab::News => "No newsletters",
-                Tab::Alerts => "No alerts",
+                Tab::Rest => "Nothing else",
                 Tab::All => "All clear",
             }
         };
@@ -560,8 +535,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             match app.tab {
                 Tab::People => &icons::PERSON,
                 Tab::Invites => &icons::CALENDAR,
-                Tab::News => &icons::NEWS,
-                Tab::Alerts => &icons::BELL,
+                Tab::Rest => &icons::TAG,
                 Tab::All => &icons::SUN,
             }
         };
@@ -577,7 +551,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .scroll(ScrollSpec { stick_bottom: false })
             .child(col().w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
                 app.lines.len(),
-                row_h(app),
+                row_h(app, false),
                 |s: &App, i| Cow::Borrowed(match &s.lines[i] {
                     Line::Row(r) => s.rows[*r].key.as_str(),
                     Line::Group(g) => g.key.as_str(),
@@ -798,10 +772,10 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let strong = if r.unread { 650.0 } else { 500.0 };
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
     // Which account it's in only matters when there is more than one listed.
-    let own = grouped_by(app, "sender");
-    let tag = (app.accounts.len() > 1 && app.only.is_none() && !grouped_by(app, "account"))
+    let own = r.under.sender;
+    let tag = (app.accounts.len() > 1 && app.only.is_none() && !r.under.account)
         .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
-    let sort = r.sort.filter(|s| app.sort != Some(*s) && !grouped_by(app, "category")).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
+    let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
@@ -811,7 +785,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .label(format!("{}{}, {}", if r.unread { "Unread, " } else { "" }, r.name, r.subject))
         .focusable(true)
         .w_full()
-        .h(row_h(app))
+        .h(row_h(app, own))
         .pr(10.0)
         .items_center()
         .radius(8.0)
@@ -880,7 +854,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         });
     let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
     let key = r.key.clone();
-    let row = el().w_full().h(row_h(app)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
+    let row = el().w_full().h(row_h(app, own)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
         .on_pointer_move(move |s: &mut App, _| s.point(Target::Row(thread)))
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
@@ -1000,7 +974,7 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
     if m_code.is_some() {
         menu = menu.item(PopupItem::new("copy-code", "Copy Sign-In Code"));
     }
-    menu = menu.item(PopupItem::new("copy-all", "Copy Whole Message")).separator();
+    menu = menu.item(PopupItem::new("copy-all", "Copy Whole Message")).item(PopupItem::new("headers", "Show Headers")).separator();
     if link.is_some() {
         menu = menu.item(PopupItem::new("open-link", "Open Link")).item(PopupItem::new("copy-link", "Copy Link")).separator();
     }
@@ -1015,6 +989,7 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
                 tx.copy(words);
             }
         }
+        (Some("headers"), _) => s.show_heads(m.id),
         (Some("copy-all"), _) => {
             tx.copy(&whole);
             s.say("Copied the whole message");
@@ -1213,6 +1188,69 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     )
 }
 
+/// A message's headers: what matters most in them first, then every one as it came.
+fn headers(t: &Theme, h: &crate::heads::Heads, hair: f32) -> El {
+    use crate::heads::{checks, fields, first, hops};
+    let id = h.id;
+    let card = col().key("headers").w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.field);
+    let top = row().w_full().gap(8.0).items_center().child(text("Headers").font(font(14.0, 700.0)).color(t.text).grow(1.0));
+    let close = pages::button(t, "close-headers", "Close", false).on_press(move |s: &mut App| s.show_heads(id));
+    let Some(raw) = &h.raw else {
+        let said = if h.gone { "That message isn’t on the server any more." } else { "Getting them from the server…" };
+        return card.child(top.child(close)).child(text(said).font(font(13.0, 400.0)).color(t.soft));
+    };
+    let all = fields(raw);
+    let copy = raw.clone();
+    let top = top
+        .child(pages::button(t, "copy-headers", "Copy All", false).on_press(move |s: &mut App, tx: &mut Tx| {
+            tx.copy(&copy);
+            s.say("Copied the headers");
+        }))
+        .child(close);
+    let mono = |s: String, size: f32| text(s).font(leaded(size, 400.0, size * 1.55).mono()).color(t.text).wrap().selectable(true);
+    let mut card = card.child(top);
+    let passed = checks(&all);
+    if !passed.is_empty() {
+        card = card.child(row().w_full().gap(8.0).children(passed.into_iter().map(|(name, said)| {
+            let (color, glyph) = match said.as_str() {
+                "pass" => (t.accent, &icons::TICK),
+                "none" | "neutral" => (t.soft, &icons::MORE),
+                _ => (t.danger, &icons::CLOSE),
+            };
+            row().h(26.0).px(10.0).gap(6.0).items_center().radius(7.0).fill(color.alpha(0.13))
+                .child(icon(glyph, 13.0).color(color)).child(text(format!("{name} {said}")).font(font(12.5, 600.0)).color(color))
+        })));
+    }
+    for name in ["From", "Reply-To", "Return-Path", "To", "Date", "Message-ID", "X-Mailer", "User-Agent", "List-Unsubscribe"] {
+        if let Some(v) = first(&all, name) {
+            card = card.child(row().w_full().gap(12.0)
+                .child(text(name).font(leaded(12.0, 600.0, 18.6)).color(t.soft).w(112.0))
+                .child(mono(v.to_string(), 12.0).grow(1.0).min_w(0.0)));
+        }
+    }
+    let way = hops(&all);
+    if !way.is_empty() {
+        card = card.child(el().w_full().h(hair).fill(t.edge)).child(text("The way it came").font(font(13.0, 700.0)).color(t.text));
+        for (i, hop) in way.iter().enumerate() {
+            let from = if hop.from.is_empty() { "Handed over inside".to_string() } else { format!("From {}", hop.from) };
+            let took = match hop.after {
+                None => String::new(),
+                Some(s) if s < 60 => format!("+{s} s"),
+                Some(s) if s < 3600 => format!("+{} min", s / 60),
+                Some(s) => format!("+{} h {} min", s / 3600, s % 3600 / 60),
+            };
+            let slow = hop.after.is_some_and(|s| s > 300);
+            card = card.child(row().w_full().gap(12.0)
+                .child(text((i + 1).to_string()).font(leaded(12.0, 700.0, 18.6)).color(t.accent).w(16.0))
+                .child(mono(format!("{from}\nto {}", hop.by), 12.0).grow(1.0).min_w(0.0))
+                .child(col().items_end()
+                    .child(text(hop.at.map_or(String::new(), |a| clock(&LocalTime::at(a * 1000)))).font(leaded(12.0, 400.0, 18.6)).color(t.soft))
+                    .child(text(took).font(leaded(12.0, 600.0, 18.6)).color(if slow { t.danger } else { t.soft }))));
+        }
+    }
+    card.child(el().w_full().h(hair).fill(t.edge)).child(text("Everything").font(font(13.0, 700.0)).color(t.text)).child(mono(raw.clone(), 11.0).w_full())
+}
+
 /// Asks how long to put the open conversation off.
 pub fn ask_when(s: &mut App, tx: &mut Tx) {
     let threads = s.meant();
@@ -1324,6 +1362,9 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             .child(el().grow(1.0))
             .child(text(sent).font(font(12.5, 400.0)).color(t.soft)),
     );
+    if let Some(h) = app.heads.as_ref().filter(|h| h.id == m.id) {
+        out = out.child(headers(t, h, hair));
+    }
     if let Some(e) = &l.extra.event {
         let latest = app.letters.last().is_some_and(|x| x.mail.id == l.mail.id);
         out = out.child(invitation(app, t, e, latest));

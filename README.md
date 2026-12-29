@@ -1,10 +1,12 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.15.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.16.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
-- **Tabs** for people, invites, news and alerts. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
+- **Today** opens first: who is waiting on you, bills and events coming up, what broke, what never got an answer and what is on its way. Ask Your Mail and the brief are on it too.
+- **Clear the inbox** (P) goes through it a sender at a time: keep, archive, delete, unsubscribe, always archive, junk, or never ask again. Z goes back a step.
+- **Tabs** for people, invites and everything else, which groups itself by category. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
 - **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
 - **Rules** that archive by sender, by words, or after some days, for one account.
 - **Checklists** made from mail that comes in the same shape each time, such as a website's forms or alerts. Each
@@ -14,7 +16,6 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
 - **Search** your inbox at once, or all your mail on Gmail and iCloud.
 - New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.
-- **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
 - **Swipes:** two fingers right to archive or mark, left to delete or snooze. A long swipe does the outer one.
 - **Pictures of senders:** a company's logo, fetched once from its own website and kept, a photo from Contacts, or initials.
 - **Clear** a whole tab, or everything from one sender, from the ⋯ beside the tabs.
@@ -26,16 +27,19 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Ask Your Mail:** Claude answers a question from the mail kept here, with the messages it came from.
 - **Write With Claude:** a draft in your style from what you've typed, for you to change and send.
 - **No Answer Yet:** says when nobody has answered something you sent.
-- **Bills and Deliveries** found in your mail.
 - An MCP server, so Claude can read, archive, snooze and leave drafts.
 - **Delete** moves mail to the trash on Gmail or iCloud, which empty it after about 30 days.
+- **Headers** (H): who really sent a message, whether SPF, DKIM and DMARC passed, each server it came through and how long that took, and every header as it came.
+- **Live server activity** (Command-Shift-L): what Letters is saying to each mail server, how long it took and what the server answered. It is kept in memory only, without passwords.
+- **Corrections:** mail you bring back, junk it missed and categories you change are noted on this Mac, so the guesses can be improved.
+- **Backups:** a copy each day of settings, rules, checklists and what the junk filter learned, kept two weeks. Mail and passwords are not in it.
 - **Activity** lists everything archived, deleted or marked as junk, and who did it, with an undo for each.
 - **Junk** shows each account's own junk folder. Mail Letters is sure about (8 points or more in `src/spam.rs`) and mail from senders you've called junk goes there by itself. What it only suspects waits in Maybe Junk with the reasons. Not Junk puts mail back and trusts its sender.
 - **Categories** (Orders, Deliveries, Bills, Travel, Sign-ins, Systems, Social, Newsletters, Offers, Updates) fill themselves by rules on this Mac. Right-click to change a sender's. Each can be archived after a day, a week or a month. Deliveries, Social and Offers start at a week, the rest are kept.
 - **Sign-in codes** are archived once copied.
 - **The menu bar** shows how many conversations are unread, the newest of them, and the latest code. Closing the window leaves Letters running there.
 - **Point and press**: with the mouse over a conversation in the list, E archives it, Delete deletes it, S snoozes it, U marks it, ! junks it and X picks it, without opening it.
-- **Groups**: the button by the search box (or G) groups the list by sender, company, category, date or account, groups again inside each, and sorts the groups and what's in them. Keys act on a whole group when pointing at its heading.
+- **Groups**: the button by the search box (or G) groups the list by sender, company, category, date or account, groups again inside each, leaves out headings for a single message, and sorts the groups and what's in them. Keys act on a whole group when pointing at its heading.
 - **Settings** has a window of its own (Command-comma).
 - **Pages** drawn as they were designed, with scripts off and pictures only when you ask.
 - **Attachments** to open, save, send and forward.
@@ -62,7 +66,7 @@ morning one.
 
 ## While it's closed
 
-Rules can go on working with Letters closed. Turn it on under Rules. macOS then runs Letters for a moment
+Rules can go on working with Letters closed. Turn it on in Settings, under General. macOS then runs Letters for a moment
 every 5 minutes, through `~/Library/LaunchAgents/app.letters.background.plist`.
 
 Built the way [Tables](https://github.com/taylorotwell/tables) is, in Rust with
@@ -104,7 +108,8 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | Command-Return | Send |
 | Command-Shift-Return | Send later |
 | Command-comma | Settings |
-| Command-1 to 5 | People, invites, news, alerts, all |
+| T, P, H, G | Today, clear the inbox, headers, group by sender |
+| Command-1 to 4 | People, invites, everything else, all |
 | Command-K | Find anything |
 | Command-click, Shift-click | Select one more, or everything in between |
 | Shift-Up, Shift-Down, Command-A | Select from the keyboard |
@@ -142,6 +147,9 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/prefs.rs`, `src/settings.rs` | What Settings keeps, and its window |
 | `src/groups.rs`, `src/aim.rs` | Grouping and sorting the list, and keys on what's pointed at |
 | `src/menubar.rs` | The menu bar item and Dock count |
+| `src/today.rs`, `src/pass.rs`, `src/home.rs` | Today and clearing the inbox, and how they look |
+| `src/heads.rs`, `src/wire.rs` | Headers, and the live server activity |
+| `src/misses.rs`, `src/backup.rs` | Corrections, and daily backups |
 | `src/files.rs` | Attachments |
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |

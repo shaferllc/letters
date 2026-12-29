@@ -532,9 +532,17 @@ impl App {
             let d = self.stamp(d, now);
             match self.sealed(&d, now) {
                 Ok((kind, user, password, letter)) => {
+                    let account = d.from.clone();
                     if let Some(handle) = self.handle.clone() {
                         std::thread::spawn(move || {
+                            crate::wire::speak_for(&account);
+                            let step = crate::wire::begin(&account, &format!("Sending to {}", letter.to.join(", ")), "Connecting");
                             let done = smtp::send(kind, &user, &password, &letter);
+                            step.end(done.is_ok(), match &done {
+                                Ok(()) => "Sent",
+                                Err(smtp::Error::Failed(why)) => why,
+                                Err(smtp::Error::Unsure) => "The connection dropped at the last moment",
+                            });
                             handle.update(move |app, _| app.posted(id, done, letter.raw));
                         });
                     }
@@ -568,6 +576,7 @@ impl App {
                     self.store.follow(&d.message, &Draft { files: Vec::new(), ..d.clone() }, now() + d.remind * 86_400).ok();
                     self.look_for_unanswered();
                 }
+                self.store.set_answered(&d.answers).ok();
                 // Someone written to is someone known.
                 for (_, a) in people(&d.to).into_iter().chain(people(&d.cc)).flatten() {
                     self.store.trust(&a, true).ok();

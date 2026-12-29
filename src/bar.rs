@@ -6,18 +6,19 @@ use crate::app::App;
 
 const MOST: usize = 8;
 
-const COMMANDS: [(&str, &str); 34] = [
+const COMMANDS: [(&str, &str); 37] = [
     ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
     ("Delete", "delete"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Mark as Junk", "spam"), ("Unsubscribe", "unsubscribe"),
     ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Maybe Junk", "suspects"), ("Junk", "junk"),
     ("Drafts", "drafts"), ("Rules", "rules"), ("Settings", "settings"), ("Copy Sign-In Code", "copy-code"), ("Sender Logos, On or Off", "logos"), ("Photos From Contacts, On or Off", "photos"), ("Send Later", "send-later"), ("New Rule", "new-rule"), ("New Checklist", "new-list"), ("Activity", "activity"),
-    ("Brief", "brief"), ("Bills and Deliveries", "money"), ("People", "tab-people"), ("Invites", "tab-invites"), ("News and Newsletters", "tab-news"), ("Alerts", "tab-alerts"), ("All", "tab-all"), ("Add Account", "add-account"),
+    ("Today", "today"), ("Clear the Inbox", "pass"), ("Show Headers", "headers"), ("Live Server Activity", "live"), ("Brief Me", "make-brief"), ("Group by Sender", "group"), ("People", "tab-people"), ("Invites", "tab-invites"), ("Everything Else", "tab-rest"), ("All", "tab-all"), ("Add Account", "add-account"),
 ];
 
 /// Something to go to or do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hit {
     Command(&'static str, &'static str),
+    Sort(crate::sorts::Sort),
     List(i64, String),
     Account(String),
     /// Someone's mail in the inbox.
@@ -32,6 +33,7 @@ impl Hit {
     pub fn told(&self) -> (String, &'static str) {
         match self {
             Self::Command(name, _) => ((*name).into(), ""),
+            Self::Sort(s) => (s.name().into(), "Category"),
             Self::List(_, name) => (name.clone(), "Checklist"),
             Self::Account(email) => (email.clone(), "Account"),
             Self::From(name, _) => (format!("Mail from {name}"), "Inbox"),
@@ -70,6 +72,7 @@ impl App {
         if typed.is_empty() {
             return out;
         }
+        out.extend(crate::sorts::Sort::EACH.into_iter().filter(|s| fits(s.name(), &typed)).map(Hit::Sort));
         out.extend(self.lists.iter().filter(|l| fits(&l.name, &typed)).map(|l| Hit::List(l.n, l.name.clone())));
         out.extend(self.accounts.iter().filter(|a| a.email.contains(&typed)).map(|a| Hit::Account(a.email.clone())));
         let person = |n: &str, a: &str| fits(n, &typed) || a.starts_with(&typed);
@@ -89,6 +92,7 @@ impl App {
         self.close_bar(tx);
         match hit {
             Hit::Command(_, id) => self.command(id, tx),
+            Hit::Sort(s) => self.show_sort(s, tx),
             Hit::List(n, _) => self.open_list(n, tx),
             Hit::Account(email) => self.choose(Some(email), tx),
             Hit::From(_, address) => {
