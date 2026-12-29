@@ -40,6 +40,7 @@ mod help;
 mod health;
 mod home;
 mod imap;
+mod ink;
 mod inside;
 mod invites;
 mod jot;

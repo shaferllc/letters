@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.30.1 - 2026-12-29
+
+- **Mark up a picture** before you send it: arrows, boxes, crop, and Hide, which paints over a part for good. [Try It](help-Mark up a picture)
+- **Pictures in the text:** drop one on a message, or press Put in Text. [Try It](help-Pictures in the text)
+- **Tables and to-dos** while writing, with a button for each. [Try It](help-Tables and to-dos while writing)
+- **Emoji:** type a colon and a word, like :tada. [Try It](help-Emoji)
+- **Send when they’re around:** Send Later offers the hour someone usually writes. [Try It](help-Send later)
+- **Twelve account colors,** so ten accounts no longer share.
+
 ## 0.30.0 - 2026-12-29
 
 - **A new sidebar,** laid out like Spark’s: your accounts sit under the inbox, then Pins, Drafts, Sent and Trash, then Folders, Checklists and Tools. The arrows shut the parts you don’t need. [Try It](pins)

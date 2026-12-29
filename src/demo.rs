@@ -224,6 +224,29 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(crate::compose::Writing { asked, blanks, ..crate::compose::Writing::new(d, "Tom".into()) });
         s.page = Page::Write;
     }),
+    ("ink", |s| {
+        *s = two();
+        let (w, h) = (900, 560);
+        let mut p = crate::ink::Picture { w, h, rgba: (0..w * h).flat_map(|i| {
+            let (x, y) = (i % w, i / w);
+            if y < 60 { [40, 60, 90, 255] } else if (x / 40 + y / 40) % 2 == 0 { [238, 241, 246, 255] } else { [226, 231, 239, 255] }
+        }).collect() };
+        p.frame((500.0, 200.0), (820.0, 330.0), [239, 68, 68]);
+        p.arrow((220.0, 420.0), (480.0, 290.0), [239, 68, 68]);
+        p.hide((80.0, 110.0), (330.0, 150.0));
+        s.writing = Some(crate::compose::Writing::new(crate::compose::Draft { from: GMAIL.into(), ..Default::default() }, "Tom".into()));
+        s.ink = Some(crate::ink::Ink::new("Screenshot.png".into(), p));
+        s.page = Page::Write;
+    }),
+    ("table", |s| {
+        *s = two();
+        let p = crate::ink::Picture { w: 480, h: 200, rgba: (0..480 * 200).flat_map(|i| [90 + (i % 480 / 4) as u8, 140, 200, 255]).collect() };
+        let file = std::path::PathBuf::from("Porch.png");
+        let d = crate::compose::Draft { from: GMAIL.into(), to: "ann@a.test".into(), subject: "Porch".into(), body: "Here’s where we are:\n\n![Porch.png]\n\n| Item | Amount |\n| --- | --- |\n| Lumber | $420 |\n| Paint | $65 |\n\n☑ Sand\n☐ Paint".into(), files: vec![file.clone()], ..Default::default() };
+        s.shots.insert(file, (p.pixels(), 480.0, 200.0));
+        s.writing = Some(crate::compose::Writing { looks: true, ..crate::compose::Writing::new(d, "Tom".into()) });
+        s.page = Page::Write;
+    }),
     ("apart", |s| {
         *s = two();
         let d = crate::compose::Draft { from: GMAIL.into(), to: "ann@a.test, bo@b.test, cy@c.test".into(), subject: "Saturday".into(), body: "Hi {name},\n\nAre you in for Saturday?".into(), apart: true, ..Default::default() };

@@ -725,6 +725,11 @@ impl Store {
         self.db.prepare_cached("SELECT html FROM html WHERE id = ?").ok()?.query_row([id], read).optional().ok()??
     }
 
+    /// When someone's own messages came, the newest first.
+    pub fn wrote_at(&self, address: &str) -> Result<Vec<i64>> {
+        self.db.prepare_cached("SELECT received FROM mail WHERE address = ? AND NOT bulk ORDER BY received DESC LIMIT 200")?.query_map([address], |r| r.get(0))?.collect()
+    }
+
     /// Whole conversations, without what's in the trash or junk.
     pub fn threads(&self, threads: &[i64]) -> Result<Vec<Mail>> {
         let sql = format!("SELECT {COLUMNS} FROM mail WHERE thread IN (SELECT value FROM json_each(?)) AND {LEFT} ORDER BY received DESC, id DESC");

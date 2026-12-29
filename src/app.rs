@@ -405,6 +405,9 @@ pub struct App {
     pub contacts: Vec<(String, String)>,
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
+    /// The picture being marked up, and the pictures that go with what's being written.
+    pub ink: Option<crate::ink::Ink>,
+    pub shots: HashMap<std::path::PathBuf, (rune::Pixels, f32, f32)>,
     /// Copies of one message to several people, for calling them all back.
     pub batch: Option<crate::pen::Batch>,
     pub everywhere: Option<Everywhere>,
@@ -640,6 +643,8 @@ impl App {
             contacts: Vec::new(),
             outbox: Vec::new(),
             batch: None,
+            ink: None,
+            shots: HashMap::new(),
             everywhere: None,
             briefs: Self::kept_briefs(&store),
             briefing: Vec::new(),

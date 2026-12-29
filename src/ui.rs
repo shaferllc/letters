@@ -58,7 +58,7 @@ pub fn row_h(app: &App, own: bool) -> f32 {
 impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
-        !(self.alone && matches!(self.page, Page::Read | Page::Write))
+        !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
             && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room)
     }
 }
@@ -85,7 +85,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.setting_up() {
         return root.child(welcome(app, &t));
     }
-    let alone = app.alone && matches!(app.page, Page::Read | Page::Write);
+    let alone = (app.alone || app.is_inking()) && matches!(app.page, Page::Read | Page::Write);
     let listed = app.shows_list();
     root = root
         .children((!alone).then(|| crate::side::sidebar(app, &t, &kit, cx.titlebar_inset())))
@@ -751,7 +751,16 @@ fn clear_menu(s: &mut App, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
 /// Asks when a message should go.
 pub fn ask_when_to_send(s: &mut App, tx: &mut Tx) {
     if s.writing.is_some() {
-        tx.popup_menu(pages::snooze_menu(), "send-later", |s: &mut App, picked, tx| {
+        let to = s.writing.as_ref().and_then(|w| App::only_to(&w.to.text));
+        let usual = to.as_ref().and_then(|(_, a)| crate::tidy::likely(&s.store.wrote_at(a).unwrap_or_default(), now()));
+        let menu = match (usual, to) {
+            (Some(at), Some((name, address))) => {
+                let who = if name.is_empty() { address } else { crate::pen::first_name(&name) };
+                PopupMenu::new().item(PopupItem::new(format!("day {at} "), format!("When {who} Usually Writes, {}", moment(at)))).separator().submenu("Another Time", pages::snooze_menu())
+            }
+            _ => pages::snooze_menu(),
+        };
+        tx.popup_menu(menu, "send-later", |s: &mut App, picked, tx| {
             if let Some(at) = picked.and_then(pages::time_picked) {
                 s.send_at(Some(at), tx);
             }

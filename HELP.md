@@ -308,17 +308,30 @@ Everything you type is kept in Drafts as you go. Close keeps it there, and the t
 [Try It](write)
 
 ### Formatting
-Select words and use the buttons above the message, ⌘B or ⌘I. Or type the marks: two stars on each side for bold, one on each side for italic, and - at the start of a line for a list. Link and Code have buttons too. Preview shows how it will look.
+Select words and use the buttons above the message, ⌘B or ⌘I. Or type the marks: two stars on each side for bold, one on each side for italic, and - at the start of a line for a list. Link, Code, To-Do and Table have buttons too. Preview shows how it will look.
 A message with no formatting goes as plain text. Settings, Writing turns formatting off.
 
 ### Attach files
 The paper clip or ⌘⇧A chooses files, up to 18 MB in all. ⌘V attaches a screenshot or files you copied. Letters keeps its own copies until the message goes, so you can move the originals.
+
+### Pictures in the text
+Drop a picture on a message and it goes where the caret is. Or attach one and press Put in Text. The line with its name in brackets is where it will be, so move that line to move the picture. Preview shows it. Other files you drop are attached.
+
+### Mark up a picture
+Press Mark Up on an attached picture or a screenshot you’ve pasted. Drag to draw an arrow or a box, in four colors. Hide paints over a part for good, in one flat color, so it can’t be uncovered the way a blur can. Crop keeps only the part you drag across. Undo goes back a step, and Done puts the marked picture in place of the first one.
+
+### Tables and to-dos while writing
+The Table button starts a small table. Each line is a row, with bars between the cells, and Preview shows how it looks. To-Do puts a box at the start of each line. Return starts the next one, and Return on an empty box ends the list. For a box that’s done, type ☑ instead.
+
+### Emoji
+Type a colon and the start of a word, such as :tada or :thumbs, and choose with the arrows and Return. The names work in English.
 
 ### Call a message back
 After you press Send, a note stays at the bottom for as long as you can stop it. Press Undo in it, or Z when you aren’t typing. The message opens again as you left it.
 
 ### Send later
 ⌘⇧Return, or the clock beside Send, picks a time. It waits in Drafts under Going later, where Don’t Send takes it back.
+When the message is to one person who’s written to you at least six times, the first choice is the hour they usually write, worked out on this Mac.
 It goes while Letters is open. To have it go when Letters is closed, turn on Look in every 5 minutes in Settings, General. Otherwise it goes the next time you open Letters.
 [Show Me](drafts)
 

@@ -118,6 +118,9 @@ pub fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextE
 
 pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let Some(w) = &app.writing else { return el().grow(1.0) };
+    if let Some(ink) = crate::ink::page(app, t, kit) {
+        return el().key("main").grow(1.0).min_w(0.0).h_full().child(ink);
+    }
     let id = w.draft.id;
     let bar = row()
         .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
@@ -203,7 +206,10 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         ]))
         .child(line("Subject", vec![field(t, "subject", "Subject", "", &w.subject, |s| &mut writing(s).subject, "body")]))
         .children((!w.files.is_empty()).then(|| {
-            row().w_full().gap(8.0).pt(12.0).wrap().children(w.files.iter().enumerate().map(|(i, f)| {
+            row().w_full().gap(8.0).pt(12.0).flex_wrap().children(w.files.iter().enumerate().map(|(i, f)| {
+                if crate::ink::is_picture(f) {
+                    return picture_chip(app, t, w, i, f);
+                }
                 row().h(28.0).pl(10.0).pr(4.0).gap(6.0).items_center().radius(6.0).fill(t.field)
                     .child(icon(&icons::CLIP, 14.0).color(t.soft))
                     .child(text(crate::files::shown(f)).font(font(12.0, 500.0)).color(t.text).truncate())
@@ -216,7 +222,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
         .children(crate::pen::blanks(app, t))
         .children(app.prefs.rich.then(|| tools(t, w.looks)))
-        .child(if w.looks { looks(t, &w.body.text).min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 }).pt(16.0) } else {
+        .child(if w.looks { looks(app, t, &w.body.text).min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 }).pt(16.0) } else {
             text_input(&w.body, leaded(14.0, 400.0, 22.0))
                 .key("body")
                 .label("Message")
@@ -295,7 +301,26 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(el().w_full().h(hair).fill(t.edge).mt(16.0).mb(14.0))
             .child(text(quoted).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap().w_full());
     }
-    page(t, kit, hair, bar, body)
+    page(t, kit, hair, bar, body).on_drop_files(|s: &mut App, files, _| s.drop_in(files))
+}
+
+/// An attached picture: press it to mark it up, and the button to put it in the text.
+fn picture_chip(app: &App, t: &Theme, w: &crate::compose::Writing, i: usize, f: &std::path::Path) -> El {
+    let name = crate::files::shown(f);
+    let inside = w.body.text.contains(&format!("![{name}]"));
+    let shot = app.shots.get(f).map(|(p, w, h)| {
+        let k = (44.0 / h).min(76.0 / w);
+        el().size(w * k, h * k).radius(4.0).pixels(p)
+    });
+    row().h(60.0).pl(8.0).pr(6.0).gap(9.0).items_center().radius(8.0).fill(t.field)
+        .children(shot)
+        .child(col().gap(2.0).max_w(190.0)
+            .child(text(name.clone()).font(font(12.0, 500.0)).color(t.text).truncate())
+            .child(row().gap(10.0)
+                .child(text("Mark Up").key(format!("ink-{i}")).role("button").label(format!("Mark up {name}")).focusable(true).font(font(12.0, 600.0)).color(t.accent).on_press(move |s: &mut App| s.open_ink(i)))
+                .children(app.prefs.rich.then(|| text(if inside { "Take Out of Text" } else { "Put in Text" }).key(format!("inline-{i}")).role("button").focusable(true).font(font(12.0, 600.0)).color(t.accent)
+                    .on_press(move |s: &mut App| s.picture_in_text(i))))))
+        .child(small_close(t, &format!("detach-{i}"), "Take this file off").size(20.0, 20.0).on_press(move |s: &mut App| s.detach(i)))
 }
 
 /// The buttons that format what's picked.
@@ -312,13 +337,15 @@ pub fn tools(t: &Theme, looks: bool) -> El {
         .child(one("md-link", "Link", "Link", Mark::Link, font(12.5, 500.0)))
         .child(one("md-list", "List", "List", Mark::List, font(12.5, 500.0)))
         .child(one("md-code", "Code", "Code", Mark::Code, font(12.0, 500.0).mono()))
+        .child(one("md-todo", "To-Do", "A box to tick on each line", Mark::Todo, font(12.5, 500.0)))
+        .child(one("md-table", "Table", "Table", Mark::Table, font(12.5, 500.0)))
         .child(el().grow(1.0))
         .child(el().key("looks").role("button").label(if looks { "Keep Writing" } else { "Preview" }).focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
             .child(text(if looks { "Keep Writing" } else { "Preview" }).font(font(12.5, 600.0)).color(t.accent)).on_press(go("looks")))
 }
 
 /// What's written, the way it will look.
-pub fn looks(t: &Theme, said: &str) -> El {
+pub fn looks(app: &App, t: &Theme, said: &str) -> El {
     use crate::md::{Bit, Block};
     fn lay(all: &[Bit], out: &mut String, spans: &mut Vec<rune::Span>, t: &Theme, how: (bool, bool)) {
         let style = |a: usize, b: usize| {
@@ -341,6 +368,10 @@ pub fn looks(t: &Theme, said: &str) -> El {
                     *out += s;
                     spans.push(style(from, out.len()).mono());
                 }
+                Bit::Picture(n) => {
+                    *out += n;
+                    spans.push(style(from, out.len()).color(t.soft));
+                }
                 Bit::Link(s, _) => {
                     *out += s;
                     spans.push(style(from, out.len()).color(t.accent));
@@ -361,10 +392,21 @@ pub fn looks(t: &Theme, said: &str) -> El {
     let all = crate::md::read(said);
     let none = all.is_empty();
     col().key("looks-like").w_full().gap(12.0).children(none.then(|| text("Nothing written yet").font(font(14.0, 400.0)).color(t.faint))).children(all.iter().map(|b| match b {
-        Block::Lines(l) => lines(l, 14.0, false),
+        // A picture on a line of its own is shown. The rest are named.
+        Block::Lines(l) => match l.as_slice() {
+            [one] if let [Bit::Picture(n)] = one.as_slice() && let Some((_, (p, w, h))) = app.shots.iter().find(|(f, _)| crate::files::shown(f) == *n) => {
+                let k = (520.0 / w).min(420.0 / h).min(1.0);
+                el().size(w * k, h * k).radius(6.0).pixels(p)
+            }
+            _ => lines(l, 14.0, false),
+        },
+        Block::Table(rows) => col().radius(6.0).border(1.0, t.edge).children(rows.iter().enumerate().map(|(i, r)| {
+            row().w_full().fill(if i == 0 { t.field } else { rune::Color::TRANSPARENT }).children(r.iter().map(|c| el().grow(1.0).flex_basis(0.0).min_w(60.0).px(10.0).py(6.0).child(lines(std::slice::from_ref(c), 13.5, i == 0))))
+        })),
         Block::Heading(n, h) => lines(std::slice::from_ref(h), [19.0, 16.5, 14.5][n - 1], true),
         Block::List(from, all) => col().w_full().gap(4.0).children(all.iter().enumerate().map(|(i, l)| {
-            let dot = from.map_or("•".to_string(), |n| format!("{}.", n + i));
+            let ticked = matches!(l.first(), Some(Bit::Text(s)) if s.starts_with(['☐', '☑']));
+            let dot = if ticked { String::new() } else { from.map_or("•".to_string(), |n| format!("{}.", n + i)) };
             row().w_full().gap(8.0).child(text(dot).font(leaded(14.0, 400.0, 22.0)).color(t.soft).w(16.0)).child(lines(std::slice::from_ref(l), 14.0, false).grow(1.0).min_w(0.0))
         })),
         Block::Code(s) => col().w_full().px(12.0).py(10.0).radius(7.0).fill(t.field).child(text(s.clone()).font(leaded(12.5, 400.0, 19.0).mono()).color(t.text).wrap_anywhere().w_full()),
@@ -384,6 +426,7 @@ pub fn slash_menu(app: &App, t: &Theme) -> Option<El> {
         let (name, about) = match o {
             Offer::Put(s) => (s.name, s.text.lines().next().unwrap_or_default().to_string()),
             Offer::Keep => ("Save this as a reply".to_string(), "Keeps what you’ve written so far".to_string()),
+            Offer::Emoji(face, name) => (format!("{face}  {}", name.replace('_', " ")), String::new()),
         };
         let e = row().key(format!("slash-{i}")).role("menuitem").label(name.clone()).w_full().h(32.0).px(10.0).gap(10.0).items_center().radius(6.0)
             .child(text(name).font(font(13.0, 600.0)).color(t.text).truncate())
@@ -595,7 +638,7 @@ pub fn snooze_menu() -> PopupMenu {
 
 /// The time an item of the snooze menu stands for.
 pub fn time_picked(id: &str) -> Option<i64> {
-    id.trim_start_matches("day ").parse().ok()
+    id.trim_start_matches("day ").trim_end().parse().ok()
 }
 
 /// A form for a rule about one sender.

@@ -257,12 +257,18 @@ impl App {
                 _ => self.say(&format!("{} couldn’t be attached", shown(p))),
             }
         }
+        self.read_shots();
         self.save_writing();
     }
 
     pub fn detach(&mut self, i: usize) {
         if let Some(w) = self.writing.as_mut().filter(|w| i < w.files.len()) {
-            forget(&[w.files.remove(i)]);
+            let f = w.files.remove(i);
+            let mark = format!("![{}]", shown(&f));
+            if w.body.text.contains(&mark) {
+                w.body = rune::TextEdit::new(w.body.text.replace(&mark, ""));
+            }
+            forget(&[f]);
         }
         self.save_writing();
     }

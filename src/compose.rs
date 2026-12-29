@@ -169,6 +169,7 @@ fn kind_of(f: &std::path::Path) -> &'static str {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
+        Some("heic") => "image/heic",
         Some("txt" | "log") => "text/plain",
         Some("csv") => "text/csv",
         Some("zip") => "application/zip",
@@ -180,8 +181,14 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64, rich: boo
     let (to, cc) = (people(&d.to)?, people(&d.cc)?);
     let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
     let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let rich = rich && d.calendar.is_empty() && crate::md::is_formatted(&d.body);
-    let words = if rich { crate::md::plain(&d.body) } else { d.body.clone() };
+    // A picture that isn't attached any more leaves nothing behind.
+    let mut body = d.body.clone();
+    let inside: Vec<String> = crate::md::pictures(&body);
+    for name in inside.iter().filter(|n| d.files.iter().all(|f| crate::files::shown(f) != **n)) {
+        body = body.replace(&format!("![{name}]"), "");
+    }
+    let rich = rich && d.calendar.is_empty() && crate::md::is_formatted(&body);
+    let words = if rich { crate::md::plain(&body) } else { body.replace("![", "[") };
     let own = if sign.is_empty() { words } else { format!("{}\n\n{sign}", words.trim_end()) };
     let text = if d.quoted.is_empty() { own } else { format!("{}\n\n{}", own.trim_end(), d.quoted) };
     let mut m = MessageBuilder::new()
@@ -201,10 +208,15 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64, rich: boo
     }
     for f in &d.files {
         let bytes = std::fs::read(f).map_err(|_| format!("{} is missing.", crate::files::shown(f)))?;
-        m = m.attachment(kind_of(f), crate::files::shown(f), bytes);
+        let name = crate::files::shown(f);
+        m = if rich && inside.contains(&name) {
+            m.inline(kind_of(f), crate::md::cid(&name), bytes)
+        } else {
+            m.attachment(kind_of(f), name, bytes)
+        };
     }
     m = if rich {
-        m.text_body(text).html_body(crate::md::page(&d.body, sign, &d.quoted))
+        m.text_body(text).html_body(crate::md::page(&body, sign, &d.quoted))
     } else if d.calendar.is_empty() {
         m.text_body(text)
     } else {
@@ -244,6 +256,8 @@ impl App {
         let asked = self.asked_in(&draft);
         self.writing = Some(Writing { asked, ..Writing::new(draft, name) });
         self.page = Page::Write;
+        self.ink = None;
+        self.read_shots();
         self.read_drafts();
         tx.focus(focus, false);
     }
@@ -949,6 +963,24 @@ mod tests {
         assert_eq!(p, [("Shafer, Tom".into(), "tom@a.test".into()), (String::new(), "dana@b.test".into())]);
         assert!(people("dana").is_err() && people("a@b.test\r\nBcc: x@y.test").is_err());
         assert_eq!(decode("stop%20it%zz"), "stop it%zz");
+    }
+
+    #[test]
+    fn a_picture_in_the_text_goes_in_the_text() {
+        let dir = std::env::temp_dir().join(format!("letters-inline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Plan.png");
+        std::fs::write(&file, crate::ink::Picture { w: 2, h: 1, rgba: vec![255, 0, 0, 255, 0, 0, 255, 255] }.png()).unwrap();
+        let d = Draft { from: "tom@a.test".into(), to: "dana@b.test".into(), subject: "Plan".into(), body: "Here:\n\n![Plan.png]\n\n![Gone.png]\n\nOK?".into(), files: vec![file.clone()], ..Draft::default() };
+        let raw = mime(&d, "Tom", "", "9@a", 0, true).unwrap().1;
+        let said = String::from_utf8_lossy(&raw).to_string();
+        assert!(said.contains(&crate::md::cid("Plan.png")) && said.contains("inline") && !said.contains("Gone.png"), "{said}");
+        let m = crate::message::read(&raw).unwrap();
+        assert!(m.html.contains("data:image/png") && !m.html.contains("cid:"), "it's in place when it's read: {}", m.html);
+        // Without formatting it's attached, as ever.
+        let plain = String::from_utf8_lossy(&mime(&d, "Tom", "", "9@a", 0, false).unwrap().1).to_string();
+        assert!(plain.contains("attachment") && plain.contains("[Plan.png]") && !plain.contains("![Plan"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

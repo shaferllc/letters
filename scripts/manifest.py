@@ -13,7 +13,7 @@ KNOWN = {
     "Translate, on": "Translate a message", "Read aloud": "Read aloud", "Two messages side": "Side-by-side messages", "Two-minute sweep": "Two-minute sweep",
     "Inbox by effort": "Inbox by effort", "Undo a whole": "Undo a whole day", "Duplicate finder": "Duplicate finder", "Storage view": "Storage view",
     "Unsubscribe report": "Unsubscribe report", "Reply by filling": "Reply by filling in blanks", "Send when they": "Send when they usually read",
-    "Mark up a pasted": "Paste a screenshot and mark it up", "Large files": "Large files as links", "Birthdays": "Birthdays and dates from mail",
+    "Emoji as you type": "Emoji and GIF picker", "Mark up a pasted": "Paste a screenshot and mark it up", "Large files": "Large files as links", "Birthdays": "Birthdays and dates from mail",
     "Offer three": "Offer three times", "Focus hours": "Focus hours", "Trip folder": "Trip folder", "Refunds owed": "Refunds owed", "Return windows": "Return windows",
     "Tax folder": "Tax folder at year end", "Warranty": "Warranty finder", "Open the failing": "Open the failing repo in Claude Code", "Deliverability": "Deliverability tester",
     "Webhook": "Webhook on a rule", "Shortcuts and AppleScript": "Shortcuts and AppleScript actions", "Alias maker": "Alias maker", "Breach alerts": "Breach alerts",

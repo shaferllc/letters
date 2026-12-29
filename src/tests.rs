@@ -3424,7 +3424,9 @@ fn what_comes_next_on_the_roadmap_can_be_picked() {
     w.with(|s, tx| s.command("road", tx));
     let (_, first) = w.rt.state.road.next().unwrap();
     assert!(!w.rt.state.road.is_done(first));
-    let later = w.rt.state.road.stages[4].items[2].0.clone();
+    // Something further on that hasn't been done.
+    let stages = w.rt.state.road.stages.clone();
+    let later = stages[4..].iter().flat_map(|s| &s.items).map(|i| i.0.clone()).find(|i| !w.rt.state.road.is_done(i)).unwrap();
     w.with(|s, _| s.want_next(&later));
     w.with(|s, tx| s.command("today", tx));
     w.with(|s, tx| s.command("road", tx));
@@ -4348,4 +4350,43 @@ fn pins_sent_and_the_archive_have_places_of_their_own() {
     let a = w.rt.state.color_of(demo::GMAIL);
     w.with(|s, _| s.set_color(demo::GMAIL, 5));
     assert!(w.rt.state.color_of(demo::GMAIL) != a);
+}
+
+#[test]
+fn a_picture_is_marked_up_in_place_of_the_message_and_goes_back_to_it() {
+    let dir = std::env::temp_dir().join(format!("letters-ink-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Shot.png");
+    std::fs::write(&file, crate::ink::Picture { w: 300, h: 200, rgba: [250, 250, 250, 255].repeat(300 * 200) }.png()).unwrap();
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| s.command("write", tx));
+    w.with(|s, _| {
+        let d = s.writing.as_mut().unwrap();
+        d.files.push(file.clone());
+        d.body = rune::TextEdit::new("Look:");
+        d.body.set_selection(5, 5);
+        s.read_shots();
+    });
+    w.frames(2);
+    w.click("inline-0");
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().body.text.to_string(), "Look:\n\n![Shot.png]\n\n");
+    w.click("ink-0");
+    w.frames(2);
+    assert!(w.rt.find("search").is_none() && w.rt.find("ink").is_some(), "it has the window to itself");
+    w.click("ink-hide");
+    w.with(|s, _| {
+        let i = s.ink.as_mut().unwrap();
+        i.drag = Some(((10.0, 10.0), (100.0, 60.0)));
+        i.finish();
+        i.tool = crate::ink::Tool::Crop;
+        i.drag = Some(((0.0, 0.0), (150.0, 100.0)));
+        i.finish();
+    });
+    w.frames(2);
+    w.click("ink-done");
+    assert!(w.rt.state.ink.is_none() && w.rt.state.writing.is_some());
+    assert_eq!(crate::ink::Picture::read(&file).map(|p| (p.w, p.h)), Some((150, 100)));
+    w.click("inline-0");
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().body.text.trim(), "Look:");
+    std::fs::remove_dir_all(&dir).ok();
 }

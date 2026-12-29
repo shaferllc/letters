@@ -41,6 +41,30 @@ pub fn later(now: i64) -> Vec<(String, i64)> {
     out
 }
 
+/// The next time someone is likely to be at their mail, from when they've written before. None without enough to go by.
+pub fn likely(wrote: &[i64], now: i64) -> Option<i64> {
+    if wrote.len() < 6 {
+        return None;
+    }
+    let (mut hours, mut days) = ([0_usize; 24], [0_usize; 7]);
+    let day_of = |at: i64, offset: i64| (at + offset).div_euclid(86_400).rem_euclid(7) as usize;
+    for at in wrote {
+        let t = LocalTime::at(at * 1000);
+        hours[t.hour as usize] += 1;
+        days[day_of(*at, i64::from(t.offset))] += 1;
+    }
+    // Two hours together say more than one.
+    let best = (6..22).max_by_key(|h| (hours[*h] + hours[(*h + 1) % 24], hours[*h], std::cmp::Reverse(*h)))?;
+    if (hours[best] + hours[(best + 1) % 24]) * 4 < wrote.len() {
+        return None;
+    }
+    let t = LocalTime::at(now * 1000);
+    let midnight = now - i64::from(t.hour * 3600 + t.minute * 60 + t.second);
+    (0..8).map(|d| midnight + d * 86_400 + best as i64 * 3600)
+        .filter(|at| *at > now + 600)
+        .find(|at| days[day_of(*at, i64::from(t.offset))] * 14 >= wrote.len())
+}
+
 /// The mornings of the next two weeks.
 pub fn days_ahead(now: i64) -> Vec<(String, i64)> {
     const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
@@ -287,5 +311,24 @@ impl App {
         }
         self.archive(&threads, tx);
         self.say_with(&format!("Unsubscribed from {address}, and archived what was here"), Undo::Archive);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn someone_who_writes_in_the_morning_is_written_to_in_the_morning() {
+        let now = 1_798_570_000;
+        let t = LocalTime::at(now * 1000);
+        let midnight = now - i64::from(t.hour * 3600 + t.minute * 60 + t.second);
+        // Every day for two weeks, a little after nine.
+        let wrote: Vec<i64> = (1..15).map(|d| midnight - d * 86_400 + 9 * 3600 + d * 60).collect();
+        let at = likely(&wrote, now).unwrap();
+        assert!(LocalTime::at(at * 1000).hour == 9 && at > now && at < now + 2 * 86_400);
+        assert_eq!(likely(&wrote[..4], now), None, "four messages say too little");
+        let any: Vec<i64> = (0..48).map(|h| midnight - h * 3600).collect();
+        assert_eq!(likely(&any, now), None, "any hour is no hour");
     }
 }

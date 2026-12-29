@@ -26,6 +26,29 @@ pub enum Offer {
     Put(Snip),
     /// Keep what's written so far as a reply.
     Keep,
+    Emoji(&'static str, &'static str),
+}
+
+const EMOJI: &str = include_str!("emoji.txt");
+
+/// Where an emoji's name being typed begins, after a colon that starts a word.
+pub fn colon(e: &TextEdit) -> Option<(usize, String)> {
+    let before = e.text.get(..e.focus)?;
+    let at = before.rfind(':')?;
+    let word = &before[at + 1..];
+    let alone = before[..at].chars().next_back().is_none_or(char::is_whitespace);
+    (alone && word.len() >= 2 && word.len() <= 20 && word.chars().all(|c| c.is_ascii_lowercase() || c == '_')).then(|| (at, word.to_string()))
+}
+
+/// Emoji whose words start like this, the closest first.
+fn emoji(word: &str) -> Vec<(&'static str, &'static str)> {
+    let mut all: Vec<(usize, &str, &str)> = EMOJI.lines().filter_map(|l| {
+        let (face, names) = l.split_once(' ')?;
+        let at = names.split(' ').position(|n| n.starts_with(word))?;
+        Some((at, face, names.split(' ').next()?))
+    }).collect();
+    all.sort_by_key(|(at, ..)| *at);
+    all.into_iter().map(|(_, face, name)| (face, name)).take(7).collect()
 }
 
 /// Where a slash being typed begins, and what follows it.
@@ -75,6 +98,9 @@ impl App {
 
     pub fn offers(&self) -> Vec<Offer> {
         let Some(e) = self.typing().filter(|e| e.focused) else { return Vec::new() };
+        if let Some((_, word)) = colon(e).filter(|(at, _)| self.slash_off != Some(*at)) {
+            return emoji(&word).into_iter().map(|(face, name)| Offer::Emoji(face, name)).collect();
+        }
         let Some((at, word)) = slash(e).filter(|(at, _)| self.slash_off != Some(*at)) else { return Vec::new() };
         let mut out: Vec<Offer> = self.snips().into_iter()
             .filter(|s| s.name.to_lowercase().split_whitespace().any(|w| w.starts_with(&word)) || s.name.to_lowercase().starts_with(&word))
@@ -105,11 +131,12 @@ impl App {
         let name = self.their_name();
         let key = self.next_snip();
         let Some(e) = self.typing_mut() else { return };
-        let Some((at, _)) = slash(e) else { return };
+        let Some((at, _)) = colon(e).or_else(|| slash(e)) else { return };
         let to = e.focus;
         let put = match all.swap_remove(i) {
             Offer::Put(s) => s.text.replace("{name}", &name),
             Offer::Keep => String::new(),
+            Offer::Emoji(face, _) => format!("{face} "),
         };
         let kept = e.text[..at].trim().to_string();
         e.text.replace_range(at..to, &put);
@@ -133,11 +160,11 @@ impl App {
                 let at = e.focus;
                 let start = e.text[..at].rfind('\n').map_or(0, |i| i + 1);
                 let (head, rest) = (e.text[start..at].to_string(), e.text[at..].chars().next().is_none_or(|c| c == '\n'));
-                if rich && rest && head == "- " && e.anchor == at {
+                if rich && rest && (head == "- " || head == "☐ ") && e.anchor == at {
                     e.set_selection(start, at);
                     e.insert("");
                 } else {
-                    e.insert(if rich && head.starts_with("- ") { "\n- " } else { "\n" });
+                    e.insert(if rich && head.starts_with("- ") { "\n- " } else if rich && head.starts_with(['☐', '☑']) { "\n☐ " } else { "\n" });
                 }
             }
         } else {
@@ -157,7 +184,7 @@ impl App {
             Key::Down => self.slash_at = (self.slash_at + 1) % n,
             Key::Up => self.slash_at = (self.slash_at + n - 1) % n,
             Key::Tab => self.take_offer(self.slash_at, tx),
-            Key::Escape => self.slash_off = self.typing().and_then(slash).map(|(at, _)| at),
+            Key::Escape => self.slash_off = self.typing().and_then(|e| colon(e).or_else(|| slash(e))).map(|(at, _)| at),
             _ => return false,
         }
         true
@@ -181,6 +208,15 @@ mod tests {
         assert_eq!(e("and/or"), None);
         assert_eq!(e("https://a.test"), None);
         assert_eq!(e("/thanks so"), None);
+        let c = |s: &str| {
+            let mut e = TextEdit::new(s);
+            e.focus = s.len();
+            colon(&e)
+        };
+        assert_eq!(c("Great :tada"), Some((6, "tada".into())));
+        assert!(c("at 10:30").is_none() && c("Note: ok").is_none() && c("https://a").is_none() && c(":)").is_none());
+        assert_eq!(emoji("tada")[0].0, "🎉");
+        assert!(EMOJI.lines().all(|l| l.split_once(' ').is_some_and(|(f, n)| !f.is_ascii() && !n.is_empty())));
         assert_eq!(Snip::read("reply 1", "Thanks\nThanks, {name}!").unwrap().text, "Thanks, {name}!");
     }
 }
