@@ -187,6 +187,10 @@ pub fn start() {
                 let id = c.get("message").and_then(|m| m.parse().ok()).unwrap_or_default();
                 return clicked.update(move |app, tx| app.copy_code(id, &code, tx));
             }
+            if c.get("update").is_some() {
+                clicked.update(|app, tx| app.open_news(tx));
+                return clicked.activate("");
+            }
             let thread = c.get("thread").and_then(|t| t.parse().ok());
             clicked.update(move |app, tx| {
                 if let Some(t) = thread {

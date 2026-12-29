@@ -195,12 +195,28 @@ impl App {
                 self.updates.trouble = None;
                 if asked {
                     if self.updates.ready.is_some() { self.open_news(tx) } else { self.say(&format!("Letters {VERSION} is the newest")) }
+                } else {
+                    self.tell_update();
                 }
             }
             Err(e) if asked => self.say(&format!("Couldn’t look for updates: {e}")),
             // It'll look again later.
             Err(_) => {}
         }
+    }
+
+    /// Notifies about a version once.
+    fn tell_update(&self) {
+        let Some(r) = &self.updates.ready else { return };
+        if self.store.setting("version told").as_deref() == Some(&r.version) {
+            return;
+        }
+        self.store.set_setting("version told", &r.version).ok();
+        if cfg!(test) {
+            return;
+        }
+        let names: Vec<String> = changes(&format!("## {}\n{}", r.version, r.notes)).into_iter().flat_map(|c| c.items).map(|(n, _)| n).filter(|n| !n.is_empty()).collect();
+        rune_notify::post(&rune_notify::Notification::new("update".to_string(), &format!("Letters {} is ready", r.version)).body(&names.join(", ")).info("update", "yes"));
     }
 
     pub fn put_in_update(&mut self) {

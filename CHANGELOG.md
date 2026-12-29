@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.19.1 - 2026-12-28
+
+- **Told once:** a notification says when a new version is ready and what’s in it. Clicking it opens the page.
+
 ## 0.19.0 - 2026-12-28
 
 - **Updates:** Letters looks for new versions, says when one is ready, and puts it in with one click. Then it shows you what changed.
