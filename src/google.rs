@@ -26,6 +26,8 @@ const SCOPE: &str = "https://mail.google.com/";
 /// Where the client is kept in the Keychain, for adding the next account.
 const SERVICE: &str = "app.letters.google-client";
 const CLIENT: &str = "client";
+/// Set once someone chooses a client of their own.
+const OWN: &str = "google client own";
 const PATIENCE: Duration = Duration::from_secs(600);
 
 /// How Google knows Letters. A person makes their own, once.
@@ -69,6 +71,14 @@ pub fn client(file: &str) -> Result<Client, String> {
     let part = |k: &str| v[k].as_str().unwrap_or_default().to_string();
     let c = Client { id: part("client_id"), secret: part("client_secret") };
     if c.id.ends_with(".apps.googleusercontent.com") { Ok(c) } else { Err("That file has no client in it. Download it again.".into()) }
+}
+
+/// The client that comes in the app, so whoever has Letters can sign in without making one. Google
+/// counts a desktop app's client as something its users can see, not as a secret.
+fn built_in() -> Option<Client> {
+    let app = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let file = app.parent()?.parent()?.join("Resources/google-client.json");
+    client(&std::fs::read_to_string(file).ok()?).ok()
 }
 
 fn encode(s: &str) -> String {
@@ -299,8 +309,13 @@ impl App {
         }
     }
 
-    /// The client made earlier, if there is one.
+    /// The client to sign in with: one someone chose themselves, or the one that comes in the app.
     pub fn read_client(&mut self) {
+        let own = self.store.setting(OWN).is_some();
+        if let Some(c) = built_in().filter(|_| !own) {
+            self.setup.client = Some(c);
+            return;
+        }
         self.setup.client = self.creds.read_account(SERVICE, CLIENT).ok().flatten().and_then(|k| serde_json::from_slice(k.secret()).ok());
     }
 
@@ -317,6 +332,7 @@ impl App {
         match client(file) {
             Ok(c) => {
                 self.setup.trouble = None;
+                self.store.set_setting(OWN, "on").ok();
                 if self.creds.write_account(SERVICE, CLIENT, &serde_json::to_vec(&c).unwrap_or_default()).is_err() {
                     self.setup.trouble = Some("The Keychain didn’t save that, so Letters will ask for the file again next time.".into());
                 }

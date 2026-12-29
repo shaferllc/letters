@@ -15,6 +15,7 @@ cargo test --release --locked --lib
 scripts/mac-app.sh
 signed=$(codesign -dvv dist/Letters.app 2>&1)
 [[ $signed == *"Authority=Apple Development"* ]] || { echo "It isn't signed, so no Letters would take it."; exit 1; }
+[ -f dist/Letters.app/Contents/Resources/google-client.json ] || { echo "google-client.json is missing, so no one could sign in to Google."; exit 1; }
 zip="dist/Letters-$version.zip"
 rm -f "$zip"
 ditto -c -k --keepParent dist/Letters.app "$zip"

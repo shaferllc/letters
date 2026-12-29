@@ -8,7 +8,7 @@
 - **Search inside attachments:** finds words in PDFs, documents, scans and photos. They're read on this Mac.
 - **What's new in long conversations:** what you've read folds to a line, a rule marks where the new messages start, and repeated text is put away.
 - **Reading junk marks it read:** opening a message in Junk, the archive or a search now marks it read, here and on the server.
-- **Faster Google sign-in:** adding another Google account goes straight to your browser.
+- **One-step Google sign-in:** type the address and your browser opens. Letters now comes with what Google needs to know it, so there's nothing to set up and no file to choose.
 
 ## 0.23.0 - 2026-12-28
 

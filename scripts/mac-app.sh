@@ -13,6 +13,9 @@ cp "$target/release/letters" "$app/Contents/MacOS/Letters"
 strip "$app/Contents/MacOS/Letters"
 swiftc -O -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
 
+# How Google knows Letters. It ships in the app, and stays out of the repository.
+if [ -f google-client.json ]; then cp google-client.json "$app/Contents/Resources/"; else echo "No google-client.json, so people will be asked for their own."; fi
+
 set=$(mktemp -d)/icon.iconset
 mkdir "$set"
 for size in 16 32 128 256 512; do

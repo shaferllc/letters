@@ -120,8 +120,9 @@ Activity shows it. The last 1,000 are kept, on this Mac only, and their texts fo
 ## Accounts
 
 A Google account can sign in through the browser, which is the only way for one whose company has
-turned app passwords off. Google wants to know the app first: setup walks through making a client in
-Google Cloud, once, and choosing the file it gives. Letters asks for `https://mail.google.com/` and
+turned app passwords off. Google knows Letters by a desktop client in the Google Cloud project
+`shafer-apps`. Its file is `google-client.json` in this folder, which git ignores and `scripts/mac-app.sh`
+puts in the app. Without it, setup walks through making one and choosing the file. Letters asks for `https://mail.google.com/` and
 nothing else, and keeps the client and the key in the Keychain (`src/google.rs`).
 
 Otherwise each account needs an app password of its own, which setup walks through:

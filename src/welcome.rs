@@ -286,7 +286,7 @@ fn browser(app: &App, t: &Theme) -> El {
     } else {
         let (asking, trying) = (s.asking.is_some(), s.trying.is_some());
         out = out
-            .child(para(t, "Google opens in your browser. Choose this account there and allow Letters to use its mail. If Google warns that it hasn’t verified the app, that’s because it’s your own: choose Advanced, then go on.").mb(8.0))
+            .child(para(t, "Google opens in your browser. Choose this account there and allow Letters to use its mail. If Google warns that it hasn’t verified the app, choose Advanced, then Go to Letters.").mb(8.0))
             .children(trouble(app, t))
             .child(main_button(t, "ask-google", if trying { "Signing in…" } else if asking { "Waiting for your browser…" } else { "Sign In With Google" }, asking || trying, App::ask_google).mt(2.0))
             .children(asking.then(|| para(t, "If Google says access is blocked because Letters is being tested, press Publish App on its Audience page, then try again. If it names your company’s policy, only its Google administrator can allow it.")))
