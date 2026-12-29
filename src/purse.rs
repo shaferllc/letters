@@ -262,11 +262,16 @@ pub fn read(subject: &str, body: &str, received: i64, offer: bool) -> Vec<Said> 
     // Papers. The subject says so, or the message does more than once.
     let start = all.iter().take(60).cloned().collect::<Vec<_>>().join("\n");
     for (kind, list) in [(Kind::House, &HOUSE[..]), (Kind::Car, &CAR[..])] {
-        if says(&top, list) > 0 || says(&start, list) >= 3 {
+        // "Griffin Plumbing LLC" is a business someone's writing about.
+        let company = says(&top, &["llc", "inc", "corp"]) > 0;
+        if (says(&top, list) > 0 && !company) || says(&start, list) >= 3 {
             add(kind, dollars(&top), None, false);
         }
     }
-    if says(&top, &TAX) > 0 || (has(&start, &["tax-deductible", "tax deductible"]) && has(&start, &["donation", "contribution", "gift"]) && has(&start, &["thank", "receipt"])) {
+    // Thanks for a gift that was made, and not a campaign asking for one, whose gifts don't count anyway.
+    let given = has(&start, &["tax-deductible", "tax deductible"]) && !has(&start, &["not tax", "not deductible", "aren't tax", "are not tax"])
+        && has(&start, &["for your donation", "for your gift", "for your contribution", "for your generous", "donation receipt", "your donation of", "your gift of"]);
+    if says(&top, &TAX) > 0 || given {
         add(Kind::Tax, all.iter().filter(|s| has(s, &["donation", "contribution", "gift", "amount"])).map(|s| dollars(s)).find(|d| !d.is_empty()).unwrap_or_default(), None, false);
     }
     out
@@ -664,6 +669,9 @@ mod tests {
         assert!(kinds("Rainstamp Warranty Pamphlet", "Please find attached a warranty pamphlet").contains(&Kind::Warranty));
         assert_eq!(kinds("Building permit approved", "See attached."), [Kind::House]);
         assert_eq!(kinds("Vehicle registration renewal", "Due soon."), [Kind::Car]);
+        assert!(kinds("City Guide change request: Griffin Plumbing LLC", "Please update the listing.").is_empty());
+        assert!(kinds("I’m asking for your support", "Chip in before the deadline. Thank you! Contributions are not tax-deductible.").is_empty());
+        assert_eq!(kinds("Thanks!", "Thank you for your gift of $50. It is tax-deductible."), [Kind::Tax]);
         assert!(kinds("Re: proofing the roofline story", "Looks good").is_empty(), "words inside others don't count");
         assert_eq!(kinds("Your 1099-INT is ready", "Sign in to see it."), [Kind::Tax]);
         assert!(read("Your 1099 discount", "Sale!", AT, true).is_empty());

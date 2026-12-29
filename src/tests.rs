@@ -4670,9 +4670,10 @@ fn frame_cost() {
     for (name, page) in [("inbox", "inbox"), ("today", "today"), ("calendar", "agenda"), ("help", "help")] {
         w.with(|s, tx| s.command(page, tx));
         w.frames(60);
+        // Each one builds the whole window again and lays it out, as pressing something does.
         let mut all: Vec<f64> = (0..400).map(|i| {
-            w.with(|s, _| s.pointer_at.0 = i as f32);
             let t = std::time::Instant::now();
+            w.with(|s, _| s.say(&format!("Notice {i}")));
             w.rt.frame(1.0 / 60.0);
             t.elapsed().as_secs_f64() * 1000.0
         }).collect();
