@@ -80,15 +80,15 @@ Every action happens at once, and the movement only shows where things went. All
 - [ ] Inbox by effort: seconds, minutes, needs a sit-down
 - [x] Set aside: a small pile at the bottom for things you’ll need soon
 - [x] Reply later: mark now, then answer them all in one sitting
-- [ ] Delivery times: newsletters arrive at 5 PM, alerts on the hour
+- [x] Delivery times: newsletters arrive at 5 PM, alerts on the hour
 - [ ] Power through new mail, top to bottom, without touching the list
 - [ ] Duplicate finder
 - [ ] Storage view: the largest mail and files, by sender
-- [ ] Unsubscribe report: who kept sending afterward
+- [x] Unsubscribe report: who kept sending afterward
 - [x] Undo a whole day
 - [ ] A cover you can pull over mail you’ve already seen
 - [ ] Clean out old mail: “offers older than a year” across an account, with a preview
-- [ ] A weekly look back: what came, what you answered, what you never open
+- [x] A weekly look back: what came, what you answered, what you never open
 
 ## 0.30: Writing
 

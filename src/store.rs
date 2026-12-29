@@ -146,6 +146,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS note (thread INTEGER PRIMARY KEY, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS called (thread INTEGER PRIMARY KEY, name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pile (thread INTEGER PRIMARY KEY, later INTEGER NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS leaving (address TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS joined (thread INTEGER PRIMARY KEY, whole INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS parted (id INTEGER PRIMARY KEY, thread INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
@@ -268,6 +269,19 @@ impl Store {
         if s.setting("reader").as_deref() != Some(READER) {
             s.db.execute("UPDATE mail SET extra = ''", [])?;
             s.set_setting("reader", READER)?;
+        }
+        // Text that came with a page's codes left in it.
+        if s.setting("codes undone").is_none() {
+            let all: Vec<(i64, String)> = s.db.prepare("SELECT id, body FROM mail WHERE body LIKE '%&%;%'")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+            let tx = s.db.unchecked_transaction()?;
+            for (id, was) in all {
+                let body = crate::message::uncoded(&was);
+                if body != was {
+                    tx.execute("UPDATE mail SET body = ?, snippet = ? WHERE id = ?", params![body, snippet(&body), id])?;
+                }
+            }
+            tx.commit()?;
+            s.set_setting("codes undone", "1")?;
         }
         s.db.execute("DELETE FROM draft WHERE due IS NULL AND json_extract(what, '$.body') = '' AND json_extract(what, '$.to') = '' AND json_extract(what, '$.subject') = ''", [])?;
         Ok(s)
@@ -986,6 +1000,21 @@ impl Store {
     }
 
     /// The newest messages kept here, wherever they are but the trash.
+    /// Everything that came after a time, wherever it went since, newest first.
+    pub fn since(&self, at: i64) -> Result<Vec<Mail>> {
+        self.db.prepare(&format!("SELECT {COLUMNS} FROM mail WHERE received > ? ORDER BY received DESC"))?.query_map([at], mail)?.collect()
+    }
+
+    /// Lists someone has left, and when.
+    pub fn left(&self) -> Result<Vec<(String, i64)>> {
+        self.db.prepare("SELECT address, at FROM leaving ORDER BY at DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_left(&self, address: &str, at: i64) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO leaving VALUES (?, ?)", params![address, at])?;
+        Ok(())
+    }
+
     pub fn lately(&self, most: usize) -> Result<Vec<Mail>> {
         let sql = format!("SELECT {COLUMNS} FROM mail WHERE id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
         self.db.prepare(&sql)?.query_map([most as i64], mail)?.collect()

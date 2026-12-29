@@ -198,6 +198,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.load();
         s.reading_in.turned.insert(1801, Some(("Spanish".into(), vec![crate::reading::Part::Words("Good morning. The invoice expires on Friday.".into())])));
     }),
+    ("week", |s| {
+        *s = newsletters();
+        for (i, n) in [3, 1, 4, 2, 5, 1].iter().enumerate() {
+            for k in 0..*n {
+                put_at(s, 1900 + i as i64 * 10 + k, "Stackyard Deals", "deals@stackyard.test", "Last chance", now() - i as i64 * 86_400 - 600 * k, true);
+            }
+        }
+        s.store.set_left("hello@plaintype.test", now() - 20 * 86_400).unwrap();
+        s.store.set_left("hello@oldlist.test", now() - 30 * 86_400).unwrap();
+        s.refresh();
+        s.page = Page::Week;
+        s.look_back(now());
+    }),
     ("wheel", |s| {
         *s = inbox();
         let t = s.rows.first().map(|r| r.thread).unwrap_or_default();
@@ -881,4 +894,12 @@ pub fn newsletters() -> App {
     }
     s.refresh();
     s
+}
+
+/// One more message, for a scene that needs a lot of them.
+#[cfg(any(test, debug_assertions))]
+fn put_at(s: &App, id: i64, name: &str, from: &str, subject: &str, at: i64, bulk: bool) {
+    let m = crate::message::Parsed { name: name.into(), address: from.into(), subject: subject.into(), body: "Hi".into(), bulk, ..Default::default() };
+    let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+    s.store.add(GMAIL, &e, at, &m, true).unwrap();
 }

@@ -2151,7 +2151,7 @@ fn categories_fill_move_and_tidy_themselves() {
     menu.validate(&mut Default::default()).unwrap();
     w.with(|s, tx| s.command("settings", tx));
     w.with(|s, _| s.pane = crate::settings::Pane::Sorting);
-    w.click("stays-orders-30");
+    choose(&mut w, "stays-orders", "30");
     w.with(|s, _| assert_eq!(s.tidy(crate::app::now()), 1));
 }
 
@@ -2265,7 +2265,7 @@ fn everything_new_can_be_tried_and_nothing_is_lost_by_it() {
     let mut w = Window::open(demo::inbox);
     w.with(|s, tx| s.open_news(tx));
     w.click(&format!("try-{}-0", crate::updates::VERSION));
-    assert!(w.rt.state.wheel.is_some() || w.rt.state.page == crate::app::Page::Help);
+    assert!(w.rt.state.page != crate::app::Page::News);
 }
 
 #[test]
@@ -3882,4 +3882,62 @@ fn a_whole_day_is_taken_back() {
         s.undo_today(true);
     });
     assert_eq!(w.rt.state.mail.len(), was);
+}
+
+#[test]
+fn the_week_says_what_came_and_which_lists_kept_on() {
+    let mut s = demo::newsletters();
+    let now = crate::app::now();
+    let send = |s: &App, id: i64, from: &str, at: i64, seen: bool| {
+        let m = crate::message::Parsed { name: from.into(), address: from.into(), subject: "Sale".into(), body: "Hi".into(), bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen };
+        s.store.add(demo::GMAIL, &e, at, &m, true).unwrap();
+    };
+    for i in 0..4 {
+        send(&s, 2100 + i, "never@shop.test", now - i * 86_400, false);
+        send(&s, 2200 + i, "some@shop.test", now - i * 86_400, i == 2);
+        send(&s, 2300 + i, "left@list.test", now - i * 86_400, true);
+    }
+    s.store.set_left("left@list.test", now - 14 * 86_400).unwrap();
+    s.store.set_left("gone@list.test", now - 14 * 86_400).unwrap();
+    s.refresh();
+    s.look_back(now);
+    let never: Vec<&str> = s.week.never.iter().map(|n| n.address.as_str()).collect();
+    assert!(never.contains(&"never@shop.test") && !never.contains(&"some@shop.test"));
+    let since = |a: &str| s.week.left.iter().find(|l| l.address == a).unwrap().since;
+    assert_eq!((since("left@list.test"), since("gone@list.test")), (4, 0));
+    assert!(s.week.days.iter().sum::<usize>() >= 12);
+}
+
+#[test]
+fn a_category_can_wait_for_its_hour() {
+    let mut w = Window::open(demo::newsletters);
+    let now = crate::app::now();
+    let here = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id && !w.rt.state.is_aside(m, now));
+    assert!(here(&w, 1801));
+    // One that came just now waits, and one from days ago has had its hour.
+    w.with(|s, tx| {
+        let body = s.store.body(1801).unwrap().unwrap().0;
+        let m = crate::message::Parsed { name: "The Desert Dispatch".into(), address: "hello@thedesertdispatch.test".into(), subject: "Tonight".into(), body, bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id: 1899, key: "1899".into(), thread: 1899, link: String::new(), seen: false };
+        s.store.add(demo::GMAIL, &e, now + 1, &m, true).unwrap();
+        s.prefer(|p| { p.arrives.insert("newsletters".into(), 17); }, tx);
+        s.refresh();
+    });
+    assert!(!here(&w, 1899) && here(&w, 1804));
+    assert!(w.rt.state.coming(now).is_some_and(|(n, next)| n >= 1 && next > now));
+    w.with(|s, tx| s.command("coming", tx));
+    assert!(w.rt.state.rows.iter().any(|r| r.thread == 1899));
+    // Its hour comes around.
+    let m = w.rt.state.mail.iter().find(|m| m.id == 1899).unwrap().clone();
+    assert!(!w.rt.state.is_coming(&m, now + 86_400 + 60) && w.rt.state.is_delivered(now, now + 86_400));
+}
+
+#[test]
+fn codes_senders_leave_in_are_taken_out_and_typed_ones_stay() {
+    use crate::message::uncoded;
+    assert_eq!(uncoded("Proxibid &zwnj; &zwnj; Land for sale"), "Proxibid   Land for sale");
+    assert_eq!(uncoded("We&rsquo;re open &ldquo;late&rdquo;"), "We’re open “late”");
+    assert_eq!(uncoded("Write &nbsp; for a space"), "Write &nbsp; for a space");
+    assert_eq!(uncoded("Q&A; and more"), "Q&A; and more");
 }

@@ -46,6 +46,8 @@ pub enum Shelf {
     Door,
     /// Mail that comes once a day.
     Digest,
+    /// What's waiting for the hour it arrives at.
+    Coming,
     /// The two piles.
     Aside,
     Later,
@@ -86,6 +88,8 @@ pub enum Page {
     Issue,
     /// Several conversations on one page.
     Together,
+    /// The week, looked back on.
+    Week,
 }
 
 /// What a notice offers to take back.
@@ -235,6 +239,7 @@ pub struct App {
     pub room: std::cell::Cell<(f32, f32)>,
     /// What's typed to find a setting.
     pub setting_find: TextEdit,
+    pub week: crate::week::Week,
     /// Messages shown in their own colours though the window is dark.
     pub own_colors: HashSet<i64>,
     /// The link under the pointer, and the message it's in.
@@ -511,6 +516,7 @@ impl App {
             pointer_at: (0.0, 0.0),
             room: std::cell::Cell::new((1200.0, 780.0)),
             setting_find: TextEdit::default(),
+            week: crate::week::Week::default(),
             own_colors: HashSet::new(),
             over: None,
             wanted: Vec::new(),
@@ -1234,7 +1240,7 @@ impl App {
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
     pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
-        self.is_asleep(m.thread, now) || self.pile_of(m).is_some() || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
+        self.is_asleep(m.thread, now) || self.pile_of(m).is_some() || self.is_coming(m, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
     }
 
     pub fn suspected(&self) -> usize {
@@ -1285,6 +1291,7 @@ impl App {
                     || match self.shelf {
                         Shelf::Inbox => !self.is_aside(m, now),
                         Shelf::Snoozed => self.is_asleep(m.thread, now),
+                        Shelf::Coming => self.is_coming(m, now),
                         Shelf::Aside => self.pile_of(m) == Some(Pile::Aside),
                         Shelf::Later => self.pile_of(m) == Some(Pile::Later),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
@@ -1897,6 +1904,8 @@ impl App {
             "road" => self.open_road(tx),
             "clips" => self.open_clips(tx),
             "issue" => self.open_issue(tx),
+            "week" => self.open_week(tx),
+            "coming" => self.shelve(Shelf::Coming, tx),
             "together" => {
                 let threads = self.meant();
                 self.read_together(&threads, tx);
@@ -2044,7 +2053,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2136,7 +2145,7 @@ impl App {
         let mut changed = false;
         if now != self.looked {
             let woke = |at: i64| self.asleep.values().any(|t| *t <= now && *t > at);
-            if self.looked > 0 && woke(self.looked) {
+            if self.looked > 0 && (woke(self.looked) || self.is_delivered(self.looked, now)) {
                 changed = true;
             }
             self.looked = now;

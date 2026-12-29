@@ -41,6 +41,12 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(button(t, "start-pass", "Clear It (P)", true).on_press(go("pass"))),
         );
     }
+    if let Some((n, next)) = app.coming(at) {
+        body = body.child(row().w_full().px(16.0).py(9.0).gap(12.0).items_center().radius(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 }))
+            .child(icon(&icons::CLOCK, 17.0).color(t.soft))
+            .child(text(format!("{} at {}", if n == 1 { "1 message comes".to_string() } else { format!("{n} messages come") }, crate::ui::clock(&rune::LocalTime::at(next * 1000)))).font(font(13.5, 500.0)).color(t.text).grow(1.0))
+            .child(button(t, "see-coming", "See Them Now", false).on_press(go("coming"))));
+    }
     body = asking(app, t, hair, body);
     let brief = app.brief_of(of);
     if let Some(b) = brief {

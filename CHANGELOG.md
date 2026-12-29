@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.29.2 - 2026-12-29
+
+- **Your Week:** how much came and from whom, what you never open, and whether the lists you left have stopped. It’s in the Go menu. [Try It](week)
+- **Mail at set hours:** have newsletters, offers or any other category come in at 7, noon, 5 or 8 instead of all day. [Try It](settings-sorting)
+- **Previews** no longer show codes like &zwnj; that some senders leave in their mail.
+
 ## 0.29.1 - 2026-12-29
 
 - **Reply Later:** press Q on mail that needs an answer. It waits on its own pile, and Answer Them All brings up one after another. [Try It](help-Reply later)

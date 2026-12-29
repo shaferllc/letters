@@ -561,22 +561,28 @@ impl Set<'_> {
 
     fn sorting(&self) -> El {
         let (app, t) = (self.app, self.t);
-        let days: &[(i64, &str)] = &[(0, "Keep"), (1, "1 day"), (7, "1 week"), (30, "1 month")];
+        const DAYS: [(i64, &str); 4] = [(0, "Stays"), (1, "Archived after a day"), (7, "Archived after a week"), (30, "Archived after a month")];
+        // One line for each: when it comes in, and when it goes.
+        let picker = |key: String, said: &str, label: String| row().key(key).role("button").label(label).focusable(true).h(30.0).pl(12.0).pr(8.0).gap(6.0).items_center().radius(8.0).fill(t.field).hover(t.hover)
+            .child(text(said.to_string()).font(font(13.0, 550.0)).color(t.text)).child(icon(&icons::DOWN, 12.0).color(t.soft));
         let lines = app.sorts().into_iter().map(|s| {
-            let now = app.stays(s);
-            let picks = row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(days.iter().map(|(d, label)| {
-                let (on, d) = (*d == now, *d);
-                let e = el().key(format!("stays-{}-{d}", s.word())).role("radio").label(format!("{}: {label}", s.name())).focusable(true).h(26.0).px(10.0).center().radius(7.0)
-                    .child(text(*label).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
-                    .on_press(move |a: &mut App, tx: &mut Tx| a.prefer(
-                        |p| {
-                            p.stays.insert(s.word().into(), d);
-                        },
-                        tx,
-                    ));
-                if on { e.fill(t.accent) } else { e.hover(t.hover) }
-            }));
-            self.line(s.name(), "", picks)
+            let (stays, comes) = (app.stays(s), app.prefs.arrives.get(s.word()).copied());
+            let (key, at) = (format!("stays-{}", s.word()), format!("arrives-{}", s.word()));
+            let said = DAYS.iter().find(|(d, _)| *d == stays).map_or("Stays", |(_, l)| l);
+            let (anchor, coming) = (key.clone(), at.clone());
+            self.line(s.name(), "", row().gap(8.0)
+                .children((s != Sort::SignIns).then(|| picker(at, crate::week::hour(comes.unwrap_or(-1)), format!("{} arrive: {}", s.name(), crate::week::hour(comes.unwrap_or(-1))))
+                    .on_press(move |_: &mut App, tx: &mut Tx| App::pick_hour(s.word().to_string(), s.name(), &coming, comes, tx))))
+                .child(picker(key, said, format!("{}: {said}", s.name())).on_press(move |_: &mut App, tx: &mut Tx| {
+                    let menu = DAYS.iter().fold(PopupMenu::new(), |m, (d, l)| m.item(PopupItem::new(format!("={d}"), *l).checked(*d == stays)));
+                    tx.popup_menu(menu, anchor.as_str(), move |a: &mut App, picked, tx| {
+                        if let Some(d) = picked.and_then(|p| p.strip_prefix('=')).and_then(|d| d.parse::<i64>().ok()) {
+                            a.prefer(|p| {
+                                p.stays.insert(s.word().into(), d);
+                            }, tx);
+                        }
+                    });
+                })))
         }).collect();
         let mut placed: Vec<(&String, &String)> = app.sorted.iter().collect();
         placed.sort();
@@ -585,7 +591,7 @@ impl Set<'_> {
             self.line(who, &format!("Always in {}", Sort::of(w).map_or("", Sort::name)), button(t, &format!("unsort-{who}"), "Forget", false).on_press(move |s: &mut App| s.sort_sender(&gone, None)))
         }).collect();
         col().w_full().gap(8.0)
-            .child(text("Mail that isn’t from people sorts itself. Choose how long each kind stays in the inbox before it’s archived. Anything you put back stays put, and mail from people is never touched.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0).mb(4.0))
+            .child(text("Mail that isn’t from people sorts itself. Choose when each kind comes in, and when it goes. What waits for its hour is on Today, under See Them Now. Anything you put back stays put, and mail from people is never touched.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0).mb(4.0))
             .child(self.card(lines))
             .child(self.head("Senders you sorted yourself"))
             .child(self.card(if placed.is_empty() { vec![self.line("None yet", "Press L on a message, or the category under its sender", el())] } else { placed }))

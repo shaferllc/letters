@@ -95,6 +95,8 @@ pub struct Prefs {
     pub junk: String,
     /// Days each category stays in the inbox, where someone has chosen.
     pub stays: std::collections::HashMap<String, i64>,
+    /// The hour each category arrives at, for those that wait for one.
+    pub arrives: std::collections::HashMap<String, i64>,
     /// The hour the daily brief is made.
     pub hour: i64,
     pub model: String,
@@ -171,6 +173,7 @@ impl Default for Prefs {
             spam: "normal".into(),
             junk: "sure".into(),
             stays: std::collections::HashMap::new(),
+            arrives: std::collections::HashMap::new(),
             hour: 6,
             model: "sonnet".into(),
             door: true,

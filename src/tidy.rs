@@ -252,6 +252,8 @@ impl App {
         let Some(way) = self.store.extra(id).leave else { return };
         let Ok(Some(m)) = self.store.get(id) else { return };
         let (account, address) = (m.account, m.address);
+        // Kept, to see later whether it stopped.
+        self.store.set_left(&address, now()).ok();
         if way.at_once && !way.web.is_empty() {
             self.leaving = true;
             if let Some(handle) = self.handle.clone() {

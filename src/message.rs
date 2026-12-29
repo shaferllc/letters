@@ -257,7 +257,7 @@ fn plain(s: &str) -> String {
     }
     let start: String = rest.trim_start().chars().take(12).collect::<String>().to_lowercase();
     let tags = ["<!doctype", "<html", "<!--", "<head", "<body", "<table", "<div", "<style", "<p>", "<p "];
-    if tags.iter().any(|t| start.starts_with(t)) { from_html(rest) } else { clean(rest) }
+    if tags.iter().any(|t| start.starts_with(t)) { from_html(rest) } else { uncoded(&clean(rest)) }
 }
 
 /// Whether the message has a plain version worth reading, not just a stub pointing at the web.
@@ -281,6 +281,15 @@ fn hidden(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
         | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
         || (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+}
+
+/// Plain text without a page's codes for spaces and quotes, which careless senders leave in. One or
+/// two might be what someone meant to write, so it takes more than that, or ones no one types.
+pub fn uncoded(s: &str) -> String {
+    const NEVER_TYPED: [&str; 6] = ["&zwnj;", "&#847;", "&#8199;", "&#8203;", "&#173;", "&shy;"];
+    const CODES: [&str; 8] = ["&nbsp;", "&rsquo;", "&lsquo;", "&ldquo;", "&rdquo;", "&#39;", "&mdash;", "&amp;"];
+    let has = NEVER_TYPED.iter().any(|c| s.contains(c)) || CODES.iter().map(|c| s.matches(c).count()).sum::<usize>() > 2;
+    if has { clean(&unescape(s)) } else { s.to_string() }
 }
 
 /// Text with at most one blank line in a row.
@@ -495,6 +504,19 @@ fn entity(name: &str) -> Option<char> {
         "rarr" => '→',
         "larr" => '←',
         "eacute" => 'é',
+        "ouml" => 'ö',
+        "uuml" => 'ü',
+        "auml" => 'ä',
+        "ntilde" => 'ñ',
+        "egrave" => 'è',
+        "aacute" => 'á',
+        "oacute" => 'ó',
+        "iacute" => 'í',
+        "ccedil" => 'ç',
+        "lsaquo" => '‹',
+        "rsaquo" => '›',
+        "laquo" => '«',
+        "raquo" => '»',
         "euro" => '€',
         "pound" => '£',
         "times" => '×',

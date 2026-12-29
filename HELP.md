@@ -236,6 +236,15 @@ Full stop keeps a conversation at the top of the list, above any sorting or grou
 ### Mute
 N archives a conversation and keeps it quiet: new answers go to the archive too, unless one says your name. Press N on it again to undo that. Settings, Tidying can unmute them all.
 
+### Your week
+Your Week, in the Go menu, looks back on the last seven days: how much came each day, who wrote to you most, and how much you and your rules moved. Below that is mail from the last month you haven’t opened once, with Unsubscribe and Block beside each sender.
+Lists you left shows every list you’ve unsubscribed from in Letters since 0.29.2. A list gets ten days to stop. After that it says Stopped, or how much it’s still sending, with Block beside it. It’s counted on this Mac, from the mail Letters has kept.
+[Show Me](week)
+
+### Mail at set hours
+Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM instead of as it comes. Until then its mail isn’t in the inbox and doesn’t notify you. Today says how many are coming and when, and See Them Now shows them early. People, sign-in codes and senders you always hear about never wait.
+[Show Me](settings-sorting)
+
 ### Unsubscribe
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
 
@@ -522,7 +531,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 [Show Me](settings-notices)
 
 ### Categories in Settings
-How long each category stays in the inbox, and the senders you sorted yourself. Forget lets Letters decide again.
+How long each category stays in the inbox, the hour each arrives at, and the senders you sorted yourself. Forget lets Letters decide again.
 [Show Me](settings-sorting)
 
 ### Junk and New Senders
@@ -639,6 +648,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Open the Wheel:** on the open conversation.
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
+- **Your Week:** the last seven days, looked back on.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
 - **Sum Up With Claude:** sums the open conversation up.
@@ -667,7 +677,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, This Week’s Reading, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, This Week’s Reading, Your Week, Drafts, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

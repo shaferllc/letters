@@ -90,6 +90,7 @@ mod ui;
 mod updates;
 mod web;
 mod tryout;
+mod week;
 mod wheel;
 mod welcome;
 mod wire;
@@ -201,6 +202,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Today", "today", "cmd+t"),
         item!("Go", "Clear the Inbox", "pass", "cmd+shift+p"),
         item!("Go", "This Week’s Reading", "issue", "cmd+ctrl+r"),
+        item!("Go", "Your Week", "week", ""),
         gap("Go"),
         item!("Go", "Drafts", "drafts", "cmd+shift+d"),
         item!("Go", "Snoozed", "snoozed", ""),
