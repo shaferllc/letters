@@ -194,7 +194,7 @@ impl App {
         trouble.truncate(MOST);
         let boxes = self.boxes.iter().filter(|b| b.state != "Delivered" && from(b.id)).take(MOST).cloned().collect();
         let midnight = now - here.rem_euclid(86_400);
-        let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).map(|l| l.ids.len()).sum();
+        let fixed = self.store.logged().unwrap_or_default().iter().filter(|l| l.who == crate::closes::WHO && !l.undone && l.at >= midnight).flat_map(|l| &l.ids).filter(|id| from(**id)).count();
         let owed = self.promises.iter().filter(|p| p.due <= now).count();
         self.today = Today { fixed, owed, waiting, more, soon, trouble, boxes, looked: self.today.looked };
     }
