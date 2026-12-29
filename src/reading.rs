@@ -691,7 +691,7 @@ pub fn issue(app: &App, t: &Theme, kit: &rune_kit::Kit, _: f32) -> El {
     let mut body = col().w_full().gap(10.0)
         .child(text(crate::today::date(now())).font(font(13.0, 600.0)).color(t.soft))
         .child(text("This Week’s Reading").font(rune::TextStyle { weight: 700.0, ..read_in("serif", 34.0) }).color(t.text).wrap().w_full())
-        .child(text(if all.is_empty() { "No newsletters came this week.".to_string() } else { format!("{}, about {} to read", plural(all.len(), "newsletter"), plural(long, "minute")) }).font(font(13.5, 400.0)).color(t.soft).mb(6.0))
+        .child(text(if all.is_empty() { "No newsletters to read this week.".to_string() } else { format!("{}, about {} to read", plural(all.len(), "newsletter"), plural(long, "minute")) }).font(font(13.5, 400.0)).color(t.soft).mb(6.0))
         .children((all.len() > 1).then(|| row().child(button(t, "issue-all", "Read It All on One Page", false).on_press(|s: &mut App, tx: &mut Tx| {
             let threads: Vec<i64> = s.reading_in.issue.iter().map(|s| s.thread).collect();
             s.read_together(&threads, tx);
@@ -720,7 +720,7 @@ pub fn issue(app: &App, t: &Theme, kit: &rune_kit::Kit, _: f32) -> El {
                 .children((pair.len() == 1).then(|| el().grow(1.0).flex_basis(0.0).px(16.0))));
         }
     } else {
-        body = body.child(row().gap(10.0).items_center().child(icon(&icons::LETTER, 20.0).color(t.soft)).child(soft(t, "Mail in the Newsletters category shows here for a week, whether it’s in your inbox or archived.")));
+        body = body.child(row().gap(10.0).items_center().child(icon(&icons::LETTER, 20.0).color(t.soft)).child(soft(t, "Mail in the Newsletters category shows here for a week, in your inbox or archived. What you’ve deleted doesn’t.")));
     }
     crate::home::wide(t, kit, "page", body, 760.0)
 }
