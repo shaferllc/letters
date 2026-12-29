@@ -46,6 +46,8 @@ pub enum Job {
     Samples,
     /// Look in the junk folder.
     Junk,
+    /// Move everything in junk to the trash.
+    EmptyJunk,
     /// Get one message's headers.
     Head(i64, String),
 }
@@ -60,6 +62,7 @@ struct Todo {
     whole: Vec<(i64, String)>,
     samples: bool,
     junk: bool,
+    empty: bool,
     heads: Vec<(i64, String)>,
 }
 
@@ -75,6 +78,7 @@ impl Todo {
             Job::Whole(id, key) => self.whole.push((id, key)),
             Job::Samples => self.samples = true,
             Job::Junk => self.junk = true,
+            Job::EmptyJunk => self.empty = true,
             Job::Head(id, key) => self.heads.push((id, key)),
         }
     }
@@ -104,7 +108,9 @@ pub enum News {
     /// Messages in junk that weren't kept here yet.
     Junked(Vec<Arrived>),
     /// What the junk folder holds now.
-    Junk(Vec<Entry>),
+    Junk(Vec<Entry>, usize),
+    /// How many went to the trash when junk was emptied.
+    Emptied(usize),
     /// Finished looking.
     Done,
     /// Will try again by itself.
@@ -314,8 +320,15 @@ fn round<S: Read + Write>(
         tell(News::Samples(sent.iter().filter_map(|f| message::read(&f.raw)).collect()));
         imap.select("INBOX")?;
     }
+    if todo.empty {
+        let n = imap.empty_junk()?;
+        todo.empty = false;
+        todo.junk = true;
+        tell(News::Emptied(n));
+        imap.select("INBOX")?;
+    }
     if std::mem::take(&mut todo.junk) {
-        let there = imap.junk_lately(JUNK)?;
+        let (there, all) = imap.junk_lately(JUNK)?;
         let mut new: Vec<Entry> = there.iter().filter(|e| !known.contains(&e.id)).cloned().collect();
         new.sort_by_key(|e| std::cmp::Reverse(e.uid));
         for batch in new.chunks(BATCH) {
@@ -323,7 +336,7 @@ fn round<S: Read + Write>(
             known.extend(arrived.iter().map(|a| a.entry.id));
             tell(News::Junked(arrived));
         }
-        tell(News::Junk(there));
+        tell(News::Junk(there, all));
         imap.select("INBOX")?;
     }
     for words in todo.find.take().into_iter().chain(std::mem::take(&mut todo.gather)) {
@@ -424,15 +437,18 @@ fn send<S: Read + Write>(imap: &mut Imap<S>, changes: &[Edit], inbox: &[Entry]) 
         let ids: HashSet<i64> = going.iter().map(|e| e.id).collect();
         let here: Vec<u32> = inbox.iter().filter(|e| ids.contains(&e.id)).map(|e| e.uid).collect();
         imap.shift(&here, &to)?;
-        // One that wasn't in the inbox is in the archive.
+        // One that wasn't in the inbox is in the archive, or in junk if it's being thrown away.
         let away: Vec<&&&Edit> = going.iter().filter(|e| place > 0 && inbox.iter().all(|i| i.id != e.id)).collect();
         if !away.is_empty() {
-            let archive = imap.archive()?;
             let keys: Vec<&str> = away.iter().map(|e| e.key.as_str()).collect();
-            // What's thrown away may have been in junk instead.
-            if carry(imap, &archive, &keys, &to)? < keys.len() && change == Change::Trash {
+            let mut found = 0;
+            if change == Change::Trash {
                 let junk = imap.junk()?;
-                carry(imap, &junk, &keys, &to)?;
+                found = carry(imap, &junk, &keys, &to)?;
+            }
+            if found < keys.len() {
+                let archive = imap.archive()?;
+                carry(imap, &archive, &keys, &to)?;
             }
             imap.select("INBOX")?;
         }
@@ -461,7 +477,7 @@ fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &st
     let there = imap.select(from)?;
     let mut found = Vec::new();
     // What a search doesn't find is looked for among the newest, which are read once for all of them.
-    let mut newest = None;
+    let mut newest = if keys.len() > 5 { imap.newest(there)? } else { None };
     for key in keys {
         found.extend(imap.find(key, there, &mut newest)?);
     }

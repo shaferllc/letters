@@ -258,6 +258,8 @@ pub struct App {
     pub junk: Vec<Mail>,
     /// How many conversations are in junk.
     pub junk_count: usize,
+    /// How many messages each account's junk folder holds, when that's more than are listed.
+    pub junk_all: HashMap<String, usize>,
     /// When each account's junk was last looked at.
     pub junk_at: HashMap<String, i64>,
     /// Senders whose mail goes straight to junk.
@@ -361,7 +363,7 @@ pub struct App {
     pub sender: Option<String>,
     pub search: TextEdit,
     /// The search the list was last worked out for.
-    listed: String,
+    pub listed: String,
     /// The rows picked, by key, and the one picking began at.
     pub aim: crate::aim::Aim,
     /// The rows under their headings, as listed.
@@ -469,6 +471,7 @@ impl App {
             wired: (0, 0),
             junk: Vec::new(),
             junk_count: 0,
+            junk_all: HashMap::new(),
             junk_at: HashMap::new(),
             blocked: crate::junk::blocked(&store),
             leavable: HashSet::new(),
@@ -817,7 +820,9 @@ impl App {
                     })
                     .ok();
             }
-            News::Junk(entries) => {
+            News::Emptied(n) => self.say(&format!("Moved {} from Junk to the trash", plural(n, "message"))),
+            News::Junk(entries, all) => {
+                self.junk_all.insert(email.clone(), all);
                 let (held, read) = self.held(&email);
                 let there: HashSet<i64> = entries.iter().map(|e| e.id).collect();
                 self.store

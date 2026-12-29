@@ -623,7 +623,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     if app.shelf == Shelf::Junk {
         head = head.children((!app.rows.is_empty()).then(|| {
-            pages::button(t, "empty-junk", "Delete All", false).h(26.0).on_press(|s: &mut App, tx: &mut Tx| s.empty_junk(tx))
+            pages::button(t, "empty-junk", "Delete All", false).h(26.0).on_press(|s: &mut App, tx: &mut Tx| s.ask_to_empty(tx))
         }));
     }
     if app.shelf == Shelf::Door && !app.rows.is_empty() {

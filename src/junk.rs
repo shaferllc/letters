@@ -83,6 +83,54 @@ impl App {
     }
 
     /// Moves everything listed in Junk to the trash, where the mail service keeps it a while.
+    /// How many messages are in junk in the accounts on screen, listed or not.
+    pub fn all_junk(&self) -> usize {
+        self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)).map(|a| {
+            let here = self.junk.iter().filter(|m| m.account == a.email).count();
+            here.max(self.junk_all.get(&a.email).copied().unwrap_or(0))
+        }).sum()
+    }
+
+    /// Asks first when there's more than what's listed, then empties the folders themselves.
+    pub fn ask_to_empty(&mut self, tx: &mut Tx) {
+        let (all, listed) = (self.all_junk(), self.rows.iter().map(|r| r.count).sum::<usize>());
+        if all <= listed || self.is_narrowed_junk() {
+            return self.empty_junk(tx);
+        }
+        let menu = rune::PopupMenu::new()
+            .item(rune::PopupItem::new("all", format!("Empty Junk ({all} messages)")))
+            .item(rune::PopupItem::new("listed", format!("Delete Only What’s Listed ({listed})")));
+        tx.popup_menu(menu, "empty-junk", |s: &mut App, picked, tx| match picked {
+            Some("all") => s.empty_all_junk(tx),
+            Some(_) => s.empty_junk(tx),
+            None => {}
+        });
+    }
+
+    /// Keeps the total right between looks at the folder.
+    fn left_junk(&mut self, ids: &[i64]) {
+        for m in self.junk.iter().filter(|m| ids.contains(&m.id)) {
+            if let Some(n) = self.junk_all.get_mut(&m.account) {
+                *n = n.saturating_sub(1);
+            }
+        }
+    }
+
+    fn is_narrowed_junk(&self) -> bool {
+        !self.listed.trim().is_empty() || self.sender.is_some() || self.sort.is_some()
+    }
+
+    /// Has each service move its whole junk folder to its trash.
+    pub fn empty_all_junk(&mut self, tx: &mut Tx) {
+        let n = self.all_junk();
+        self.empty_junk(tx);
+        for a in self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)) {
+            a.tell(Job::EmptyJunk);
+            self.junk_all.remove(&a.email);
+        }
+        self.say(&format!("Moving {} to the trash…", plural(n, "junk message")));
+    }
+
     pub fn empty_junk(&mut self, tx: &mut Tx) {
         let all: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
         self.trash_junk(&all, tx);
@@ -94,6 +142,7 @@ impl App {
             return;
         }
         let next = self.open.filter(|t| threads.contains(t)).and_then(|_| self.after(threads));
+        self.left_junk(&ids);
         self.change(&ids, Change::Trash);
         self.refresh();
         self.say(&format!("Moved {} to the trash", plural(ids.len(), "junk message")));
@@ -112,6 +161,7 @@ impl App {
         }
         self.learn(&ids, false, 1);
         self.store.spare(&ids).ok();
+        self.left_junk(&ids);
         self.change(&ids, Change::Unjunk);
         self.close_reader();
         self.refresh();

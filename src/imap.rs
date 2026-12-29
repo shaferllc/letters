@@ -478,18 +478,33 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// The newest messages in the junk folder, which is left selected. None if it's hidden or empty.
-    pub fn junk_lately(&mut self, most: usize) -> Result<Vec<Entry>> {
+    /// The newest in junk, and how many there are in all.
+    pub fn junk_lately(&mut self, most: usize) -> Result<(Vec<Entry>, usize)> {
         let folder = match self.junk() {
-            Err(Error::Refused(_)) => return Ok(Vec::new()),
+            Err(Error::Refused(_)) => return Ok((Vec::new(), 0)),
             f => f?,
         };
         if self.select(&folder)?.exists == 0 {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
         let mut uids = found(&self.run("UID SEARCH ALL")?);
         uids.sort_unstable();
-        let newest = uids.split_off(uids.len().saturating_sub(most));
-        self.entries_of(&newest)
+        let all = uids.len();
+        let newest = uids.split_off(all.saturating_sub(most));
+        Ok((self.entries_of(&newest)?, all))
+    }
+
+    /// Moves everything in junk to the trash, a few hundred at a time. Returns how many.
+    pub fn empty_junk(&mut self) -> Result<usize> {
+        let (junk, trash) = (self.junk()?, self.trash()?);
+        if self.select(&junk)?.exists == 0 {
+            return Ok(0);
+        }
+        let all = found(&self.run("UID SEARCH ALL")?);
+        for some in all.chunks(250) {
+            self.shift(some, &trash)?;
+        }
+        Ok(all.len())
     }
 
     pub fn select(&mut self, folder: &str) -> Result<Selected> {
@@ -744,6 +759,10 @@ impl<S: Read + Write> Imap<S> {
             let Ok(id) = key.parse::<u64>() else { return Ok(None) };
             return Ok(self.search(&format!("X-GM-MSGID {id}"))?.first().copied());
         }
+        // With many to find, the newest have been read already.
+        if let Some((uid, _)) = newest.as_ref().and_then(|n| n.iter().rev().find(|(_, k)| k == key)) {
+            return Ok(Some(*uid));
+        }
         if message::searchable(key) {
             // A search matches parts of ids, so each find is checked.
             let near = self.search(&format!("HEADER Message-ID {}", quote(key)))?;
@@ -765,6 +784,15 @@ impl<S: Read + Write> Imap<S> {
             }
         };
         Ok(names.iter().rev().find(|(_, k)| k == key).map(|(uid, _)| *uid))
+    }
+
+    /// Reads the names of the newest in the selected folder, for finding many of them.
+    pub fn newest(&mut self, there: Selected) -> Result<Option<Vec<(u32, String)>>> {
+        if self.kind == Kind::Google || there.exists == 0 {
+            return Ok(None);
+        }
+        let from = there.exists.saturating_sub(LOOK_BACK - 1).max(1);
+        self.names(&format!("FETCH {from}:{}", there.exists)).map(Some)
     }
 
     fn search(&mut self, what: &str) -> Result<Vec<u32>> {

@@ -111,7 +111,7 @@ impl Server for Cloud {
                     out.push(if rest.join(" ").contains("HEADER") {
                         literal(format!("* 1 FETCH (UID {uid} BODY[HEADER.FIELDS (MESSAGE-ID DATE FROM SUBJECT)]"), &head(raw))
                     } else {
-                        literal(format!("* 1 FETCH (UID {uid} INTERNALDATE \"{uid:02}-Dec-2026 08:00:00 -0700\" BODY[]<0>"), raw)
+                        literal(format!("* 1 FETCH (UID {uid} INTERNALDATE \"{:02}-Dec-2026 08:00:00 -0700\" BODY[]<0>", uid.min(28)), raw)
                     });
                 }
             }
@@ -127,6 +127,10 @@ impl Server for Cloud {
                 let found: Vec<String> =
                     (here.iter()).filter(|(_, (raw, ..))| raw.to_lowercase().contains(&word)).map(|(u, _)| u.to_string()).collect();
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
+            }
+            ["UID", "SEARCH", "ALL"] => {
+                assert_eq!(folder, "Junk");
+                out.push(format!("* SEARCH {}", here.keys().map(ToString::to_string).collect::<Vec<_>>().join(" ")).into_bytes());
             }
             ["APPEND", ..] => {
                 let raw = line.split_once("} ").unwrap().1.to_string();
@@ -3086,4 +3090,26 @@ fn an_invitation_shows_its_day_once_allowed() {
     assert!(w.rt.find("your-day").is_some() && w.rt.find("see-day").is_none());
     w.with(|s, _| s.use_calendar(false));
     assert!(w.rt.find("your-day").is_none() && w.rt.find("see-day").is_some());
+}
+
+#[test]
+fn emptying_junk_reaches_what_is_not_listed() {
+    let c = cloud();
+    let mut w = with_cloud(&c);
+    c.lock().unwrap().folders.insert("Deleted Messages".into(), BTreeMap::new());
+    for i in 0..160 {
+        c.lock().unwrap().put("Junk", (format!("Message-ID: <j{i}@x.test>\r\nFrom: Sale <s{i}@odd.test>\r\nSubject: Offer {i}\r\n\r\nBuy\r\n"), false, false));
+    }
+    w.jobs.push(Job::Junk);
+    w.sync_cloud(&c);
+    w.click("junk");
+    assert_eq!((w.rt.state.junk.len(), w.rt.state.all_junk()), (150, 160));
+    // With more than is listed, it asks which.
+    let deleted = |c: &Arc<Mutex<Cloud>>| c.lock().unwrap().subjects("Deleted Messages").len();
+    w.with(|s, tx| s.empty_all_junk(tx));
+    assert!(w.rt.state.junk.is_empty(), "it's gone from here straight away");
+    w.jobs.push(Job::EmptyJunk);
+    w.sync_cloud(&c);
+    assert_eq!((deleted(&c), c.lock().unwrap().subjects("Junk").len()), (160, 0));
+    assert!(w.rt.state.junk.is_empty() && w.rt.state.all_junk() == 0, "and nothing takes its place");
 }

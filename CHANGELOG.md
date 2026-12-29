@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.24.1 - 2026-12-28
+
+- **Emptying Junk empties it:** Letters lists the newest 150, so older junk used to move up as you deleted. Delete All now offers to move the whole folder to the trash, and says how many there are.
+
 ## 0.24.0 - 2026-12-28
 
 - **Formatting:** bold, italic, links, lists and code while you write, with the buttons, ⌘B and ⌘I, or by typing **marks**. Preview shows how it will look. A message with none still goes as plain text.
