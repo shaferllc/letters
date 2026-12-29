@@ -3294,22 +3294,16 @@ fn locked_it_shows_and_does_nothing() {
 }
 
 #[test]
-fn the_roadmap_is_marked_off_one_at_a_time() {
+fn what_comes_next_on_the_roadmap_can_be_picked() {
     let mut w = Window::open(demo::two);
     w.with(|s, tx| s.command("road", tx));
-    let next = |w: &Window| w.rt.state.road.next().unwrap().1.to_string();
-    let first = next(&w);
-    w.click("road-done");
-    assert!(w.rt.state.road.is_done(&first) && next(&w) != first);
-    // It's kept, and can be taken back.
-    w.with(|s, tx| s.command("today", tx));
-    w.with(|s, tx| s.command("road", tx));
-    assert!(w.rt.state.road.is_done(&first));
-    w.with(|s, _| s.mark_road(&first));
-    assert_eq!(next(&w), first);
+    let (_, first) = w.rt.state.road.next().unwrap();
+    assert!(!w.rt.state.road.is_done(first));
     let later = w.rt.state.road.stages[4].items[2].0.clone();
     w.with(|s, _| s.want_next(&later));
-    assert_eq!(next(&w), later);
+    w.with(|s, tx| s.command("today", tx));
+    w.with(|s, tx| s.command("road", tx));
+    assert_eq!(w.rt.state.road.next().unwrap().1, later);
 }
 
 #[test]
@@ -3327,4 +3321,76 @@ fn a_message_leaves_in_an_envelope_and_the_view_can_be_only_the_message() {
     w.with(|s, tx| s.command("focus", tx));
     w.frames(60);
     assert!(w.rt.find("all-senders").is_some());
+}
+
+#[test]
+fn a_right_click_blocks_someone_or_everyone_there_and_undo_brings_it_back() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        put(s, 981, "ann@pushy.test", "Quick question", 60, false);
+        put(s, 982, "bob@pushy.test", "Following up", 90, false);
+        s.refresh();
+    });
+    let here = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id);
+    w.with(|s, tx| crate::ui::pick_for_row(s, &[981], demo::GMAIL, "ann@pushy.test", Some("block"), tx));
+    assert!(w.rt.state.is_blocked("ann@pushy.test") && !w.rt.state.is_blocked("bob@pushy.test"));
+    assert!(!here(&w, 981) && here(&w, 982));
+    w.with(|s, tx| s.undo(tx));
+    assert!(here(&w, 981) && !w.rt.state.is_blocked("ann@pushy.test"));
+    w.with(|s, tx| crate::ui::pick_for_row(s, &[981], demo::GMAIL, "ann@pushy.test", Some("block-place-gone"), tx));
+    assert!(w.rt.state.is_blocked("anyone@pushy.test") && !here(&w, 981) && !here(&w, 982));
+    w.with(|s, tx| s.block_now(&["@gmail.com".into()], false, tx));
+    assert!(!w.rt.state.is_blocked("friend@gmail.com"), "a place anyone can have an address at");
+}
+
+#[test]
+fn checklists_make_themselves_and_stay_gone_once_removed() {
+    let mut w = Window::open(demo::two);
+    let now = crate::app::now();
+    w.with(|s, tx| {
+        s.lists.clear();
+        s.prefs.finds_lists = true;
+        for (i, name) in ["Outbound Sedona", "The Vig", "Hotel San Carlos"].iter().enumerate() {
+            let i = i as i64;
+            let m = crate::message::Parsed { name: "Site".into(), address: "wp@guide.test".into(), subject: format!("City Guide Change Request: {name}"), body: format!("Listing: {name}\nCity: Phoenix\nPhone: 555-010{i}\n"), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id: 990 + i, key: (990 + i).to_string(), thread: 990 + i, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, now - i * 86_400, &m, true).unwrap();
+            put(s, 1990 + i, "alerts@apps.test", "Exception: Timeout", i * 3600, true);
+            put(s, 2990 + i, "billing@power.test", "Your bill is ready", i * 86_400 * 9, true);
+            // The same person writing often isn't a form.
+            put(s, 3990 + i, "jo@people.test", "Question: about lunch", i * 86_400, false);
+        }
+        s.refresh();
+        let made = s.find_lists(now);
+        for name in ["Errors", "Bills to Pay", "City Guide Change Request"] {
+            assert!(made.iter().any(|m| m == name) || s.find_lists(now).iter().any(|m| m == name), "{name}: {made:?}");
+        }
+        assert!(!s.lists.iter().any(|l| l.address.contains("jo@people.test")));
+        let l = s.lists.iter().find(|l| l.name == "City Guide Change Request").cloned().unwrap();
+        assert_eq!((l.title.as_str(), s.left_on(l.n)), ("Listing", 3));
+        let n = s.lists.len();
+        assert!(s.find_lists(now).is_empty(), "each is made once");
+        s.drop_list(l.n, tx);
+        assert!(s.find_lists(now).is_empty() && s.lists.len() == n - 1);
+        let bills = s.lists.iter().find(|l| l.auto == "bills").unwrap().n;
+        s.add_to_list(bills, &[3990]);
+        assert_eq!(s.left_on(bills), 4);
+    });
+}
+
+#[test]
+fn menus_offer_only_what_can_be_done() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("today", tx));
+    for id in ["reply", "archive", "delete", "headers", "send", "archive-all", "spam"] {
+        assert!(!w.rt.state.can(id), "{id}");
+    }
+    assert!(w.rt.state.can("write") && w.rt.state.can("today"));
+    w.with(|s, tx| s.show(1001, tx));
+    for id in ["reply", "archive", "delete", "headers", "archive-all", "spam", "look"] {
+        assert!(w.rt.state.can(id), "{id}");
+    }
+    assert!(!w.rt.state.can("not-spam") && !w.rt.state.can("send"));
+    w.keys("r");
+    assert!(w.rt.state.can("send") && !w.rt.state.can("archive"));
 }

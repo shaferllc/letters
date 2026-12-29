@@ -82,6 +82,8 @@ pub enum Undo {
     Nothing,
     Archive,
     Send,
+    /// Unblocks who was just blocked, and brings back what that moved.
+    Block,
     /// Offers to bring up what was promised.
     Promise,
 }
@@ -285,6 +287,12 @@ pub struct App {
     pub jot: crate::jot::Jot,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
+    /// Which of the menu items that come and go are there.
+    menus: u32,
+    /// When checklists were last looked for.
+    pub lists_looked: i64,
+    /// Who was just blocked, for Undo.
+    pub just_blocked: Option<(Vec<String>, bool)>,
     /// How many times another list has been shown. That one is just there, with nothing moving.
     pub lists_shown: usize,
     /// Only the message shows, without the sidebar and the list.
@@ -506,6 +514,9 @@ impl App {
             jot: crate::jot::Jot::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
+            menus: 0,
+            lists_looked: 0,
+            just_blocked: None,
             lists_shown: 0,
             alone: false,
             flying: None,
@@ -901,6 +912,7 @@ impl App {
                 self.sweep_suspects();
                 self.junk_if_due(&email, now());
                 self.next_inside();
+                self.find_lists_if_due();
                 self.look_for_logos();
             }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
@@ -1538,6 +1550,16 @@ impl App {
         if self.unsend(tx) {
             return;
         }
+        // Blocking someone comes off with the notice about it, and so does what it moved.
+        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Block) && let Some((who, moved)) = self.just_blocked.take() {
+            self.notice = None;
+            for w in &who {
+                self.off_the_lists(w);
+            }
+            if !moved {
+                return self.say("Unblocked");
+            }
+        }
         let Some(step) = self.undo.pop() else { return };
         self.reverse(&step.ids, step.change, step.logged);
         let ids = step.ids;
@@ -1631,6 +1653,48 @@ impl App {
             Kind::Proton => "https://mail.proton.me/".into(),
         };
         tx.open_url(&url).ok();
+    }
+
+    /// Whether something can be done now, so menus only offer what can.
+    pub fn can(&self, id: &str) -> bool {
+        let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
+        let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
+        match id {
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" => reading,
+            "archive" => meant && !self.open_is_archived(),
+            "delete" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
+            "spam" => meant && !self.is_among_junk(),
+            "not-spam" => meant && self.is_among_junk(),
+            "unsubscribe" => reading && self.open.is_some_and(|t| self.can_leave(t)),
+            "look" => reading && self.letters.iter().any(|l| !l.attachments.is_empty()),
+            "copy-code" => self.code.is_some() || (reading && self.letters.iter().any(|l| l.code.is_some())),
+            "attach" | "send" | "send-later" => self.writing.is_some(),
+            "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.rows.is_empty(),
+            "undo-archive" => !self.undo.is_empty(),
+            "focus" => self.alone || reading || self.page == Page::Write,
+            _ => true,
+        }
+    }
+
+    /// Whether what's open is junk, or thought to be.
+    fn is_among_junk(&self) -> bool {
+        matches!(self.shelf, Shelf::Junk | Shelf::Suspects) || self.letters.last().is_some_and(|l| self.suspects.contains_key(&l.mail.id) || self.in_junk(l.mail.id))
+    }
+
+    /// Brings the menu bar up to date with what can be done.
+    fn set_menus(&mut self) {
+        const DEPENDS: [&str; 28] = [
+            "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
+            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "",
+        ];
+        let now = DEPENDS.iter().enumerate().fold(0_u32, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
+        if now == self.menus {
+            return;
+        }
+        self.menus = now;
+        if let Some(handle) = self.handle.clone().filter(|_| !cfg!(test)) {
+            handle.set_menu(crate::menus(|id| self.can(id))).ok();
+        }
     }
 
     pub fn command(&mut self, id: &str, tx: &mut Tx) {
@@ -1921,6 +1985,7 @@ impl App {
         let ended = self.poll_notice(clock, tx);
         let dealt = self.poll_deck(clock, tx);
         let left = self.poll_flight(clock, tx);
+        self.set_menus();
         typed || ended || time || dealt || left
     }
 

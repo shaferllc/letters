@@ -305,6 +305,33 @@ impl App {
         self.say(&format!("{} {who}", if allow { "Allowed" } else { "Blocked" }));
     }
 
+    /// Blocks someone, or everyone at a place, from wherever their mail is. What's here goes to
+    /// junk, or to the trash.
+    pub fn block_now(&mut self, who: &[String], delete: bool, tx: &mut Tx) {
+        let who: Vec<String> = who.iter().filter(|w| !is_anyones(w)).cloned().collect();
+        let Some(first) = who.first() else {
+            return self.say("Anyone can have an address there. Block one address instead");
+        };
+        let name = if who.len() == 1 { first.trim_start_matches('@').to_string() } else { crate::app::plural(who.len(), "sender") };
+        for w in &who {
+            self.set_gate(w, false, "You blocked them");
+        }
+        let mut threads: Vec<i64> = self.mail.iter().filter(|m| !self.is_mine(&m.account, &m.address) && self.is_blocked(&m.address)).map(|m| m.thread).collect();
+        threads.sort_unstable();
+        threads.dedup();
+        self.unpick();
+        if !threads.is_empty() {
+            self.go(&threads, if delete { crate::store::Change::Trash } else { crate::store::Change::Junk }, tx);
+        }
+        self.read_gate();
+        self.just_blocked = Some((who, !threads.is_empty()));
+        let moved = match threads.len() {
+            0 => String::new(),
+            n => format!(". {} {}", crate::app::plural(n, "conversation"), if delete { "deleted" } else { "went to Junk" }),
+        };
+        self.say_with(&format!("Blocked {name}{moved}"), crate::app::Undo::Block);
+    }
+
     /// Blocks who a rule was being written about, in place of the rule.
     pub fn block_from_rule(&mut self, who: &str, tx: &mut Tx) {
         self.set_gate(who, false, "You blocked them");

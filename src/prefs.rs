@@ -107,6 +107,8 @@ pub struct Prefs {
     pub motion: String,
     /// When the window locks. The words are in `lock.rs`.
     pub lock: String,
+    /// Whether checklists are made when the mail shows there's one to keep.
+    pub finds_lists: bool,
     /// Whether offers are put away once they've ended.
     pub expires: bool,
     /// Whether marks like **this** become formatting.
@@ -164,6 +166,7 @@ impl Default for Prefs {
             accent: String::new(),
             motion: String::new(),
             lock: String::new(),
+            finds_lists: true,
             expires: true,
             rich: true,
             inside: true,

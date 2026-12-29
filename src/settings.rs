@@ -417,6 +417,7 @@ impl Set<'_> {
 self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
+                self.flips("finds-lists", "Make checklists by itself", "When mail shows there’s one to keep: errors, appointments, bills, or a form that comes in the same shape. One you remove isn’t made again", p.finds_lists, |p, on| p.finds_lists = on),
                 self.flips("expires", "Put offers away once they end", "A sale’s email is archived the day after its last day. Pinned mail stays", p.expires, |p, on| p.expires = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
             ]))

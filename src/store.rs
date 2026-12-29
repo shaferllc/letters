@@ -336,6 +336,11 @@ impl Store {
             .optional()
     }
 
+    /// Whether a message has files with it.
+    pub fn has_files(&self, id: i64) -> bool {
+        self.db.query_row("SELECT attachments != '' FROM mail WHERE id = ?", [id], |r| r.get(0)).unwrap_or(false)
+    }
+
     /// The messages with files whose words haven't been read, newest first. Junk isn't opened.
     pub fn unread_inside(&self, since: i64) -> Result<Vec<(i64, String)>> {
         self.db.prepare("SELECT id, attachments FROM mail WHERE attachments != '' AND received > ? AND id NOT IN (SELECT id FROM inside) \

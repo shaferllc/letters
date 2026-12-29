@@ -71,7 +71,7 @@ impl App {
         let Some(bar) = &self.bar else { return Vec::new() };
         let raw = bar.text.trim();
         let typed = raw.to_lowercase();
-        let mut out: Vec<Hit> = COMMANDS.iter().filter(|(n, _)| fits(n, &typed)).map(|(n, id)| Hit::Command(n, id)).take(5).collect();
+        let mut out: Vec<Hit> = COMMANDS.iter().filter(|(n, id)| fits(n, &typed) && self.can(id)).map(|(n, id)| Hit::Command(n, id)).take(5).collect();
         if typed.is_empty() {
             return out;
         }

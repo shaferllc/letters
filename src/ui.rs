@@ -214,6 +214,18 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
             let n = l.n;
             side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
+                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+                    let menu = PopupMenu::new().item(PopupItem::new("change", "Change This Checklist…")).separator().item(PopupItem::new("drop", "Remove This Checklist"));
+                    tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                        Some("change") => {
+                            if let Some(l) = s.lists.iter().find(|l| l.n == n).cloned() {
+                                s.edit_list(l, tx);
+                            }
+                        }
+                        Some(_) => s.drop_list(n, tx),
+                        None => {}
+                    });
+                })
         })))
         .children((!app.own_sorts.is_empty()).then(|| {
             col().w_full()
@@ -1073,6 +1085,8 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
+        .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
+        .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
 }
 
 /// What can be done with a conversation in the list, or the one that's open.
@@ -1098,23 +1112,60 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         }
         menu = menu.separator();
     }
-    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
+    let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
+    let mine = app.is_mine(account, address);
+    if !mine {
+        // Letting someone in, or shutting them out.
+        if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
+            menu = menu.item(PopupItem::new("let-in", "Let In"));
+        }
+        menu = if app.is_blocked(address) {
+            menu.item(PopupItem::new("unblock", format!("Unblock {address}")))
+        } else {
+            menu.submenu("Block", block_menu(app, address))
+        };
+        if here {
+            menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
+        }
+        if app.can_leave(thread) {
+            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+        }
+        menu = menu.separator();
+    }
+    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")).item(PopupItem::new("write-them", "Write Them a New Message")));
     if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
         menu = menu.submenu("Category", crate::sorts::whole_menu(app, m));
     }
-    if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
-        menu = menu.item(PopupItem::new("let-in", "Let In")).item(PopupItem::new("turn-away", "Block"));
-    }
+    menu = menu.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
     menu = if app.boards.is_empty() { menu.item(PopupItem::new("to-board", "Add to Manifest")) } else { menu.submenu("Add to Manifest", crate::board::board_menu(app)) };
-    menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
-    if here {
-        let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
-        menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
+    menu = menu.separator();
+    menu = menu.submenu("Copy", PopupMenu::new()
+        .item(PopupItem::new("copy", "Email Address"))
+        .item(PopupItem::new("copy-named", "Name and Address"))
+        .item(PopupItem::new("copy-subject", "Subject")));
+    menu = menu.submenu("Find", PopupMenu::new()
+        .item(PopupItem::new("find-subject", "Mail With This Subject"))
+        .item(PopupItem::new("find-them", "Everything From Them"))
+        .item(PopupItem::new("find-place", format!("Everything From {}", crate::provider::domain(address)))));
+    if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
+        menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
-    if app.can_leave(thread) {
-        menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+    menu.item(PopupItem::new("gist", "Sum Up With Claude")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web"))
+}
+
+/// Who to block: the address, everyone at its place, and whether what's here goes too.
+fn block_menu(_: &App, address: &str) -> PopupMenu {
+    let place = format!("@{}", crate::provider::domain(address));
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("block", address.to_string()))
+        .item(PopupItem::new("block-gone", format!("{address}, and Delete Their Mail")));
+    // Anyone can have an address at some places.
+    if crate::gate::is_anyones(&place) {
+        return menu;
     }
-    menu.separator().item(PopupItem::new("web", "Open on the Web"))
+    menu.separator()
+        .item(PopupItem::new("block-place", format!("Everyone at {}", &place[1..])))
+        .item(PopupItem::new("block-place-gone", format!("Everyone at {}, and Delete Their Mail", &place[1..])))
 }
 
 /// The same menu, opened from inside the message.
@@ -1159,7 +1210,17 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
     });
 }
 
-fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
+/// A subject without what answering and forwarding put before it.
+fn bare(subject: &str) -> &str {
+    let mut s = subject.trim();
+    while let Some((k, rest)) = s.split_once(':').filter(|(k, _)| ["re", "fw", "fwd"].contains(&k.trim().to_lowercase().as_str())) {
+        let _ = k;
+        s = rest.trim();
+    }
+    s
+}
+
+pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
     let Some(picked) = picked else { return };
     let first = threads.first().copied();
     // These work on the conversation that's open, so it opens first.
@@ -1173,6 +1234,55 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         "reply" | "reply-all" | "forward" | "to-inbox" | "web" => opened(s, picked),
         "leave" => opened(s, "unsubscribe"),
         "to-board" => opened(s, "to-board"),
+        "gist" => opened(s, "gist"),
+        "heads" => opened(s, "headers"),
+        what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
+        what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
+        "block-all" => {
+            let mut all: Vec<String> = s.mail.iter().filter(|m| threads.contains(&m.thread) && !s.is_mine(&m.account, &m.address)).map(|m| m.address.clone()).collect();
+            all.sort_unstable();
+            all.dedup();
+            s.block_now(&all, false, tx);
+        }
+        "unblock" => {
+            s.off_the_lists(address);
+            s.off_the_lists(&format!("@{}", crate::provider::domain(address)));
+            s.say(&format!("Unblocked {address}"));
+        }
+        "list-like" => pick_for_sender(s, &[account.to_string()], address, Some("list-form"), tx),
+        "write-them" => {
+            let name = s.name_of(address).unwrap_or_default();
+            s.write_to(&name, address, tx);
+        }
+        l if l.starts_with("to-list ") => {
+            if let Ok(n) = l[8..].parse() {
+                s.add_to_list(n, threads);
+            }
+        }
+        what @ ("copy-named" | "copy-subject" | "find-subject" | "find-them" | "find-place") => {
+            let of = first.and_then(|t| s.mail.iter().chain(&s.results).chain(&s.junk).find(|m| m.thread == t)).map(|m| (m.name.clone(), m.subject.clone()));
+            let (name, subject) = of.unwrap_or_default();
+            match what {
+                "copy-named" => tx.copy(&if name.is_empty() || name == address { address.to_string() } else { format!("{name} <{address}>") }),
+                "copy-subject" => tx.copy(&subject),
+                _ => {
+                    let words = match what {
+                        "find-subject" => bare(&subject).replace(['"', '%'], " "),
+                        "find-them" => address.to_string(),
+                        _ => crate::provider::domain(address).to_string(),
+                    };
+                    s.choose(None, tx);
+                    s.search = rune::TextEdit::new(words);
+                    s.search_everywhere();
+                }
+            }
+        }
+        "save-files" => {
+            let with = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t && s.store.has_files(m.id)).map(|m| m.id));
+            if let Some(id) = with {
+                s.fetch_files(id, crate::files::Want::SaveAll);
+            }
+        }
         "let-in" => s.let_in(address),
         "mute" => s.mute(threads, tx),
         "turn-away" => s.turn_away(address, tx),
