@@ -198,6 +198,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.load();
         s.reading_in.turned.insert(1801, Some(("Spanish".into(), vec![crate::reading::Part::Words("Good morning. The invoice expires on Friday.".into())])));
     }),
+    ("wheel", |s| {
+        *s = inbox();
+        let t = s.rows.first().map(|r| r.thread).unwrap_or_default();
+        s.wheel = Some(crate::wheel::sample(t, (520.0, 330.0), Some(2)));
+    }),
+    ("look", |s| {
+        s.peek = true;
+        s.pane = crate::settings::Pane::Look;
+    }),
+    ("find-setting", |s| {
+        s.peek = true;
+        s.setting_find = rune::TextEdit::new("junk");
+    }),
     ("reader", |s| {
         *s = newsletters();
         s.open = Some(1801);

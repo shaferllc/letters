@@ -79,14 +79,14 @@ pub const TOURS: [Tour; 7] = [
         Step { what: "Read the newest", key: "Return", about: "To see what they send before you decide. Return closes it again.", done: |s, _| s.page == Page::Pass && s.pass.peek },
         Step { what: "Choose for one sender", key: "K, E or D", about: "K keeps their mail, E archives it all and D deletes it all. K is the safe one to try.", done: |s, b| s.pass.did.len() > b.did },
         Step { what: "Go back a step", key: "Z", about: "Z puts back what the last choice moved, and asks again.", done: |s, b| s.pass.did.len() < b.did },
-        Step { what: "Go on, or stop", key: "Esc", about: "Stop whenever you like. Everything you moved is in Activity, in the View menu, with an Undo for each.", done: |s, _| s.page != Page::Pass },
+        Step { what: "Go on, or stop", key: "Esc", about: "Stop whenever you like. Everything you moved is in Activity, in the Go menu, with an Undo for each.", done: |s, _| s.page != Page::Pass },
     ] },
     Tour { id: "gate", name: "Let people in", about: "Who reaches your inbox, and who waits", steps: &[
         Step { what: "Open Who Gets In", key: "", about: "It’s on the left. Mail from anyone who isn’t on your list waits there. Codes, invitations and answers to you come straight in.", done: |s, _| s.page == Page::Gate },
         Step { what: "Decide on someone", key: "← or →", about: "Drag their card, or use the arrows. Right lets them in. Left blocks them and sends their mail to Junk. If no one’s waiting, press Next.", done: |s, b| s.lists_say.len() > b.decided },
         Step { what: "Look at who’s blocked", key: "", about: "Allowed and Blocked are under the cards. Each line can switch lists, and the x takes someone off so they wait again.", done: |s, b| s.deck.blocked != b.blocked },
         Step { what: "Type an address or a place", key: "", about: "In the box beside the lists. A place like shop.com stands for everyone there. Nothing’s added until you press Return or a button.", done: |s, _| s.page == Page::Gate && s.deck.find.text.trim().chars().count() > 2 },
-        Step { what: "Choose how strict to be", key: "", about: "Settings, Junk and Tidying, has Who gets in. It can be only people you allow, anyone who’s written before, or everyone.", done: |s, _| in_settings(s, Pane::Tidying) },
+        Step { what: "Choose how strict to be", key: "", about: "Settings, Junk and New Senders, has Who gets in. It can be only people you allow, anyone who’s written before, or everyone.", done: |s, _| in_settings(s, Pane::Junk) },
     ] },
     Tour { id: "write", name: "Write and send", about: "A message to yourself, and calling it back", steps: &[
         Step { what: "Start a message", key: "C", about: "Or press the pencil at the top left.", done: |s, _| s.page == Page::Write && s.writing.is_some() },

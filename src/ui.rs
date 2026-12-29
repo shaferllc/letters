@@ -78,6 +78,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         "all" => cx.reduced_motion(false),
         _ => {}
     }
+    app.room.set(cx.window_size());
     let (t, kit, hair) = look(app, cx);
     let mut root = row().w_full().h_full().fill(t.bg);
     if app.setting_up() {
@@ -122,6 +123,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             None => crate::scene::flight(&t, app.flights),
         });
     }
+    root = root.children(crate::wheel::view(app, &t));
     if app.bar.is_some() {
         root = root.child(pages::bar(app, &t));
     }
@@ -1020,6 +1022,10 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 m if m.cmd => How::Also,
                 _ => How::Only,
             };
+            if tx.mods().alt {
+                let at = s.pointer_at;
+                return s.open_wheel(thread, at, false, tx);
+            }
             tx.blur();
             if s.is_aslide() {
                 return s.slide_back();
@@ -1032,6 +1038,9 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             s.anchor = Some(key.clone());
         })
         .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
+            if s.picked.len() < 2 && s.wants_wheel(tx.mods().alt) {
+                return s.open_wheel(thread, (at.x, at.y), false, tx);
+            }
             // A row that's part of what's picked stands for all of it. Any other is just itself.
             let several = s.picked.len() > 1 && s.picked.contains(&menu_key);
             if !several {
@@ -1044,12 +1053,28 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
                 pick_for_row(s, &threads, &account, &address, picked, tx);
             });
+        })
+        // Held down, the wheel opens, and letting go toward something does it.
+        .long_press_delay(std::time::Duration::from_millis(300))
+        .on_long_press_drag(move |s: &mut App, d: &mut rune::Drag, tx: &mut Tx| {
+            let from = s.pointer_at;
+            match d.phase {
+                rune::Phase::Down => s.open_wheel(thread, from, true, tx),
+                rune::Phase::Move => s.wheel_moves(from.0 + d.dx, from.1 + d.dy),
+                rune::Phase::Up => {
+                    s.wheel_moves(from.0 + d.dx, from.1 + d.dy);
+                    s.wheel_let_go(tx);
+                }
+            }
         });
     let tint = t.accent.alpha(if t.dark { 0.2 } else { 0.11 });
     let e = if picked { e.fill(tint) } else if on { behind(e, "row", tint, 8.0) } else { e.hover(t.hover) };
     let key = r.key.clone();
     let row = el().w_full().h(row_h(app, own)).transition(crate::scene::row_moves()).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
-        .on_pointer_move(move |s: &mut App, _| s.point(Target::Row(thread)))
+        .on_pointer_move(move |s: &mut App, p| {
+            s.pointer_at = (p.x, p.y);
+            s.point(Target::Row(thread));
+        })
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
         return row.child(e).children(app.aims_at(&Target::Row(thread)).then(|| offers(app, t, &Target::Row(thread))));
@@ -1128,8 +1153,10 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
 
 /// What can be done with a conversation in the list, or the one that's open.
 pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &str, start: PopupMenu) -> PopupMenu {
-    let accounts = &[account.to_string()];
+    let accounts = &[account.to_string()][..];
     let here = app.mail.iter().any(|m| m.thread == thread);
+    let mine = app.is_mine(account, address);
+    let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
     let mut menu = start
         .item(PopupItem::new("reply", "Reply"))
         .item(PopupItem::new("reply-all", "Reply All"))
@@ -1137,70 +1164,73 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .separator();
     if here {
         menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
-        if !app.is_mine(account, address) {
-            menu = menu.item(PopupItem::new("gone-all", "Delete and Block Sender"));
-        }
-        menu = menu.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
+        menu = mark_and_snooze(app, menu, &[thread]);
         menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
-        menu = mark_and_snooze(app, menu, &[thread]).separator();
     } else if app.junk.iter().any(|m| m.thread == thread) {
-        menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete")).separator();
+        menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete"));
     } else {
         menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox"));
-        if app.is_muted(thread) {
-            menu = menu.item(PopupItem::new("mute", "Unmute"));
-        }
-        menu = menu.separator();
     }
-    let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
-    let mine = app.is_mine(account, address);
+    menu = menu.separator();
     if !mine {
         // Letting someone in, or shutting them out.
         if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
             menu = menu.item(PopupItem::new("let-in", "Let In"));
+        }
+        if here {
+            menu = menu.item(PopupItem::new("gone-all", "Delete and Block Sender"));
+            menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
+        }
+        if app.can_leave(thread) {
+            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
         }
         menu = if app.is_blocked(address) {
             menu.item(PopupItem::new("unblock", format!("Unblock {address}")))
         } else {
             menu.submenu("Block", block_menu(app, address))
         };
-        if here {
-            menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
-        }
-        if app.can_leave(thread) {
-            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
-        }
         menu = menu.separator();
     }
-    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")).item(PopupItem::new("write-them", "Write Them a New Message")));
-    if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
-        menu = menu.submenu("Category", crate::sorts::whole_menu(app, m));
+    // Everything else, by what it's for.
+    let mut read = PopupMenu::new()
+        .item(PopupItem::new("gist", "Sum Up With Claude"))
+        .item(PopupItem::new("clean", "Reader View"))
+        .item(PopupItem::new("aloud", "Read Aloud, or Stop"))
+        .item(PopupItem::new("translate", "Translate, or Go Back"));
+    if app.open.is_some_and(|o| o != thread) {
+        read = read.item(PopupItem::new("beside", "Open Beside the Other"));
     }
-    menu = menu.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
-    menu = if app.boards.is_empty() { menu.item(PopupItem::new("to-board", "Add to Manifest")) } else { menu.submenu("Add to Manifest", crate::board::board_menu(app)) };
-    menu = menu.separator();
-    menu = menu.submenu("Copy", PopupMenu::new()
-        .item(PopupItem::new("copy", "Email Address"))
-        .item(PopupItem::new("copy-named", "Name and Address"))
-        .item(PopupItem::new("copy-subject", "Subject")));
-    menu = menu.submenu("Find", PopupMenu::new()
-        .item(PopupItem::new("find-subject", "Mail With This Subject"))
-        .item(PopupItem::new("find-them", "Everything From Them"))
-        .item(PopupItem::new("find-place", format!("Everything From {}", crate::provider::domain(address)))));
+    menu = menu.submenu("Read", read.separator().item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web")));
+    let mut keep = PopupMenu::new();
+    if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
+        keep = keep.submenu("Category", crate::sorts::whole_menu(app, m));
+    }
+    keep = keep.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
+    keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
+    keep = keep.separator().item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
+    if here || app.is_muted(thread) {
+        keep = keep.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
+    }
+    if app.store.is_whole(thread) {
+        keep = keep.item(PopupItem::new("part", "Separate These Again"));
+    }
+    menu = menu.submenu("Organize", keep);
+    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")).item(PopupItem::new("write-them", "Write Them a New Message")));
+    let mut copy = PopupMenu::new()
+        .item(PopupItem::new("copy", "Copy Email Address"))
+        .item(PopupItem::new("copy-named", "Copy Name and Address"))
+        .item(PopupItem::new("copy-subject", "Copy Subject"));
+    if app.open == Some(thread) && app.has_table {
+        copy = copy.item(PopupItem::new("copy-table", "Copy Table for a Spreadsheet"));
+    }
+    menu = menu.submenu("Copy and Find", copy.separator()
+        .item(PopupItem::new("find-subject", "Find Mail With This Subject"))
+        .item(PopupItem::new("find-them", "Find Everything From Them"))
+        .item(PopupItem::new("find-place", format!("Find Everything From {}", crate::provider::domain(address)))));
     if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
         menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
-    menu = menu.item(PopupItem::new("clean", "Reader View")).item(PopupItem::new("aloud", "Read Aloud, or Stop")).item(PopupItem::new("translate", "Translate, or Go Back")).item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
-    if app.open.is_some_and(|o| o != thread) {
-        menu = menu.item(PopupItem::new("beside", "Open Beside the Other"));
-    }
-    if app.store.is_whole(thread) {
-        menu = menu.item(PopupItem::new("part", "Separate These Again"));
-    }
-    if app.open == Some(thread) && app.has_table {
-        menu = menu.item(PopupItem::new("copy-table", "Copy Table for a Spreadsheet"));
-    }
-    menu.item(PopupItem::new("gist", "Sum Up With Claude")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web"))
+    menu
 }
 
 /// Who to block: the address, everyone at its place, and whether what's here goes too.

@@ -57,6 +57,8 @@ pub struct Prefs {
     pub designed: bool,
     /// Whether pictures load without asking.
     pub pictures: bool,
+    /// Whether a right-click opens the wheel instead of the menu.
+    pub wheel: bool,
     /// Whether designed mail turns dark with the window.
     pub dark_mail: bool,
     /// What a long swipe does each way: archive, delete, mark, snooze or nothing.
@@ -148,6 +150,7 @@ impl Default for Prefs {
             marks_read: true,
             designed: false,
             pictures: false,
+            wheel: false,
             dark_mail: true,
             right: "archive".into(),
             left: "delete".into(),

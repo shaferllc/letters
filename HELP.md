@@ -77,7 +77,7 @@ Remove Account takes away the copy of its mail on this Mac and its password. The
 - **Invites** (⌘2) is calendar invitations.
 - **Everything Else** (⌘3) is what companies, lists and programs send, grouped by category.
 - **All** (⌘4) is all of it.
-If someone is in the wrong tab, right-click their mail, choose From, then Show In. Settings, Junk and Tidying lists the ones you moved.
+If someone is in the wrong tab, right-click their mail, choose From, then Show In. Settings, Junk and New Senders lists the ones you moved.
 The ⋯ beside the tabs, or a right-click on one, archives, deletes or marks read everything in it, or everything in it from one sender.
 [Show Me](tab-people)
 
@@ -95,7 +95,7 @@ Pictures aren’t loaded, because loading one tells the sender you looked. Press
 V, or Reader View above a long newsletter, shows a message as clean text: no pictures, buttons or footers, in a serif face you can change in Settings, Reading. It says about how many minutes it takes. Press it again to go back.
 
 ### This week’s reading
-This Week’s Reading, in the View menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category. Ones with only a line or two are left out.
+This Week’s Reading, in the Go menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category. Ones with only a line or two are left out.
 [Show Me](issue)
 
 ### Read several on one page
@@ -108,25 +108,25 @@ Pick two, right-click and choose Open Side by Side. Or open one, right-click ano
 With five messages or more, a line of faces sits under the subject: who wrote, in order, and how many days passed in between. Press a face to go to that message.
 
 ### Translate a message
-Translate shows above a message that isn’t in English. For any other, use Translate, or Go Back in the Message menu. The words are put into your Mac’s language by macOS itself, on this Mac, and don’t leave it. Show Original goes back. If it says a language isn’t on this Mac, add it in System Settings, Language & Region, Translation Languages. It needs macOS 26 or later.
+Translate shows above a message that isn’t in English. For any other, use Translate, or Go Back in the Conversation menu. The words are put into your Mac’s language by macOS itself, on this Mac, and don’t leave it. Show Original goes back. If it says a language isn’t on this Mac, add it in System Settings, Language & Region, Translation Languages. It needs macOS 26 or later.
 
 ### Make several conversations one
 Pick the ones that belong together, right-click and choose Make These One Conversation. They need to be in the same account. New replies to any of them join it. It only changes how Letters shows them, not your account. Right-click it and choose Separate These Again to undo it.
 
 ### Copy a table into a spreadsheet
-Copy Table for a Spreadsheet, in the Message menu, copies the biggest table in the open conversation. Paste it into Numbers, Excel or Google Sheets and each value gets its own cell. It’s only there when the message has a table.
+Copy Table for a Spreadsheet, in the Conversation menu, copies the biggest table in the open conversation. Paste it into Numbers, Excel or Google Sheets and each value gets its own cell. It’s only there when the message has a table.
 
 ### Read a message aloud
-Read Aloud, or Stop, in the Message menu, reads the open message in the Mac’s own voice. Choose it again to stop. It stops when you open another conversation. The words don’t leave this Mac.
+Read Aloud, or Stop, in the Conversation menu, reads the open message in the Mac’s own voice. Choose it again to stop. It stops when you open another conversation. The words don’t leave this Mac.
 
 ### Notes to yourself
-Y, or Note to Yourself in the Message menu, adds a note at the top of a conversation. Only you see it. It’s kept on this Mac and isn’t sent with anything. Press the note to change it. Save it empty to remove it.
+Y, or Note to Yourself in the Conversation menu, adds a note at the top of a conversation. Only you see it. It’s kept on this Mac and isn’t sent with anything. Press the note to change it. Save it empty to remove it.
 
 ### Call a conversation something else
-Call It Something Else, in the Message menu, gives a conversation your own name in Letters. Its real subject stays, and answers use that. Save it empty to go back to the subject.
+Call It Something Else, in the Conversation menu, gives a conversation your own name in Letters. Its real subject stays, and answers use that. Save it empty to go back to the subject.
 
 ### Clips
-Select words in a message, right-click them and choose Keep This Clip. Clips, in the View menu, lists what you’ve kept, with Copy, Open Message and Remove for each. A clip stays even if its message is deleted.
+Select words in a message, right-click them and choose Keep This Clip. Clips, in the Go menu, lists what you’ve kept, with Copy, Open Message and Remove for each. A clip stays even if its message is deleted.
 [Show Me](clips)
 
 ### Copy text and follow links
@@ -155,7 +155,7 @@ Invitations are archived a day after the event, and cancelled ones once you’ve
 [Show Me](tab-invites)
 
 ### Sign-in codes
-A code that just came is above the list and in the notification. Press either to copy it, or use ⌘⇧C. Its email is archived once you copy it. Settings, Junk and Tidying can keep it, or archive old ones after a day.
+A code that just came is above the list and in the notification. Press either to copy it, or use ⌘⇧C. Its email is archived once you copy it. Settings, Tidying can keep it, or archive old ones after a day.
 Codes come straight in, even from someone new.
 
 ### Open a message on the web
@@ -166,7 +166,7 @@ O opens it at Gmail. For iCloud and Proton it opens your mail there, since they 
 ### Archive, delete and undo
 E archives: the message leaves the inbox and stays findable. Delete moves it to the trash at your mail service. Gmail and iCloud empty theirs after about 30 days.
 Z takes back the last thing you did, and again for the one before.
-Activity, in the View menu, lists everything archived, deleted or marked as junk, by you, a rule, an agent or Letters itself. Each line has an Undo.
+Activity, in the Go menu, lists everything archived, deleted or marked as junk, by you, a rule, an agent or Letters itself. Each line has an Undo.
 [Show Me](activity)
 
 ### Clear it a sender at a time
@@ -193,14 +193,22 @@ With two fingers on a trackpad, move across a conversation in the list. To the r
 ### Pick several
 ⌘-click adds one, and ⇧-click adds everything in between. What’s picked gathers into a stack on the right. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
 
+### The wheel
+Hold the mouse down on a conversation in the list. Eight things circle the pointer: Reply, Snooze, Archive, Pin, More, Delete and Block, Delete, and Read or Unread. Move toward one and let go. It’s the direction that counts, so there’s nothing to aim at, and archive is to the right and delete to the left, as with swipes. Let go in the middle and it stays open to click on.
+- **W** opens it on the conversation you point at, or the open one. Move and press W again, or use the arrows and Return. Esc closes it.
+- **⌥-click** opens it too.
+- **On right-click:** choose The wheel in Settings, Reading. The menu is then on ⌥ with a right-click, and under More.
+Delete and Block deletes what the sender has in your inbox and blocks them. Z takes back anything the wheel did.
+[Show Me](settings-reading)
+
 ### Right-click
-Right-click a conversation for everything you can do with it. Besides replying, archiving, deleting, snoozing and the rest:
+Right-click a conversation for what’s done most: reply, archive, delete, snooze, mark, pin, junk, unsubscribe and block. The rest is grouped:
 - **Block:** the address, or everyone at its place, and delete their mail with it if you like.
-- **Category, Add to Checklist** and **Add to Manifest**
-- **Copy:** the address, the name and address, or the subject.
-- **Find:** mail with this subject, or everything from them or their place.
+- **Read:** sum up, reader view, read aloud, translate, headers, or open on the web.
+- **Organize:** its category, checklists, Manifest, a note, your own name for it, or mute.
+- **From:** everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me, Show Only Their Mail and Write Them a New Message.
+- **Copy and Find:** the address, name or subject, and mail like it.
 - **Save Attachments to Downloads,** when there are some.
-Under From there’s more for the sender: everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me, Show Only Their Mail and Write Them a New Message.
 With several picked, the menu is for all of them. Group headings, tabs, accounts, checklists, and categories you made have menus of their own.
 
 ### Delete and block
@@ -218,7 +226,7 @@ It’s only hidden in Letters. Your other devices still show it. Snoozed, on the
 Full stop keeps a conversation at the top of the list, above any sorting or grouping. Nothing archives it by itself. Press it again to let it go.
 
 ### Mute
-N archives a conversation and keeps it quiet: new answers go to the archive too, unless one says your name. Press N on it again to undo that. Settings, Junk and Tidying can unmute them all.
+N archives a conversation and keeps it quiet: new answers go to the archive too, unless one says your name. Press N on it again to undo that. Settings, Tidying can unmute them all.
 
 ### Unsubscribe
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
@@ -316,7 +324,7 @@ Today opens first. T or ⌘T goes there. It’s worked out on this Mac, and what
 [Show Me](today)
 
 ### The daily digest
-Mail from senders you choose stays out of the inbox and comes together once a day on Today, where you can archive it all at once. Right-click someone, choose From, then Put in the Daily Digest. Settings, Junk and Tidying lists who’s in it, suggests noisy senders, and sets the hour. Mail that came since then is under Digest on the left.
+Mail from senders you choose stays out of the inbox and comes together once a day on Today, where you can archive it all at once. Right-click someone, choose From, then Put in the Daily Digest. Settings, Tidying lists who’s in it, suggests noisy senders, and sets the hour. Mail that came since then is under Digest on the left.
 [Show Me](settings-tidying)
 
 ### Subscriptions
@@ -324,7 +332,7 @@ What renews, about when, what it costs a year and what went up, worked out from 
 [Show Me](subs)
 
 ### Receipts
-Receipts and invoices are saved as PDFs in a Receipts folder in your home folder, by year and month, with a list of vendors, dates and amounts for each year that opens in Numbers or Excel. Settings, Junk and Tidying changes the folder, adds older ones, or turns it off.
+Receipts and invoices are saved as PDFs in a Receipts folder in your home folder, by year and month, with a list of vendors, dates and amounts for each year that opens in Numbers or Excel. Settings, Tidying changes the folder, adds older ones, or turns it off.
 [Show Me](settings-tidying)
 
 ### Add mail to Manifest
@@ -341,7 +349,7 @@ A card can be for one address or for everyone at a company. See as a List shows 
 ### The allow and block lists
 Under the cards on Who Gets In are Allowed and Blocked. Type an address, or a place like shop.com, to add it. The x takes someone off, so they wait again. Mail from someone blocked goes to Junk.
 Letters also points out senders whose mail you keep deleting unread, to block or keep.
-To have everyone come in, or only first messages wait, change Who gets in under Settings, Junk and Tidying.
+To have everyone come in, or only first messages wait, change Who gets in under Settings, Junk and New Senders.
 [Show Me](gate)
 
 ### Junk
@@ -350,7 +358,7 @@ Letters moves mail there by itself only when it’s sure. Delete All moves what�
 [Show Me](junk)
 
 ### Maybe Junk
-Mail Letters suspects but isn’t sure about waits here, with the reasons on each message. Choose Mark as Junk or Not Junk. It’s on the left only when there’s something in it. Settings, Junk and Tidying says how much to suspect, and whether to move it all to Junk.
+Mail Letters suspects but isn’t sure about waits here, with the reasons on each message. Choose Mark as Junk or Not Junk. It’s on the left only when there’s something in it. Settings, Tidying says how much to suspect, and whether to move it all to Junk.
 [Show Me](suspects)
 
 ## Rules and checklists
@@ -369,7 +377,7 @@ Removing a list leaves its mail where it is.
 
 ### Checklists that make themselves
 When your mail shows there’s one to keep, Letters makes it and says so. It makes them for errors, appointments and invitations, bills, and mail that comes as a form in the same shape at least three times. It’s worked out on this Mac.
-Right-click a checklist on the left to change or remove it. One you remove isn’t made again. Make checklists by itself, in Settings, Junk and Tidying, turns this off.
+Right-click a checklist on the left to change or remove it. One you remove isn’t made again. Make checklists by itself, in Settings, Tidying, turns this off.
 [Show Me](settings-tidying)
 
 ### What Letters tidies by itself
@@ -448,12 +456,19 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 
 ## Settings, one by one
 
-### General
+### Find a setting
+Type in the box at the top of Settings. What’s found can be changed right there.
+[Show Me](settings)
+
+### Look
 - **Appearance:** light, dark, or the same as your Mac.
 - **Look** and **Accent:** five looks and eight colors.
-- **Movement:** Calm keeps the fades and drops the rest.
 - **List:** compact, comfortable or roomy. Compact shows more at once, without previews.
+- **Movement:** Calm keeps the fades and drops the rest.
 - **Sounds:** soft ones for sending, archiving and an empty inbox. They’re off to begin with.
+[Show Me](settings-look)
+
+### General
 - **Open on Today:** otherwise Letters opens on your mail.
 - **First tab:** the one the inbox starts on.
 - **Show Letters in the menu bar:** and keep running when the window closes.
@@ -476,7 +491,9 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 - **After archiving or deleting:** open the next one, or go back to the list.
 - **Fold what you’ve read:** in longer conversations.
 - **Show people’s mail as designed**
-- **To the right** and **To the left:** what a long swipe does.
+- **Darken designed mail**
+- **Right-click opens:** the menu or the wheel.
+- **A long swipe to the right** and **A long swipe to the left:** archive, delete, read, snooze or nothing.
 [Show Me](settings-reading)
 
 ### Writing
@@ -500,8 +517,14 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 How long each category stays in the inbox, and the senders you sorted yourself. Forget lets Letters decide again.
 [Show Me](settings-sorting)
 
-### Junk and Tidying
+### Junk and New Senders
 - **Who gets in:** only people you allow, anyone who’s written before, or everyone.
+- **Move junk for me:** when it’s sure, any suspect, or never.
+- **Suspect mail:** less, normal or more.
+- Senders that go straight to Junk, and senders you moved to a tab.
+[Show Me](settings-junk)
+
+### Tidying
 - **Archive sign-in codes**
 - **Put away alerts that fixed themselves**
 - **Make checklists by itself**
@@ -509,9 +532,6 @@ How long each category stays in the inbox, and the senders you sorted yourself. 
 - **Clear out old invitations**
 - **Make it up at:** the hour of the daily digest. Below it is who’s in it, and Unmute All.
 - **Save receipts as PDFs,** the folder for them, and Add Older Ones.
-- **Move junk for me:** when it’s sure, any suspect, or never.
-- **Suspect mail:** less, normal or more.
-- Senders that go straight to Junk, and senders you moved to a tab.
 [Show Me](settings-tidying)
 
 ### Rules and Activity
@@ -559,6 +579,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌃⌥M:** a new message in a small window, from any app
 - **V:** reader view, on or off
 - **Y:** note to yourself
+- **W:** open the wheel, or pick what it’s toward
 - **⌃⌘R:** this week’s reading
 - **E:** archive
 - **Delete:** move to the trash
@@ -591,7 +612,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌃⌘L:** lock Letters
 - **⌘,:** Settings
 - **Esc:** close, let go or go back
-In the Message menu, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete deletes, ⌘U marks as unread, ⌘⇧Z puts back, ⌘L categorizes, ⌘I shows everything with a person, ⌘B adds to Manifest, ⌘Y previews files and ⌘⇧O opens on the web. ⌘⇧N adds an account.
+In the Message and Conversation menus, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete deletes, ⌘U marks as unread, ⌘⇧Z puts back, ⌘L categorizes, ⌘I shows everything with a person, ⌘B adds to Manifest, ⌘Y previews files and ⌘⇧O opens on the web. ⌘⇧N adds an account.
 [Show Me](keys)
 
 ### Everything ⌘K can do
@@ -605,6 +626,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
 - **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
 - **Note to Yourself** and **Call It Something Else:** only you see either.
+- **Open the Wheel:** on the open conversation.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
@@ -632,10 +654,12 @@ It only offers what can be done now. The ones about a message need one open or p
 A menu leaves out what can’t be done now. With no message open, the items about one aren’t there.
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
-- **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
-- **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, This Week’s Reading, Clips, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else…, Read Together, Translate, or Go Back, Copy Table for a Spreadsheet and Open on the Web.
-- **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
+- **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
+- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Only the Message, or Everything, and Lock Letters.
+- **Go:** Today, Clear the Inbox, This Week’s Reading, Drafts, Snoozed, Junk, Maybe Junk, Files, Clips, Subscriptions, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
+- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
+- **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 
 ## Fix a problem

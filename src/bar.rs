@@ -6,13 +6,13 @@ use crate::app::App;
 
 const MOST: usize = 8;
 
-pub const COMMANDS: [(&str, &str); 66] = [
+pub const COMMANDS: [(&str, &str); 67] = [
     ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
     ("Delete", "delete"), ("Delete and Block Sender", "block-gone"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Mark as Junk", "spam"), ("Unsubscribe", "unsubscribe"),
     ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Maybe Junk", "suspects"), ("Junk", "junk"),
     ("Drafts", "drafts"), ("Rules", "rules"), ("Settings", "settings"), ("Copy Sign-In Code", "copy-code"), ("Sender Logos, On or Off", "logos"), ("Photos From Contacts, On or Off", "photos"), ("Send Later", "send-later"), ("New Rule", "new-rule"), ("New Checklist", "new-list"), ("Activity", "activity"),
     ("Today", "today"), ("Files", "files"), ("Subscriptions", "subs"), ("AI Activity", "ai"), ("Mute or Unmute", "mute"), ("Categorize", "sort"), ("Quick Look at the Files", "look"), ("Who Gets In", "gate"), ("Everything With This Person", "person"), ("Add to Manifest", "to-board"), ("Clear the Inbox", "pass"), ("Show Headers", "headers"), ("Live Server Activity", "live"), ("Brief Me", "make-brief"), ("What’s New", "news"), ("Check for Updates", "look-for-update"), ("Sum Up With Claude", "gist"), ("Pin or Unpin", "pin"), ("Group by Sender", "group"), ("People", "tab-people"), ("Invites", "tab-invites"), ("Everything Else", "tab-rest"), ("All", "tab-all"), ("Add Account", "add-account"), ("Only the Message, or Everything", "focus"), ("Lock Letters", "lock"), ("Roadmap", "road"),
-    ("Reader View", "clean"), ("Read Aloud, or Stop", "aloud"), ("Note to Yourself", "note"), ("Call It Something Else", "call"), ("Clips", "clips"), ("Read Together", "together"), ("Translate, or Go Back", "translate"), ("Copy Table for a Spreadsheet", "copy-table"), ("This Week’s Reading", "issue"), ("Letters Help", "help"), ("Tutorials", "tutorials"), ("Keyboard Shortcuts", "keys"),
+    ("Reader View", "clean"), ("Read Aloud, or Stop", "aloud"), ("Note to Yourself", "note"), ("Call It Something Else", "call"), ("Clips", "clips"), ("Read Together", "together"), ("Open the Wheel", "wheel"), ("Translate, or Go Back", "translate"), ("Copy Table for a Spreadsheet", "copy-table"), ("This Week’s Reading", "issue"), ("Letters Help", "help"), ("Tutorials", "tutorials"), ("Keyboard Shortcuts", "keys"),
 ];
 
 /// Something to go to or do.

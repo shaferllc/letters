@@ -2175,25 +2175,117 @@ fn a_used_code_archives_its_email_and_old_ones_can_go_too() {
     });
 }
 
+/// Picks from a setting that opens as a list.
+fn choose(w: &mut Window, key: &str, value: &str) {
+    let k = key.to_string();
+    w.with(move |_, tx| tx.scroll_into_view(k));
+    w.frames(40);
+    w.click(key);
+    let id = format!("={value}");
+    if w.rt.state.menu.take().is_some() {
+        w.with(move |_, tx| tx.resolve_popup_menu(Some(id.as_str())));
+    } else {
+        w.rt.resolve_popup(Some(&id)).unwrap();
+    }
+    w.frames(3);
+}
+
+#[test]
+fn a_setting_is_found_and_changed_where_its_found() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        s.command("settings", tx);
+        s.setting_find = rune::TextEdit::new("designed darken");
+    });
+    let was = w.rt.state.prefs.dark_mail;
+    w.click("dark-mail");
+    assert_ne!(w.rt.state.prefs.dark_mail, was);
+    assert!(w.rt.find("folds").is_none());
+    w.with(|s, _| s.setting_find = rune::TextEdit::new("xyzzy"));
+    assert!(w.rt.find("setting-none").is_some());
+    w.click("pane-junk");
+    assert!(w.rt.state.setting_find.text.is_empty() && w.rt.find("gate").is_some());
+}
+
+#[test]
+fn the_wheel_does_what_the_pointer_goes_toward() {
+    let mut w = Window::open(demo::inbox);
+    let row = w.rt.state.rows[1].clone();
+    let there = |w: &Window, t: i64| w.rt.state.rows.iter().any(|r| r.thread == t);
+    let (x, y) = w.rt.find(&row.key).unwrap();
+    // W opens it on what's pointed at, and W again picks.
+    w.rt.pointer_move(x, y);
+    w.frames(2);
+    w.keys("w");
+    let at = w.rt.state.wheel.as_ref().expect("it opened").at;
+    assert!(w.rt.find("wheel").is_some());
+    w.rt.pointer_move(at.0 + 90.0, at.1 + 5.0);
+    w.frames(2);
+    assert_eq!(w.rt.state.wheel.as_ref().unwrap().hot, Some(2));
+    w.keys("w");
+    assert!(w.rt.state.wheel.is_none() && !there(&w, row.thread), "to the right archives");
+    w.with(|s, tx| s.undo(tx));
+    assert!(there(&w, row.thread));
+    // Held down, moved and let go.
+    let (x, y) = w.rt.find(&row.key).unwrap();
+    w.rt.pointer_move(x, y);
+    w.rt.pointer_down(x, y);
+    w.frames(30);
+    let at = w.rt.state.wheel.as_ref().expect("holding opens it").at;
+    let _ = at;
+    w.rt.pointer_move(x - 90.0, y);
+    w.frames(2);
+    assert_eq!(w.rt.state.wheel.as_ref().unwrap().hot, Some(6));
+    w.rt.pointer_up(x - 90.0, y);
+    w.frames(3);
+    assert!(w.rt.state.wheel.is_none() && !there(&w, row.thread), "to the left deletes");
+    assert_ne!(w.rt.state.open, Some(row.thread), "holding isn't a click");
+    // Nothing happens from the middle, or on Esc.
+    let row = w.rt.state.rows[0].clone();
+    w.with(|s, tx| s.open_wheel(row.thread, (500.0, 400.0), false, tx));
+    w.rt.pointer_move(505.0, 402.0);
+    w.with(|s, tx| s.wheel_does(tx));
+    assert!(there(&w, row.thread));
+    w.with(|s, tx| s.open_wheel(row.thread, (500.0, 400.0), false, tx));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert!(w.rt.state.wheel.is_none() && there(&w, row.thread));
+}
+
+#[test]
+fn everything_new_can_be_tried_and_nothing_is_lost_by_it() {
+    let all = crate::updates::changes(include_str!("../CHANGELOG.md"));
+    for id in all.iter().flat_map(|c| &c.items).filter_map(|i| i.2.clone()) {
+        let mut w = Window::open(demo::newsletters);
+        let was: Vec<(i64, bool)> = w.rt.state.mail.iter().map(|m| (m.id, m.seen)).collect();
+        w.with(|s, tx| s.try_out(&id, tx));
+        w.frames(3);
+        assert_eq!(was, w.rt.state.mail.iter().map(|m| (m.id, m.seen)).collect::<Vec<_>>(), "{id}");
+    }
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.open_news(tx));
+    w.click(&format!("try-{}-0", crate::updates::VERSION));
+    assert!(w.rt.state.wheel.is_some() || w.rt.state.page == crate::app::Page::Help);
+}
+
 #[test]
 fn settings_are_kept_and_do_what_they_say() {
     let mut w = Window::open(demo::inbox);
     w.with(|s, tx| s.command("settings", tx));
-    for pane in ["general", "accounts", "reading", "writing", "notices", "sorting", "tidying", "privacy", "claude", "keys"] {
+    for pane in ["general", "look", "accounts", "reading", "writing", "notices", "sorting", "junk", "tidying", "privacy", "claude", "keys"] {
         w.click(&format!("pane-{pane}"));
     }
-    w.click("pane-general");
+    w.click("pane-look");
     w.click("theme-dark");
+    w.click("pane-general");
     w.click("counts-all");
     w.click("pane-reading");
-    w.click("right-snooze");
-    w.with(|_, tx| tx.scroll_into_view("left-nothing"));
-    w.frames(40);
-    w.click("left-nothing");
-    w.click("after-list");
+    choose(&mut w, "after", "list");
+    choose(&mut w, "right", "snooze");
+    choose(&mut w, "left", "nothing");
     w.click("pane-writing");
-    w.click("wait-30");
-    w.click("remind-4");
+    choose(&mut w, "wait", "30");
+    choose(&mut w, "remind", "4");
     let p = crate::prefs::Prefs::read(&w.rt.state.store);
     assert_eq!((p.theme.as_str(), p.right.as_str(), p.wait, p.remind), ("dark", "snooze", 30, 4));
     assert_eq!(p, w.rt.state.prefs);

@@ -255,7 +255,7 @@ impl App {
             return self.say("Select some words first");
         }
         match self.store.add_clip(&clip) {
-            Ok(()) => self.say("Kept. Clips are in the View menu"),
+            Ok(()) => self.say("Kept. Clips are in the Go menu"),
             Err(_) => self.say("That couldn’t be kept"),
         }
     }

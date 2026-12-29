@@ -85,6 +85,12 @@ fn plain(s: &str) -> String {
     s.to_lowercase().replace('’', "'").replace("**", "")
 }
 
+/// Whether there's a topic of this name.
+#[cfg(test)]
+pub fn has_topic(name: &str) -> bool {
+    areas(FILE).iter().flat_map(|a| &a.topics).any(|t| t.name == name)
+}
+
 #[derive(Default)]
 pub struct Help {
     pub areas: Vec<Area>,
@@ -121,6 +127,12 @@ impl App {
             tx.focus_window("main");
         }
         tx.scroll_to_instant("page", 0.0, 0.0);
+    }
+
+    /// Opens Help at one topic.
+    pub fn open_topic(&mut self, name: &str, tx: &mut Tx) {
+        self.open_help(tx);
+        self.help.find = TextEdit::new(name);
     }
 
     /// Opens what a topic is about.
@@ -260,9 +272,9 @@ mod tests {
     #[test]
     fn buttons_open_things_and_never_act() {
         // Anything that archives, sends, asks Claude or changes a setting has no place on a button here.
-        const OPENS: [&str; 27] = [
+        const OPENS: [&str; 28] = [
             "inbox", "tutorials", "add-account", "tab-people", "tab-invites", "files", "activity", "pass", "snoozed", "search", "write", "drafts", "jot", "today", "subs", "gate", "junk",
-            "suspects", "new-rule", "new-list", "ai", "news", "keys", "rules", "live", "issue", "clips",
+            "suspects", "new-rule", "new-list", "ai", "news", "keys", "rules", "live", "issue", "clips", "settings",
         ];
         let app = include_str!("app.rs");
         let handled = app.split("pub fn command(").nth(1).unwrap().split("pub fn set_background").next().unwrap();

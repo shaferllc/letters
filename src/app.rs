@@ -221,6 +221,12 @@ pub struct App {
     pub webs: HashMap<i64, crate::web::Web>,
     pub designed: HashMap<i64, bool>,
     pub with_pictures: HashSet<i64>,
+    pub wheel: Option<crate::wheel::Wheel>,
+    /// Where the pointer last was over the list, and how big the window is.
+    pub pointer_at: (f32, f32),
+    pub room: std::cell::Cell<(f32, f32)>,
+    /// What's typed to find a setting.
+    pub setting_find: TextEdit,
     /// Messages shown in their own colours though the window is dark.
     pub own_colors: HashSet<i64>,
     /// The link under the pointer, and the message it's in.
@@ -490,6 +496,10 @@ impl App {
             webs: HashMap::new(),
             designed: HashMap::new(),
             with_pictures: HashSet::new(),
+            wheel: None,
+            pointer_at: (0.0, 0.0),
+            room: std::cell::Cell::new((1200.0, 780.0)),
+            setting_find: TextEdit::default(),
             own_colors: HashSet::new(),
             over: None,
             wanted: Vec::new(),
@@ -1853,6 +1863,7 @@ impl App {
             }
             "copy-table" => self.copy_table(tx),
             "translate" => self.translate(),
+            "wheel" => self.wheel_here(tx),
             "clean" => self.toggle_clean(),
             "aloud" => self.read_aloud(),
             "note" => self.edit_note(tx),
@@ -1959,6 +1970,9 @@ impl App {
         if self.bar.is_some() {
             return self.bar_key(&e.key, tx);
         }
+        if self.wheel_key(e, tx) {
+            return true;
+        }
         if self.slash_key(&e.key, tx) {
             return true;
         }
@@ -2034,6 +2048,7 @@ impl App {
                 "l" => self.command("sort", tx),
                 "v" => self.command("clean", tx),
                 "y" => self.command("note", tx),
+                "w" => self.wheel_here(tx),
                 " " => self.command("look", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,

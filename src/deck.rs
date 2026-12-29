@@ -220,7 +220,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     body = body.child(soft(t, if app.is_strict() {
         "Everyone waits until they’re allowed. Letters allows whoever you write to, sort, or bring back from Junk. Sign-in codes, invitations and answers to you always come through. Waiting mail stays in the inbox at your mail service. Blocked mail goes to Junk."
     } else {
-        "Only first messages wait right now. In Settings, under Junk and Tidying, you can have everyone wait until they’re allowed."
+        "Only first messages wait right now. In Settings, under Junk and New Senders, you can have everyone wait until they’re allowed."
     }).mt(10.0));
     crate::home::wide(t, kit, "page", body, 760.0)
 }

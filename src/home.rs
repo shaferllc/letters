@@ -427,10 +427,16 @@ pub fn news(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let u = &app.updates;
     let list = |all: &[crate::updates::Changes], dated: bool| {
         all.iter().map(|c| {
-            let lines = c.items.iter().map(|(name, about)| {
-                col().w_full().px(16.0).py(11.0).gap(2.0)
+            let lines = c.items.iter().enumerate().map(|(i, (name, about, tries))| {
+                let said = col().grow(1.0).min_w(0.0).gap(2.0)
                     .children((!name.is_empty()).then(|| words(t, name.clone(), 14.0, 650.0)))
-                    .children((!about.is_empty()).then(|| text(about.clone()).font(leaded(13.5, 400.0, 20.0)).color(if name.is_empty() { t.text } else { t.soft }).wrap().w_full().selectable(true)))
+                    .children((!about.is_empty()).then(|| text(about.clone()).font(leaded(13.5, 400.0, 20.0)).color(if name.is_empty() { t.text } else { t.soft }).wrap().w_full()));
+                let line = row().w_full().px(16.0).py(11.0).gap(16.0).items_center().child(said);
+                let Some(id) = tries.clone() else { return line };
+                // The whole line can be pressed, and says so.
+                line.key(format!("try-{}-{i}", c.version)).role("button").label(format!("Try {name}")).focusable(true).hover(t.hover).hover_group()
+                    .child(row().h(28.0).px(12.0).items_center().radius(8.0).fill(t.accent.alpha(if t.dark { 0.2 } else { 0.1 })).child(text("Try It").font(font(12.5, 650.0)).color(t.accent)))
+                    .on_press(move |s: &mut App, tx: &mut Tx| s.try_out(&id, tx))
             }).collect();
             col().w_full().gap(8.0)
                 .children(dated.then(|| title(t, &icons::GIFT, &c.version).child(text(c.day.clone()).font(font(12.5, 400.0)).color(t.soft))))

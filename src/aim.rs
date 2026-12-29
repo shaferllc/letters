@@ -23,6 +23,14 @@ pub struct Aim {
 }
 
 impl App {
+    /// The conversation being pointed at in the list.
+    pub fn pointed_row(&self) -> Option<i64> {
+        match self.target()?.0 {
+            Target::Row(t) => Some(t),
+            Target::Group(_) => None,
+        }
+    }
+
     /// What's being pointed at, and where in the list it is.
     fn target(&self) -> Option<(Target, usize)> {
         let over = self.aim.over.as_ref().filter(|_| self.prefs.points && self.aim.mouse && self.picked.is_empty())?;

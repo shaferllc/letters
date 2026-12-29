@@ -34,7 +34,7 @@ pub struct Release {
 pub struct Changes {
     pub version: String,
     pub day: String,
-    pub items: Vec<(String, String)>,
+    pub items: Vec<(String, String, Option<String>)>,
 }
 
 #[derive(Default)]
@@ -64,6 +64,11 @@ pub fn changes(log: &str) -> Vec<Changes> {
             let (version, day) = h.split_once(" - ").unwrap_or((h, ""));
             out.push(Changes { version: version.trim().into(), day: day.trim().into(), items: Vec::new() });
         } else if let (Some(l), Some(c)) = (l.strip_prefix("- "), out.last_mut()) {
+            // What to open to try it, at the end: [Try It](what)
+            let (l, tries) = match l.split_once(" [Try It](") {
+                Some((l, id)) => (l, Some(id.trim_end_matches(')').to_string())),
+                None => (l, None),
+            };
             c.items.push(match l.strip_prefix("**").and_then(|l| l.split_once("**")) {
                 Some((name, rest)) => {
                     let name = name.trim_end_matches([':', ',']).to_string();
@@ -71,9 +76,9 @@ pub fn changes(log: &str) -> Vec<Changes> {
                     if let Some(c) = rest.get(..1) {
                         rest.replace_range(..1, &c.to_uppercase());
                     }
-                    (name, rest)
+                    (name, rest, tries)
                 }
-                None => (String::new(), l.trim().into()),
+                None => (String::new(), l.trim().into(), tries),
             });
         }
     }
@@ -215,7 +220,7 @@ impl App {
         if cfg!(test) {
             return;
         }
-        let names: Vec<String> = changes(&format!("## {}\n{}", r.version, r.notes)).into_iter().flat_map(|c| c.items).map(|(n, _)| n).filter(|n| !n.is_empty()).collect();
+        let names: Vec<String> = changes(&format!("## {}\n{}", r.version, r.notes)).into_iter().flat_map(|c| c.items).map(|(n, ..)| n).filter(|n| !n.is_empty()).collect();
         rune_notify::post(&rune_notify::Notification::new("update".to_string(), &format!("Letters {} is ready", r.version)).body(&names.join(", ")).info("update", "yes"));
     }
 
@@ -298,7 +303,12 @@ mod tests {
         assert_eq!(all[0].version, VERSION, "add it to CHANGELOG.md");
         assert!(all.iter().all(|c| !c.items.is_empty() && !c.day.is_empty()));
         assert!(all.windows(2).all(|w| newer(&w[0].version, &w[1].version)));
-        assert_eq!(changes("## 1.0\n- **Pins:** keep it\n- Plain")[0].items, [("Pins".into(), "Keep it".into()), (String::new(), "Plain".into())]);
+        assert_eq!(changes("## 1.0\n- **Pins:** keep it\n- Plain")[0].items, [("Pins".into(), "Keep it".into(), None), (String::new(), "Plain".into(), None)]);
+        assert_eq!(changes("## 1.0\n- **Pins:** keep it [Try It](pin)")[0].items, [("Pins".into(), "Keep it".into(), Some("pin".into()))]);
+        // Each opens something there is, and none of them archives, sends or changes anything.
+        for id in all.iter().flat_map(|c| &c.items).filter_map(|i| i.2.as_deref()) {
+            assert!(crate::tryout::is_known(id), "{id}");
+        }
     }
 
     #[test]

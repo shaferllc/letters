@@ -1,27 +1,35 @@
 # What's new in Letters
 
+## 0.29.0 - 2026-12-29
+
+- **The wheel:** hold the mouse down on a message, or press W while pointing at one. Eight things to do circle the pointer. Go toward one and let go. A setting can put it on right-click instead. [Try It](wheel)
+- **What’s New** opens what it talks about. Press any line that says Try It.
+- **Settings** are in groups, with a box to find one and shorter pages. [Try It](settings)
+- **Right-click** shows what you use most. The rest is under Read, Organize, From, and Copy and Find.
+- **The menu bar** has a Go menu for places, and a Conversation menu for reading and keeping.
+
 ## 0.28.2 - 2026-12-29
 
-- **Side by side:** pick two conversations, right-click and open them next to each other.
-- **Translate** a message with what’s already on your Mac. Nothing is sent anywhere.
-- **Dark newsletters:** designed mail goes dark when Letters does, and its pictures stay as they were, a little softer.
-- **A long conversation at a glance:** faces in order under the subject, with the days between. Press one to go to it.
+- **Side by side:** pick two conversations, right-click and open them next to each other. [Try It](beside)
+- **Translate** a message with what’s already on your Mac. Nothing is sent anywhere. [Try It](translate)
+- **Dark newsletters:** designed mail goes dark when Letters does, and its pictures stay as they were, a little softer. [Try It](settings-reading)
+- **A long conversation at a glance:** faces in order under the subject, with the days between. Press one to go to it. [Try It](timeline)
 
 ## 0.28.1 - 2026-12-29
 
-- **Read Together:** pick several conversations and read them on one page. This Week’s Reading can do it for the whole issue.
-- **Make These One Conversation:** right-click several that belong together. It can be undone the same way.
-- **Copy a table** from a message and paste it into a spreadsheet, each value in its own cell.
+- **Read Together:** pick several conversations and read them on one page. This Week’s Reading can do it for the whole issue. [Try It](together)
+- **Make These One Conversation:** right-click several that belong together. It can be undone the same way. [Try It](help-Make several conversations one)
+- **Copy a table** from a message and paste it into a spreadsheet, each value in its own cell. [Try It](help-Copy a table into a spreadsheet)
 - **This Week’s Reading** shows a newsletter once when it came to two of your addresses, and leaves out ones with only a line or two.
 
 ## 0.28.0 - 2026-12-29
 
-- **This Week’s Reading:** your newsletters from the last seven days as one issue. It’s ⌃⌘R, or in the View menu.
-- **Reader view:** press V for just the words, without the pictures and footers.
-- **Read aloud** in the Mac’s own voice.
-- **Notes to yourself** on any conversation, with Y.
-- **Call it something else:** your own name for a conversation. Its real subject stays, and answers use that.
-- **Clips:** select words, right-click and keep them, with a way back to the message.
+- **This Week’s Reading:** your newsletters from the last seven days as one issue. It’s ⌃⌘R, or in the View menu. [Try It](issue)
+- **Reader view:** press V for just the words, without the pictures and footers. [Try It](clean)
+- **Read aloud** in the Mac’s own voice. [Try It](aloud)
+- **Notes to yourself** on any conversation, with Y. [Try It](note)
+- **Call it something else:** your own name for a conversation. Its real subject stays, and answers use that. [Try It](call)
+- **Clips:** select words, right-click and keep them, with a way back to the message. [Try It](clips)
 
 ## 0.27.5 - 2026-12-29
 
@@ -32,8 +40,8 @@
 
 ## 0.27.4 - 2026-12-28
 
-- **Help:** every feature, setting and key, with a box to search it. Press ?, or use the Help menu.
-- **Tutorials:** seven short ones on the real app. Each step notices when you've done it, and nothing happens to your mail unless you do it.
+- **Help:** every feature, setting and key, with a box to search it. Press ?, or use the Help menu. [Try It](help)
+- **Tutorials:** seven short ones on the real app. Each step notices when you've done it, and nothing happens to your mail unless you do it. [Try It](tutorials)
 - **⌘K** shows on every page. On Today and others it used to open out of sight.
 - **Changing pages** no longer shows the old one through the new one.
 
@@ -44,10 +52,10 @@
 
 ## 0.27.2 - 2026-12-28
 
-- **Delete and block:** ⇧D, or the crossed circle beside Delete. It blocks who wrote last and deletes what they have in your inbox. A person's page can delete everything from them. Undo takes it back.
+- **Delete and block:** ⇧D, or the crossed circle beside Delete. It blocks who wrote last and deletes what they have in your inbox. A person's page can delete everything from them. Undo takes it back. [Try It](help-Delete and block)
 - **Pull the list down** to check for mail.
 - **Swipes** deepen in color, and the icon jumps when letting go will do it.
-- **Compact, comfortable or roomy** lists, and four typefaces to read in. Both are in Settings.
+- **Compact, comfortable or roomy** lists, and four typefaces to read in. Both are in Settings. [Try It](settings-look)
 - **What you ask for** goes on the roadmap, at the top.
 - **Sounds** for sending, archiving and an empty inbox. They're off until you turn them on.
 
@@ -61,11 +69,11 @@
 
 ## 0.27.0 - 2026-12-28
 
-- **Roadmap:** everything planned up to 1.0, in Letters. Mark things off one at a time, or right-click one to do it next. It's under View, and in ⌘K.
+- **Roadmap:** everything planned up to 1.0, in Letters. Mark things off one at a time, or right-click one to do it next. It's under View, and in ⌘K. [Try It](road)
 - **Movement:** archived mail slides out and the list closes up, new mail drops in, highlights glide, counts roll, and a sent message leaves in an envelope. Nothing waits for it. Settings has a calm mode.
 - **An empty inbox** shows a desert that keeps the hour and the season.
-- **Looks:** Paper, Midnight, Desert and High Contrast, with eight accent colors. They're in Settings, under General.
-- **Only the message:** ⇧⌘M hides the sidebar and the list. Press it again to bring them back.
+- **Looks:** Paper, Midnight, Desert and High Contrast, with eight accent colors. They're in Settings, under Look. [Try It](settings-look)
+- **Only the message:** ⇧⌘M hides the sidebar and the list. Press it again to bring them back. [Try It](focus)
 
 ## 0.26.1 - 2026-12-28
 

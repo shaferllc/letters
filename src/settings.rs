@@ -1,6 +1,6 @@
 //! The Settings window.
 
-use rune::{Align, Cx, El, Icon, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, Cx, El, Icon, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
 
 use rune_kit::ScrollBar;
 
@@ -15,11 +15,13 @@ use crate::ui::look;
 pub enum Pane {
     #[default]
     General,
+    Look,
     Accounts,
     Reading,
     Writing,
     Notices,
     Sorting,
+    Junk,
     Tidying,
     Rules,
     Activity,
@@ -28,24 +30,29 @@ pub enum Pane {
     Keys,
 }
 
-const PANES: [(Pane, &str, &str, &Icon); 12] = [
+const PANES: [(Pane, &str, &str, &Icon); 14] = [
     (Pane::General, "general", "General", &icons::GEAR),
+    (Pane::Look, "look", "Look", &icons::SUN),
     (Pane::Accounts, "accounts", "Accounts", &icons::PERSON),
     (Pane::Reading, "reading", "Reading", &icons::LETTER),
     (Pane::Writing, "writing", "Writing", &icons::WRITE),
     (Pane::Notices, "notices", "Notifications", &icons::BELL),
     (Pane::Sorting, "sorting", "Categories", &icons::TAG),
-    (Pane::Tidying, "tidying", "Junk and Tidying", &icons::BIN),
+    (Pane::Junk, "junk", "Junk and New Senders", &icons::BIN),
+    (Pane::Tidying, "tidying", "Tidying", &icons::ARCHIVE),
     (Pane::Rules, "rules", "Rules", &icons::RULES),
-    (Pane::Activity, "activity", "Activity", &icons::ACTIVITY),
     (Pane::Privacy, "privacy", "Privacy", &icons::SHIELD),
     (Pane::Claude, "claude", "Claude", &icons::ASK),
+    (Pane::Activity, "activity", "Activity", &icons::ACTIVITY),
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-pub const KEYS: [(&str, &str); 46] = [
+/// The groups they're listed in, and where each begins.
+const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6), ("Letters Itself", 10)];
+
+pub const KEYS: [(&str, &str); 47] = [
     ("Letters Help", "?"),
-    ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("This week’s reading", "⌃⌘R"),
+    ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("Open the wheel, or pick what it’s toward", "W"), ("This week’s reading", "⌃⌘R"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
@@ -69,34 +76,49 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     cx.keyboard_focus_only();
     let (t, kit, hair) = look(app, cx);
-    let side = col().w(190.0).h_full().fill(t.side).px(10.0).child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag()).children(PANES.iter().map(|(pane, key, name, glyph)| {
-        let (pane, on) = (*pane, app.pane == *pane);
-        let r = row().key(format!("pane-{key}")).role("tab").label((*name).to_string()).focusable(true).w_full().h(32.0).px(10.0).gap(9.0).items_center().radius(7.0)
-            .child(icon(glyph, 17.0).color(if on { t.accent } else { t.soft }))
-            .child(text(*name).font(font(13.0, if on { 600.0 } else { 450.0 })).color(if on { t.accent } else { t.text }))
+    let typed = !app.setting_find.text.trim().is_empty();
+    let find = row().w_full().h(30.0).mb(8.0).px(9.0).gap(7.0).items_center().radius(8.0).fill(t.field)
+        .child(icon(&icons::SEARCH, 14.0).color(t.soft))
+        .child(text_input(&app.setting_find, font(13.0, 400.0)).key("setting-find").label("Find a setting").placeholder("Find a setting", t.faint)
+            .on_edit(|s: &mut App| &mut s.setting_find).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().grow(1.0).min_w(0.0).h_full())
+        .children(typed.then(|| el().key("setting-clear").role("button").label("Clear").focusable(true).size(18.0, 18.0).center().radius(9.0).hover(t.hover).child(icon(&icons::CLOSE, 11.0).color(t.soft)).on_press(|s: &mut App| s.setting_find.clear())));
+    let mut side = col().w(222.0).h_full().fill(t.side).px(10.0)
+        .child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag())
+        .child(find);
+    for (i, (pane, key, name, glyph)) in PANES.iter().enumerate() {
+        if let Some((group, _)) = GROUPS.iter().find(|(g, at)| *at == i && !g.is_empty()) {
+            side = side.child(text(*group).font(font(11.5, 650.0)).color(t.soft).pl(10.0).mt(11.0).mb(3.0));
+        }
+        let (pane, on) = (*pane, !typed && app.pane == *pane);
+        let r = row().key(format!("pane-{key}")).role("tab").label((*name).to_string()).focusable(true).w_full().h(29.0).px(10.0).gap(9.0).items_center().radius(7.0)
+            .child(icon(glyph, 16.0).color(if on { t.accent } else { t.soft }))
+            .child(text(*name).font(font(13.0, if on { 600.0 } else { 450.0 })).color(if on { t.accent } else { t.text }).truncate())
             .on_press(move |s: &mut App, tx: &mut Tx| {
                 s.pane = pane;
                 s.editing = None;
+                s.setting_find.clear();
                 tx.scroll_to_instant("settings-body", 0.0, 0.0);
             });
-        if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) }
-    }));
-    let name = PANES.iter().find(|(p, ..)| *p == app.pane).map_or("", |(_, _, n, _)| n);
-    let s = Set { app, t: &t, hair };
-    let body = match app.pane {
+        side = side.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
+    }
+    let name = PANES.iter().find(|(p, ..)| *p == app.pane).map_or(&"", |(_, _, n, _)| n);
+    let s = Set { app, t: &t, hair, find: typed.then(|| app.setting_find.text.trim().to_lowercase().replace('’', "'")), found: std::cell::RefCell::default() };
+    let (name, body) = if typed { ("Found", s.search()) } else { (*name, match app.pane {
         Pane::General => s.general(),
+        Pane::Look => s.looks(),
         Pane::Accounts => s.accounts(),
         Pane::Reading => s.reading(),
         Pane::Writing => s.writing(),
         Pane::Notices => s.notices(),
         Pane::Sorting => s.sorting(),
+        Pane::Junk => s.junk(),
         Pane::Tidying => s.tidying(),
         Pane::Rules => crate::pages::rules(app, &t),
         Pane::Activity => s.activity(),
         Pane::Privacy => s.privacy(),
         Pane::Claude => s.claude(),
         Pane::Keys => s.keys(),
-    };
+    }) };
     let mut root = row().w_full().h_full().fill(t.bg).child(side).child(el().w(hair).h_full().fill(t.edge)).child(
         col().key("settings-body").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
             .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
@@ -118,6 +140,9 @@ struct Set<'a> {
     app: &'a App,
     t: &'a Theme,
     hair: f32,
+    /// What's typed to find a setting, and the lines that say it.
+    find: Option<String>,
+    found: std::cell::RefCell<Vec<El>>,
 }
 
 type Change = fn(&mut Prefs, &str);
@@ -135,13 +160,42 @@ impl Set<'_> {
         }))
     }
 
+    /// Every setting that says what's typed, ready to change where it's found.
+    fn search(&self) -> El {
+        let mut out = col().w_full().gap(8.0);
+        let mut any = false;
+        type Part = for<'a, 'b> fn(&'a Set<'b>) -> El;
+        let parts: [(Pane, Part); 11] = [
+            (Pane::General, |s| s.general()), (Pane::Look, |s| s.looks()), (Pane::Accounts, |s| s.accounts()), (Pane::Reading, |s| s.reading()), (Pane::Writing, |s| s.writing()), (Pane::Notices, |s| s.notices()),
+            (Pane::Sorting, |s| s.sorting()), (Pane::Junk, |s| s.junk()), (Pane::Tidying, |s| s.tidying()), (Pane::Privacy, |s| s.privacy()), (Pane::Claude, |s| s.claude()),
+        ];
+        for (pane, part) in parts {
+            part(self);
+            let lines = self.found.take();
+            if !lines.is_empty() {
+                any = true;
+                out = out.child(self.head(PANES.iter().find(|(p, ..)| *p == pane).map_or("", |(_, _, n, _)| n))).child(self.card(lines));
+            }
+        }
+        if any { out } else { out.child(text("No setting says that. Try one word").key("setting-none").font(font(13.5, 400.0)).color(self.t.soft)) }
+    }
+
     fn line(&self, name: &str, about: &str, end: El) -> El {
         let t = self.t;
-        row().w_full().px(16.0).py(11.0).gap(18.0).items_center()
+        let line = row().w_full().px(16.0).py(11.0).gap(18.0).items_center()
             .child(col().grow(1.0).min_w(0.0).gap(2.0)
                 .child(text(name.to_string()).font(font(13.5, 550.0)).color(t.text).wrap().w_full())
                 .children((!about.is_empty()).then(|| text(about.to_string()).font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full())))
-            .child(end)
+            .child(end);
+        // While something's being looked for, only the lines that say it are kept.
+        if let Some(typed) = &self.find {
+            let said = format!("{name} {about}").to_lowercase().replace('’', "'");
+            if typed.split_whitespace().all(|w| said.contains(w)) {
+                self.found.borrow_mut().push(line);
+            }
+            return el();
+        }
+        line
     }
 
     /// A switch, for something that's on or off.
@@ -159,27 +213,35 @@ impl Set<'_> {
         self.line(name, about, self.switch(key, name, on, move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, !on), tx)))
     }
 
-    /// A few choices side by side.
+    /// A few choices side by side, or a list to pick from when there are many.
     fn choose(&self, key: &str, name: &str, about: &str, now: &str, from: &[(&str, &str)], change: Change) -> El {
         let t = self.t;
-        let picks = row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(from.iter().map(|(value, label)| {
+        let long = from.len() > 3 || from.iter().map(|(_, l)| l.chars().count() + 4).sum::<usize>() > 38;
+        if long {
+            let shown = from.iter().find(|(v, _)| *v == now).map_or(now, |(_, l)| l).to_string();
+            let all: Vec<(String, String, bool)> = from.iter().map(|(v, l)| ((*v).to_string(), (*l).to_string(), *v == now)).collect();
+            let anchor = key.to_string();
+            return self.line(name, about, row().key(key.to_string()).role("button").label(format!("{name}: {shown}. Change it")).focusable(true)
+                .h(30.0).pl(12.0).pr(8.0).gap(6.0).items_center().radius(8.0).fill(t.field).hover(t.hover)
+                .child(text(shown).font(font(13.0, 550.0)).color(t.text))
+                .child(icon(&icons::DOWN, 12.0).color(t.soft))
+                .on_press(move |_: &mut App, tx: &mut Tx| {
+                    // An empty choice needs an id too, so each has something before it.
+                    let menu = all.iter().fold(PopupMenu::new(), |m, (v, l, on)| m.item(PopupItem::new(format!("={v}"), l.clone()).checked(*on)));
+                    tx.popup_menu(menu, anchor.as_str(), move |s: &mut App, picked, tx| {
+                        if let Some(v) = picked.and_then(|p| p.strip_prefix('=')) {
+                            s.prefer(|p| change(p, v), tx);
+                        }
+                    });
+                }));
+        }
+        self.line(name, about, row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(from.iter().map(|(value, label)| {
             let (on, value) = (*value == now, (*value).to_string());
             let e = el().key(format!("{key}-{value}")).role("radio").label(format!("{name}: {label}")).focusable(true).h(26.0).px(11.0).center().radius(7.0)
                 .child(text((*label).to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
                 .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, &value), tx));
             if on { e.fill(t.accent) } else { e.hover(t.hover) }
-        }));
-        // Many choices go under the words, where there's room.
-        let long = from.iter().map(|(_, l)| l.chars().count() + 4).sum::<usize>() > 34;
-        if long {
-            col().w_full().px(16.0).py(11.0).gap(9.0)
-                .child(col().w_full().gap(2.0)
-                    .child(text(name.to_string()).font(font(13.5, 550.0)).color(t.text))
-                    .children((!about.is_empty()).then(|| text(about.to_string()).font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full())))
-                .child(row().child(picks))
-        } else {
-            self.line(name, about, picks)
-        }
+        })))
     }
 
     /// Accent colours, as dots.
@@ -196,16 +258,27 @@ impl Set<'_> {
         })))
     }
 
-    fn general(&self) -> El {
+    /// Colours, movement and how much is on screen.
+    fn looks(&self) -> El {
         let p = &self.app.prefs;
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("theme", "Appearance", "", &p.theme, &[("system", "Match Mac"), ("light", "Light"), ("dark", "Dark")], |p, v| p.theme = v.into()),
                 self.choose("look", "Look", "", &p.look, &crate::theme::LOOKS, |p, v| p.look = v.into()),
                 self.accents(),
-                self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
+            ]))
+            .child(self.head("The list and movement"))
+            .child(self.card(vec![
                 self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else if p.airy { "roomy" } else { "comfortable" }, &[("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")], |p, v| (p.compact, p.airy) = (v == "compact", v == "roomy")),
+                self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
                 self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
+            ]))
+    }
+
+    fn general(&self) -> El {
+        let p = &self.app.prefs;
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
                 self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
                 self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Everything Else"), ("tab-all", "All")], |p, v| p.tab = v.into()),
             ]))
@@ -318,19 +391,23 @@ impl Set<'_> {
         let does: &[(&str, &str)] = &[("archive", "Archive"), ("delete", "Delete"), ("mark", "Read"), ("snooze", "Snooze"), ("nothing", "Nothing")];
         col().w_full().gap(8.0)
             .child(self.card(vec![
-                self.choose("size", "Text size", "For messages shown as text", &p.size.to_string(), &[("13", "Small"), ("14", "Medium"), ("16", "Large"), ("18", "Larger")], |p, v| p.size = v.parse().unwrap_or(14)),
-                self.choose("face", "Typeface", "For messages shown as text", &p.face, &crate::theme::FACES, |p, v| p.face = v.into()),
-                self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
                 self.flips("marks-read", "Mark as read when opened", "", p.marks_read, |p, on| p.marks_read = on),
                 self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
                 self.flips("folds", "Fold what you’ve read", "In a conversation of three or more, messages you’ve seen shrink to a line", p.folds, |p, on| p.folds = on),
+            ]))
+            .child(self.head("How mail looks"))
+            .child(self.card(vec![
+                self.choose("size", "Text size", "For messages shown as text", &p.size.to_string(), &[("13", "Small"), ("14", "Medium"), ("16", "Large"), ("18", "Larger")], |p, v| p.size = v.parse().unwrap_or(14)),
+                self.choose("face", "Typeface", "For messages shown as text", &p.face, &crate::theme::FACES, |p, v| p.face = v.into()),
                 self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),
                 self.flips("dark-mail", "Darken designed mail", "When Letters is dark, newsletters and receipts are too. Their pictures stay as they are, a little softer", p.dark_mail, |p, on| p.dark_mail = on),
             ]))
-            .child(self.head("A long swipe with two fingers"))
+            .child(self.head("With the mouse"))
             .child(self.card(vec![
-                self.choose("right", "To the right", "", &p.right, does, |p, v| p.right = v.into()),
-                self.choose("left", "To the left", "", &p.left, does, |p, v| p.left = v.into()),
+                self.choose("right-click", "Right-click opens", "The other one is an Option-click away. Holding the mouse down opens the wheel either way", if p.wheel { "wheel" } else { "menu" }, &[("menu", "The menu"), ("wheel", "The wheel")], |p, v| p.wheel = v == "wheel"),
+                self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
+                self.choose("right", "A long swipe to the right", "With two fingers", &p.right, does, |p, v| p.right = v.into()),
+                self.choose("left", "A long swipe to the left", "", &p.left, does, |p, v| p.left = v.into()),
             ]))
     }
 
@@ -412,7 +489,8 @@ impl Set<'_> {
         out
     }
 
-    fn tidying(&self) -> El {
+    /// Who gets in, and what's junk.
+    fn junk(&self) -> El {
         let (app, t) = (self.app, self.t);
         let p = &app.prefs;
         let mut placed: Vec<(&String, &String)> = app.placed.iter().collect();
@@ -423,7 +501,30 @@ impl Set<'_> {
         }).collect();
         let mut out = col().w_full().gap(8.0)
             .child(self.card(vec![
-self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
+                self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
+                self.choose("junk", "Move junk for me", "To the junk folder at your mail service. Every move is in Activity, and Not Junk brings it back", &p.junk, &[("sure", "When it’s sure"), ("all", "Any suspect"), ("never", "Never")], |p, v| p.junk = v.into()),
+                self.choose("spam", "Suspect mail", "What it isn’t sure about waits in Maybe Junk, with the reason", &p.spam, &[("low", "Less"), ("normal", "Normal"), ("high", "More")], |p, v| p.spam = v.into()),
+            ]))
+            .children((!app.blocked.is_empty()).then(|| self.head("Senders that go straight to Junk")))
+            .children((!app.blocked.is_empty()).then(|| {
+                let mut all: Vec<&String> = app.blocked.iter().collect();
+                all.sort();
+                self.card(all.into_iter().map(|who| {
+                    let gone = who.clone();
+                    self.line(who, "", button(t, &format!("unblock-{who}"), "Allow", false).on_press(move |s: &mut App| s.unblock(&gone)))
+                }).collect())
+            }));
+        if !placed.is_empty() {
+            out = out.child(self.head("Senders you moved to a tab")).child(self.card(placed));
+        }
+        out
+    }
+
+    fn tidying(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let p = &app.prefs;
+        col().w_full().gap(8.0)
+            .child(self.card(vec![
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
                 self.flips("finds-lists", "Make checklists by itself", "When mail shows there’s one to keep: errors, appointments, bills, or a form that comes in the same shape. One you remove isn’t made again", p.finds_lists, |p, on| p.finds_lists = on),
@@ -456,24 +557,6 @@ self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in
                     self.line("Earlier receipts", &format!("{said}. New ones are saved as they come"), button(t, "receipts-older", "Add Older Ones", false).on_press(|s: &mut App| s.add_older_receipts()))
                 },
             ]))
-            .child(self.head("Junk"))
-            .child(self.card(vec![
-                self.choose("junk", "Move junk for me", "To the junk folder at your mail service. Every move is in Activity, and Not Junk brings it back", &p.junk, &[("sure", "When it’s sure"), ("all", "Any suspect"), ("never", "Never")], |p, v| p.junk = v.into()),
-                self.choose("spam", "Suspect mail", "What it isn’t sure about waits in Maybe Junk, with the reason", &p.spam, &[("low", "Less"), ("normal", "Normal"), ("high", "More")], |p, v| p.spam = v.into()),
-            ]))
-            .children((!app.blocked.is_empty()).then(|| self.head("Senders that go straight to Junk")))
-            .children((!app.blocked.is_empty()).then(|| {
-                let mut all: Vec<&String> = app.blocked.iter().collect();
-                all.sort();
-                self.card(all.into_iter().map(|who| {
-                    let gone = who.clone();
-                    self.line(who, "", button(t, &format!("unblock-{who}"), "Allow", false).on_press(move |s: &mut App| s.unblock(&gone)))
-                }).collect())
-            }));
-        if !placed.is_empty() {
-            out = out.child(self.head("Senders you moved to a tab")).child(self.card(placed));
-        }
-        out
     }
 
     fn sorting(&self) -> El {

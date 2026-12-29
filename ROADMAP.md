@@ -6,6 +6,12 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 Everything Tom has asked for lands here first, and is checked off when it ships.
 
+- [ ] A REST API, so other apps and scripts can use Letters
+- [ ] A fuller MCP server for agents, on top of the one Letters has
+- [ ] A web app written in Laravel Rust, embedded in Letters
+- [x] A wheel: a radial menu for doing things with a message
+- [x] What's New you can click on and try
+- [x] Settings and menus that are better organized
 - [x] Complete help and step-by-step tutorials inside Letters
 - [x] Delete and block a contact in one step
 - [x] A lot more on a right-click, with blocking

@@ -8,7 +8,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 [ -z "$(git status --porcelain)" ] || { echo "Commit first."; exit 1; }
 [ "$(gh repo view "$repo" --json visibility -q .visibility)" = PRIVATE ] || { echo "$repo isn't private."; exit 1; }
 gh release view "v$version" -R "$repo" >/dev/null 2>&1 && { echo "v$version is already out."; exit 1; }
-notes=$(awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md)
+notes=$(awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md | sed 's/ \[Try It\]([^)]*)$//')
 [ -n "${notes//[[:space:]]/}" ] || { echo "CHANGELOG.md says nothing about $version."; exit 1; }
 
 cargo test --release --locked --lib
