@@ -4184,3 +4184,40 @@ fn a_message_that_came_twice_keeps_one() {
     assert!(w.rt.state.store.get(901).unwrap().is_some_and(|m| w.rt.state.mail.iter().any(|x| x.id == m.id)));
     assert!(w.rt.state.mail.iter().all(|m| m.id != 902));
 }
+
+#[test]
+fn mail_comes_back_out_of_the_trash_to_where_it_belongs() {
+    let c = cloud();
+    {
+        let mut c = c.lock().unwrap();
+        for f in ["Deleted Messages", "Sent Messages", "Archive"] {
+            c.folders.insert(f.into(), BTreeMap::new());
+        }
+        let raw = |id: &str, from: &str, subject: &str| (format!("Message-ID: <{id}@x.test>\r\nFrom: {from}\r\nSubject: {subject}\r\n\r\nHi\r\n"), true, false);
+        c.put("Deleted Messages", raw("m1", "TJ <tj@shaferhouse.test>", "My invoice"));
+        c.put("Deleted Messages", raw("m2", "Dana <dana@a.test>", "Hers"));
+        c.put("Deleted Messages", raw("m3", "Deals <deals@b.test>", "Rubbish"));
+    }
+    let mut w = with_cloud(&c);
+    w.sync_cloud(&c);
+    w.with(|s, tx| s.open_room(tx));
+    w.click("room-tab-3");
+    w.jobs.push(Job::Survey(crate::imap::Want::Trash));
+    w.sync_cloud(&c);
+    let found = w.rt.state.room.found.clone();
+    assert_eq!(found.len(), 3);
+    w.with(|s, _| {
+        s.room.picked = s.room.found.iter().filter(|l| l.subject != "Rubbish").map(|l| l.entry.id).collect();
+        // The other button's job does nothing here.
+        s.room.sure = true;
+        s.bin_picked();
+        assert_eq!(s.room.moving, 0);
+        s.refile_picked();
+    });
+    let of = |s: &str| found.iter().filter(|l| l.subject == s).cloned().collect::<Vec<_>>();
+    w.jobs.push(Job::Refile(of("My invoice"), of("Hers")));
+    w.sync_cloud(&c);
+    let c = c.lock().unwrap();
+    assert_eq!((c.subjects("Sent Messages"), c.subjects("Archive"), c.subjects("Deleted Messages")), (vec!["My invoice"], vec!["Hers"], vec!["Rubbish"]));
+    assert_eq!(w.rt.state.room.found.len(), 1);
+}

@@ -202,6 +202,8 @@ pub enum Want {
     Large(u64),
     /// One kind of mail from before a time, leaving out what's starred.
     Old(Kinds, i64),
+    /// What's in the trash.
+    Trash,
 }
 
 /// The kinds of old mail that can be cleaned out.
@@ -670,8 +672,8 @@ impl<S: Read + Write> Imap<S> {
     /// Goes through a whole account for `want`, by headers alone. `with` gets them a few hundred at a
     /// time.
     pub fn survey(&mut self, want: &Want, most: usize, mut with: impl FnMut(Vec<Light>)) -> Result<()> {
-        let mut folders = vec![self.archive()?];
-        if self.kind != Kind::Google {
+        let mut folders = if *want == Want::Trash { vec![self.trash()?] } else { vec![self.archive()?] };
+        if self.kind != Kind::Google && *want != Want::Trash {
             folders.insert(0, "INBOX".into());
             if matches!(want, Want::Large(_)) {
                 folders.extend(self.sent()?);
@@ -686,6 +688,7 @@ impl<S: Read + Write> Imap<S> {
             }
             let mut uids = self.search(&match want {
                 Want::Large(n) => format!("LARGER {n}"),
+                Want::Trash => "ALL".into(),
                 Want::Old(kinds, before) => {
                     let d = rune::LocalTime::at(before * 1000);
                     if self.kind == Kind::Google {
@@ -702,7 +705,7 @@ impl<S: Read + Write> Imap<S> {
             })?;
             uids.sort_unstable();
             // The oldest go first when cleaning out, and the newest when looking for what's large.
-            if matches!(want, Want::Large(_)) {
+            if !matches!(want, Want::Old(..)) {
                 uids.reverse();
             }
             uids.truncate(left);
@@ -720,7 +723,7 @@ impl<S: Read + Write> Imap<S> {
                     let at = when(f.get("INTERNALDATE")?.str())?;
                     // Some servers answer a search with more than was asked for, so each is checked.
                     let starred = f.get("FLAGS").is_some_and(|l| l.list().iter().any(|f| f.str().eq_ignore_ascii_case("\\Flagged")));
-                    if match want { Want::Large(n) => size <= *n, Want::Old(_, before) => starred || at >= *before } {
+                    if match want { Want::Large(n) => size <= *n, Want::Old(_, before) => starred || at >= *before, Want::Trash => false } {
                         return None;
                     }
                     let said = message::read(body(f)?).unwrap_or_default();
@@ -751,6 +754,22 @@ impl<S: Read + Write> Imap<S> {
         }
         for some in uids.chunks(250) {
             self.shift(some, &trash)?;
+            done(some);
+        }
+        Ok(())
+    }
+
+    /// Moves messages a survey found in the trash back out of it: to Sent, or to the archive.
+    pub fn refile(&mut self, validity: u32, uids: &[u32], sent: bool, mut done: impl FnMut(&[u32])) -> Result<()> {
+        let to = if self.kind == Kind::Google || !sent { self.archive()? } else {
+            self.sent()?.ok_or_else(|| Error::Refused(format!("{} is hiding its Sent folder from mail apps.", self.kind.name())))?
+        };
+        let trash = self.trash()?;
+        if self.select(&trash)?.validity != validity {
+            return Err(Error::Refused("The trash changed since Letters looked, so nothing more was moved. Look again first.".into()));
+        }
+        for some in uids.chunks(250) {
+            self.shift(some, &to)?;
             done(some);
         }
         Ok(())

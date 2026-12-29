@@ -25,6 +25,7 @@ pub enum Tab {
     Large,
     Old,
     Twice,
+    Trash,
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +101,7 @@ impl App {
         self.room.sure = false;
         match tab {
             Tab::Large if self.room.want.is_none() => self.look_for_large(),
+            Tab::Trash if self.room.want.is_none() => self.survey(Want::Trash, None),
             Tab::Twice => self.room.twice = self.store.copies().unwrap_or_default(),
             _ => {}
         }
@@ -200,7 +202,7 @@ impl App {
 
     pub fn bin_picked(&mut self) {
         // A second yes comes first, and never while more is still being found.
-        if !std::mem::take(&mut self.room.sure) || self.is_surveying() || self.room.moving > 0 {
+        if !std::mem::take(&mut self.room.sure) || self.room.tab == Tab::Trash || self.is_surveying() || self.room.moving > 0 {
             return;
         }
         let mut by: HashMap<String, Vec<Light>> = HashMap::new();
@@ -238,6 +240,43 @@ impl App {
             self.room.moving = self.room.moving.saturating_sub(left);
             if self.room.moving == 0 {
                 self.say(&format!("Moved {} to the trash{}", plural(self.room.moved, "message"), if left > 0 { format!(". {left} stayed where they were") } else { String::new() }));
+            }
+        }
+    }
+
+    /// Takes what's picked out of the trash: mail they sent goes to Sent, and the rest to the archive.
+    pub fn refile_picked(&mut self) {
+        if self.room.tab != Tab::Trash || self.is_surveying() || self.room.moving > 0 {
+            return;
+        }
+        self.room.moved = 0;
+        let mut n = 0;
+        for a in self.accounts.iter().filter(|a| a.can_tell()) {
+            let some = self.room.found.iter().filter(|l| l.account == a.email && self.room.picked.contains(&l.entry.id)).cloned();
+            let (sent, rest): (Vec<Light>, Vec<Light>) = some.partition(|l| self.is_mine(&l.account, &l.address));
+            if !sent.is_empty() || !rest.is_empty() {
+                n += sent.len() + rest.len();
+                a.tell(Job::Refile(sent, rest));
+            }
+        }
+        self.room.moving = n;
+    }
+
+    pub fn refiled(&mut self, email: &str, ids: &[i64], last: bool) {
+        let out: HashSet<i64> = ids.iter().copied().collect();
+        self.room.found.retain(|l| !out.contains(&l.entry.id));
+        self.room.picked.retain(|id| !out.contains(id));
+        self.room.moving = self.room.moving.saturating_sub(out.len());
+        self.room.moved += out.len();
+        if !out.is_empty() {
+            self.store.together(|s| out.iter().try_for_each(|id| s.set_gone(*id, false))).ok();
+            self.refresh();
+        }
+        if last {
+            let left = self.room.found.iter().filter(|l| l.account == email && self.room.picked.contains(&l.entry.id)).count();
+            self.room.moving = self.room.moving.saturating_sub(left);
+            if self.room.moving == 0 {
+                self.say(&format!("Put back {}{}", plural(self.room.moved, "message"), if left > 0 { format!(". {left} are still in the trash") } else { String::new() }));
             }
         }
     }
@@ -323,7 +362,7 @@ fn tick(t: &Theme, key: String, label: String, on: bool, go: impl Fn(&mut App, &
 
 pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
     let r = &app.room;
-    let tabs = [(Tab::Large, "Large mail"), (Tab::Old, "Old mail"), (Tab::Twice, "Duplicates")];
+    let tabs = [(Tab::Large, "Large mail"), (Tab::Old, "Old mail"), (Tab::Twice, "Duplicates"), (Tab::Trash, "In the trash")];
     let mut body = col().w_full().gap(10.0)
         .child(text("Make room").font(font(13.0, 600.0)).color(t.soft));
     let line = match r.tab {
@@ -332,6 +371,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             if r.found.is_empty() { if app.is_surveying() { "Looking for large mail…".into() } else { "No mail over 1 MB".to_string() } } else { format!("{} over 1 MB, {} in all", plural(r.found.len(), "message"), size(whole)) }
         }
         Tab::Old => "Clean out old mail".into(),
+        Tab::Trash => "Get mail back from the trash".into(),
         Tab::Twice => match r.twice.len() {
             0 => "Nothing came twice".into(),
             1 => "One message came more than once".into(),
@@ -343,6 +383,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
     body = match r.tab {
         Tab::Twice => twice(app, t, hair, body),
         Tab::Large => found(app, t, hair, body),
+        Tab::Trash => found(app, t, hair, body.child(soft(t, "What you put back goes to Sent if you sent it, and to your archive if you didn’t. Your mail service empties the trash itself, after about a month."))),
         Tab::Old => {
             let set = |name: &str, all: Vec<El>| row().w_full().gap(6.0).flex_wrap().items_center().child(text(name.to_string()).font(font(13.0, 500.0)).color(t.soft).w(66.0)).children(all);
             let mine = app.room_account();
@@ -390,10 +431,10 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
         let whole: u64 = r.found.iter().map(|l| l.size).sum();
         let said = match (r.found.len(), app.is_surveying()) {
             (0, true) => "Looking…".into(),
-            (0, false) => "Nothing that old".into(),
+            (0, false) => if r.tab == Tab::Trash { "The trash is empty".into() } else { "Nothing that old".into() },
             (n, _) => format!("{} from {}, {}", plural(n, "message"), plural(senders.len(), "sender"), size(whole)),
         };
-        body = body.child(title(t, &icons::HOURGLASS, &said));
+        body = body.child(title(t, if r.tab == Tab::Trash { &icons::TRASH } else { &icons::HOURGLASS }, &said));
         if r.spared > 0 {
             body = body.child(soft(t, &format!("Left out {}: from people you write to, or about orders, deliveries, bills or travel.", plural(r.spared, "message"))));
         }
@@ -406,7 +447,7 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
         let (n, room) = r.found.iter().filter(|l| r.picked.contains(&l.entry.id)).fold((0, 0), |(n, s), l| (n + 1, s + l.size));
         let bar = row().w_full().min_h(54.0).px(16.0).py(10.0).gap(10.0).items_center().radius(12.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.08 }));
         body = body.child(if r.moving > 0 {
-            bar.child(text(format!("Moving to the trash: {} done, {} to go", r.moved, r.moving)).font(font(13.5, 600.0)).color(t.text).grow(1.0))
+            bar.child(text(format!("{}: {} done, {} to go", if r.tab == Tab::Trash { "Putting back" } else { "Moving to the trash" }, r.moved, r.moving)).font(font(13.5, 600.0)).color(t.text).grow(1.0))
         } else if r.sure {
             bar.child(text(format!("Move {} to the trash? They stay there about a month, then they’re gone.", plural(n, "message"))).font(font(13.5, 600.0)).color(t.text).wrap().grow(1.0).flex_basis(0.0))
                 .child(button(t, "room-no", "Keep Them", false).on_press(|s: &mut App| s.room.sure = false))
@@ -414,7 +455,11 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
         } else {
             bar.child(text(if n == 0 { "Nothing picked".into() } else { format!("{} picked, {}", plural(n, "message"), size(room)) }).font(font(13.5, 600.0)).color(t.text).grow(1.0))
                 .children((n > 0).then(|| button(t, "room-none", "Pick None", false).on_press(|s: &mut App| s.room.picked.clear())))
-                .children((n > 0 && !app.is_surveying()).then(|| button(t, "room-bin", "Move to Trash…", true).on_press(|s: &mut App| s.room.sure = true)))
+                .children((n > 0 && !app.is_surveying()).then(|| if r.tab == Tab::Trash {
+                    button(t, "room-out", "Put Back", true).on_press(|s: &mut App| s.refile_picked())
+                } else {
+                    button(t, "room-bin", "Move to Trash…", true).on_press(|s: &mut App| s.room.sure = true)
+                }))
         });
     }
     if r.moving == 0 && !r.went.is_empty() {
@@ -440,7 +485,7 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
             .child(text(size(room)).font(font(13.0, 600.0)).color(t.soft)));
         if open {
             let mut mails = mails;
-            mails.sort_by_key(|l| if large { std::cmp::Reverse(l.size as i64) } else { std::cmp::Reverse(l.at) });
+            mails.sort_by_key(|l| if large { std::cmp::Reverse(l.size as i64) } else if r.tab == Tab::Trash { std::cmp::Reverse(i64::from(l.entry.uid)) } else { std::cmp::Reverse(l.at) });
             for l in mails.iter().take(50) {
                 let id = l.entry.id;
                 lines.push(row().key(format!("room-m{id:x}")).w_full().pl(48.0).pr(10.0).py(4.0).gap(6.0).items_center()

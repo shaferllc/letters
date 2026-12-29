@@ -12,6 +12,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [ ] One accent color per account
 - [x] A smaller, faster app with every minor release
+- [x] Get mail back out of the trash, with what you sent going back to Sent
 - [x] A wheel: a radial menu for doing things with a message
 - [x] What's New you can click on and try
 - [x] Settings and menus that are better organized

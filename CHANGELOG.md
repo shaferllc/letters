@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.29.6 - 2026-12-29
+
+- **Get mail back from the trash:** Make Room has a new part, In the Trash. It lists the trash of every account by sender. What you sent goes back to Sent, and the rest goes to your archive. [Try It](room)
+
 ## 0.29.5 - 2026-12-29
 
 - **Make Room** listed small messages as large with some mail services, which ignore the question and answer with everything. Letters checks each one’s size, age and star itself now. [Try It](room)

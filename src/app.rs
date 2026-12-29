@@ -938,6 +938,7 @@ impl App {
             }
             News::Surveyed(want, some, last) => self.surveyed(&email, &want, some, last),
             News::Binned(ids, last) => self.binned(&email, &ids, last),
+            News::Refiled(ids, last) => self.refiled(&email, &ids, last),
             News::Unbinned(ids) => self.unbinned(&email, &ids),
             // The window has to turn to it, so `hear` does this one.
             News::Brought(_) => {}

@@ -253,9 +253,10 @@ Lists you left shows every list you’ve unsubscribed from in Letters since 0.29
 [Show Me](week)
 
 ### Make room
-Make Room, in the Go menu, has three parts. Large Mail lists every message over 1 MB in your accounts, by sender, the most room first. Press a sender to see each message, and a message to read it.
+Make Room, in the Go menu, has four parts. Large Mail lists every message over 1 MB in your accounts, by sender, the most room first. Press a sender to see each message, and a message to read it.
 Old Mail cleans out one kind of mail from one account: offers, social updates or mailing lists, older than six months to five years. See What’s There only looks. Then everything it found is listed by sender, already picked, and you take the tick off whatever should stay. Starred mail is never in it. Neither is mail from people you write to, or about orders, deliveries, bills or travel.
 Duplicates lists messages you got more than once, such as a newsletter that goes to two of your addresses. Keep One leaves the first and moves the others to the trash. Put Back undoes it.
+In the Trash lists what’s in the trash of every account, by sender. Pick what you want and press Put Back. Mail you sent goes to Sent, and the rest goes to your archive.
 Nothing goes until you press Move to Trash twice. Put Them Back returns what the last press moved, and it stays in your mail service’s trash for about a month. Letters lists up to 10,000 messages in a folder at once, so for more than that, look again afterward. With iCloud and Proton, Letters tells the kinds apart itself, from the sender and the subject.
 [Show Me](room)
 
@@ -668,7 +669,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
-- **Make Room:** large mail, old mail and duplicates.
+- **Make Room:** large mail, old mail, duplicates and what’s in the trash.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.

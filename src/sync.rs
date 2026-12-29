@@ -60,6 +60,8 @@ pub enum Job {
     Bin(Vec<Light>),
     /// Move those back where they were.
     Unbin(Vec<Light>),
+    /// Move messages out of the trash: these to Sent, and these to the archive.
+    Refile(Vec<Light>, Vec<Light>),
     /// Get one message a survey found, to read it here.
     Bring(Light),
 }
@@ -80,6 +82,7 @@ struct Todo {
     survey: Vec<Want>,
     bin: Vec<Light>,
     unbin: Vec<Light>,
+    refile: Vec<(Light, bool)>,
     bring: Vec<Light>,
 }
 
@@ -93,6 +96,7 @@ impl Todo {
             Job::Survey(want) => self.survey.push(want),
             Job::Bin(some) => self.bin.extend(some),
             Job::Unbin(some) => self.unbin.extend(some),
+            Job::Refile(sent, rest) => self.refile.extend(sent.into_iter().map(|l| (l, true)).chain(rest.into_iter().map(|l| (l, false)))),
             Job::Bring(one) => self.bring.push(one),
             Job::Gather(words) => self.gather.push(words),
             Job::Keep(raw) => self.keep.push(raw),
@@ -141,6 +145,8 @@ pub enum News {
     Binned(Vec<i64>, bool),
     /// Messages back from the trash.
     Unbinned(Vec<i64>),
+    /// Messages that are out of the trash now, and whether that's all of them.
+    Refiled(Vec<i64>, bool),
     Brought(Arrived),
     /// Finished looking.
     Done,
@@ -404,6 +410,21 @@ fn round<S: Read + Write>(
         let back = imap.unbin(&todo.unbin)?;
         todo.unbin.clear();
         tell(News::Unbinned(back));
+        imap.select("INBOX")?;
+    }
+    if !todo.refile.is_empty() {
+        let all = std::mem::take(&mut todo.refile);
+        let mut went = Ok(());
+        for sent in [true, false] {
+            let some: Vec<&Light> = all.iter().filter(|(_, s)| *s == sent).map(|(l, _)| l).collect();
+            let Some(first) = some.first() else { continue };
+            let ids: HashMap<u32, i64> = some.iter().filter(|l| l.validity == first.validity).map(|l| (l.entry.uid, l.entry.id)).collect();
+            let mut uids: Vec<u32> = ids.keys().copied().collect();
+            uids.sort_unstable();
+            went = went.and_then(|()| imap.refile(first.validity, &uids, sent, |some| tell(News::Refiled(some.iter().map(|u| ids[u]).collect(), false))));
+        }
+        tell(News::Refiled(Vec::new(), true));
+        went?;
         imap.select("INBOX")?;
     }
     for want in std::mem::take(&mut todo.survey) {
