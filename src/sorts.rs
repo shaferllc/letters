@@ -107,7 +107,7 @@ pub fn guess(subject: &str, snippet: &str, address: &str, list: bool) -> Sort {
     if from(&domain, &SHIPPERS) || says(&["shipped", "out for delivery", "delivered", "tracking number", "on its way", "on the way", "your package", "arriving", "delivery update"]) {
         return Sort::Deliveries;
     }
-    if from(&domain, &SYSTEMS) || says(&["exception", "error", "failed", "failure", "is down", "is back up", "cron", "incident", "outage", "deploy", "build ", "alert:", "critical", "expires", "ssl certificate"]) {
+    if from(&domain, &SYSTEMS) || says(&["exception", "error", "failed", "failure", "is down", "is back up", "not reaching", "not responding", "unreachable", "timed out", "cron", "incident", "outage", "deploy", "build ", "alert:", "critical", "expires", "ssl certificate"]) {
         // A payment that failed is about money.
         if !says(&["payment", "invoice", "receipt", "billing"]) {
             return Sort::Systems;

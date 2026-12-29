@@ -122,7 +122,10 @@ pub fn alike(name: &str) -> String {
 
 /// Whether a subject says something broke.
 pub fn is_trouble(subject: &str) -> bool {
-    const SAYS: [&str; 9] = ["exception", "error", "failed", "failure", "is down", "went down", "cron", "critical", "incident"];
+    const SAYS: [&str; 15] = [
+        "exception", "error", "failed", "failure", "is down", "went down", "cron", "critical", "incident", "not reaching", "not responding", "unreachable",
+        "timed out", "timeout", "outage",
+    ];
     let subject = subject.to_lowercase();
     SAYS.iter().any(|w| subject.contains(w))
 }

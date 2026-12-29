@@ -51,6 +51,16 @@ fn is_machine(address: &str) -> bool {
     ["noreply", "donotreply", "notification", "mailer", "automated", "bounce", "postmaster"].iter().any(|w| name.contains(w))
 }
 
+/// Whether an address is a company's front desk, which software writes from as often as people do.
+fn is_desk(address: &str) -> bool {
+    matches!(address.split('@').next().unwrap_or_default(), "hello" | "hi" | "info" | "team" | "support" | "billing" | "sales" | "contact" | "admin" | "office" | "accounts" | "help" | "service")
+}
+
+/// Whether what a front desk sent reads like software wrote it.
+fn is_form(address: &str, subject: &str, snippet: &str) -> bool {
+    is_desk(address) && !subject.to_lowercase().starts_with("re:") && (subject.starts_with('[') || crate::sorts::guess(subject, snippet, address, false) != crate::sorts::Sort::Updates)
+}
+
 impl App {
     pub fn kept_tabs(store: &crate::store::Store) -> HashMap<String, String> {
         store.setting("tabs").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -64,7 +74,7 @@ impl App {
         if let Some(t) = self.placed.get(&m.address).and_then(|w| Tab::of(w)) {
             return t;
         }
-        if m.bulk || is_machine(&m.address) { Tab::Rest } else { Tab::People }
+        if m.bulk || is_machine(&m.address) || (is_form(&m.address, &m.subject, &m.snippet) && !self.store.is_trusted(&m.address)) { Tab::Rest } else { Tab::People }
     }
 
     /// Shows a sender's mail in one tab from now on.
@@ -107,6 +117,8 @@ mod tests {
     #[test]
     fn machines_are_told_from_people() {
         assert!(is_machine("no-reply@a.test") && is_machine("notifications+x@a.test") && !is_machine("nora@a.test"));
+        assert!(is_form("hello@a.test", "[A] Subscription cancelled", "") && is_form("hello@a.test", "Verify your email address", ""));
+        assert!(!is_form("hello@a.test", "Thursday", "Are you free?") && !is_form("nora@a.test", "[A] Plans", ""));
         assert_eq!(Tab::of("tab-news"), Some(Tab::Rest));
     }
 }
