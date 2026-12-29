@@ -403,6 +403,42 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.purse.tab = crate::purse::Tab::Tax;
         s.page = Page::Purse;
     }),
+    ("mind-facts", |s| {
+        *s = two();
+        for f in ["My assistant is Dana", "I don’t take calls before 10", "Sign off as Tom, never Thomas"] {
+            s.learn_fact(f);
+        }
+        s.notice = None;
+        s.open_ai_now();
+        s.mind.tab = crate::mind::Tab::Facts;
+    }),
+    ("mind-groups", |s| {
+        *s = two();
+        s.new_sort("House");
+        s.new_sort("Phoenix Mag");
+        s.open_ai_now();
+        s.mind.tab = crate::mind::Tab::Groups;
+        s.describe_group("House");
+        s.mind.about = rune::TextEdit::new("Permits, contractors and utilities");
+        s.mind.found = vec![("billing@citywater.test".into(), "City Water".into()), ("permits@chandler.test".into(), "Chandler Permits".into())];
+    }),
+    ("mind-cost", |s| {
+        *s = two();
+        ai(s);
+        s.open_ai_now();
+        s.mind.tab = crate::mind::Tab::Cost;
+    }),
+    ("mind-table", |s| {
+        *s = two();
+        s.open_ai_now();
+        s.mind.tab = crate::mind::Tab::Table;
+        let r = |x: [&str; 4]| x.iter().map(ToString::to_string).collect::<Vec<_>>();
+        s.mind.table = Some(crate::mind::Table {
+            columns: r(["From", "Price", "Included", "Start"]),
+            rows: vec![r(["Medina Cabinets", "$8,400", "Cabinets, delivery and fitting", "Week of Jan 18"]), r(["Osborne Tile", "$7,950", "Cabinets and delivery", "Not said"]), r(["Copper State", "$9,100", "Cabinets, fitting and old ones taken away", "Feb 2"])],
+            note: "Osborne is lowest, and the only one that leaves out fitting.".into(),
+        });
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -768,7 +804,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.gists.insert(1001, crate::gist::Gist {
             said: "Priya checked the directory templates before Thursday’s launch and found two things to fix. You said both are quick.".into(),
             decided: vec!["Launch stays on Thursday".into()],
-            open: vec!["Tom: fix the map overlapping the listings".into(), "Tom: sort doctors by specialty".into()],
+            open: vec!["Whether the print edition needs the same order".into()],
+            todo: vec![
+                crate::gist::Todo { who: "Tom".into(), what: "Fix the map overlapping the listings".into(), by: "Tonight".into() },
+                crate::gist::Todo { who: "Tom".into(), what: "Sort doctors by specialty".into(), by: String::new() },
+            ],
             messages: s.letters.len(),
         });
     }),

@@ -776,6 +776,7 @@ impl Set<'_> {
                 })),
                 self.flips("each-brief", "One for each mailbox", "Instead of one for all of them. Each counts toward your Claude usage", p.each_brief, |p, on| p.each_brief = on),
                 self.choose("hour", "Make it at", "", &p.hour.to_string(), &[("5", "5 AM"), ("6", "6 AM"), ("7", "7 AM"), ("8", "8 AM"), ("9", "9 AM")], |p, v| p.hour = v.parse().unwrap_or(6)),
+                self.flips("follows", "Draft follow-ups by itself", "When nobody has answered by the day you chose. They wait in Drafts, and each counts toward your Claude usage", p.follows, |p, on| p.follows = on),
                 self.choose("model", "Model", "For briefs, summaries, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
             ]))
             .child(text("These use the Claude Code on this Mac and count toward your Claude usage. Claude gets no tools, so it can’t send, delete or look anywhere else.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))

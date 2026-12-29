@@ -459,6 +459,26 @@ impl App {
             return self.say("There’s no text to read in this message");
         }
         let all = format!("From {name}. {subject}. {}", said.join("\n\n"));
+        self.speak(id, all);
+    }
+
+    /// Reads the morning brief aloud, or stops.
+    pub fn speak_brief(&mut self) {
+        if self.reading_in.is_heard() {
+            self.reading_in.hush();
+            return self.say("Stopped reading");
+        }
+        let Some(b) = self.brief_of(self.today_of.as_deref()) else { return };
+        let mut all = vec![format!("{}. {}", crate::today::date(crate::app::now()), b.summary)];
+        for (name, list) in [("Waiting on you", &b.answer), ("Coming up", &b.due)] {
+            if !list.is_empty() {
+                all.push(format!("{name}. {}", list.iter().map(|x| x.text.trim_end_matches('.').to_string()).collect::<Vec<_>>().join(". ")));
+            }
+        }
+        self.speak(0, all.join("\n\n"));
+    }
+
+    fn speak(&mut self, id: i64, all: String) {
         if cfg!(test) || !cfg!(target_os = "macos") {
             return self.say("Reading aloud. Choose it again to stop");
         }
@@ -474,7 +494,7 @@ impl App {
 
     /// Stops the voice when its conversation is left.
     pub fn hush_reading(&mut self) {
-        let left = self.reading_in.voice.as_ref().is_some_and(|(id, _)| self.letters.iter().all(|l| l.mail.id != *id));
+        let left = self.reading_in.voice.as_ref().is_some_and(|(id, _)| *id != 0 && self.letters.iter().all(|l| l.mail.id != *id));
         if left {
             self.reading_in.hush();
         }

@@ -52,7 +52,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     body = asking(app, t, hair, body);
     let brief = app.brief_of(of);
     if let Some(b) = brief {
-        body = body.child(title(t, &icons::SUN, &of.map_or("Brief".to_string(), |o| format!("Brief for {}", app.short(o)))).child(text(when(b.at)).font(font(12.5, 400.0)).color(t.soft)))
+        body = body.child(title(t, &icons::SUN, &of.map_or("Brief".to_string(), |o| format!("Brief for {}", app.short(o)))).child(text(when(b.at)).font(font(12.5, 400.0)).color(t.soft)).child(button(t, "brief-aloud", "Read Aloud", false).help("Press again to stop").on_press(|s: &mut App| s.speak_brief())))
             .child(words(t, b.summary.clone(), 14.5, 450.0).selectable(true));
     }
     if of.is_none() {
@@ -180,6 +180,10 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(col().grow(1.0).min_w(0.0).gap(2.0)
                     .child(text(d.to.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(format!("{} · no answer in {}", d.subject, plural(d.remind as usize, "day"))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                .child({
+                    let m = m.clone();
+                    button(t, &format!("again-{i}-claude"), "Draft With Claude", false).help("Sends Claude what you wrote. The draft waits in Drafts").on_press(move |s: &mut App| s.draft_again(&m))
+                })
                 .child(button(t, &format!("again-{i}"), "Write Again", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_again(&again, tx)))
                 .child(button(t, &format!("stop-{i}"), "Stop Waiting", false).on_press(move |s: &mut App| s.stop_waiting(&stop)))
         });
@@ -641,9 +645,19 @@ pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         let s = parts.join(" and ");
         format!("{}{} this week", s[..1].to_uppercase(), &s[1..])
     };
-    let mut body = col().gap(8.0)
-        .child(text("AI Activity").font(font(13.0, 600.0)).color(t.soft))
+    let body = col().gap(8.0).child(text("AI Activity").font(font(13.0, 600.0)).color(t.soft));
+    if let Some(part) = match app.mind.tab {
+        crate::mind::Tab::Log => None,
+        crate::mind::Tab::Facts => Some(crate::mind::facts as fn(&App, &Theme, f32, El) -> El),
+        crate::mind::Tab::Groups => Some(crate::mind::groups as _),
+        crate::mind::Tab::Cost => Some(crate::mind::cost as _),
+        crate::mind::Tab::Table => Some(crate::mind::table as _),
+    } {
+        return wide(t, kit, "page", part(app, t, hair, body), 760.0);
+    }
+    let mut body = body
         .child(words(t, told, 21.0, 700.0))
+        .child(crate::mind::tabs(app, t))
         .children((cost > 0.0).then(|| soft(t, &format!("Claude Code puts this week’s at {} in API prices. On a Claude plan it counts toward your usage instead.", dollars(cost)))));
     let some_agents = app.uses.iter().any(Use::is_agent);
     let of = app.uses_of.filter(|_| some_agents);

@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.34.0 - 2026-12-29
+
+- **Rules in a sentence:** type “archive GitHub mail unless it names me”, look it over, and save. [Try It](help-A rule in a sentence)
+- **Remember that…** Tell Claude things to go by when it drafts, on a list you can edit. [Try It](help-What Claude remembers)
+- **Compare With Claude:** pick a few quotes and see them side by side as a table. [Try It](help-Compare messages as a table)
+- **Follow-ups:** when nobody answers, Claude can draft a nudge that waits in Drafts. [Try It](help-Follow-ups for people who haven’t answered)
+- **Categories by description:** say what belongs, and Claude finds the senders. [Try It](help-Categories by description)
+- **Who does what:** Sum Up now lists each person’s part and the date.
+- **Ask Your Mail** reads attachments too, and **the brief** can be read aloud. [Try It](today)
+- **Spending:** what each kind of use costs. [Try It](ai)
+
 ## 0.33.0 - 2026-12-29
 
 - **Money and Home,** under Tools, gathers what your mail says about money. Subscriptions is there too now. [Try It](money)

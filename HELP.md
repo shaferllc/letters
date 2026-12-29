@@ -453,6 +453,30 @@ Your Week Beside the Mail, in the View menu, keeps the next seven days at the ri
 Right-click a conversation and choose Keep, Remind Me in Reminders. It goes to Apple’s Reminders, so it’s on your phone too. macOS asks you the first time.
 [Show Me](inbox)
 
+### A rule in a sentence
+On the Rules page, type what you want, such as Archive GitHub mail unless it names me, and press Make a Rule. Claude is shown who writes to you and how often, and fills in the rule. You look it over, and nothing happens until you press Save. Rules only archive mail, so it says when you’ve asked for something else.
+[Show Me](rules)
+
+### What Claude remembers
+Type Remember that, and a fact, in the box on Today: Remember that my assistant is Dana. Or add one under What It Remembers on the AI Activity page, where you can also take them off. Claude goes by them in Write With Claude and follow-up drafts, and nowhere else.
+[Show Me](ai)
+
+### Categories by description
+On the AI Activity page, press Categories, choose one of your own, and say what belongs in it. Claude picks out the senders that fit. Take off any that don’t, then press Put Them. Nobody’s moved before that.
+[Show Me](ai)
+
+### Compare messages as a table
+Pick two or more conversations in the list, such as quotes for the same job, right-click, and choose Compare With Claude. The table can be copied for a spreadsheet. Claude can misread a number, so check the messages before you decide.
+[Show Me](ai)
+
+### Follow-ups for people who haven’t answered
+When nobody has answered by the day you chose, Today lists it. Draft With Claude writes a short follow-up that waits in Drafts. To have that done by itself, turn on Draft follow-ups by itself in Settings, Claude.
+[Show Me](settings-claude)
+
+### What Claude costs
+Spending, on the AI Activity page, adds up 30 days by kind. It’s Claude Code’s reckoning in API prices. On a Claude plan it counts toward your usage instead.
+[Show Me](ai)
+
 ### Money and Home
 Money and Home, under Tools, gathers what mail says about these. Adverts don’t count, except for balances.
 - **Bills:** what’s waiting and when it’s due. One that’s well above that sender’s usual says so. Paid takes it off, and so does a message saying the payment came.
@@ -704,6 +728,7 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 ### Claude in Settings
 - **Make a brief each morning**
 - **One for each mailbox:** instead of one for all of them.
+- **Draft follow-ups by itself:** off unless you turn it on.
 - **Make it at:** from 5 to 9 in the morning, or as soon after as Letters is open.
 - **Model:** for everything Letters asks Claude.
 [Show Me](settings-claude)
@@ -792,6 +817,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
 - **Trips**
+- **What Claude Remembers**
 - **Money and Home: Bills, Refunds, Trials**
 - **Make an Event From This**
 - **Focus for an Hour, Focus for Two Hours** and **End Focus Hours**

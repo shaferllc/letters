@@ -55,6 +55,7 @@ mod lock;
 mod mcp;
 mod md;
 mod message;
+mod mind;
 mod misses;
 mod money;
 mod menubar;

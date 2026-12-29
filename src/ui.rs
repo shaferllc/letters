@@ -1058,7 +1058,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
     let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
-    let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together")).item(PopupItem::new("merge", "Make These One Conversation"));
+    let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together")).item(PopupItem::new("compare", "Compare With Claude")).item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1250,6 +1250,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         r if r.starts_with("remind ") => if let (Some(t), Ok(at)) = (first, r[7..].parse()) { s.remind(t, at) },
         "copy-table" => opened(s, "copy-table"),
         "together" => s.read_together(threads, tx),
+        "compare" => s.compare(threads, tx),
         "translate" => opened(s, "translate"),
         "beside" => s.open_beside(threads, tx),
         "merge" => s.merge(threads, tx),
@@ -1539,6 +1540,14 @@ fn gist(t: &Theme, g: &crate::gist::Gist) -> El {
     col().key("the-gist").w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.accent.alpha(if t.dark { 0.13 } else { 0.07 }))
         .child(text(g.said.clone()).font(leaded(14.0, 500.0, 21.0)).color(t.text).wrap().w_full().selectable(true))
         .children(part("Settled", &g.decided))
+        .children((!g.todo.is_empty()).then(|| {
+            let line = |a: &str, b: &str, c: &str, head: bool| {
+                let cell = |s: &str| text(s.to_string()).font(leaded(13.0, if head { 600.0 } else { 400.0 }, 19.5)).color(if head { t.soft } else { t.text }).wrap().selectable(true);
+                row().w_full().gap(12.0).items_start().child(cell(a).w(110.0)).child(cell(b).grow(1.0).flex_basis(0.0).min_w(0.0)).child(cell(c).w(100.0))
+            };
+            col().w_full().gap(4.0).child(text("Who does what").font(font(12.5, 700.0)).color(t.accent))
+                .children(g.todo.iter().map(|x| line(&x.who, &x.what, if x.by.is_empty() { "No date" } else { &x.by }, false)))
+        }))
         .children(part("Still open", &g.open))
 }
 

@@ -161,17 +161,17 @@ Every action happens at once, and the movement only shows where things went. All
 
 Claude still never sends or deletes. It leaves drafts, and every use is listed on the AI Activity page.
 
-- [ ] Rules in a sentence: “archive GitHub mail unless it names me”
-- [ ] Your own categories by description
-- [ ] Follow-up drafts waiting when nobody answers
-- [ ] Ask about files as well as mail
-- [ ] “Remember that…” facts it uses when drafting, on a page you can edit
+- [x] Rules in a sentence: “archive GitHub mail unless it names me”
+- [x] Your own categories by description
+- [x] Follow-up drafts waiting when nobody answers
+- [x] Ask about files as well as mail
+- [x] “Remember that…” facts it uses when drafting, on a page you can edit
 - [ ] Talk to it
-- [ ] Turn a long conversation into a decision, owners and dates
-- [ ] Compare quotes from several senders as a table
-- [ ] Morning brief read aloud
+- [x] Turn a long conversation into a decision, owners and dates
+- [x] Compare quotes from several senders as a table
+- [x] Morning brief read aloud
 - [ ] A local model for small jobs, so less leaves the Mac
-- [ ] A spending view of what each kind of use costs
+- [x] A spending view of what each kind of use costs
 - [ ] Tune Letters from your corrections, shown first and changed only on your yes
 
 ## 0.35: Developer tools

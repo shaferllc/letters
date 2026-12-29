@@ -353,6 +353,7 @@ pub struct App {
     pub agenda: crate::agenda::Agenda,
     pub hours: crate::hours::Hours,
     pub purse: crate::purse::Purse,
+    pub mind: crate::mind::Mind,
     pub trips: Vec<Vec<crate::trip::Part>>,
     /// Travel mail that no trip could be read from.
     pub travel: Vec<Mail>,
@@ -625,6 +626,7 @@ impl App {
             agenda: crate::agenda::Agenda::default(),
             hours: crate::hours::Hours::default(),
             purse: crate::purse::Purse::default(),
+            mind: crate::mind::Mind::default(),
             trips: Vec::new(),
             travel: Vec::new(),
             lock: crate::lock::Lock::default(),
@@ -2026,6 +2028,11 @@ impl App {
             }
             "subs" => self.open_subs(tx),
             "ai" => self.open_ai(tx),
+            "facts" => {
+                self.open_ai(tx);
+                self.mind.tab = crate::mind::Tab::Facts;
+                tx.focus("fact", false);
+            }
             "road" => self.open_road(tx),
             "clips" => self.open_clips(tx),
             "issue" => self.open_issue(tx),
@@ -2339,6 +2346,7 @@ impl App {
                 self.tell_bills();
                 self.tell_days();
                 self.tell_trials();
+                self.follow_up_if_wanted();
                 self.look_ahead(now);
                 self.tell_promises(now);
                 self.brief_if_due(now);

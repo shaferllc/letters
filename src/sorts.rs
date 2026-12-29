@@ -264,7 +264,7 @@ impl App {
         self.say(&format!("{name} is gone. Its mail stays where it is"));
     }
 
-    fn keep_sorts(&self) {
+    pub fn keep_sorts(&self) {
         for (key, v) in [("own sorts", serde_json::to_string(&self.own_sorts)), ("sorts", serde_json::to_string(&self.sorted)), ("sorted one", serde_json::to_string(&self.sorted_one))] {
             self.store.set_setting(key, &v.unwrap_or_default()).ok();
         }

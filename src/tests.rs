@@ -4712,3 +4712,54 @@ fn money_and_home_come_from_mail_and_stay_dealt_with() {
     w.click("purse-subs");
     assert!(w.rt.state.page == crate::app::Page::Subs && w.rt.find("purse-0").is_some());
 }
+
+#[test]
+fn what_claude_gives_back_waits_to_be_looked_over() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        // Facts are told on Today and kept, once each.
+        s.asking.question = rune::TextEdit::new("Remember that my assistant is Dana.");
+        s.ask_mail();
+        s.learn_fact("My Assistant is Dana");
+        assert_eq!(s.facts(), ["my assistant is Dana"]);
+        assert!(!s.asking.busy && s.asking.question.text.is_empty());
+        s.forget_fact(7);
+        s.forget_fact(0);
+        assert!(s.facts().is_empty());
+
+        // A rule fills the form in and isn't saved.
+        let rules = s.rules.len();
+        s.got_rule(Ok(serde_json::json!({"can": true, "why": "", "address": "@github.com", "says": "", "unless": "tom, shaferllc", "days": 0})));
+        assert_eq!((s.rule.address.text.as_str(), s.rule.unless.text.as_str(), s.rules.len()), ("@github.com", "tom, shaferllc", rules));
+        // One that would archive everything isn't made, and neither is one that can't be.
+        s.page = crate::app::Page::Read;
+        s.got_rule(Ok(serde_json::json!({"can": true, "why": "", "address": "", "says": "", "unless": "", "days": 0})));
+        s.got_rule(Ok(serde_json::json!({"can": false, "why": "Rules can’t forward mail.", "address": "a@b.test", "says": "", "unless": "", "days": 0})));
+        s.got_rule(Err("No".into()));
+        assert!(s.page == crate::app::Page::Read && s.rules.len() == rules);
+
+        // Only senders that were asked about can be put in a category.
+        s.new_sort("House");
+        s.describe_group("House");
+        s.got_group(&[("billing@citywater.test".into(), "City Water".into())], &serde_json::json!({"addresses": ["Billing@CityWater.test", "made@up.test"]}));
+        assert_eq!(s.mind.found.len(), 1);
+        assert!(!s.sorted.contains_key("billing@citywater.test"), "not until it's pressed");
+        s.put_in_group();
+        assert!(s.sorted.contains_key("billing@citywater.test") && !s.sorted.contains_key("made@up.test"));
+
+        // A follow-up is a draft, and nothing goes.
+        let d = crate::compose::Draft { from: demo::GMAIL.into(), to: "ann@a.test".into(), subject: "Plans".into(), body: "Any word?".into(), ..Default::default() };
+        let had = s.drafts.len();
+        s.got_follow_up("m1@x", &d, "  ");
+        s.got_follow_up("m1@x", &d, "Hi Ann, just checking on this.");
+        assert_eq!((s.drafts.len(), s.outbox.len()), (had + 1, 0));
+        let new = s.drafts.iter().find(|x| x.to == "ann@a.test").unwrap();
+        assert!(new.subject == "Re: Plans" && new.answers == "m1@x" && new.quoted.contains("> Any word?"));
+        s.compare(&[1001], tx);
+        assert!(!s.mind.comparing, "one isn't a comparison");
+        s.command("facts", tx);
+    });
+    for i in 0..4 {
+        w.click(&format!("mind-{i}"));
+    }
+}

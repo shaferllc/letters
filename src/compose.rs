@@ -858,19 +858,24 @@ impl App {
     pub fn write_again(&mut self, message: &str, tx: &mut Tx) {
         let Some((_, d)) = self.unanswered.iter().find(|(m, _)| m == message).cloned() else { return };
         self.stop_waiting(message);
+        let next = Self::again(&d, message, "");
+        self.start_writing(next, "body", tx);
+    }
+
+    /// Another message to whoever a message went to, after it.
+    pub fn again(d: &Draft, message: &str, body: &str) -> Draft {
         let mut references = d.references.clone();
         if !d.answers.is_empty() {
             references.push(d.answers.clone());
         }
         let subject = if d.subject.to_lowercase().starts_with("re:") { d.subject.clone() } else { format!("Re: {}", d.subject) };
         let quoted: String = d.body.lines().map(|l| format!("> {l}\n")).collect();
-        let next = Draft {
-            from: d.from, to: d.to, cc: d.cc, subject, references,
+        Draft {
+            from: d.from.clone(), to: d.to.clone(), cc: d.cc.clone(), subject, references, body: body.into(),
             quoted: format!("I wrote:\n{quoted}"),
             answers: message.into(),
             ..Draft::default()
-        };
-        self.start_writing(next, "body", tx);
+        }
     }
 
     // Invitations

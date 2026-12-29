@@ -521,7 +521,7 @@ fn small_close(t: &Theme, key: &str, name: &str) -> El {
 // Rules
 
 pub fn rules(app: &App, t: &Theme) -> El {
-    let mut body = col().w_full().gap(8.0).child(row().child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule"))));
+    let mut body = col().w_full().gap(8.0).child(crate::mind::rule_box(app, t)).child(row().child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule"))));
     if app.rules.is_empty() {
         body = body.child(soft(t, "Rules archive mail for you. One can be about a sender, about certain words, or both, and can wait some days first."));
     }

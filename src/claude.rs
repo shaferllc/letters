@@ -72,13 +72,20 @@ impl App {
         if question.is_empty() || self.asking.busy {
             return;
         }
+        if let Some(fact) = crate::mind::to_remember(&question) {
+            self.asking.question = TextEdit::new("");
+            return self.learn_fact(&fact);
+        }
         let mail = self.store.lately(LISTED).unwrap_or_default();
         let list: Vec<Value> = (mail.iter())
-            .map(|m| json!([m.id.to_string(), date(m.received), m.name, m.subject, m.snippet.chars().take(90).collect::<String>()]))
+            .map(|m| {
+                let files = self.store.body(m.id).ok().flatten().map(|(_, f)| f).unwrap_or_default();
+                json!([m.id.to_string(), date(m.received), m.name, m.subject, m.snippet.chars().take(90).collect::<String>(), files.into_iter().take(4).collect::<Vec<_>>().join(", ")])
+            })
             .collect();
         let words = format!(
             "{CARE} Today is {}. Someone asked about their mail: {question:?}. Each line is an id, a date, who it's from, the \
-             subject and how it starts. Give the ids of up to {READ} messages most likely to hold the answer, best first.\n\n{}",
+             subject, how it starts and the names of its files. Give the ids of up to {READ} messages most likely to hold the answer, best first.\n\n{}",
             date(now()),
             json!(list)
         );
@@ -109,7 +116,9 @@ impl App {
             .map(|m| {
                 let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
                 json!({"id": m.id.to_string(), "date": date(m.received), "from": m.name, "address": m.address,
-                    "subject": m.subject, "text": body.chars().take(LONGEST).collect::<String>()})
+                    "subject": m.subject, "text": body.chars().take(LONGEST).collect::<String>(),
+                    // What its files say, for those that have been read.
+                    "files": self.store.inside(m.id).unwrap_or_default().chars().take(LONGEST).collect::<String>()})
             })
             .collect();
         format!(
@@ -193,9 +202,9 @@ impl App {
             "{CARE} Write the body of an email for {} to send. `samples` are emails they wrote: match their length, tone, greeting and \
              sign-off, and don't sound more formal or cheerful than they do. `notes` is what they want to say, which may be empty. \
              `answering` is the message it replies to, if any. Don't make up facts, promises or dates. Where something is needed that \
-             you don't know, put it in square brackets. Give only the body, without a subject or the quoted message.\n\n{}",
+             you don't know, put it in square brackets. `facts` are things they asked to have kept in mind: use one only where it matters. Give only the body, without a subject or the quoted message.\n\n{}",
             w.name.text.trim(),
-            json!({"samples": samples, "notes": notes, "to": &*w.to.text, "subject": &*w.subject.text,
+            json!({"samples": samples, "facts": self.facts(), "notes": notes, "to": &*w.to.text, "subject": &*w.subject.text,
                 "answering": w.draft.quoted.chars().take(6000).collect::<String>()})
         ))
     }
