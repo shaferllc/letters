@@ -1188,6 +1188,14 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     )
 }
 
+/// Lets a word too long for any line break, with a mark that takes no room.
+fn breakable(s: &str) -> String {
+    s.split_inclusive(' ').map(|w| {
+        let c: Vec<char> = w.chars().collect();
+        c.chunks(40).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("\u{200b}")
+    }).collect()
+}
+
 /// A message's headers: what matters most in them first, then every one as it came.
 fn headers(t: &Theme, h: &crate::heads::Heads, hair: f32) -> El {
     use crate::heads::{checks, fields, first, hops};
@@ -1225,7 +1233,7 @@ fn headers(t: &Theme, h: &crate::heads::Heads, hair: f32) -> El {
         if let Some(v) = first(&all, name) {
             card = card.child(row().w_full().gap(12.0)
                 .child(text(name).font(leaded(12.0, 600.0, 18.6)).color(t.soft).w(112.0))
-                .child(mono(v.to_string(), 12.0).grow(1.0).min_w(0.0)));
+                .child(col().grow(1.0).min_w(0.0).child(mono(breakable(v), 12.0).w_full())));
         }
     }
     let way = hops(&all);
