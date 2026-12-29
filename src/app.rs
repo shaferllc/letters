@@ -113,6 +113,8 @@ pub enum Page {
     Plans,
     /// The calendar.
     Agenda,
+    /// Flights, hotels and cars, in order.
+    Trips,
     /// One message at a time.
     Sweep,
 }
@@ -347,6 +349,10 @@ pub struct App {
     pub people: crate::folk::People,
     pub plans: crate::plan::Plans,
     pub agenda: crate::agenda::Agenda,
+    pub hours: crate::hours::Hours,
+    pub trips: Vec<Vec<crate::trip::Part>>,
+    /// Travel mail that no trip could be read from.
+    pub travel: Vec<Mail>,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
     /// How far down the list has been pulled past its top, and how far it's scrolled.
@@ -614,6 +620,9 @@ impl App {
             people: crate::folk::People::default(),
             plans: crate::plan::Plans::default(),
             agenda: crate::agenda::Agenda::default(),
+            hours: crate::hours::Hours::default(),
+            trips: Vec::new(),
+            travel: Vec::new(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
             pull: 0.0,
@@ -748,6 +757,7 @@ impl App {
         self.read_quiet();
         self.read_people();
         self.read_projects();
+        self.read_hours();
         self.read_sorts();
         self.read_promises();
     }
@@ -1112,10 +1122,10 @@ impl App {
                 continue;
             }
             // Someone new is worth knowing about, even while they wait to be let in.
-            let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || !self.is_aside(m, now()))).cloned();
+            let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || self.is_after_hours(m, now()) || !self.is_aside(m, now()))).cloned();
             let Some(m) = here else { continue };
             // Some people get through at any hour.
-            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour) && !self.is_important(&m.address);
+            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour) && !self.is_important(&m.address) || self.is_after_hours(&m, now());
             // Locked, a notice says that something came and nothing about it.
             if self.lock.on {
                 if self.is_news(&m, now()) && !hushed {
@@ -1317,7 +1327,7 @@ impl App {
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
     pub fn is_aside(&self, m: &Mail, now: i64) -> bool {
-        self.is_asleep(m.thread, now) || self.pile_of(m).is_some() || self.is_coming(m, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address)
+        self.is_asleep(m.thread, now) || self.pile_of(m).is_some() || self.is_coming(m, now) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_digested(&m.address) || self.is_after_hours(m, now)
     }
 
     pub fn suspected(&self) -> usize {
@@ -1864,7 +1874,7 @@ impl App {
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
-            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "to-event" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
             "archive" => meant && !self.open_is_archived(),
             "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" | "aside" | "later" => meant,
             "show-aside" => self.in_pile(Pile::Aside) > 0,
@@ -1879,6 +1889,7 @@ impl App {
             "undo-archive" => !self.undo.is_empty(),
             "together" => self.picked.len() > 1,
             "copy-table" => reading && self.has_table,
+            "hours-end" => self.is_focused(now()),
             "focus" => self.alone || reading || self.page == Page::Write,
             _ => true,
         }
@@ -1891,7 +1902,7 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 39] = [
+        const DEPENDS: [&str; 41] = ["to-event", "hours-end",
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
             "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate", "aside", "later", "show-aside", "show-later",
         ];
@@ -2020,6 +2031,22 @@ impl App {
             "projects" => self.open_projects(tx),
             "agenda" => self.open_agenda(tx),
             "offer-times" => self.offer_times(),
+            "to-event" => self.event_from_mail(tx),
+            "trips" => self.open_trips(tx),
+            "hours-1" => self.focus_until(now() + 3600),
+            "hours-2" => self.focus_until(now() + 7200),
+            "hours-end" => self.end_focus(),
+            "week-beside" => {
+                let on = !self.prefs.strip;
+                self.prefer(|p| p.strip = on, tx);
+                self.agenda.looked = 0;
+                self.look_ahead(now());
+                if on && !self.uses_calendar() {
+                    self.open_agenda(tx);
+                } else if on && self.space.get().0 < crate::agenda::ROOM {
+                    self.say("Make the window wider to see your week beside your mail");
+                }
+            }
             "sweep" | "power" => self.start_sweep(id == "sweep", tx),
             "cover" => {
                 let on = !self.prefs.cover;
@@ -2186,7 +2213,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2287,6 +2314,7 @@ impl App {
                 self.look_for_unanswered();
                 changed = true;
             }
+            changed |= self.focus_if_over(now);
             if self.code.as_ref().is_some_and(|c| c.at + crate::codes::LASTS <= now) {
                 self.code = None;
                 changed = true;
@@ -2314,7 +2342,7 @@ impl App {
         if changed {
             self.refresh();
         }
-        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).chain(&self.next_unanswered).copied().chain(self.code.as_ref().map(|c| c.at + crate::codes::LASTS)).min();
+        let next = self.asleep.values().filter(|t| **t > now).chain(self.outbox.iter().map(|(_, t)| t)).chain(&self.next_unanswered).copied().chain(self.code.as_ref().map(|c| c.at + crate::codes::LASTS)).chain(self.hours.on.map(|(_, to)| to)).min();
         // Looked at every ten minutes at least, for the brief.
         tx.wake_at_unix(next.map_or(now + 600, |t| t.min(now + 600)) * 1000);
         changed

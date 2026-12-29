@@ -225,7 +225,7 @@ impl Event {
 }
 
 /// Splits a line longer than iCalendar allows.
-fn fold(line: &str) -> String {
+pub fn fold(line: &str) -> String {
     let mut out = String::new();
     let mut n = 0;
     for c in line.chars() {

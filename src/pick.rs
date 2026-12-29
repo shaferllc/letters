@@ -132,7 +132,7 @@ impl App {
         self.refresh();
         let n = plural(threads.len(), "conversation");
         self.say(&match until {
-            Some(t) => format!("Snoozed {n} until {}", crate::ui::moment(t)),
+            Some(t) => format!("Snoozed {n} until {}", crate::tidy::until(t)),
             None => format!("{n} back in the inbox"),
         });
     }

@@ -219,7 +219,7 @@ Someone’s own page (I) has Block… too, which can also delete everything from
 [Show Me](gate)
 
 ### Snooze
-S puts a conversation away until later today, tomorrow, Monday, a week, a month, or a day you pick. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
+S puts a conversation away until later today, tomorrow, Monday, a week, a month, a day you pick, or until they write again. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
 It’s only hidden in Letters. Your other devices still show it. Snoozed, on the left, lists what’s waiting, and a right-click brings one back now.
 [Show Me](snoozed)
 
@@ -439,6 +439,31 @@ Calendar, on the left, shows the calendars this Mac has, by day, week or month. 
 Press New Event, or an empty hour, and type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The button beside it says which calendar it goes on.
 Drag an event to move it, or press it to join, move or delete it, or open it in Calendar. Events with other people on them, and ones that repeat, are changed in the Calendar app, which can tell everyone.
 [Show Me](agenda)
+
+### Make an event from a message
+Right-click a conversation and choose Keep, Make an Event. Its subject and the first time it names are filled in. Change what you like, then press Add.
+Press Invite to write to the people on it too. Letters opens the invitation as a message, and it goes when you press Send.
+[Show Me](agenda)
+
+### Your week beside your mail
+Your Week Beside the Mail, in the View menu, keeps the next seven days at the right of what you’re reading. It needs a window about as wide as a laptop’s screen. The x puts it away.
+[Show Me](inbox)
+
+### Reminders
+Right-click a conversation and choose Keep, Remind Me in Reminders. It goes to Apple’s Reminders, so it’s on your phone too. macOS asks you the first time.
+[Show Me](inbox)
+
+### Trips
+Trips, under Tools, puts flights, hotels and cars in order, with booking codes to copy and when check-in opens. It reads what airlines and hotels put in their mail for programs. Mail without that is listed under it. Times are the ones on the ticket.
+[Show Me](trips)
+
+### Focus hours
+Press Focus on Today, or choose Focus for an Hour in the View menu. New mail waits, with no alerts, until the time is up. Sign-in codes and people you marked as important still get through. End, above the list, stops it early.
+[Show Me](today)
+
+### Plan tomorrow
+From 5 PM, Today offers what could matter tomorrow: who’s waiting, what you promised and what’s due. Pick up to three, or type your own. They’re at the top of Today in the morning, to tick off.
+[Show Me](today)
 
 ### Join a meeting
 From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the menu bar item. Press an event in Calendar to join it from there.
@@ -751,6 +776,10 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
+- **Trips**
+- **Make an Event From This**
+- **Focus for an Hour, Focus for Two Hours** and **End Focus Hours**
+- **Your Week Beside the Mail**
 - **Offer Times You’re Free:** in the message you’re writing.
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
@@ -781,10 +810,10 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
-- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
-- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
+- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

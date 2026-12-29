@@ -137,6 +137,8 @@ pub struct Prefs {
     pub updates: bool,
     /// Whether each mailbox gets a morning brief of its own.
     pub each_brief: bool,
+    /// Whether the week stands beside the mail.
+    pub strip: bool,
 }
 
 impl Default for Prefs {
@@ -201,6 +203,7 @@ impl Default for Prefs {
             digest_hour: 7,
             updates: true,
             each_brief: false,
+            strip: false,
         }
     }
 }

@@ -19,6 +19,14 @@ pub struct RuleForm {
     pub trouble: Option<String>,
 }
 
+/// Snoozed until there's an answer. New mail in a conversation always brings it back.
+pub const ANSWER: i64 = 9_999_999_999;
+
+/// Until when, in words.
+pub fn until(t: i64) -> String {
+    if t == ANSWER { "they write again".into() } else { crate::ui::moment(t) }
+}
+
 /// Times to put a conversation off until, with their names.
 pub fn later(now: i64) -> Vec<(String, i64)> {
     let t = LocalTime::at(now * 1000);
@@ -247,7 +255,7 @@ impl App {
         }
         self.refresh();
         match until {
-            Some(t) => self.say(&format!("Snoozed until {}", crate::ui::moment(t))),
+            Some(t) => self.say(&format!("Snoozed until {}", crate::tidy::until(t))),
             None => self.say("Back in the inbox"),
         }
         if let Some(next) = next {

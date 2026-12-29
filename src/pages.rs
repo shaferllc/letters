@@ -633,7 +633,7 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 /// The times to snooze until.
 pub fn snooze_menu() -> PopupMenu {
     let add = |m: PopupMenu, (name, at): (String, i64)| m.item(PopupItem::new(at.to_string(), name));
-    let menu = crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), add);
+    let menu = crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), add).item(PopupItem::new(crate::tidy::ANSWER.to_string(), "Until They Write Again"));
     // No two items in a menu may share an id, and a day can be both a shortcut and in the list.
     let day = |m: PopupMenu, (name, at): (String, i64)| m.item(PopupItem::new(format!("day {at}"), name));
     menu.submenu("Pick a Day", crate::tidy::days_ahead(now()).into_iter().fold(PopupMenu::new(), day))

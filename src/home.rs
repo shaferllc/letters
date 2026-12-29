@@ -38,6 +38,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(icon(&icons::INBOX, 19.0).color(t.accent))
                 .child(text(if let Some(o) = of { format!("{} in {}", plural(n, "message"), app.short(o)) } else { format!("{} in your inbox", plural(n, "message")) }).font(font(14.0, 600.0)).color(t.text).grow(1.0))
                 .child(button(t, "see-inbox", "Open Inbox", false).on_press(|s: &mut App, tx: &mut Tx| s.choose(s.today_of.clone(), tx)))
+                .children((!app.is_focused(at)).then(|| button(t, "start-focus", "Focus…", false).help("Holds new mail for a while, except from people you marked as important").on_press(|s: &mut App, tx: &mut Tx| s.focus_menu("start-focus", tx))))
                 .children((n > 4).then(|| button(t, "start-sweep", "Two-Minute Sweep", false).on_press(go("sweep"))))
                 .child(button(t, "start-pass", "Clear It (P)", true).on_press(go("pass"))),
         );
@@ -53,6 +54,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if let Some(b) = brief {
         body = body.child(title(t, &icons::SUN, &of.map_or("Brief".to_string(), |o| format!("Brief for {}", app.short(o)))).child(text(when(b.at)).font(font(12.5, 400.0)).color(t.soft)))
             .child(words(t, b.summary.clone(), 14.5, 450.0).selectable(true));
+    }
+    if of.is_none() {
+        body = body.children(crate::hours::today(app, t, hair));
     }
     if !d.waiting.is_empty() {
         let lines = d.waiting.iter().enumerate().map(|(i, m)| {

@@ -360,6 +360,30 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         s.page = Page::Agenda;
     }),
+    ("trips", |s| {
+        *s = trips();
+        s.page = Page::Trips;
+        s.read_trips();
+    }),
+    ("hours", |s| {
+        *s = two();
+        s.hours.on = Some((now() - 3 * 3600, now() + 3600));
+        s.refresh();
+    }),
+    ("strip", |s| {
+        *s = week_ahead();
+        s.agenda.coming = s.agenda.all.clone();
+        s.prefs.strip = true;
+        s.page = Page::Read;
+        s.open = Some(1001);
+        s.load();
+    }),
+    ("event-mail", |s| {
+        *s = week_ahead();
+        let slot = crate::agenda::plus(crate::cal::midnight(now()), 1) + 14 * 3600;
+        s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
+        s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -925,6 +949,21 @@ pub fn week_ahead() -> App {
         crate::cal::Busy { whole: true, ends: crate::agenda::plus(first, 6), ..b("New Year’s trip", 4, 0.0, 24.0, 0x22c55e) },
     ];
     app.agenda.places = vec![crate::agenda::Place { id: "h".into(), name: "Home".into(), from: "iCloud".into(), color: 0xf97316 }, crate::agenda::Place { id: "w".into(), name: "Work".into(), from: "Google".into(), color: 0x3b82f6 }];
+    app
+}
+
+/// A flight and a hotel, confirmed by mail.
+pub fn trips() -> App {
+    let mut app = two();
+    let (air, hotel) = crate::trip::sample(now().div_euclid(86_400) * 86_400 + 10 * 86_400);
+    let mail = |id: i64, name: &str, address: &str, subject: &str, html: &str, ago: i64| {
+        let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: "Your trip is confirmed.".into(), bulk: true, html: html.into(), ..Default::default() };
+        app.store.add(GMAIL, &Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true }, now() - ago, &m, true).unwrap();
+    };
+    mail(601, "Sonoran Air", "trips@sonoranair.test", "Your flight itinerary to Denver", &air, 7200);
+    mail(602, "Larimer House", "stay@larimerhouse.test", "Your hotel reservation is confirmed", &hotel, 3600);
+    mail(603, "Sonoran Air", "trips@sonoranair.test", "Your flight: what to know before you fly", "", 1800);
+    app.refresh();
     app
 }
 

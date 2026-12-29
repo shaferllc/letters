@@ -229,7 +229,8 @@ pub fn circle(app: &App, t: &Theme, shown: &[Letter]) -> Option<El> {
     if shown.len() < 2 || m.bulk {
         return None;
     }
-    let said: Vec<(i64, Vec<String>)> = shown.iter().map(|l| (l.mail.received, between(l).into_iter().filter(|a| !app.is_mine(&m.account, a)).collect())).collect();
+    let said: Vec<(i64, Vec<String>)> = // One that doesn't say who it was to says nothing about who was left off.
+        shown.iter().filter(|l| !l.extra.to.is_empty()).map(|l| (l.mail.received, between(l).into_iter().filter(|a| !app.is_mine(&m.account, a)).collect())).collect();
     let c = who_is_in(&said);
     if c.left.is_empty() && c.joined.is_empty() && c.here.len() < 3 {
         return None;

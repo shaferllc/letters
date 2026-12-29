@@ -25,6 +25,9 @@ const LOOK: i64 = 600;
 /// How long before a meeting it can be joined.
 const EARLY: i64 = 900;
 const WEEK: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/// How wide the week is beside a message, and the narrowest window it fits in.
+const STRIP: f32 = 226.0;
+pub const ROOM: f32 = 1140.0;
 pub const GRID: &str = "agenda-grid";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,6 +77,18 @@ pub struct Agenda {
     pub moving: Option<(String, i64, f32, f32)>,
     pub coming: Vec<Busy>,
     pub looked: i64,
+    /// The message a new event is made from.
+    pub about: Option<About>,
+}
+
+/// Where a new event comes from, and who could be invited.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct About {
+    pub account: String,
+    pub guests: Vec<String>,
+    pub notes: String,
+    /// Whether to write them an invitation once it's added.
+    pub invite: bool,
 }
 
 /// Midnight some days on, whatever the clocks do in between.
@@ -233,6 +248,31 @@ pub fn read(typed: &str, slot: Option<i64>, now: i64) -> Option<(String, i64, i6
     })
 }
 
+/// The first thing a message says that has a time to it, from now on.
+pub fn time_said(body: &str, now: i64) -> Option<i64> {
+    crate::claude::own_words(body).split(['.', '!', '?', '\n', ';']).filter(|s| s.chars().count() < 300)
+        .filter_map(|s| read(&format!("x {s}"), None, now)).find(|(_, at, _, whole)| !whole && *at > now).map(|(_, at, ..)| at)
+}
+
+/// An invitation others' calendars can read.
+pub fn invitation(uid: &str, title: &str, starts: i64, ends: i64, whole: bool, from: (&str, &str), guests: &[String], now: i64) -> String {
+    let utc = |at: i64| { let t = LocalTime::at_offset(at * 1000, 0); format!("{:04}{:02}{:02}T{:02}{:02}{:02}Z", t.year, t.month, t.day, t.hour, t.minute, t.second) };
+    let date = |at: i64| { let t = LocalTime::at(at * 1000); format!("{:04}{:02}{:02}", t.year, t.month, t.day) };
+    let plain = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>();
+    let safe = |s: &str| plain(s).replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;");
+    let mut lines = vec!["BEGIN:VCALENDAR".to_string(), "PRODID:-//Letters//EN".into(), "VERSION:2.0".into(), "METHOD:REQUEST".into(), "BEGIN:VEVENT".into(), format!("UID:{uid}"), format!("DTSTAMP:{}", utc(now))];
+    if whole {
+        lines.extend([format!("DTSTART;VALUE=DATE:{}", date(starts)), format!("DTEND;VALUE=DATE:{}", date(ends))]);
+    } else {
+        lines.extend([format!("DTSTART:{}", utc(starts)), format!("DTEND:{}", utc(ends))]);
+    }
+    lines.push(format!("SUMMARY:{}", safe(title)));
+    lines.push(format!("ORGANIZER;CN=\"{}\":mailto:{}", plain(from.0).replace('"', ""), plain(from.1)));
+    lines.extend(guests.iter().map(|g| format!("ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:{}", plain(g))));
+    lines.extend(["SEQUENCE:0".into(), "STATUS:CONFIRMED".into(), "END:VEVENT".into(), "END:VCALENDAR".into()]);
+    lines.iter().map(|l| crate::event::fold(l) + "\r\n").collect()
+}
+
 /// The way into a meeting, from what an event says.
 pub fn join(words: &str) -> Option<String> {
     const WAYS: [&str; 9] = ["zoom.us/j", "zoom.us/my", "meet.google.com/", "teams.microsoft.com/l/meetup", "teams.microsoft.com/meet", "teams.live.com/meet", "webex.com/", "whereby.com/", "facetime.apple.com/join"];
@@ -380,17 +420,87 @@ impl App {
 
     pub fn new_event(&mut self, words: &str, slot: Option<i64>, tx: &mut Tx) {
         self.agenda.adding = Some((TextEdit::new(words), slot));
+        self.agenda.about = None;
         tx.focus("event", false);
     }
 
-    pub fn add_event(&mut self) {
+    /// Starts an event from the open conversation: its subject, the time it names, and who's on it.
+    pub fn event_from_mail(&mut self, tx: &mut Tx) {
+        let Some(l) = self.letters.last() else { return };
+        let (account, me) = (l.mail.account.clone(), |a: &str| self.is_mine(&l.mail.account, a));
+        let mut guests: Vec<String> = Vec::new();
+        // The newest message may be yours, so everyone in the conversation counts.
+        for a in self.letters.iter().rev().flat_map(|l| std::iter::once(&l.mail.address).chain(&l.extra.to).chain(&l.extra.cc)).map(|a| a.to_lowercase()) {
+            if crate::provider::is_address(&a) && !me(&a) && !guests.contains(&a) && !crate::tabs::is_machine(&a) {
+                guests.push(a);
+            }
+        }
+        let mut subject = l.mail.subject.trim();
+        while let Some(i) = subject.find(':').filter(|i| matches!(subject[..*i].to_lowercase().as_str(), "re" | "fwd" | "fw")) {
+            subject = subject[i + 1..].trim();
+        }
+        let subject = if subject.is_empty() { l.mail.name.clone() } else { subject.to_string() };
+        let slot = self.letters.iter().rev().find_map(|l| time_said(&l.body, now()));
+        let notes = format!("From mail with {}: {}", guests.iter().take(12).cloned().collect::<Vec<_>>().join(", "), l.mail.subject);
+        self.open_agenda(tx);
+        if let Some(at) = slot {
+            self.agenda.at = at;
+            self.read_agenda();
+        }
+        // The subject may hold words that read as a time, so the time found is said after it.
+        self.agenda.adding = Some((TextEdit::new(&subject), slot));
+        self.agenda.about = Some(About { account, guests, notes, invite: false });
+        tx.focus("event", false);
+    }
+
+    /// Leaves an invitation to an event in a message, for them to look over and send.
+    fn write_invitation(&mut self, a: &About, title: &str, starts: i64, ends: i64, whole: bool, tx: &mut Tx) {
+        let uid = format!("{:x}-{starts}@letters", crate::provider::id(&a.account, &format!("{title} {}", now())));
+        let file = std::env::temp_dir().join(format!("letters-invite-{}", std::process::id())).join("invite.ics");
+        let ics = invitation(&uid, title, starts, ends, whole, (&self.my_name(&a.account), &a.account), &a.guests, now());
+        let made = file.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&file, ics).is_ok();
+        self.write_new(tx);
+        self.write_from(&a.account);
+        if let Some(w) = &mut self.writing {
+            w.to = TextEdit::new(a.guests.join(", "));
+            w.subject = TextEdit::new(format!("Invitation: {title}"));
+            w.body = TextEdit::new(format!("{title}\n{}\n", said(starts, ends, whole)));
+        }
+        if made {
+            self.attach_files(&[file.clone()]);
+        }
+        file.parent().map(std::fs::remove_dir_all);
+        self.say("Here’s the invitation. It goes when you press Send");
+    }
+
+    /// Puts a reminder in Apple's Reminders, which has it on every device.
+    pub fn remind(&mut self, thread: i64, due: i64) {
+        let Some(m) = self.store.threads(&[thread]).unwrap_or_default().into_iter().next() else { return };
+        let subject = self.called.get(&thread).cloned().unwrap_or_else(|| if m.subject.is_empty() { m.name.clone() } else { m.subject.clone() });
+        let Some(handle) = self.handle.clone() else { return };
+        let c = Change { what: "remind", title: subject, starts: due, notes: format!("From {} <{}>, in Letters", m.name, m.address), ..Change::default() };
+        std::thread::spawn(move || {
+            let done = helper(&["remind".into()], serde_json::to_string(&c).ok());
+            handle.update(move |s, _| s.say(&match done {
+                Ok(_) => format!("Added to Reminders for {}", crate::ui::moment(due)),
+                Err(7) => "macOS didn’t let Letters add to Reminders. You can allow it in System Settings, under Privacy & Security".into(),
+                Err(_) => "Reminders didn’t take that. Try again in a moment".into(),
+            }));
+        });
+    }
+
+    pub fn add_event(&mut self, tx: &mut Tx) {
         let Some((e, slot)) = &self.agenda.adding else { return };
         let Some((title, starts, ends, whole)) = read(&e.text, *slot, now()) else { return self.say("Say what it is, and when. For example: Lunch with Ann Friday at 1") };
         self.agenda.adding = None;
         self.agenda.at = starts;
         let done = format!("Added {title}, {}", said(starts, ends, whole));
         let calendar = self.agenda.into.clone();
-        self.change_agenda(Change { what: "add", title, starts, ends, whole, calendar, ..Change::default() }, done);
+        let about = self.agenda.about.take().unwrap_or_default();
+        self.change_agenda(Change { what: "add", title: title.clone(), starts, ends, whole, calendar, notes: about.notes.clone(), ..Change::default() }, done);
+        if about.invite && !about.guests.is_empty() {
+            self.write_invitation(&about, &title, starts, ends, whole, tx);
+        }
     }
 
     pub fn move_event(&mut self, b: &Busy, by: i64) {
@@ -448,9 +558,9 @@ impl App {
         let Some(handle) = self.handle.clone() else { return };
         self.agenda.looked = now;
         std::thread::spawn(move || {
-            if let Asked::Is(all) = crate::cal::ask(now - 4 * 3600, now + DAY) {
+            if let Asked::Is(all) = crate::cal::ask(midnight(now), plus(midnight(now), 7)) {
                 handle.update(move |s, _| {
-                    s.agenda.coming = all;
+                    s.agenda.coming = once(all);
                     s.set_menu_bar();
                 });
             }
@@ -678,6 +788,41 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(col().key(GRID).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(row().w_full().pt(8.0).pb(12.0).child(hours).children(columns)).scroll_bar(kit))
 }
 
+/// The next seven days, narrow enough to stand beside a message.
+pub fn strip(app: &App, t: &Theme, kit: &Kit) -> El {
+    let first = midnight(now());
+    let days = (0..7).map(|i| {
+        let day = plus(first, i);
+        let l = LocalTime::at(day * 1000);
+        let (whole, some) = on(&app.agenda.coming, day);
+        let none = whole.is_empty() && some.is_empty();
+        let lines: Vec<El> = whole.into_iter().chain(some).enumerate().map(|(j, b)| {
+            let key = format!("strip-{i}-{j}");
+            let (at, b2, gone) = (key.clone(), b.clone(), b.ends <= now());
+            row().key(key).role("button").label(b.title.clone()).focusable(true).w_full().px(8.0).py(5.0).gap(8.0).radius(7.0).hover(t.hover).opacity(if gone { 0.5 } else { 1.0 })
+                .child(el().w(3.0).h(30.0).radius(2.0).fill(hue(b)))
+                .child(col().grow(1.0).min_w(0.0)
+                    .child(text(b.title.clone()).font(font(12.5, 600.0)).color(t.text).truncate().w_full())
+                    .child(text(if b.whole { "All day".to_string() } else { format!("{} – {}", clock(&LocalTime::at(b.starts * 1000)), clock(&LocalTime::at(b.ends * 1000))) }).font(font(11.5, 400.0)).color(t.soft).truncate().w_full()))
+                .on_press(move |_: &mut App, tx: &mut Tx| App::event_menu(&b2, &at, tx))
+        }).collect();
+        col().w_full().gap(1.0).pb(8.0)
+            .child(row().key(format!("strip-day-{i}")).role("button").label(format!("New event on {} {}", month(l.month), l.day)).focusable(true).w_full().px(8.0).py(4.0).gap(6.0).items_center().radius(6.0).hover(t.hover)
+                .child(text(match i { 0 => "Today".to_string(), 1 => "Tomorrow".into(), _ => WEEK[weekday(day) as usize].to_string() }).font(font(12.5, 700.0)).color(if i == 0 { t.accent } else { t.text }))
+                .child(text(format!("{} {}", month(l.month), l.day)).font(font(12.0, 400.0)).color(t.soft).grow(1.0))
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    s.open_agenda(tx);
+                    s.turn_agenda(View::Day, day);
+                }))
+            .children(none.then(|| text("Nothing on").font(font(12.0, 400.0)).color(t.faint).px(8.0)))
+            .children(lines)
+    });
+    col().key("strip").w(STRIP).h_full().fill(t.list)
+        .child(row().w_full().h(BAR_H).pl(16.0).pr(8.0).items_center().window_drag().child(text("This week").font(font(13.5, 700.0)).color(t.text).grow(1.0))
+            .child(crate::ui::icon_button(t, "week-beside", "Hide the Week", &icons::CLOSE).size(26.0, 26.0)))
+        .child(col().key("strip-list").w_full().grow(1.0).min_h(0.0).px(8.0).scroll(ScrollSpec { stick_bottom: false }).children(days).scroll_bar(kit))
+}
+
 /// The line a new event is typed on, with how it was read.
 fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
     let read = read(&e.text, slot, now());
@@ -690,7 +835,7 @@ fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
     col().key("event-box").w_full().px(18.0).pb(10.0).gap(6.0)
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).min_w(0.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(e, font(14.0, 500.0)).key("event").label("New event").placeholder("What, and when", t.faint)
-                .on_edit_opt(|s: &mut App| s.agenda.adding.as_mut().map(|(e, _)| e)).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.add_event())))
+                .on_edit_opt(|s: &mut App| s.agenda.adding.as_mut().map(|(e, _)| e)).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, tx: &mut Tx| s.add_event(tx))))
             .children(into.map(|p| button(t, "event-into", &p.name, false).help("The calendar it goes on").on_press(|s: &mut App, tx: &mut Tx| {
                 let on = if s.agenda.into.is_empty() { s.agenda.places.first().map(|p| p.id.clone()).unwrap_or_default() } else { s.agenda.into.clone() };
                 let menu = s.agenda.places.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.id.clone(), if p.from.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, p.from) }).checked(p.id == on)));
@@ -699,9 +844,14 @@ fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
                     s.store.set_setting("calendar into", p).ok();
                 });
             })))
-            .child(button(t, "event-add", "Add", true).on_press(|s: &mut App| s.add_event()))
-            .child(button(t, "event-drop", "Cancel", false).on_press(|s: &mut App| s.agenda.adding = None)))
-        .child(soft(t, &told))
+            .child(button(t, "event-add", "Add", true).on_press(|s: &mut App, tx: &mut Tx| s.add_event(tx)))
+            .child(button(t, "event-drop", "Cancel", false).on_press(|s: &mut App| (s.agenda.adding, s.agenda.about) = (None, None))))
+        .child(row().w_full().gap(10.0).items_center()
+            .child(soft(t, &told).grow(1.0).flex_basis(0.0))
+            .children(a.about.as_ref().filter(|x| !x.guests.is_empty()).map(|x| {
+                let who = if let [one] = x.guests.as_slice() { app.called(one) } else { format!("{} people", x.guests.len()) };
+                button(t, "event-invite", &format!("{} {who}{}", if x.invite { "Inviting" } else { "Invite" }, if x.invite { " ✓" } else { "" }), false).help(x.guests.join(", ")).on_press(|s: &mut App| if let Some(x) = &mut s.agenda.about { x.invite = !x.invite })
+            })))
 }
 
 #[cfg(test)]
@@ -730,6 +880,17 @@ mod tests {
         assert!(read("tomorrow at 3", None, now).is_none() && read("", None, now).is_none());
         // Words with letters of more than one byte.
         assert_eq!(r("Café à 5 tomorrow at 5").0, "Café à 5");
+    }
+
+    #[test]
+    fn a_message_names_a_time_and_an_invitation_says_it() {
+        let now = noon();
+        assert_eq!(time_said("Hi Tom,\nGood to talk. Could we meet tomorrow at 2pm? Thanks", now), Some(plus(midnight(now), 1) + 14 * 3600));
+        assert_eq!(time_said("We raised 3 million in 2019. See you soon", now), None);
+        assert_eq!(time_said("Sure.\nOn Monday, Tom wrote:\n> tomorrow at 2pm?", now), None);
+        let i = invitation("u1", "Lunch, with Ann; maybe\r\nATTENDEE:x", 1_798_599_960, 1_798_603_560, false, ("Tom \"T\" Shafer", "tom@a.test"), &["ann@b.test".into()], now);
+        let e = crate::event::read(&i).unwrap();
+        assert_eq!((e.method.as_str(), e.begins(), e.finishes(), e.organizer.as_str(), e.guests.len()), ("REQUEST", Some(1_798_599_960), Some(1_798_603_560), "tom@a.test", 1), "{i}");
     }
 
     #[test]

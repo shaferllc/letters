@@ -166,6 +166,31 @@ func change() -> Int32 {
     } catch { return 9 }
 }
 
+/// LettersWeb remind, with a title, notes and when as JSON on the way in: adds one to Apple's Reminders.
+func remind() -> Int32 {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let title = said["title"] as? String, let at = (said["starts"] as? NSNumber)?.doubleValue else { return 2 }
+    let store = EKEventStore()
+    let wait = DispatchSemaphore(value: 0)
+    var allowed = false
+    let done: (Bool, Error?) -> Void = { yes, _ in
+        allowed = yes
+        wait.signal()
+    }
+    if #available(macOS 14.0, *) { store.requestFullAccessToReminders(completion: done) } else { store.requestAccess(to: .reminder, completion: done) }
+    wait.wait()
+    if !allowed { return 7 }
+    guard let list = store.defaultCalendarForNewReminders() else { return 10 }
+    let r = EKReminder(eventStore: store)
+    let when = Date(timeIntervalSince1970: at)
+    r.title = title
+    r.notes = said["notes"] as? String
+    r.calendar = list
+    r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+    r.addAlarm(EKAlarm(absoluteDate: when))
+    return (try? store.save(r, commit: true)) == nil ? 9 : tell(["id": r.calendarItemIdentifier])
+}
+
 /// Whether to use the reader that needs nothing but the processor. The better one can wait
 /// forever when the part of macOS that prepares it is stuck.
 var quick = false
@@ -282,6 +307,7 @@ if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "calendars" { exit(places()) }
 if args.count == 2 && args[1] == "change" { exit(change()) }
+if args.count == 2 && args[1] == "remind" { exit(remind()) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {
     quick = args.count == 5
     exit(words(args[2], args[3]))

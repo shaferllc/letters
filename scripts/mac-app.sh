@@ -39,6 +39,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Shows your calendar in Letters and beside invitations, and adds, moves or deletes an event when you do that there. It stays on this Mac.</string>
   <key>NSCalendarsUsageDescription</key><string>Shows your calendar in Letters and beside invitations, and adds, moves or deletes an event when you do that there. It stays on this Mac.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
+  <key>NSRemindersUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
   <key>NSContactsUsageDescription</key><string>Shows your contacts’ photos beside their mail. They stay on this Mac.</string>
 </dict>
 </plist>

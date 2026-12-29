@@ -173,6 +173,8 @@ fn kind_of(f: &std::path::Path) -> &'static str {
         Some("txt" | "log") => "text/plain",
         Some("csv") => "text/csv",
         Some("zip") => "application/zip",
+        // Only Letters makes these, and only to invite people.
+        Some("ics") => "text/calendar; charset=utf-8; method=REQUEST",
         _ => "application/octet-stream",
     }
 }

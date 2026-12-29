@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips)
     }
 }
 
@@ -117,9 +117,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Folk => crate::folk::page(app, &t, &kit, hair),
             Page::Plans => crate::plan::page(app, &t, &kit, hair),
             Page::Agenda => crate::agenda::page(app, &t, &kit, hair),
+            Page::Trips => crate::trip::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
+    if app.prefs.strip && app.uses_calendar() && app.beside().is_none() && matches!(app.page, Page::Read | Page::Write) && app.space.get().0 >= crate::agenda::ROOM {
+        root = root.child(el().w(hair).h_full().fill(t.edge)).child(crate::agenda::strip(app, &t, &kit));
+    }
     root = root.children(crate::tour::card(app, &t));
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -652,6 +656,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(wider(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
+        .children(crate::hours::banner(app, t))
         .children((app.pull > 0.0).then(|| pulled(t, app.pull)))
         .children((app.covered > 0).then(|| row().key("covered").w_full().h(38.0).pl(18.0).pr(8.0).gap(8.0).items_center().fill(t.accent.alpha(if t.dark { 0.12 } else { 0.07 }))
             .child(text(format!("{} you’ve seen, under the cover", app.covered)).font(font(12.5, 550.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
@@ -906,6 +911,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .children(r.pinned.then(|| icon(&icons::PIN, 13.0).color(t.accent)))
                         .child(el().grow(1.0))
                         .child(text(match app.asleep.get(&r.thread) {
+                            Some(at) if *at == crate::tidy::ANSWER => "Until an answer".into(),
                             Some(at) if !r.back => format!("Until {}", when(*at)),
                             Some(_) => "Back".into(),
                             None => when(r.received),
@@ -1120,6 +1126,8 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     keep = keep.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
     keep = keep.submenu("Add to Project", app.project_menu());
     keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
+    keep = keep.separator().item(PopupItem::new("to-event", "Make an Event…"))
+        .submenu("Remind Me in Reminders", crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), |m, (name, at)| m.item(PopupItem::new(format!("remind {at}"), name))));
     keep = keep.separator().item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
     if here || app.is_muted(thread) {
         keep = keep.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
@@ -1237,6 +1245,8 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "aloud" => opened(s, "aloud"),
         "note" => opened(s, "note"),
         "call" => opened(s, "call"),
+        "to-event" => opened(s, "to-event"),
+        r if r.starts_with("remind ") => if let (Some(t), Ok(at)) = (first, r[7..].parse()) { s.remind(t, at) },
         "copy-table" => opened(s, "copy-table"),
         "together" => s.read_together(threads, tx),
         "translate" => opened(s, "translate"),

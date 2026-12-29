@@ -4577,3 +4577,80 @@ fn the_calendar_adds_moves_and_offers_times() {
         assert!(body.starts_with("Would one of these work?") && body.matches("\n- ").count() == 2, "{body}");
     });
 }
+
+#[test]
+fn focus_hours_hold_mail_except_from_people_who_matter() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let now = crate::app::now();
+        s.set_folk("priya@northfork.test", crate::folk::Folk { important: true, ..Default::default() });
+        s.focus_until(now - 5);
+        assert!(!s.is_focused(now));
+        s.focus_until(now + 3600);
+        let add = |s: &mut App, id: i64, address: &str| {
+            let m = crate::message::Parsed { name: "X".into(), address: address.into(), subject: "Hello".into(), body: "Hi".into(), ..Default::default() };
+            s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: 7000 + id, link: String::new(), seen: false }, now + 5, &m, true).unwrap();
+        };
+        add(s, 1, "someone@else.test");
+        add(s, 2, "priya@northfork.test");
+        s.refresh();
+        let m = |s: &App, id: i64| s.mail.iter().find(|m| m.id == id).cloned().unwrap();
+        assert!(s.is_aside(&m(s, 1), now) && !s.is_aside(&m(s, 2), now));
+        // It lasts through a restart, and longer keeps what waits.
+        s.read_hours();
+        s.focus_until(now + 7200);
+        assert!(s.is_after_hours(&m(s, 1), now + 5000) && !s.focus_if_over(now + 5000));
+        assert!(s.focus_if_over(now + 7200));
+        assert!(!s.is_aside(&m(s, 1), now) && s.store.setting("focus hours").unwrap_or_default().is_empty());
+    });
+}
+
+#[test]
+fn tomorrow_holds_three_things() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let day = crate::agenda::plus(crate::cal::midnight(crate::app::now()), 1);
+        for (t, n) in [("One", 0), ("Two", 1001), ("Three", 0), ("Four", 0)] {
+            s.plan_pick(day, t, n);
+        }
+        assert_eq!(s.plan_of(day).iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["One", "Two", "Three"]);
+        s.plan_pick(day, "Two, said another way", 1001);
+        assert_eq!(s.plan_of(day).len(), 2, "the same conversation comes off");
+        s.plan_done(day, 0);
+        s.plan_done(day, 9);
+        assert!(s.plan_of(day)[0].done && s.plan_of(day - 86_400 * 5).is_empty());
+    });
+}
+
+#[test]
+fn trips_and_events_come_from_mail() {
+    let mut w = Window::open(demo::trips);
+    w.with(|s, tx| {
+        s.command("trips", tx);
+        assert_eq!((s.trips.len(), s.trips[0].len(), s.travel.iter().map(|m| m.id).collect::<Vec<_>>()), (1, 3, vec![603]));
+        // An event from a message has its people on it, and an invitation only when asked.
+        s.store.set_setting("calendar", "on").unwrap();
+        s.show(1001, tx);
+        s.command("to-event", tx);
+        let a = s.agenda.about.clone().unwrap();
+        assert_eq!((a.guests.as_slice(), a.invite), (&["priya@northfork.test".to_string(), "dana@whitlock.test".into()][..], false));
+        assert!(s.agenda.adding.as_ref().unwrap().0.text.starts_with("Listing"));
+        s.agenda.adding = Some((rune::TextEdit::new("Review tomorrow at 2pm"), None));
+        s.agenda.about = Some(crate::agenda::About { invite: true, ..a });
+        s.add_event(tx);
+        let w = s.writing.as_ref().expect("an invitation to look over");
+        assert_eq!((w.to.text.as_str(), w.subject.text.as_str()), ("priya@northfork.test, dana@whitlock.test", "Invitation: Review"));
+        assert!(s.outbox.is_empty(), "nothing goes by itself");
+        // Snoozed until there's an answer.
+        s.snooze(1001, Some(crate::tidy::ANSWER), tx);
+        assert!(s.is_asleep(1001, crate::app::now() + 400 * 86_400));
+    });
+}
+
+#[test]
+fn a_reply_that_does_not_say_who_it_was_to_leaves_nobody_off() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.show(1001, tx));
+    w.frames(2);
+    assert!(w.rt.state.letters.len() > 1 && w.rt.find("off-0").is_none());
+}

@@ -133,16 +133,16 @@ Every action happens at once, and the movement only shows where things went. All
 
 - [x] Calendar in the sidebar: day, week and month, from Google, iCloud and the Mac’s own
 - [x] Add, move and answer events without leaving Letters
-- [ ] A week view beside the mail
-- [ ] Make an event from a message, with the people already on it
+- [x] A week view beside the mail
+- [x] Make an event from a message, with the people already on it
 - [x] Offer three times that are free on your calendar
 - [x] Join button for the next meeting, in the menu bar
-- [ ] Trip folder: flights, hotel and car in order, with check-in times
-- [ ] Focus hours: nothing shows until they end, except the people you choose
+- [x] Trip folder: flights, hotel and car in order, with check-in times
+- [x] Focus hours: nothing shows until they end, except the people you choose
 - [ ] Follow the Mac’s own Focus modes
-- [ ] Reminders go to Apple Reminders
+- [x] Reminders go to Apple Reminders
 - [ ] Snooze until a place or a person’s answer
-- [ ] Plan tomorrow: at 5 PM, pick the three that matter
+- [x] Plan tomorrow: at 5 PM, pick the three that matter
 
 ## 0.33: Money and home
 

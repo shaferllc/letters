@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.32.2 - 2026-12-29
+
+- **Make an event from a message,** with its time filled in, and invite the people on it. [Try It](help-Make an event from a message)
+- **Focus hours:** new mail waits for an hour or two, except from people you marked as important. [Try It](today)
+- **Plan tomorrow:** from 5 PM, Today helps you pick the three things that matter. [Try It](today)
+- **Trips:** flights, hotels and cars in order, with booking codes and when check-in opens. [Try It](trips)
+- **Your week beside your mail:** turn it on in the View menu. [Try It](help-Your week beside your mail)
+- **Reminders:** send a conversation to Apple’s Reminders. [Try It](help-Reminders)
+- **Snooze until they write again.** It’s in the Snooze menu.
+- **Fixed:** people could show as left off a conversation when they weren’t.
+
 ## 0.32.1 - 2026-12-29
 
 - **Holidays once:** a day that’s on several of your calendars shows one time. [Try It](agenda)

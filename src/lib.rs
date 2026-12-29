@@ -42,6 +42,7 @@ mod heads;
 mod help;
 mod health;
 mod home;
+mod hours;
 mod imap;
 mod ink;
 mod inside;
@@ -97,6 +98,7 @@ mod tour;
 mod ui;
 mod updates;
 mod web;
+mod trip;
 mod tryout;
 mod sweep;
 mod week;
@@ -210,6 +212,11 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("View", "Cover What I’ve Seen, or Lift", "cover", ""),
         gap("View"),
         item!("View", "Only the Message, or Everything", "focus", "cmd+shift+m"),
+        item!("View", "Focus for an Hour", "hours-1", ""),
+        item!("View", "Focus for Two Hours", "hours-2", ""),
+        item!("View", "End Focus Hours", "hours-end", ""),
+        item!("View", "Your Week Beside the Mail, or Not", "week-beside", ""),
+        gap("View"),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("Go", "Today", "today", "cmd+t"),
         item!("Go", "Clear the Inbox", "pass", "cmd+shift+p"),
@@ -233,6 +240,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
         item!("Go", "Calendar", "agenda", ""),
+        item!("Go", "Trips", "trips", ""),
         item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),
         item!("Go", "Make Room", "room", ""),
@@ -271,6 +279,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Conversation", "Mute, or Not", "mute", ""),
         item!("Conversation", "Set Aside, or Put Back", "aside", ""),
         item!("Conversation", "Reply Later, or Not", "later", ""),
+        item!("Conversation", "Make an Event…", "to-event", ""),
         item!("Conversation", "Note to Yourself…", "note", ""),
         item!("Conversation", "Call It Something Else…", "call", ""),
         item!("Conversation", "Add to Manifest", "to-board", "cmd+b"),
