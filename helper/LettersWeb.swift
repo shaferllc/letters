@@ -96,14 +96,32 @@ func day(_ from: Double, _ to: Double) -> Int32 {
     return 0
 }
 
+/// Whether to use the reader that needs nothing but the processor. The better one can wait
+/// forever when the part of macOS that prepares it is stuck.
+var quick = false
+
 /// The words in a picture.
 func see(_ image: CGImage) -> String {
     guard min(image.width, image.height) >= 120 else { return "" }
-    let look = VNRecognizeTextRequest()
-    look.recognitionLevel = .accurate
-    look.usesLanguageCorrection = true
-    try? VNImageRequestHandler(cgImage: image).perform([look])
-    return (look.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    func read(_ level: VNRequestTextRecognitionLevel) -> String {
+        let look = VNRecognizeTextRequest()
+        look.recognitionLevel = level
+        look.usesLanguageCorrection = true
+        try? VNImageRequestHandler(cgImage: image).perform([look])
+        return (look.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+    if !quick {
+        let done = DispatchSemaphore(value: 0)
+        var out = ""
+        Thread.detachNewThread {
+            out = read(.accurate)
+            done.signal()
+        }
+        // Nothing else can read in here once it's stuck, so this ends, and 3 says to start again with the simpler one.
+        if done.wait(timeout: .now() + 15) == .timedOut { _exit(3) }
+        return out
+    }
+    return read(.fast)
 }
 
 /// LettersWeb words <file> <out>: the text in a PDF, a document or a picture.
@@ -155,7 +173,10 @@ func unlock() -> Int32 {
 let args = CommandLine.arguments
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
-if args.count == 4 && args[1] == "words" { exit(words(args[2], args[3])) }
+if (args.count == 4 || args.count == 5) && args[1] == "words" {
+    quick = args.count == 5
+    exit(words(args[2], args[3]))
+}
 if args.count == 5 && args[1] == "icon" { exit(shrink(args[2], args[3], Int(args[4]) ?? 96)) }
 if args.count == 4 && args[1] == "faces" { exit(faces(args[2], Int(args[3]) ?? 96)) }
 /// LettersWeb pdf <page.html> <out.pdf>: the page on sheets of letter paper.

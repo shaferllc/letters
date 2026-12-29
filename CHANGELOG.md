@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.26.1 - 2026-12-28
+
+- **Reading attachments:** one file at a time, and a picture no longer waits forever when macOS's own text reader is stuck.
+- **Slow to answer:** waits until it has seen what you answered from other apps.
+
 ## 0.26.0 - 2026-12-28
 
 - **Slow to answer:** Today lists people who asked you something up to two months ago and never heard back, longest first. Answers you sent from other apps count.

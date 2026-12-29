@@ -143,9 +143,14 @@ impl App {
         self.store.setting(&format!("wrote {account}")).is_some()
     }
 
+    /// Whether it's known which messages have been answered from it, from any app.
+    pub fn knows_answers(&self, account: &str) -> bool {
+        self.store.setting(&format!("answers {account}")).is_some()
+    }
+
     /// Whether its sent mail has been looked at since yesterday.
     pub fn knows_sent_lately(&self, account: &str) -> bool {
-        self.store.setting(&format!("wrote {account}")).and_then(|t| t.parse::<i64>().ok()).is_some_and(|t| now() - t < 20 * 3600)
+        self.knows_answers(account) && self.store.setting(&format!("wrote {account}")).and_then(|t| t.parse::<i64>().ok()).is_some_and(|t| now() - t < 20 * 3600)
     }
 
     /// Learns who an account has written to, from its sent mail.

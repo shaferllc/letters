@@ -362,6 +362,12 @@ impl Store {
         self.db.execute("UPDATE mail SET thread = ? WHERE id = ?", [thread, id]).expect("it is there");
     }
 
+    /// Forgets which files gave no words, so they're read again.
+    pub fn drop_blank_inside(&self) -> Result<()> {
+        self.db.execute("DELETE FROM inside WHERE words = ''", [])?;
+        Ok(())
+    }
+
     pub fn drop_inside(&self) -> Result<()> {
         self.db.execute("DELETE FROM inside", [])?;
         Ok(())

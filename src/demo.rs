@@ -721,6 +721,7 @@ pub fn gate(s: &mut App) {
 #[cfg(any(test, debug_assertions))]
 pub fn slow() -> App {
     let s = two();
+    s.store.set_setting(&format!("answers {GMAIL}"), "1").unwrap();
     for (id, name, subject, body, days) in [
         (960, "Marlo Finch", "Photos from the shoot", "Did you get the photos I sent over? The client is asking.", 19),
         (961, "Ines Okafor", "Lunch next month", "Would the second week of January suit you?", 6),

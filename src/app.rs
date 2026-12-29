@@ -282,6 +282,8 @@ pub struct App {
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
     pub lock: crate::lock::Lock,
+    /// Whether a message's files are being read now. One at a time.
+    pub reading_inside: bool,
     /// What the allow and block lists say, and the page of them.
     pub lists_say: HashMap<String, bool>,
     pub deck: crate::gate::Deck,
@@ -420,6 +422,7 @@ impl App {
         let store = folder().and_then(|d| Store::open(&d.join("mail.db")).ok());
         let mut app = Self::with(store.unwrap_or_else(Store::memory), Credentials::system());
         app.lock_at_start();
+        app.read_blanks_again();
         if !app.creds.is_persistent() {
             app.setup.trouble = Some("Letters can’t reach the Keychain, so it will ask again next time.".into());
         }
@@ -492,6 +495,7 @@ impl App {
             leaving: false,
             jot: crate::jot::Jot::default(),
             lock: crate::lock::Lock::default(),
+            reading_inside: false,
             lists_say: HashMap::new(),
             deck: crate::gate::Deck::default(),
             names: HashMap::new(),
@@ -772,7 +776,9 @@ impl App {
             }
             News::Wrote(to, answers) => {
                 self.store.together(|s| answers.iter().try_for_each(|a| s.set_answered(a))).ok();
+                self.store.set_setting(&format!("answers {email}"), "1").ok();
                 self.learned_sent(&email, &to);
+                self.look_at_today();
             }
             News::Inbox(entries) => {
                 let held = self.held(&email);

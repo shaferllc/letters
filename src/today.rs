@@ -176,7 +176,7 @@ impl App {
         }
         let mut asked: HashSet<i64> = HashSet::new();
         let slow: Vec<Mail> = self.store.slow(now - 60 * 86_400, now - 2 * 86_400).unwrap_or_default().into_iter()
-            .filter(|m| mine(m) && !self.is_mine(&m.account, &m.address) && asked.insert(m.thread))
+            .filter(|m| mine(m) && self.knows_answers(&m.account) && !self.is_mine(&m.account, &m.address) && asked.insert(m.thread))
             .filter(|m| {
                 let message = self.store.extra(m.id).message_id;
                 let own = self.store.body(m.id).ok().flatten().map(|(b, _)| crate::claude::own_words(&b)).unwrap_or_default();
