@@ -31,11 +31,11 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Swipes deepen in color as you pull, and the icon jumps when letting go will do it
 - [x] New mail drops into the list and pushes the rest down
 - [x] A sent message goes into an envelope and leaves
-- [ ] Snoozed mail slides off toward the clock, and slides back when it returns
+- [x] Snoozed mail leaves with a clock on it, and drops back in when it returns
 - [x] Picked messages gather into a stack
 - [x] Counts roll like an odometer
 - [x] The highlight glides between rows and sidebar items
-- [ ] Opening a conversation grows it out of its row
+- [x] A conversation opens out of the list
 - [x] Pull down past the top to check for mail
 
 **Design**
@@ -45,10 +45,10 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Themes: Paper, Midnight, Desert and High Contrast
 - [x] Compact, comfortable and roomy lists
 - [x] Text size and a choice of reading font
-- [ ] A redrawn icon set with small movements on hover
+- [x] Icons move a little when you point at them
 - [ ] Seasonal app icons you can pick
 - [x] Soft sounds for send, archive and inbox zero, off to start
-- [ ] A calmer Today page with one large headline
+- [x] A calmer Today page with one large headline
 - [x] A focus view that hides everything but the message
 
 ## 0.28: Reading

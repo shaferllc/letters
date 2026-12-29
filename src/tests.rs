@@ -3547,3 +3547,18 @@ fn the_bar_shows_on_a_page_without_the_list() {
     w.click("hit-0");
     assert!(w.rt.state.page == crate::app::Page::Help && w.rt.state.bar.is_none());
 }
+
+#[test]
+fn snoozed_mail_leaves_with_a_clock() {
+    let mut w = Window::open(demo::inbox);
+    let t = w.rt.state.rows[1].thread;
+    w.with(|s, tx| s.snooze(t, Some(crate::app::now() + 3600), tx));
+    w.frames(2);
+    assert!(w.rt.find("asleep-1").is_some() && !w.rt.state.rows.iter().any(|r| r.thread == t));
+    w.frames(120);
+    assert!(w.rt.find("asleep-1").is_none());
+    // The next message sent has its envelope back.
+    w.with(|s, _| s.fly());
+    w.frames(2);
+    assert!(w.rt.find("envelope-2").is_some());
+}

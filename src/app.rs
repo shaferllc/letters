@@ -307,6 +307,8 @@ pub struct App {
     /// The envelope leaving, until when, and how many have.
     pub flying: Option<Option<f64>>,
     pub flights: usize,
+    /// What was just snoozed, and how far down the window it was. None while it's a message that's leaving.
+    pub slept: Option<(String, String, f32)>,
     /// Whether a message's files are being read now. One at a time.
     pub reading_inside: bool,
     /// What the allow and block lists say, and the page of them.
@@ -532,6 +534,7 @@ impl App {
             alone: false,
             flying: None,
             flights: 0,
+            slept: None,
             reading_inside: false,
             lists_say: HashMap::new(),
             deck: crate::gate::Deck::default(),

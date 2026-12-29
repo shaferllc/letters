@@ -25,8 +25,8 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let (d, at) = (&app.today, now());
     let mut body = col().gap(8.0)
         .child(text(crate::today::date(at)).font(font(13.0, 600.0)).color(t.soft))
-        .children(mailboxes(app, t))
-        .child(words(t, d.told(), 21.0, 700.0).mb(8.0));
+        .child(text(d.told()).key("headline").font(leaded(29.0, 700.0, 37.0)).color(t.text).wrap().w_full().mb(4.0))
+        .children(mailboxes(app, t).map(|m| m.mb(8.0)));
     let of = app.today_of.as_deref();
     if app.is_all_clear() && of.is_none() {
         body = body.child(row().w_full().justify_center().py(10.0).child(crate::scene::all_clear(t, at, 520.0)));
@@ -219,6 +219,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 }
 
 /// Whose day it is, when there's more than one mailbox. A dot marks one with a fresh brief.
+/// How many mailboxes Today shows by name.
+const SHOWN: usize = 5;
+
 fn mailboxes(app: &App, t: &Theme) -> Option<El> {
     if app.accounts.len() < 2 {
         return None;
@@ -231,9 +234,25 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
             .on_press(move |s: &mut App, tx: &mut Tx| s.today_for(email.clone(), tx));
         if on { e.fill(t.accent) } else { e.fill(t.field).hover(t.hover) }
     };
+    // With many, the ones with something in them are enough. The rest are behind a button.
+    let (mut shown, mut rest): (Vec<_>, Vec<_>) = app.accounts.iter().partition(|a| app.accounts.len() <= SHOWN || app.today_of.as_ref() == Some(&a.email) || app.count(Some(&a.email)) > 0);
+    if shown.len() > SHOWN {
+        let (keep, over): (Vec<_>, Vec<_>) = shown.into_iter().enumerate().partition(|(i, a)| *i < SHOWN || app.today_of.as_ref() == Some(&a.email));
+        shown = keep.into_iter().map(|(_, a)| a).collect();
+        rest.extend(over.into_iter().map(|(_, a)| a));
+    }
+    let rest: Vec<(String, String)> = rest.into_iter().map(|a| (a.email.clone(), app.short(&a.email))).collect();
     Some(row().key("today-mailboxes").role("tablist").w_full().gap(6.0).mb(6.0).flex_wrap()
         .child(one("All".into(), None))
-        .children(app.accounts.iter().map(|a| one(app.short(&a.email), Some(a.email.clone())))))
+        .children(shown.into_iter().map(|a| one(app.short(&a.email), Some(a.email.clone()))))
+        .children((!rest.is_empty()).then(|| button(t, "today-more", &format!("{} More", rest.len()), false).h(28.0).on_press(move |_: &mut App, tx: &mut Tx| {
+            let menu = rest.iter().fold(rune::PopupMenu::new(), |m, (email, name)| m.item(rune::PopupItem::new(email.clone(), name.clone())));
+            tx.popup_menu(menu, "today-more", |s: &mut App, picked, tx| {
+                if let Some(email) = picked {
+                    s.today_for(Some(email.into()), tx);
+                }
+            });
+        }))))
 }
 
 /// What someone wrote, with a place to answer under it.

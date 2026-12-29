@@ -44,7 +44,7 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
 }
 
 /// How tall a row in the list is, with its sender or under their heading.
-fn row_h(app: &App, own: bool) -> f32 {
+pub fn row_h(app: &App, own: bool) -> f32 {
     match (own, app.prefs.compact) {
         (true, true) => 36.0,
         (true, false) => 58.0,
@@ -112,7 +112,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(notice(&t, &n.text, n.undo));
     }
     if app.flying.is_some() {
-        root = root.child(crate::scene::flight(&t, app.flights));
+        root = root.child(match &app.slept {
+            Some((name, subject, y)) => crate::scene::asleep(&t, app.flights, name, subject, *y),
+            None => crate::scene::flight(&t, app.flights),
+        });
     }
     if app.bar.is_some() {
         root = root.child(pages::bar(app, &t));
@@ -145,7 +148,8 @@ pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ico
         .hover(t.hover)
         .press(t.press)
         .press_scale(0.9)
-        .child(icon(glyph, 18.0).color(t.soft))
+        .hover_group()
+        .child(icon(glyph, 18.0).color(t.soft).group_color(t.text).group_scale(1.14).group_motion(rune::Spring::new(0.26, 0.42), rune::Spring::new(0.2, 0.0)))
         .on_press(command(id))
 }
 
@@ -331,7 +335,8 @@ fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize
         .gap(8.0)
         .items_center()
         .radius(7.0)
-        .child(icon(glyph, 17.0).color(if on { t.accent } else { t.soft }))
+        .hover_group()
+        .child(icon(glyph, 17.0).color(if on { t.accent } else { t.soft }).group_scale(1.16).group_motion(rune::Spring::new(0.26, 0.42), rune::Spring::new(0.2, 0.0)))
         .child(
             text(name.to_string())
                 .font(font(13.0, if on { 600.0 } else { 400.0 }))
@@ -1420,9 +1425,7 @@ pub fn clock(t: &LocalTime) -> String {
 // The conversation being read
 
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg)
-        // What someone opened is there at once.
-        .instant_changes();
+    let main = col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg);
     if !app.picked.is_empty() {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(several(app, t));
     }
@@ -1515,14 +1518,18 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(thread(app, t, shown, hair, web));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
-        col()
+        col().key(format!("read-{}", last.mail.thread)).w_full().grow(1.0).min_h(0.0).origin(0.0, 0.2)
+            .transition(crate::scene::opens())
+            .transition_opacity_motion(rune::Curve::tween(0.16, rune::Easing::EASE_OUT), rune::Anim::INSTANT)
+            .child(col()
+            .instant_changes()
             .key(READER)
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .child(page)
-            .scroll_bar(kit),
+            .scroll_bar(kit)),
     )
 }
 

@@ -63,6 +63,28 @@ pub fn flight(t: &Theme, n: usize) -> El {
     )
 }
 
+/// A conversation put off: its card leaves the list with a clock on it.
+pub fn asleep(t: &Theme, n: usize, name: &str, subject: &str, y: f32) -> El {
+    row().key(format!("asleep-{n}")).pin(Some(252.0), Some(y), None, None).w(332.0).h(64.0).px(14.0).gap(12.0).items_center().inert().a11y_hidden()
+        .radius(12.0).fill(t.bg).border(1.0, t.edge).shadow(6.0, 22.0, t.shadow)
+        .transition(Transition::asymmetric(
+            Transition::opacity().springs(SpringPair::new(Spring::new(0.12, 0.0), Spring::new(0.1, 0.0))),
+            Transition::offset(-300.0, -60.0).combined(Transition::scale(0.3)).combined(Transition::opacity()).fade_last(0.4).springs(SpringPair::new(Spring::new(0.2, 0.0), Spring::new(0.45, 0.0))),
+        ))
+        .child(el().size(34.0, 34.0).radius(17.0).center().fill(t.accent).child(icon(&icons::CLOCK, 19.0).color(t.on_accent)))
+        .child(col().grow(1.0).min_w(0.0).gap(1.0)
+            .child(text(name.to_string()).font(font(13.0, 650.0)).color(t.text).truncate().w_full())
+            .child(text(subject.to_string()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+}
+
+/// How a conversation opens: out of the list, a little, and there almost at once.
+pub fn opens() -> Transition {
+    Transition::asymmetric(
+        Transition::offset(-22.0, 0.0).combined(Transition::scale(0.985)).combined(Transition::opacity()).springs(SpringPair::new(Spring::new(0.24, 0.0), Spring::NONE)),
+        Transition::opacity().springs(SpringPair::new(Spring::NONE, Spring::NONE)),
+    )
+}
+
 /// The sky, by the hour: its top, its bottom, the sun or moon, and whether there are stars.
 fn sky(hour: i64) -> (u32, u32, u32, bool) {
     match hour {
@@ -136,6 +158,17 @@ impl App {
     /// Shows a message leaving.
     pub fn fly(&mut self) {
         self.sound("Pop");
+        self.slept = None;
+        self.flights += 1;
+        self.flying = Some(None);
+    }
+
+    /// Shows a conversation going to sleep, from where it is in the list.
+    pub fn nod_off(&mut self, thread: i64) {
+        let Some(i) = self.rows.iter().position(|r| r.thread == thread) else { return };
+        let r = &self.rows[i];
+        let y = (96.0 + i as f32 * crate::ui::row_h(self, false) - self.scrolled.get()).clamp(96.0, 560.0);
+        self.slept = Some((r.name.clone(), r.subject.clone(), y));
         self.flights += 1;
         self.flying = Some(None);
     }
@@ -152,7 +185,7 @@ impl App {
     /// Lets the envelope go once it has been seen.
     pub fn poll_flight(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(until) = &mut self.flying else { return false };
-        let until = *until.get_or_insert(clock + STAYS);
+        let until = *until.get_or_insert(clock + if self.slept.is_some() { 0.16 } else { STAYS });
         if clock >= until {
             self.flying = None;
             tx.animated();

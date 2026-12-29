@@ -210,6 +210,9 @@ impl App {
     /// Puts a conversation out of sight until a time. It stays in the inbox everywhere else.
     pub fn snooze(&mut self, thread: i64, until: Option<i64>, tx: &mut Tx) {
         let next = (self.open == Some(thread) && self.shelf == Shelf::Inbox).then(|| self.after(&[thread])).flatten();
+        if until.is_some() {
+            self.nod_off(thread);
+        }
         self.store.set_asleep(thread, until).ok();
         self.asleep = self.store.asleep().unwrap_or_default();
         if self.open == Some(thread) {

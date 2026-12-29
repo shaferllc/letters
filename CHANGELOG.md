@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.27.5 - 2026-12-29
+
+- **Snoozed mail** leaves the list with a clock on it, and drops back in when it returns.
+- **Conversations** open out of the list, in a fifth of a second.
+- **Icons** move a little when you point at them.
+- **Today** has one large headline. With many accounts it names the ones that have mail, and keeps the rest behind a button.
+
 ## 0.27.4 - 2026-12-28
 
 - **Help:** every feature, setting and key, with a box to search it. Press ?, or use the Help menu.
