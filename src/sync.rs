@@ -435,8 +435,10 @@ fn folder<S: Read + Write>(imap: &mut Imap<S>, place: u8) -> imap::Result<String
 fn carry<S: Read + Write>(imap: &mut Imap<S>, from: &str, keys: &[&str], to: &str) -> imap::Result<usize> {
     let there = imap.select(from)?;
     let mut found = Vec::new();
+    // What a search doesn't find is looked for among the newest, which are read once for all of them.
+    let mut newest = None;
     for key in keys {
-        found.extend(imap.find(key, there)?);
+        found.extend(imap.find(key, there, &mut newest)?);
     }
     // All Mail keeps everything, so mail comes back from there by being put in the inbox as well.
     if imap.kind == Kind::Google && to == "INBOX" && imap.archive()? == from {

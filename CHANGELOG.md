@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.23.0 - 2026-12-28
+
+- **AI Activity:** a page with everything AI does with your mail. See each time Letters asks Claude, with exactly what was sent and what came back, how long it took and how much it used. What agents read, archive and draft is there too.
+- **Faster deletes on iCloud:** deleting a lot of older mail at once no longer holds up new mail for minutes.
+
 ## 0.22.0 - 2026-12-28
 
 - **Sign in with Google:** for accounts that can't have app passwords. Google asks you in your browser, and Letters never sees a password. The first time, Google wants to know the app, and Letters walks you through it.

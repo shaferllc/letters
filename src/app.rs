@@ -68,6 +68,8 @@ pub enum Page {
     Person,
     /// What renews.
     Subs,
+    /// What AI has done.
+    Ai,
 }
 
 /// What a notice offers to take back.
@@ -317,6 +319,11 @@ pub struct App {
     pub held: HashSet<i64>,
     pub person: crate::person::Person,
     pub subs: Vec<crate::subs::Sub>,
+    /// What AI has done, the ones still going, whose are shown, and the one that's unfolded.
+    pub uses: Vec<crate::ai::Use>,
+    pub thinking: Vec<i64>,
+    pub uses_of: Option<bool>,
+    pub use_open: Option<crate::ai::Use>,
     /// Searches of the servers that a page is waiting on.
     pub gathering: Vec<String>,
     /// The boards in Manifest, as last heard.
@@ -492,6 +499,10 @@ impl App {
             held: HashSet::new(),
             person: Default::default(),
             subs: Vec::new(),
+            uses: Vec::new(),
+            thinking: Vec::new(),
+            uses_of: None,
+            use_open: None,
             gathering: Vec::new(),
             boards: store.setting("boards").and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default(),
             quick_notes: Vec::new(),
@@ -1600,6 +1611,7 @@ impl App {
                 }
             }
             "subs" => self.open_subs(tx),
+            "ai" => self.open_ai(tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
                 let who = self.letters.iter().rev().map(|l| &l.mail).find(|m| !self.is_mine(&m.account, &m.address)).map(|m| m.address.clone());
@@ -1705,7 +1717,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

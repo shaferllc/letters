@@ -647,11 +647,11 @@ impl<S: Read + Write> Imap<S> {
         if at.is_none() {
             let folder = self.archive()?;
             let there = self.select(&folder)?;
-            at = self.find(key, there)?;
+            at = self.find(key, there, &mut None)?;
         }
         if at.is_none() && let Ok(folder) = self.junk() {
             let there = self.select(&folder)?;
-            at = self.find(key, there)?;
+            at = self.find(key, there, &mut None)?;
         }
         let Some(at) = at else { return Ok(None) };
         let replies = self.run(&format!("UID FETCH {at} (UID {what})"))?;
@@ -736,8 +736,9 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// Where a message is in the archive, which must be selected.
-    pub fn find(&mut self, key: &str, archive: Selected) -> Result<Option<u32>> {
+    /// Where a message is in the archive, which must be selected. `newest` holds the names of the
+    /// newest ones there once they've been needed, for finding the next.
+    pub fn find(&mut self, key: &str, archive: Selected, newest: &mut Option<Vec<(u32, String)>>) -> Result<Option<u32>> {
         if self.kind == Kind::Google {
             // Only a number can be one of Gmail's ids.
             let Ok(id) = key.parse::<u64>() else { return Ok(None) };
@@ -756,8 +757,13 @@ impl<S: Read + Write> Imap<S> {
         if archive.exists == 0 {
             return Ok(None);
         }
-        let from = archive.exists.saturating_sub(LOOK_BACK - 1).max(1);
-        let names = self.names(&format!("FETCH {from}:{}", archive.exists))?;
+        let names = match newest {
+            Some(n) => n,
+            None => {
+                let from = archive.exists.saturating_sub(LOOK_BACK - 1).max(1);
+                newest.insert(self.names(&format!("FETCH {from}:{}", archive.exists))?)
+            }
+        };
         Ok(names.iter().rev().find(|(_, k)| k == key).map(|(uid, _)| *uid))
     }
 

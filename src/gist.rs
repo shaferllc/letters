@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::{App, plural};
-use crate::brief::ask;
 
 const LONGEST: usize = 4000;
 const MOST: usize = 30;
@@ -40,17 +39,15 @@ impl App {
             .map(|l| json!({"from": l.mail.name, "date": crate::ui::moment(l.mail.received), "text": l.body.chars().take(LONGEST).collect::<String>()}))
             .collect();
         let words = format!("{ASK}\n\n{}", json!({"subject": self.letters.first().map(|l| l.mail.subject.clone()), "messages": mail}));
-        let (messages, model) = (self.letters.len(), self.prefs.model.clone());
+        let messages = self.letters.len();
+        let about = self.letters.first().map(|l| l.mail.subject.clone()).unwrap_or_default();
         self.reading = Some(thread);
-        if let Some(handle) = self.handle.clone() {
-            std::thread::spawn(move || {
-                let list = json!({"type": "array", "maxItems": 5, "items": {"type": "string"}});
-                let shape = json!({"type": "object", "additionalProperties": false, "required": ["said", "decided", "open"],
-                    "properties": {"said": {"type": "string"}, "decided": list, "open": list}});
-                let said = ask(&words, &shape, &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
-                handle.update(move |app, _| app.got_gist(thread, messages, said));
-            });
-        }
+        let list = json!({"type": "array", "maxItems": 5, "items": {"type": "string"}});
+        let shape = json!({"type": "object", "additionalProperties": false, "required": ["said", "decided", "open"],
+            "properties": {"said": {"type": "string"}, "decided": list, "open": list}});
+        self.have_claude("Conversation summary", &about, words, shape, move |app, said| {
+            app.got_gist(thread, messages, said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
+        });
     }
 
     pub fn got_gist(&mut self, thread: i64, messages: usize, said: Result<Gist, String>) {

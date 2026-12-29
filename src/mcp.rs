@@ -65,10 +65,14 @@ fn answer(app: &AppHandle<App>, mut stream: UnixStream) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     BufReader::new((&stream).take(LONGEST)).read_line(&mut line)?;
-    let (name, args): (String, Value) = serde_json::from_str(&line)?;
+    // One started by an earlier version doesn't say whose agent it is.
+    let (name, args, agent) = match serde_json::from_str::<(String, Value, String)>(&line) {
+        Ok(all) => all,
+        Err(_) => serde_json::from_str::<(String, Value)>(&line).map(|(n, a)| (n, a, String::new()))?,
+    };
     let (send, reply) = mpsc::channel();
     app.update(move |app, tx| {
-        send.send(agent::call(app, &name, &args, tx)).ok();
+        send.send(app.agent_asks(&agent, &name, &args, tx)).ok();
     });
     let reply = reply.recv_timeout(PATIENCE).unwrap_or_else(|_| Err("Letters is busy. Try again.".into()));
     writeln!(stream, "{}", json!(reply))
@@ -76,12 +80,18 @@ fn answer(app: &AppHandle<App>, mut stream: UnixStream) -> io::Result<()> {
 
 pub fn serve() {
     let mut out = io::stdout().lock();
+    let who = std::cell::RefCell::new(String::new());
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         if line.trim().is_empty() {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => respond(&request, &forward),
+            Ok(request) => {
+                if let Some(n) = named(&request) {
+                    *who.borrow_mut() = n;
+                }
+                respond(&request, &|name, args| forward(name, args, &who.borrow()))
+            }
             Err(e) => Some(problem(&Value::Null, -32700, &e.to_string())),
         };
         let Some(reply) = reply else { continue };
@@ -89,6 +99,12 @@ pub fn serve() {
             return;
         }
     }
+}
+
+/// What an agent calls itself as it says hello.
+fn named(request: &Value) -> Option<String> {
+    let c = (request["method"] == "initialize").then(|| &request["params"]["clientInfo"])?;
+    Some(c["title"].as_str().or(c["name"].as_str())?.to_string())
 }
 
 fn problem(id: &Value, code: i32, message: &str) -> Value {
@@ -130,12 +146,12 @@ pub fn respond(request: &Value, forward: Forward<'_>) -> Option<Value> {
 }
 
 /// Has the app do something, opening it first if it's closed.
-fn forward(name: &str, args: &Value) -> Result<Value, String> {
+fn forward(name: &str, args: &Value, who: &str) -> Result<Value, String> {
     let path = socket().ok_or("Letters has nowhere to keep mail.")?;
     let ask = || -> io::Result<String> {
         let mut stream = UnixStream::connect(&path).or_else(|_| launch(&path))?;
         stream.set_read_timeout(Some(PATIENCE + Duration::from_secs(5)))?;
-        writeln!(stream, "{}", json!([name, args]))?;
+        writeln!(stream, "{}", json!([name, args, who]))?;
         let mut line = String::new();
         BufReader::new(stream).read_line(&mut line)?;
         Ok(line)

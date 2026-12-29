@@ -139,6 +139,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS promise (n INTEGER PRIMARY KEY, what TEXT NOT NULL, due INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS receipt (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, vendor TEXT NOT NULL, amount TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL, files TEXT NOT NULL, state INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS ai (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -439,6 +440,41 @@ impl Store {
     /// Where it guessed wrong, newest first.
     pub fn misses(&self) -> Result<Vec<serde_json::Value>> {
         Ok(column(&self.db, "SELECT what FROM miss ORDER BY n DESC")?.iter().filter_map(|m| serde_json::from_str(m).ok()).collect())
+    }
+
+    pub fn add_use(&self, u: &crate::ai::Use) -> Result<i64> {
+        self.db.execute("INSERT INTO ai (at, what) VALUES (?, ?)", params![u.at, json(u)])?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub fn set_use(&self, u: &crate::ai::Use) -> Result<()> {
+        self.db.execute("UPDATE ai SET what = ? WHERE n = ?", params![json(u), u.n])?;
+        Ok(())
+    }
+
+    pub fn one_use(&self, n: i64) -> Option<crate::ai::Use> {
+        let what: String = self.db.query_row("SELECT what FROM ai WHERE n = ?", [n], |r| r.get(0)).ok()?;
+        Some(crate::ai::Use { n, ..serde_json::from_str(&what).ok()? })
+    }
+
+    /// What AI did, newest first, without the texts, which can be long.
+    pub fn uses(&self) -> Result<Vec<crate::ai::Use>> {
+        let all: Vec<(i64, String)> = (self.db.prepare("SELECT n, json_remove(what, '$.sent', '$.got') FROM ai ORDER BY n DESC")?)
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(n, w)| Some(crate::ai::Use { n, ..serde_json::from_str(&w).ok()? })).collect())
+    }
+
+    /// Drops the oldest, and the texts of what's a month old.
+    pub fn trim_uses(&self, now: i64) -> Result<()> {
+        self.db.execute("DELETE FROM ai WHERE n <= (SELECT max(n) FROM ai) - ?", [crate::ai::MOST])?;
+        self.db.execute("UPDATE ai SET what = json_set(what, '$.sent', '', '$.got', '') WHERE at < ? AND json_extract(what, '$.sent') != ''", [now - crate::ai::TEXTS * 86_400])?;
+        Ok(())
+    }
+
+    pub fn drop_uses(&self, but: &[i64]) -> Result<()> {
+        self.db.execute("DELETE FROM ai WHERE n NOT IN (SELECT value FROM json_each(?))", [json(&but)])?;
+        Ok(())
     }
 
     /// What can't be fetched again, as text. Accounts are in it, without their passwords.
@@ -992,6 +1028,8 @@ impl Store {
             ] {
                 s.db.execute(sql, [email])?;
             }
+            // What AI was shown may have been this account's mail.
+            s.db.execute("UPDATE ai SET what = json_set(what, '$.sent', '', '$.got', '', '$.about', '')", [])?;
             Ok(())
         })?;
         // So that the mail is gone from the file too.

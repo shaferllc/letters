@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod ai;
 mod aim;
 mod app;
 mod background;
@@ -160,6 +161,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Clear the Inbox", "pass", "cmd+shift+p"),
         item!("View", "Files", "files", ""),
         item!("View", "Subscriptions", "subs", ""),
+        item!("View", "AI Activity", "ai", ""),
         item!("View", "New Senders", "door", ""),
         item!("View", "Rules", "rules", ""),
         item!("View", "Activity", "activity", ""),

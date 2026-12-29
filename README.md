@@ -104,6 +104,12 @@ Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/rel
 puts the app on the private GitHub repository. Letters looks there every six hours with the `gh` that's signed in on the
 Mac, checks the size, the checksum and the signature, and waits for you to press Update and Reopen.
 
+## AI activity
+
+Every question Letters puts to Claude goes through `App::have_claude`, and every call from an agent through
+`App::agent_asks` (`src/ai.rs`). Both write down what was asked, what about, and how it ended, and View, AI
+Activity shows it. The last 1,000 are kept, on this Mac only, and their texts for 30 days.
+
 ## Accounts
 
 A Google account can sign in through the browser, which is the only way for one whose company has

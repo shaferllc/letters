@@ -613,6 +613,10 @@ impl Set<'_> {
                 self.choose("model", "Model", "For briefs, summaries, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
             ]))
             .child(text("These use the Claude Code on this Mac and count toward your Claude usage. Claude gets no tools, so it can’t send, delete or look anywhere else.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
+            .child(row().mt(4.0).child(button(self.t, "see-ai", "See AI Activity", false).on_press(|s: &mut App, tx: &mut Tx| {
+                s.command("ai", tx);
+                tx.focus_window("main");
+            })))
     }
 
     fn keys(&self) -> El {

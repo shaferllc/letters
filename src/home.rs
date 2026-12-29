@@ -548,3 +548,94 @@ pub fn subs(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(col().grow(1.0).min_w(0.0).child(soft(t, "Worked out on this Mac from your receipts, so it only knows what comes by mail. Dates are a guess unless the receipt says."))));
     wide(t, kit, "page", body, 760.0)
 }
+
+/// What AI has done with the mail here, with what it was shown.
+pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    use crate::ai::{TEXTS, Use, dollars};
+    let week: Vec<&Use> = app.uses.iter().filter(|u| u.at > now() - 7 * 86_400).collect();
+    let asked = week.iter().filter(|u| !u.is_agent()).count();
+    let cost: f64 = week.iter().map(|u| u.cost).sum();
+    let told = if week.is_empty() { "No AI has touched your mail this week".to_string() } else {
+        let mut parts = Vec::new();
+        if asked > 0 {
+            parts.push(format!("Letters asked Claude {}", match asked { 1 => "once".into(), 2 => "twice".into(), n => format!("{n} times") }));
+        }
+        if week.len() > asked {
+            parts.push(format!("agents did {}", plural(week.len() - asked, "thing")));
+        }
+        let s = parts.join(" and ");
+        format!("{}{} this week", s[..1].to_uppercase(), &s[1..])
+    };
+    let mut body = col().gap(8.0)
+        .child(text("AI Activity").font(font(13.0, 600.0)).color(t.soft))
+        .child(words(t, told, 21.0, 700.0))
+        .children((cost > 0.0).then(|| soft(t, &format!("Claude Code puts this week’s at {} in API prices. On a Claude plan it counts toward your usage instead.", dollars(cost)))));
+    let some_agents = app.uses.iter().any(Use::is_agent);
+    let of = app.uses_of.filter(|_| some_agents);
+    if some_agents {
+        body = body.child(row().mt(6.0).child(row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children([(None, "All"), (Some(false), "Letters"), (Some(true), "Agents")].into_iter().map(|(which, name)| {
+            let on = of == which;
+            let e = el().key(format!("uses-{}", name.to_lowercase())).role("tab").label(name).focusable(true).h(28.0).px(13.0).center().radius(7.0)
+                .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text }))
+                .on_press(move |s: &mut App| s.uses_of = which);
+            if on { e.fill(t.accent) } else { e.hover(t.hover) }
+        }))));
+    }
+    let shown: Vec<&Use> = app.uses.iter().filter(|u| of.is_none_or(|a| u.is_agent() == a)).take(200).collect();
+    let mut from = 0;
+    while from < shown.len() {
+        let day = crate::today::date(shown[from].at);
+        let n = shown[from..].iter().take_while(|u| crate::today::date(u.at) == day).count();
+        let name = if day == crate::today::date(now()) { "Today" } else { &day };
+        body = body.child(text(name.to_string()).font(font(13.0, 700.0)).color(t.text).mt(12.0)).child(group(t, hair, shown[from..from + n].iter().map(|u| use_row(app, t, u)).collect()));
+        from += n;
+    }
+    body = body.child(row().w_full().gap(12.0).items_center().mt(14.0)
+        .children((!app.uses.is_empty()).then(|| button(t, "forget-uses", "Clear This List", false).on_press(|s: &mut App| s.forget_uses())))
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, &format!("Kept on this Mac only. What was sent and what came back go after {TEXTS} days. Claude gets no tools from Letters. Agents you connect can read, archive, snooze and draft, and can’t send or delete.")))));
+    wide(t, kit, "page", body, 760.0)
+}
+
+fn use_row(app: &App, t: &Theme, u: &crate::ai::Use) -> El {
+    let (n, going) = (u.n, app.thinking.contains(&u.n));
+    let open = app.use_open.as_ref().filter(|o| o.n == n);
+    let at = rune::LocalTime::at(u.at * 1000);
+    // One that never ended was cut off when Letters closed.
+    let end = if going { "Working…".to_string() } else if u.took == 0 { "Didn’t finish".into() } else if u.failed { "Failed".into() } else { u.told() };
+    let bad = !going && (u.failed || u.took == 0);
+    let about = [if u.is_agent() { u.agent.clone() } else { String::new() }, u.about.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+    let head = row().key(format!("use-{n}")).role("button").label(format!("{}, {about}", u.what)).focusable(true).w_full().px(14.0).py(10.0).gap(12.0).items_center().hover(t.hover).press(t.press)
+        .child(el().size(30.0, 30.0).center().radius(9.0).fill(t.accent.alpha(if t.dark { 0.18 } else { 0.1 })).child(icon(if u.is_agent() { &icons::PEOPLE } else { &icons::ASK }, 16.0).color(t.accent)))
+        .child(col().grow(1.0).min_w(0.0).gap(1.0)
+            .child(text(u.what.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+            .children((!about.is_empty()).then(|| text(about).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())))
+        .child(col().items_end().gap(1.0)
+            .child(text(crate::ui::clock(&at)).font(font(12.5, 500.0)).color(t.text))
+            .children((!end.is_empty()).then(|| text(end).font(font(12.0, 400.0)).color(if bad { t.danger } else if going { t.accent } else { t.soft }))))
+        .on_press(move |s: &mut App| {
+            let shut = s.use_open.as_ref().is_some_and(|o| o.n == n);
+            s.use_open = if shut { None } else { s.store.one_use(n) };
+        });
+    let Some(o) = open else { return head };
+    let part = |key: &str, name: &str, said: &str| {
+        (!said.is_empty()).then(|| {
+            let cut: String = said.chars().take(6000).collect();
+            let more = cut.len() < said.len();
+            col().w_full().gap(5.0)
+                .child(text(name.to_string()).font(font(12.5, 600.0)).color(t.soft))
+                .child(col().key(key.to_string()).w_full().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).px(12.0).py(10.0).radius(8.0).fill(t.field)
+                    .child(text(if more { format!("{cut}…") } else { cut }).font(leaded(12.0, 400.0, 18.0).mono()).color(t.text).wrap_anywhere().selectable(true).w_full()))
+        })
+    };
+    let none = o.sent.is_empty() && o.got.is_empty();
+    col().w_full().child(head).child(col().w_full().px(14.0).pb(14.0).pt(2.0).gap(12.0)
+        .children((!o.model.is_empty()).then(|| text(format!("Model: {}", o.model)).font(font(12.5, 400.0)).color(t.soft)))
+        .children(part("use-sent", if o.is_agent() { "The draft it wrote" } else { "Sent to Claude" }, &o.sent))
+        .children(part("use-got", if o.failed { "What went wrong" } else if o.is_agent() { "What it got" } else { "What came back" }, &o.got))
+        .children(none.then(|| soft(t, "No text is kept for this.")))
+        .children((!none).then(|| row().child(button(t, "copy-use", "Copy All of It", false).on_press(move |s: &mut App, tx: &mut Tx| {
+            let told = s.use_told(n);
+            tx.copy(&told);
+            s.say("Copied");
+        })))))
+}

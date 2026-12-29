@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::{App, now};
-use crate::brief::ask;
 use crate::store::Mail;
 use crate::sync::Job;
 
@@ -86,15 +85,9 @@ impl App {
         self.asking.busy = true;
         self.asking.trouble = None;
         self.asking.answer = None;
-        let model = self.prefs.model.clone();
-        if let Some(handle) = self.handle.clone() {
-            std::thread::spawn(move || {
-                let shape = json!({"type": "object", "additionalProperties": false, "required": ["ids"],
-                    "properties": {"ids": {"type": "array", "maxItems": READ, "items": {"type": "string"}}}});
-                let found = ask(&words, &shape, &model);
-                handle.update(move |app, _| app.asked_which(&question, found));
-            });
-        }
+        let shape = json!({"type": "object", "additionalProperties": false, "required": ["ids"],
+            "properties": {"ids": {"type": "array", "maxItems": READ, "items": {"type": "string"}}}});
+        self.have_claude("Finding messages for a question", &question.clone(), words, shape, move |app, found| app.asked_which(&question, found));
     }
 
     fn asked_which(&mut self, question: &str, found: Result<Value, String>) {
@@ -103,15 +96,11 @@ impl App {
             Err(why) => return self.asked(Err(why)),
         };
         let words = self.question(question, &ids);
-        let model = self.prefs.model.clone();
-        if let Some(handle) = self.handle.clone() {
-            std::thread::spawn(move || {
-                let shape = json!({"type": "object", "additionalProperties": false, "required": ["answer", "ids"], "properties": {
-                    "answer": {"type": "string"}, "ids": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}});
-                let said = ask(&words, &shape, &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
-                handle.update(move |app, _| app.asked(said));
-            });
-        }
+        let shape = json!({"type": "object", "additionalProperties": false, "required": ["answer", "ids"], "properties": {
+            "answer": {"type": "string"}, "ids": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}});
+        self.have_claude("Question about your mail", question, words, shape, |app, said| {
+            app.asked(said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
+        });
     }
 
     /// The second question, with the messages that may hold the answer.
@@ -190,14 +179,11 @@ impl App {
             return;
         };
         let before = self.writing.as_ref().map(|w| w.body.text.to_string()).unwrap_or_default();
-        let model = self.prefs.model.clone();
-        if let Some(handle) = self.handle.clone() {
-            std::thread::spawn(move || {
-                let shape = json!({"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"type": "string"}}});
-                let said = ask(&words, &shape, &model).map(|v| v["body"].as_str().unwrap_or_default().trim().to_string());
-                handle.update(move |app, _| app.written(&before, said));
-            });
-        }
+        let about = self.writing.as_ref().map(|w| format!("{} to {}", if w.subject.text.is_empty() { "A message" } else { &w.subject.text }, w.to.text)).unwrap_or_default();
+        let shape = json!({"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"type": "string"}}});
+        self.have_claude("Draft written for you", &about, words, shape, move |app, said| {
+            app.written(&before, said.map(|v| v["body"].as_str().unwrap_or_default().trim().to_string()));
+        });
     }
 
     fn ghost_words(&self, samples: &[String]) -> Option<String> {

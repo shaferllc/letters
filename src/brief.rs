@@ -62,12 +62,9 @@ fn shape() -> Value {
         "properties": {"summary": {"type": "string"}, "answer": list("id"), "due": list("id"), "archive": list("sender")}})
 }
 
-/// Puts something to Claude, and returns its answer in the shape asked for.
-pub fn ask(words: &str, shape: &Value, model: &str) -> Result<Value, String> {
-    run(words, shape, model).and_then(|said| answer(&said))
-}
-
-fn run(words: &str, shape: &Value, model: &str) -> Result<String, String> {
+/// Puts something to Claude, and returns what Claude Code prints. `App::have_claude` is the only way
+/// here, so nothing is asked without being written down.
+pub fn run(words: &str, shape: &Value, model: &str) -> Result<String, String> {
     let tool = tool().ok_or("Claude Code isn’t installed on this Mac.")?;
     let mut child = Command::new(tool)
         .args(["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"])
@@ -162,13 +159,10 @@ impl App {
         self.brief_trouble = None;
         let mail = self.brief_mail(account.as_deref(), now());
         let which = account.map_or_else(String::new, |a| format!(" This is only their {a} mailbox."));
-        let model = self.prefs.model.clone();
-        if let Some(handle) = self.handle.clone() {
-            std::thread::spawn(move || {
-                let done = ask(&format!("{ASK}{which}\n\n{mail}"), &shape(), &model).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
-                handle.update(move |app, _| app.briefed(&key, done));
-            });
-        }
+        let about = if key.is_empty() { "All your mailboxes".to_string() } else { key.clone() };
+        self.have_claude("Brief", &about, format!("{ASK}{which}\n\n{mail}"), shape(), move |app, said| {
+            app.briefed(&key, said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
+        });
     }
 
     pub fn briefed(&mut self, key: &str, done: Result<Brief, String>) {

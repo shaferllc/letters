@@ -2895,3 +2895,56 @@ fn what_an_early_version_kept_part_of_is_read_again() {
     let kept = s.get(5).unwrap().unwrap();
     assert_eq!((kept.received, kept.seen), (100, true));
 }
+
+#[test]
+fn everything_ai_does_is_written_down() {
+    let mut w = Window::open(demo::inbox);
+    let id = w.rt.state.mail[0].id;
+    let subject = w.rt.state.mail[0].subject.clone();
+    // An agent's calls, with who asked and about what.
+    let read = json!({"id": id.to_string()});
+    w.with(move |s, tx| s.agent_asks("Claude Code\n", "read_message", &read, tx)).unwrap();
+    assert!(w.with(|s, tx| s.agent_asks("", "read_message", &json!({"id": "nope"}), tx)).is_err());
+    w.with(|s, tx| s.command("ai", tx));
+    assert_eq!(w.rt.state.page, crate::app::Page::Ai);
+    let u = &w.rt.state.uses;
+    assert!(u.len() == 2 && u[0].failed && u[0].agent == "An agent");
+    assert!(u[1].agent == "Claude Code" && u[1].about.contains(&subject) && !u[1].failed);
+
+    // A question to Claude, while it's going and after.
+    let n = w.with(|s, _| s.began(crate::ai::Use { what: "Made a brief".into(), sent: "the mail".into(), ..Default::default() }));
+    assert!(w.rt.state.thinking == [n] && w.rt.state.uses[0].took == 0);
+    assert!(w.rt.state.uses[0].sent.is_empty(), "the list doesn't hold the texts");
+    let done = w.with(move |s, _| s.ended(n, 2500, Ok(r#"{"structured_output":{"a":1},"total_cost_usd":0.02,"usage":{"output_tokens":7}}"#.into())));
+    assert_eq!(done.unwrap()["a"], 1);
+    w.click(&format!("use-{n}"));
+    let o = w.rt.state.use_open.clone().unwrap();
+    assert!(o.sent == "the mail" && o.got.contains("\"a\": 1") && o.wrote == 7 && !o.failed);
+    w.click("copy-use");
+    assert!(w.copied().unwrap().contains("the mail"));
+    w.click(&format!("use-{n}"));
+    assert!(w.rt.state.use_open.is_none());
+    w.click("uses-agents");
+    assert!(w.rt.find(&format!("use-{n}")).is_none());
+
+    // The texts go after a month, and what happened stays.
+    w.with(|s, _| s.store.trim_uses(crate::app::now() + 40 * 86_400).unwrap());
+    assert!(w.rt.state.store.one_use(n).unwrap().sent.is_empty() && w.rt.state.store.uses().unwrap().len() == 3);
+    w.click("forget-uses");
+    assert!(w.rt.state.uses.is_empty());
+}
+
+#[test]
+fn many_deletions_read_the_archive_once() {
+    let c = cloud();
+    let mut imap = Imap::new(serve(c.clone()), Kind::Apple, demo::ICLOUD).unwrap();
+    imap.login("tom.s", "aaaa-bbbb").unwrap();
+    let there = imap.select("INBOX").unwrap();
+    assert_eq!(there.exists, 4);
+    let mut newest = None;
+    assert_eq!(imap.find("no-such@id", there, &mut newest).unwrap(), None);
+    let names = newest.clone().expect("it read what's there");
+    newest.as_mut().unwrap().push((999, "made-up@id".into()));
+    assert_eq!(imap.find("made-up@id", there, &mut newest).unwrap(), Some(999), "and it's used again");
+    assert_eq!(names.len(), there.exists as usize);
+}
