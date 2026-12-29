@@ -27,7 +27,8 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and New Senders turns it off.
 - **Before it goes,** Letters brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it.
 - **To Manifest** (B): a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
-- **Everything with one person** (I, or click a name): conversations, files, promises and events.
+- **Everything with one person** (I, or click a name): conversations, files, promises and events, with a private note that shows when they write.
+- **People:** groups with a view and a sound of their own, birthdays found in mail, who gets through quiet hours, and who’s been quiet. A pass phrase lets a stranger past Who Gets In.
 - **Subscriptions** are read from receipts: what renews, about when, what it costs a year and what went up.
 - **Categorize** (L, or the category under a sender's name): everything from a sender, or only one message. Your own categories are listed on the left and show archived mail too.
 - **Your apps:** a dot for each app that alerts name, and what's down since when. Only senders that have said something came back count as monitors.

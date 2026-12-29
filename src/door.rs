@@ -17,6 +17,11 @@ pub struct Caller {
     pub messages: usize,
 }
 
+/// Words without capitals, punctuation or odd spacing, so a phrase is found however it's typed.
+pub fn plainly(s: &str) -> String {
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 impl App {
     /// When an account began to have a door. Mail from before that was let in without asking.
     fn door_since(&self, account: &str) -> i64 {
@@ -44,6 +49,13 @@ impl App {
         let mine: HashSet<String> = self.accounts.iter().flat_map(|a| [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).map(|x| format!("{} {}", a.email, x.to_lowercase()))).collect();
         let is_mine = |m: &crate::store::Mail| mine.contains(&format!("{} {}", m.account, m.address.to_lowercase()));
         let answered: HashSet<i64> = self.mail.iter().filter(|m| is_mine(m)).map(|m| m.thread).collect();
+        let phrase = plainly(&self.store.setting("pass phrase").unwrap_or_default());
+        let phrase = if phrase.chars().count() < 6 { String::new() } else { phrase };
+        if phrase != self.phrase_was {
+            // With another phrase, everyone waiting is looked at again.
+            self.no_code.clear();
+            self.phrase_was.clone_from(&phrase);
+        }
         let mut checked = std::mem::take(&mut self.no_code);
         for m in &self.mail {
             let Some(from) = since.get(&m.account) else { continue };
@@ -78,6 +90,15 @@ impl App {
             let extra = self.store.extra(m.id);
             if extra.references.iter().any(|r| self.store.by_message(r).is_some()) {
                 continue;
+            }
+            // Whoever says the pass phrase is let in, and stays on the list.
+            if !phrase.is_empty() && !checked.contains(&m.id) && crate::gate::says(&self.lists_say, &m.address).is_none() {
+                let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
+                if plainly(&format!("{} {body}", m.subject)).contains(&phrase) {
+                    taught.push((m.address.clone(), "They said your pass phrase"));
+                    known.insert(m.address.clone());
+                    continue;
+                }
             }
             // What a message says doesn't change, so it's looked through once.
             if !checked.contains(&m.id) {

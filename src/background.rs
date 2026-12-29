@@ -111,6 +111,7 @@ pub fn tend() {
         }
     }
     app.tell_bills();
+    app.tell_days();
     app.tell_promises(crate::app::now());
     // Notifications go out from another thread of the system's.
     std::thread::sleep(std::time::Duration::from_secs(2));

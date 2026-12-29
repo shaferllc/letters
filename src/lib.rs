@@ -31,6 +31,7 @@ mod event;
 mod expire;
 mod faces;
 mod files;
+mod folk;
 mod found;
 mod gate;
 mod gist;
@@ -229,6 +230,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Files", "files", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
+        item!("Go", "People", "folk", ""),
         item!("Go", "Make Room", "room", ""),
         gap("Go"),
         item!("Go", "Who Gets In", "gate", ""),

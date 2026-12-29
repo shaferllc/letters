@@ -118,13 +118,13 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.31: People
 
-- [ ] A note on anyone, shown when they write
-- [ ] Birthdays and dates read from mail
-- [ ] Groups you name, such as family or a client, with their own view and sound
-- [ ] Important people get through quiet hours
-- [ ] Who you’ve lost touch with
-- [ ] A pass phrase that lets a stranger past Who Gets In
-- [ ] Add to Contacts from a signature: phone, title, address
+- [x] A note on anyone, shown when they write
+- [x] Birthdays and dates read from mail
+- [x] Groups you name, such as family or a client, with their own view and sound
+- [x] Important people get through quiet hours
+- [x] Who you’ve lost touch with
+- [x] A pass phrase that lets a stranger past Who Gets In
+- [x] Add to Contacts from a signature: phone, title, address
 - [ ] Projects: conversations, files, people and dates in one place
 - [ ] Follow-ups by stage for things like quotes and job talks
 - [ ] A map of who’s in a conversation and who dropped off

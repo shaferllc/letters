@@ -529,7 +529,8 @@ pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     });
                 })
             })
-            .child(button(t, "person-look", if looking { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.look_for_person())));
+            .child(button(t, "person-look", if looking { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.look_for_person())))
+        .children(crate::folk::about(app, t, &p.address));
     if !p.promises.is_empty() {
         let lines = p.promises.iter().map(|x| {
             let n = x.n;

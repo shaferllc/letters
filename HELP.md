@@ -406,6 +406,18 @@ Receipts and invoices are saved as PDFs in a Receipts folder in your home folder
 ### Add mail to Manifest
 B puts a message on a board in the Manifest app as something to do. Letters picks the board its subject names, or where that sender’s last one went, and asks when it can’t tell. Manifest has to be on this Mac.
 
+### People
+People, in the Go menu and under Tools, has your groups, birthdays and who’s been quiet.
+- **Groups:** name one, such as Family or a client. Then open someone’s page and press Groups to add them, or everyone at their company. A group has its own place on the left, and can have its own sound and get through quiet hours.
+- **Birthdays and dates:** Letters finds ones people mention, and days you wished someone a happy birthday. Keep the right ones. Today shows them a week ahead, and you get a notification on the day.
+- **It’s been a while:** people you’ve written with who used to write and have stopped.
+[Show Me](folk)
+
+### Notes on a person
+Press someone’s name in a message, or I, then Add a note. Only you see it, and it shows above their mail whenever they write.
+Mark as Important, on the same page, lets their mail through quiet hours. Add to Contacts opens a card in Contacts with the phone number, title and address from their signature. Contacts asks before it adds them.
+[Show Me](folk)
+
 ## Who gets in, and junk
 
 ### Let people in
@@ -419,6 +431,10 @@ Under the cards on Who Gets In are Allowed and Blocked. Type an address, or a pl
 Letters also points out senders whose mail you keep deleting unread, to block or keep.
 To have everyone come in, or only first messages wait, change Who gets in under Settings, Junk and New Senders.
 [Show Me](gate)
+
+### A pass phrase
+Under Settings, Junk and New Senders, type a phrase of six letters or more, such as blue heron, and tell it to someone who’ll write to you for the first time. Their mail comes straight in when it says the phrase, and they stay on your allow list. It never lets in anyone you’ve blocked.
+[Show Me](settings-junk)
 
 ### Junk
 Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. Not Junk puts mail back and trusts its sender.
@@ -578,7 +594,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 
 ### Notifications in Settings
 - **Sign-in codes, People, Errors** and **Bills**
-- **Quiet from 10 PM to 7 AM:** only sign-in codes come through.
+- **Quiet from 10 PM to 7 AM:** only sign-in codes come through, and people and groups you mark as important.
 - **Senders you always hear about:** Stop takes one off.
 [Show Me](settings-notices)
 
@@ -588,6 +604,7 @@ How long each category stays in the inbox, the hour each arrives at, and the sen
 
 ### Junk and New Senders
 - **Who gets in:** only people you allow, anyone who’s written before, or everyone.
+- **Pass phrase:** lets a stranger in when their mail says it.
 - **Move junk for me:** when it’s sure, any suspect, or never.
 - **Suspect mail:** less, normal or more.
 - Senders that go straight to Junk, and senders you moved to a tab.
@@ -705,6 +722,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Templates, Save as a Template** and **Answer Their Questions:** for the message you’re writing.
 - **Pins, Sent, Archive, Everything Kept** and **Trash:** the places on the left with those names.
 - **Make Room:** large mail, old mail, duplicates and what’s in the trash.
+- **People: Groups, Birthdays and Who’s Been Quiet**
 - **Two-Minute Sweep** and **Go Through New Mail:** one message at a time, with a clock or without.
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
@@ -735,7 +753,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

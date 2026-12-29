@@ -4059,6 +4059,11 @@ fn measure() {
         }
         i += 1;
     });
+    clock("people", 5, &mut || {
+        s.look_for_days();
+        s.look_for_lost(crate::app::now());
+    });
+    println!("{:<28}{:>9}", "days found, people lost", format!("{}, {}", s.people.found.len(), s.people.lost.len()));
     clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
 }
 
@@ -4432,4 +4437,72 @@ fn messages_in_windows_of_their_own_dont_mix() {
     assert_eq!(s.desk_of(two).as_deref(), Some("desk 2"));
     w.with(|s, tx| s.discard(two, tx));
     assert!(w.rt.state.desks.all["desk 2"].writing.is_none(), "thrown away, so its window closes");
+}
+
+#[test]
+fn a_pass_phrase_lets_a_stranger_in_but_never_someone_blocked() {
+    let mut w = Window::open(demo::door);
+    let put = |w: &mut Window, id: i64, address: &str, body: &str| w.with(|s, _| {
+        let m = crate::message::Parsed { name: "X".into(), address: address.into(), subject: "Hello".into(), body: body.into(), ..Default::default() };
+        s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: 7000 + id, link: String::new(), seen: false }, crate::app::now(), &m, true).unwrap();
+        s.refresh();
+    });
+    put(&mut w, 1, "stranger@far.test", "Tom said to say Blue-Heron, so here it is.");
+    let held = |w: &Window, a: &str| w.rt.state.callers(None).iter().any(|c| c.address == a);
+    assert!(held(&w, "stranger@far.test"));
+    // One that's set later is looked for in what already waits.
+    w.with(|s, _| {
+        s.store.set_setting("pass phrase", "blue heron").unwrap();
+        s.refresh();
+    });
+    assert!(!held(&w, "stranger@far.test"));
+    assert_eq!(w.rt.state.store.gate_says("stranger@far.test"), Some(true));
+    w.with(|s, _| s.set_gate("bad@far.test", false, "test"));
+    put(&mut w, 2, "bad@far.test", "blue heron");
+    assert_ne!(w.rt.state.lists_say.get("bad@far.test"), Some(&true));
+    // Something short would let anyone in, so it does nothing.
+    w.with(|s, _| s.store.set_setting("pass phrase", "hi").unwrap());
+    put(&mut w, 3, "third@far.test", "hi");
+    assert!(held(&w, "third@far.test"));
+}
+
+#[test]
+fn people_have_notes_groups_days_and_a_way_through_the_night() {
+    let mut w = Window::open(demo::people);
+    w.with(|s, tx| {
+        assert!(s.is_important("PRIYA@northfork.test") && s.is_important("uncle@halefamily.test") && !s.is_important("x@else.test"));
+        assert_eq!(s.sound_for("dana@whitlock.test"), Some("Glass"));
+        s.open_folk(tx);
+        assert_eq!(s.people.found.iter().map(|f| (f.address.as_str(), f.day.month, f.day.day)).collect::<Vec<_>>(), [("dana@whitlock.test", 1, 6)]);
+        assert_eq!(s.people.lost.iter().map(|l| l.address.as_str()).collect::<Vec<_>>(), ["marcus@halefamily.test"]);
+        assert!(s.days_soon(crate::app::now()).iter().any(|d| d.title.contains("Priya") && d.days == 3));
+        s.take_day(0, false);
+        s.look_for_days();
+        assert!(s.people.found.is_empty(), "one that's wrong isn't brought up again");
+        s.open_circle(1, tx);
+        assert!(s.shelf == crate::app::Shelf::Group);
+    });
+    w.frames(3);
+    let app = &w.rt.state;
+    let shown = app.store.from_any(&app.people.circles[1].who, 50).unwrap();
+    assert!(!shown.is_empty() && shown.iter().all(|t| app.mail.iter().any(|m| m.thread == *t && m.address.ends_with("@northfork.test"))));
+    // A note, a new group, and someone in it.
+    w.with(|s, tx| {
+        s.open_person("dana@whitlock.test", tx);
+        s.note_on("dana@whitlock.test", tx);
+        s.people.noting.as_mut().unwrap().1 = rune::TextEdit::new("Allergic to dogs");
+        s.keep_person_note();
+        s.people.naming = rune::TextEdit::new("Neighbors");
+        s.new_circle();
+        s.in_circle(2, "Dana@Whitlock.test");
+        s.read_people();
+        assert_eq!(s.folk("dana@whitlock.test").note, "Allergic to dogs");
+        assert_eq!(s.people.circles[2].who, ["dana@whitlock.test"]);
+        s.in_circle(2, "dana@whitlock.test");
+        assert!(s.people.circles[2].who.is_empty());
+        s.open_person("priya@northfork.test", tx);
+        assert_eq!((s.person.card.title.as_str(), s.person.card.phone.as_str()), ("Creative Director", "(480) 555-0118"));
+    });
+    w.click("person-important");
+    assert!(!w.rt.state.folk("priya@northfork.test").important && !w.rt.state.folk("priya@northfork.test").note.is_empty());
 }

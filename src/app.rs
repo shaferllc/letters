@@ -57,12 +57,14 @@ pub enum Shelf {
     Sent,
     /// What's kept and out of the inbox.
     Archive,
+    /// A group of people's mail.
+    Group,
 }
 
 impl Shelf {
     /// Whether it lists more than the inbox.
     pub fn is_wide(self) -> bool {
-        matches!(self, Self::Pins | Self::Sent | Self::Archive)
+        matches!(self, Self::Pins | Self::Sent | Self::Archive | Self::Group)
     }
 }
 
@@ -105,6 +107,8 @@ pub enum Page {
     Week,
     /// Large mail, old mail and duplicates.
     Room,
+    /// Groups, birthdays and who's been quiet.
+    Folk,
     /// One message at a time.
     Sweep,
 }
@@ -336,6 +340,7 @@ pub struct App {
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
     pub desks: crate::desk::Desks,
+    pub people: crate::folk::People,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
     /// How far down the list has been pulled past its top, and how far it's scrolled.
@@ -424,6 +429,8 @@ pub struct App {
     pub pins: Vec<i64>,
     /// Messages at the door that were looked through for a sign-in code and have none.
     pub no_code: HashSet<i64>,
+    /// The pass phrase they were looked through for.
+    pub phrase_was: String,
     /// Colors picked for accounts, by their place among the ones there are.
     pub colors: HashMap<String, usize>,
     pub updates: crate::updates::Updates,
@@ -598,6 +605,7 @@ impl App {
             leaving: false,
             jot: crate::jot::Jot::default(),
             desks: crate::desk::Desks::default(),
+            people: crate::folk::People::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
             pull: 0.0,
@@ -656,6 +664,7 @@ impl App {
             pins: Vec::new(),
             colors: HashMap::new(),
             no_code: HashSet::new(),
+            phrase_was: String::new(),
             updates: Default::default(),
             held: HashSet::new(),
             person: Default::default(),
@@ -729,6 +738,7 @@ impl App {
         self.colors = self.store.setting("colors").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.read_quiet();
+        self.read_people();
         self.read_sorts();
         self.read_promises();
     }
@@ -1095,7 +1105,8 @@ impl App {
             // Someone new is worth knowing about, even while they wait to be let in.
             let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || !self.is_aside(m, now()))).cloned();
             let Some(m) = here else { continue };
-            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour);
+            // Some people get through at any hour.
+            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour) && !self.is_important(&m.address);
             // Locked, a notice says that something came and nothing about it.
             if self.lock.on {
                 if self.is_news(&m, now()) && !hushed {
@@ -1112,6 +1123,9 @@ impl App {
                 }
             } else if self.is_news(&m, now()) && !hushed {
                 notify(a);
+                if let Some(sound) = self.sound_for(&m.address) {
+                    crate::folk::play(sound);
+                }
             }
         }
     }
@@ -1351,7 +1365,7 @@ impl App {
                         Shelf::Aside => self.pile_of(m) == Some(Pile::Aside),
                         Shelf::Later => self.pile_of(m) == Some(Pile::Later),
                         Shelf::Suspects => self.suspects.contains_key(&m.id),
-                        Shelf::Junk | Shelf::Pins => true,
+                        Shelf::Junk | Shelf::Pins | Shelf::Group => true,
                         Shelf::Sent => self.is_mine(&m.account, &m.address),
                         Shelf::Archive => !inboxed.contains(&m.thread),
                         Shelf::Door => self.held.contains(&m.id),
@@ -1993,6 +2007,7 @@ impl App {
             "issue" => self.open_issue(tx),
             "week" => self.open_week(tx),
             "room" => self.open_room(tx),
+            "folk" => self.open_folk(tx),
             "sweep" | "power" => self.start_sweep(id == "sweep", tx),
             "cover" => {
                 let on = !self.prefs.cover;
@@ -2159,7 +2174,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2277,6 +2292,7 @@ impl App {
             }
             if self.handle.is_some() {
                 self.tell_bills();
+                self.tell_days();
                 self.tell_promises(now);
                 self.brief_if_due(now);
                 self.update_if_due(now);

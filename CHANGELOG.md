@@ -1,5 +1,15 @@
 # What's new in Letters
 
+## 0.31.0 - 2026-12-29
+
+- **A note on anyone,** which shows above their mail whenever they write. Press their name to add one. [Try It](folk)
+- **Groups:** name one, like Family or a client, and it gets a place on the left and a sound of its own. [Try It](folk)
+- **Birthdays:** Letters finds them in your mail, you keep the right ones, and Today brings them up a week ahead. [Try It](folk)
+- **Important people** get through quiet hours, one by one or a whole group. [Try It](help-Notes on a person)
+- **It’s been a while:** who used to write and has stopped. [Try It](folk)
+- **Add to Contacts** with the phone number, title and address from someone’s signature. [Try It](help-Notes on a person)
+- **A pass phrase** you can give a stranger, so their first message comes straight in. [Try It](settings-junk)
+
 ## 0.30.1 - 2026-12-29
 
 - **Mark up a picture** before you send it: arrows, boxes, crop, and Hide, which paints over a part for good. [Try It](help-Mark up a picture)

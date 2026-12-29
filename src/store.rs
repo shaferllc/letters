@@ -730,6 +730,30 @@ impl Store {
         self.db.prepare_cached("SELECT received FROM mail WHERE address = ? AND NOT bulk ORDER BY received DESC LIMIT 200")?.query_map([address], |r| r.get(0))?.collect()
     }
 
+    /// People's mail that mentions a birthday or an anniversary, the newest first.
+    pub fn about_days(&self) -> Result<Vec<(Mail, String)>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE NOT bulk AND {LEFT} AND (body LIKE '%birthday%' OR body LIKE '%anniversary%') ORDER BY received DESC LIMIT 300");
+        let all: Vec<Mail> = self.db.prepare(&sql)?.query_map([], mail)?.collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|m| Some((self.body(m.id).ok()??.0, m))).map(|(b, m)| (m, b)).collect())
+    }
+
+    /// People written to who've written themselves: address, name, how often, and when first and last.
+    pub fn writers(&self) -> Result<Vec<(String, String, i64, i64, i64)>> {
+        let sql = format!("SELECT address, max(name), count(*), min(received), max(received) FROM mail WHERE NOT bulk AND {LEFT} AND address IN (SELECT address FROM trusted) GROUP BY address");
+        self.db.prepare(&sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect()
+    }
+
+    /// When something was last sent to someone.
+    pub fn last_to(&self, address: &str) -> Option<i64> {
+        self.db.prepare_cached("SELECT max(received) FROM mail WHERE address IN (SELECT email FROM accounts) AND instr(lower(sent_to), ?) > 0").ok()?.query_row([address], |r| r.get(0)).ok()?
+    }
+
+    /// The conversations with the newest mail from some people, or from anyone at a domain.
+    pub fn from_any(&self, who: &[String], most: usize) -> Result<Vec<i64>> {
+        let sql = format!("SELECT thread FROM mail WHERE {LEFT} AND EXISTS (SELECT 1 FROM json_each(?1) w WHERE lower(mail.address) = w.value OR (substr(w.value, 1, 1) = '@' AND lower(mail.address) LIKE '%' || w.value)) GROUP BY thread ORDER BY max(received) DESC LIMIT ?2");
+        self.db.prepare_cached(&sql)?.query_map(params![json(&who), most as i64], |r| r.get(0))?.collect()
+    }
+
     /// Whole conversations, without what's in the trash or junk.
     pub fn threads(&self, threads: &[i64]) -> Result<Vec<Mail>> {
         let sql = format!("SELECT {COLUMNS} FROM mail WHERE thread IN (SELECT value FROM json_each(?)) AND {LEFT} ORDER BY received DESC, id DESC");

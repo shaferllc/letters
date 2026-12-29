@@ -40,6 +40,7 @@ impl App {
                 self.store.sent_by(&mine, 400).unwrap_or_default()
             }
             Shelf::Archive => self.store.put_away(500).unwrap_or_default(),
+            Shelf::Group => self.people.circles.get(self.people.open).map(|c| self.store.from_any(&c.who, 400).unwrap_or_default()).unwrap_or_default(),
             _ => return Vec::new(),
         };
         self.store.threads(&threads).unwrap_or_default()
@@ -187,6 +188,16 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         }));
     }
 
+    if !app.people.circles.is_empty() {
+        all.push(heading(app, t, "people", "People", Some(icon_button(t, "folk-add", "Groups and People", &icons::ADD).size(28.0, 26.0).on_press(command("folk")))));
+        if open("people") {
+            all.extend(app.people.circles.iter().enumerate().map(|(i, c)| {
+                let n = app.mail.iter().filter(|m| c.has(&m.address)).count();
+                row().w_full().pl(18.0).child(side_row(t, &format!("group-{i}"), &icons::PEOPLE, &c.name, n, on(Shelf::Group) && app.people.open == i).on_press(move |s: &mut App, tx: &mut Tx| s.open_circle(i, tx)))
+            }));
+        }
+    }
+
     all.push(heading(app, t, "lists", "Checklists", Some(icon_button(t, "new-list", "New Checklist", &icons::ADD).size(28.0, 26.0))));
     if open("lists") {
         all.extend(app.lists.iter().map(|l| {
@@ -212,6 +223,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     if open("tools") {
         all.push(place(t, "files", &icons::CLIP, "Files", 0, app.page == Page::Files));
         all.push(place(t, "subs", &icons::MONEY, "Subscriptions", 0, app.page == Page::Subs));
+        all.push(place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk));
         all.push(place(t, "room", &icons::BAG, "Make Room", 0, app.page == Page::Room && !trash));
         all.push(place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai));
     }

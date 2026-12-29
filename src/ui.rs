@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk)
     }
 }
 
@@ -114,6 +114,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Together => crate::reading::together(app, &t, &kit, hair),
             Page::Week => crate::week::page(app, &t, &kit, hair),
             Page::Room => crate::room::page(app, &t, &kit, hair),
+            Page::Folk => crate::folk::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -508,7 +509,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Group { app.people.circles.get(app.people.open).map_or("Group", |c| c.name.as_str()) } else if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -571,6 +572,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             if app.everywhere.as_ref().is_some_and(|e| e.waiting > 0) { "" } else { "Nothing matches" }
         } else if app.shelf == Shelf::Suspects {
             "Nothing looks like junk"
+        } else if app.shelf == Shelf::Group {
+            "No mail from this group is kept here"
         } else if app.shelf == Shelf::Pins {
             "Nothing is pinned. Point at a message and press ."
         } else if app.shelf == Shelf::Sent {
@@ -1755,6 +1758,10 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             .child(el().grow(1.0))
             .child(text(sent).font(font(12.5, 400.0)).color(t.soft)),
     );
+    // Once, on the newest message from them here.
+    if app.letters.iter().rfind(|x| x.mail.address == m.address).is_some_and(|x| x.mail.id == m.id) {
+        out = out.children(crate::folk::shown(app, t, &m.address));
+    }
     if !app.is_mine(&m.account, &m.address) && l.extra.event.is_none() {
         let sort = app.sort_of(m);
         let mail = m.clone();

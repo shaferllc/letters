@@ -319,6 +319,22 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Clips;
         s.reading_in.clips = s.store.clips().unwrap();
     }),
+    ("folk", |s| {
+        *s = people();
+        s.look_for_days();
+        s.look_for_lost(now());
+        s.page = Page::Folk;
+    }),
+    ("friend", |s| {
+        *s = people();
+        s.person = s.read_person("priya@northfork.test");
+        s.page = Page::Person;
+    }),
+    ("noted", |s| {
+        *s = people();
+        s.open = s.mail.iter().find(|m| m.address == "priya@northfork.test").map(|m| m.thread);
+        s.load();
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -815,6 +831,27 @@ fn add(app: &App, id: i64, account: &str, name: &str, address: &str, subject: &s
     let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: body.into(), bulk, ..Parsed::default() };
     let e = Entry { uid: 0, id, key: id.to_string(), thread: 5000 + id, link: String::new(), seen: false };
     app.store.add(account, &e, at, &m, true).unwrap();
+}
+
+/// Some groups, a birthday kept, one found, and a friend who's gone quiet.
+pub fn people() -> App {
+    let mut app = two();
+    let day = 86_400;
+    add(&app, 401, GMAIL, "Dana Whitlock", "dana@whitlock.test", "Dinner plans", "Hi Tom,\n\nMy birthday is on January 6 this year too, so bring cake.\n\nDana", now() - 3 * day, false);
+    for i in 0..5 {
+        add(&app, 410 + i, GMAIL, "Marcus Hale", "marcus@halefamily.test", "Fishing", "Same spot?", now() - (120 + i * 9) * day, false);
+    }
+    add(&app, 402, GMAIL, "Priya Raman", "priya@northfork.test", "New number", "Hi Tom,\n\nMy new line is below.\n\nPriya Raman\nCreative Director\nNorthfork Media\n(480) 555-0118", now() - 2 * 3600, false);
+    app.store.trust("marcus@halefamily.test", true).unwrap();
+    app.refresh();
+    let soon = rune::LocalTime::at((now() + 3 * day) * 1000);
+    let days = vec![crate::folk::Day { what: "Birthday".into(), month: soon.month, day: soon.day }];
+    app.set_folk("priya@northfork.test", crate::folk::Folk { note: "Prefers a call before 10. Her daughter Asha just started college.".into(), important: true, days });
+    app.people.circles = vec![
+        crate::folk::Circle { name: "Family".into(), who: vec!["dana@whitlock.test".into(), "@halefamily.test".into()], sound: "Glass".into(), important: true },
+        crate::folk::Circle { name: "Northfork".into(), who: vec!["@northfork.test".into()], ..Default::default() },
+    ];
+    app
 }
 
 /// Two people and a shop who've never written before, at the door.

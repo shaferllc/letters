@@ -206,6 +206,9 @@ impl App {
                 soon.push(Soon { id, days: d, order: at, title: i.title.clone(), about: format!("{}{place}", crate::ui::clock(&LocalTime::at(at * 1000))), bill: false });
             }
         }
+        if of.is_none() {
+            soon.extend(self.days_soon(now));
+        }
         // What the brief found that this didn't.
         if let Some(b) = self.brief_of(of.as_deref()) {
             for i in &b.due {

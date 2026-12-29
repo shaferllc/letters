@@ -466,7 +466,7 @@ impl Set<'_> {
             self.line(name, about, self.switch(&format!("notify-{kind}"), name, on, move |s, _| s.set_told(kind, !on)))
         });
         let mut lines: Vec<El> = kinds.collect();
-        lines.push(self.flips("quiet", "Quiet from 10 PM to 7 AM", "Only sign-in codes come through", p.quiet, |p, on| p.quiet = on));
+        lines.push(self.flips("quiet", "Quiet from 10 PM to 7 AM", "Only sign-in codes come through, and people you mark as important", p.quiet, |p, on| p.quiet = on));
         let picked: Vec<El> = app.watched.iter().map(|a| {
             let who = a.clone();
             self.line(a, "", button(t, &format!("unwatch-{a}"), "Stop", false).on_press(move |s: &mut App| s.watch(&who, false)))
@@ -505,6 +505,7 @@ impl Set<'_> {
         let mut out = col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
+                self.kept("pass phrase".into(), "Pass phrase", "Six letters or more, such as: blue heron", false),
                 self.choose("junk", "Move junk for me", "To the junk folder at your mail service. Every move is in Activity, and Not Junk brings it back", &p.junk, &[("sure", "When it’s sure"), ("all", "Any suspect"), ("never", "Never")], |p, v| p.junk = v.into()),
                 self.choose("spam", "Suspect mail", "What it isn’t sure about waits in Maybe Junk, with the reason", &p.spam, &[("low", "Less"), ("normal", "Normal"), ("high", "More")], |p, v| p.spam = v.into()),
             ]))

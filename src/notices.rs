@@ -32,12 +32,12 @@ impl App {
 
     /// Whether anything at all could be told, which a run while the app is closed is for.
     pub fn tells(&self) -> bool {
-        !self.watched.is_empty() || KINDS.iter().any(|(k, ..)| self.is_told(k))
+        !self.watched.is_empty() || !self.people.known.is_empty() || KINDS.iter().any(|(k, ..)| self.is_told(k))
     }
 
     /// Whether new mail is worth a notification.
     pub fn is_news(&mut self, m: &Mail, now: i64) -> bool {
-        if self.watched.contains(&m.address) {
+        if self.watched.contains(&m.address) || self.is_important(&m.address) {
             return true;
         }
         if self.is_mine(&m.account, &m.address) {

@@ -28,6 +28,8 @@ pub struct Person {
     pub theirs: usize,
     pub yours: usize,
     pub first: i64,
+    /// What their signature says.
+    pub card: crate::folk::Card,
 }
 
 impl App {
@@ -79,6 +81,7 @@ impl App {
         if p.name.is_empty() {
             p.name = self.contacts.iter().find(|(_, a)| *a == address).map_or_else(|| address.clone(), |(n, _)| n.clone());
         }
+        p.card = self.card_of(&address, &p.name);
         let now = crate::app::now();
         p.events.retain(|(_, _, at)| *at > now);
         p.events.sort_by_key(|(_, _, at)| *at);
