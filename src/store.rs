@@ -321,6 +321,11 @@ impl Store {
             .collect()
     }
 
+    pub fn invited(&self) -> Result<Vec<i64>> {
+        let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"event\":{%'")?;
+        q.query_map([], |r| r.get(0))?.collect()
+    }
+
     pub fn leavable(&self) -> Result<std::collections::HashSet<i64>> {
         let mut q = self.db.prepare("SELECT id FROM mail WHERE inbox AND extra LIKE '%\"leave\":{%'")?;
         q.query_map([], |r| r.get(0))?.collect()

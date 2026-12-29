@@ -1,4 +1,4 @@
-//! The inbox in three parts: people, newsletters, and alerts.
+//! The inbox in parts: people, invitations, newsletters and alerts.
 
 use std::collections::HashMap;
 
@@ -11,18 +11,20 @@ use crate::store::Mail;
 pub enum Tab {
     #[default]
     People,
+    Invites,
     News,
     Alerts,
     All,
 }
 
 impl Tab {
-    pub const EACH: [Self; 4] = [Self::People, Self::News, Self::Alerts, Self::All];
+    pub const EACH: [Self; 5] = [Self::People, Self::Invites, Self::News, Self::Alerts, Self::All];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::People => "People",
-            Self::News => "Newsletters",
+            Self::Invites => "Invites",
+            Self::News => "News",
             Self::Alerts => "Alerts",
             Self::All => "All",
         }
@@ -31,6 +33,7 @@ impl Tab {
     pub fn word(self) -> &'static str {
         match self {
             Self::People => "tab-people",
+            Self::Invites => "tab-invites",
             Self::News => "tab-news",
             Self::Alerts => "tab-alerts",
             Self::All => "tab-all",
@@ -61,6 +64,9 @@ impl App {
 
     /// Where a message belongs: where its sender was put, or else what it looks like.
     pub fn tab_of(&self, m: &Mail) -> Tab {
+        if self.invites.contains_key(&m.id) {
+            return Tab::Invites;
+        }
         if let Some(t) = self.placed.get(&m.address).and_then(|w| Tab::of(w)) {
             return t;
         }

@@ -239,7 +239,28 @@ fn fold(line: &str) -> String {
     out
 }
 
+impl Event {
+    pub fn begins(&self) -> Option<i64> {
+        self.starts.as_ref().map(Time::moment)
+    }
+
+    /// When it's over, by this Mac's clock.
+    pub fn finishes(&self) -> Option<i64> {
+        let whole = matches!(self.starts, Some(Time::Day(_)));
+        self.ends.as_ref().map(Time::moment).or_else(|| self.begins().map(|b| if whole { b + 86_400 } else { b }))
+    }
+}
+
 impl Time {
+    /// Seconds since 1970. A clock somewhere else is taken for one here, which is close enough
+    /// to tell whether a day has passed.
+    fn moment(&self) -> i64 {
+        match self {
+            Self::Moment(at) => *at,
+            Self::Clock(at, _) | Self::Day(at) => at - i64::from(LocalTime::at(at * 1000).offset),
+        }
+    }
+
     /// Its day, its time, and its time zone when that isn't this Mac's.
     fn show(&self) -> (String, String, String) {
         let (t, timed, zone) = match self {

@@ -1,10 +1,10 @@
 # Letters
 
-A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.10.
+A small, native mail app for Gmail and iCloud on the Mac. Personal project, version 0.11.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
-- **Tabs** for people, newsletters and alerts. Right-click a sender and choose Show In to move them.
+- **Tabs** for people, invites, news and alerts. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
 - **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
 - **Rules** that archive by sender, by words, or after some days, for one account.
 - **Checklists** made from mail that comes in the same shape each time, such as a website's forms or alerts. Each
@@ -13,7 +13,7 @@ A small, native mail app for Gmail and iCloud on the Mac. Personal project, vers
 - **Unsubscribe** from lists that offer it, and archive what they sent.
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
 - **Search** your inbox at once, or all your mail on Gmail and iCloud.
-- New mail as it arrives, with notifications for the senders you choose.
+- New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.
 - **Brief:** Claude reads what's new and says who is waiting, what's coming up and what could go.
 - **Swipes:** two fingers right to archive or mark, left to delete or snooze. A long swipe does the outer one.
 - **⌘K** finds any command, person or list.
@@ -90,7 +90,7 @@ only once iCloud says exactly which messages it copied. If it doesn't say, the i
 | C | New message |
 | R, A | Reply, reply all |
 | Command-Return | Send |
-| Command-1 to 4 | People, newsletters, alerts, all |
+| Command-1 to 5 | People, invites, news, alerts, all |
 | Command-K | Find anything |
 | Command-click, Shift-click | Select one more, or everything in between |
 | Shift-Up, Shift-Down, Command-A | Select from the keyboard |
@@ -131,6 +131,8 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/brief.rs`, `src/claude.rs` | What Claude is asked, and how |
 | `src/money.rs` | Bills and deliveries |
 | `src/tabs.rs`, `src/slide.rs` | The tabs, and swipes |
+| `src/invites.rs` | Which invitations are still to come |
+| `src/notices.rs` | What gets a notification |
 | `src/bar.rs` | The bar that finds anything |
 | `src/ui.rs`, `src/pages.rs`, `src/theme.rs` | The window |
 | `src/agent.rs`, `src/mcp.rs` | What agents can do, and how they connect |

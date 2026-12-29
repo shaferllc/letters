@@ -30,13 +30,15 @@ pub struct List {
     pub shown: Vec<String>,
     /// Whether items with the same name are one, with a count.
     pub together: bool,
+    /// Whether calendar invitations go on it too, until they're over.
+    pub invites: bool,
 }
 
 impl List {
     fn takes(&self, address: &str, subject: &str) -> bool {
         let subject = subject.to_lowercase();
         let mut says = self.says.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).peekable();
-        if self.address.is_empty() && says.peek().is_none() {
+        if self.address.trim().is_empty() && says.peek().is_none() {
             return false;
         }
         let from = self.address.is_empty() || self.address.split(',').any(|a| a.trim() == address);
@@ -58,6 +60,9 @@ pub struct Task {
     pub done: bool,
     /// Whether the mail has left the inbox some other way.
     pub away: bool,
+    /// The event it's about, and when that begins.
+    pub event: String,
+    pub begins: Option<i64>,
 }
 
 /// The form for making or changing a list.
@@ -70,6 +75,7 @@ pub struct ListForm {
     pub title: String,
     pub shown: Vec<String>,
     pub together: bool,
+    pub invites: bool,
     pub trouble: Option<String>,
 }
 
@@ -102,7 +108,7 @@ pub fn fields(body: &str) -> Vec<(String, String)> {
 }
 
 /// A name with its numbers made the same, so the same error on another day is the same error.
-fn alike(name: &str) -> String {
+pub fn alike(name: &str) -> String {
     let mut out = String::new();
     for c in name.to_lowercase().chars() {
         if !c.is_ascii_digit() {
@@ -112,6 +118,13 @@ fn alike(name: &str) -> String {
         }
     }
     out
+}
+
+/// Whether a subject says something broke.
+pub fn is_trouble(subject: &str) -> bool {
+    const SAYS: [&str; 9] = ["exception", "error", "failed", "failure", "is down", "went down", "cron", "critical", "incident"];
+    let subject = subject.to_lowercase();
+    SAYS.iter().any(|w| subject.contains(w))
 }
 
 fn is_link(value: &str) -> bool {
@@ -127,7 +140,8 @@ impl App {
         let on = self.store.listed().unwrap_or_default();
         let mail = self.store.inbox().unwrap_or_default();
         for l in &self.lists {
-            for m in mail.iter().filter(|m| l.takes(&m.address, &m.subject) && !on.contains(&(l.n, m.id)) && !self.suspects.contains_key(&m.id)) {
+            let invited = |m: &Mail| l.invites && self.invites.contains_key(&m.id);
+            for m in mail.iter().filter(|m| (l.takes(&m.address, &m.subject) || invited(m)) && !on.contains(&(l.n, m.id)) && !self.suspects.contains_key(&m.id)) {
                 self.store.put_on_list(l.n, m.id).ok();
             }
         }
@@ -147,7 +161,32 @@ impl App {
         let ids: Vec<i64> = items.iter().map(|(id, _)| *id).collect();
         let mail: Vec<Mail> = self.store.some(&ids).unwrap_or_default();
         let mut out: Vec<Task> = Vec::new();
+        let now = now();
+        let mut events: std::collections::HashSet<String> = std::collections::HashSet::new();
         for m in &mail {
+            let finished = done.get(&m.id).is_some_and(|d| *d > 0);
+            if let Some(i) = self.invite(m.id) {
+                // The newest word on an event is the one that counts, and the first one met.
+                if !events.insert(i.uid.clone()) {
+                    if let Some(o) = out.iter_mut().find(|o| o.event == i.uid) {
+                        o.ids.push(m.id);
+                        o.away &= !here.contains(&m.id);
+                    }
+                } else if finished || !(i.cancelled || i.is_past(now)) {
+                    let shown = [("When", i.when), ("Where", i.place)].into_iter().filter(|(_, v)| !v.is_empty());
+                    out.push(Task {
+                        ids: vec![m.id],
+                        title: if i.title.is_empty() { m.subject.clone() } else { i.title },
+                        shown: shown.map(|(l, v)| (l.into(), v)).collect(),
+                        received: m.received,
+                        done: finished,
+                        event: i.uid,
+                        begins: i.begins,
+                        ..Task::default()
+                    });
+                }
+                continue;
+            }
             let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
             let mut all = fields(&body);
             let title = (all.iter().find(|(l2, _)| *l2 == l.title))
@@ -156,7 +195,6 @@ impl App {
             let (links, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|(_, v)| is_link(v));
             let (mut shown, more): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(label, _)| l.shown.contains(label));
             shown.sort_by_key(|(label, _)| l.shown.iter().position(|s| s == label));
-            let finished = done.get(&m.id).is_some_and(|d| *d > 0);
             let t = Task {
                 ids: vec![m.id],
                 title,
@@ -166,8 +204,9 @@ impl App {
                 received: m.received,
                 done: finished,
                 away: !finished && !here.contains(&m.id),
+                ..Task::default()
             };
-            match out.iter_mut().find(|o| l.together && alike(&o.title) == alike(&t.title) && o.done == t.done) {
+            match out.iter_mut().find(|o| l.together && o.event.is_empty() && alike(&o.title) == alike(&t.title) && o.done == t.done) {
                 Some(o) => {
                     o.ids.push(m.id);
                     o.away &= t.away;
@@ -176,6 +215,8 @@ impl App {
             }
         }
         let (mut todo, mut did): (Vec<Task>, Vec<Task>) = out.into_iter().partition(|t| !t.done);
+        // What has a time comes first, the soonest on top.
+        todo.sort_by_key(|t| t.begins.unwrap_or(i64::MAX));
         did.sort_by_key(|t| std::cmp::Reverse(done.get(&t.ids[0]).copied()));
         did.truncate(DONE_SHOWN);
         todo.append(&mut did);
@@ -240,6 +281,7 @@ impl App {
             title: if l.title.is_empty() { SUBJECT.into() } else { l.title },
             shown: l.shown,
             together: l.together,
+            invites: l.invites,
             trouble: None,
         };
         tx.focus("list-name", false);
@@ -260,11 +302,9 @@ impl App {
 
     /// Senders whose mail reads like alerts from a program, for a list that gathers them.
     pub fn alert_senders(&self) -> Vec<String> {
-        const SAYS: [&str; 8] = ["exception", "error", "failed", "failure", "is down", "cron", "critical", "incident"];
         let mut out: Vec<String> = Vec::new();
         for m in self.store.lately(1500).unwrap_or_default() {
-            let subject = m.subject.to_lowercase();
-            if m.bulk && SAYS.iter().any(|w| subject.contains(w)) && !out.contains(&m.address) {
+            if m.bulk && is_trouble(&m.subject) && !out.contains(&m.address) {
                 out.push(m.address);
             }
         }
@@ -290,6 +330,7 @@ impl App {
             title: f.title.clone(),
             shown: f.shown.clone(),
             together: f.together,
+            invites: f.invites,
         }
     }
 
@@ -319,7 +360,7 @@ impl App {
         let l = self.formed_list();
         self.list_form.trouble = if l.name.is_empty() {
             Some("Give the list a name.".into())
-        } else if l.address.is_empty() && l.says.split(',').all(|s| s.trim().chars().count() < 3) {
+        } else if !l.invites && l.address.is_empty() && l.says.split(',').all(|s| s.trim().chars().count() < 3) {
             Some("Say who the mail is from, or some words of three letters or more in its subject.".into())
         } else {
             None

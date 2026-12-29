@@ -48,6 +48,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
+    ("notices", |s| {
+        *s = two();
+        s.watched = vec!["deals@stackyard.test".into()];
+        s.page = Page::Notices;
+    }),
     ("bar", |s| {
         *s = changes();
         s.contacts = s.store.contacts().unwrap();
@@ -206,8 +211,10 @@ fn extra(id: i64, account: &str) -> Extra {
             x.leave = Some(Leave { web: "https://news.stackyard.test/off".into(), at_once: true, ..Leave::default() });
         }
         5 => {
+            let day = rune::LocalTime::at_offset((now() + 8 * 86_400) * 1000, 0);
+            let day = format!("{}{:02}{:02}", day.year, day.month, day.day);
             x.event = event::read(
-                "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:dinner@whitlock.test\nDTSTART:20270106T020000Z\nDTEND:20270106T040000Z\nSUMMARY:Dinner with the Whitlocks\nLOCATION:Mesa Cantina\\, 12 Main St\nORGANIZER:mailto:dana@whitlock.test\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:tom@example.test\nATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@northfork.test\nEND:VEVENT\nEND:VCALENDAR",
+                &"BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:dinner@whitlock.test\nDTSTART:20270106T020000Z\nDTEND:20270106T040000Z\nSUMMARY:Dinner with the Whitlocks\nLOCATION:Mesa Cantina\\, 12 Main St\nORGANIZER:mailto:dana@whitlock.test\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:tom@example.test\nATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@northfork.test\nEND:VEVENT\nEND:VCALENDAR".replace("20270106", &day),
             );
         }
         _ => {}

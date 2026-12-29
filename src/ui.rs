@@ -52,6 +52,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Brief => pages::brief(app, &t, &kit, hair),
             Page::Tasks => pages::tasks(app, &t, &kit, hair),
             Page::ListForm => pages::list_form(app, &t, &kit, hair),
+            Page::Notices => pages::notices(app, &t, &kit, hair),
             Page::Activity => pages::activity(app, &t, &kit, hair),
             Page::Ask => pages::ask(app, &t, &kit, hair),
             Page::Money => pages::money(app, &t, &kit, hair),
@@ -464,9 +465,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(body)
 }
 
-/// People, newsletters, alerts, or everything.
+/// People, invitations, newsletters, alerts, or everything.
 fn tabs(app: &App, t: &Theme) -> El {
-    row().key("tabs").role("tablist").w_full().h(34.0).px(12.0).gap(2.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
+    row().key("tabs").role("tablist").w_full().h(34.0).px(10.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
         let on = app.tab == tab;
         let e = row()
             .key(tab.word())
@@ -474,8 +475,8 @@ fn tabs(app: &App, t: &Theme) -> El {
             .label(format!("{}, {n}", tab.name()))
             .focusable(true)
             .h(26.0)
-            .px(8.0)
-            .gap(5.0)
+            .px(7.0)
+            .gap(4.0)
             .items_center()
             .radius(7.0)
             .child(text(tab.name()).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }))

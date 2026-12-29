@@ -56,6 +56,7 @@ pub enum Page {
     Ask,
     Money,
     Unanswered,
+    Notices,
 }
 
 /// What a notice offers to take back.
@@ -204,11 +205,17 @@ pub struct App {
     pub page: Page,
     pub tab: Tab,
     /// How many conversations each tab has, in the order they're shown.
-    pub tab_counts: [usize; 4],
+    pub tab_counts: [usize; 5],
     /// Where senders were put by hand, by address.
     pub placed: HashMap<String, String>,
     /// Inbox messages that offer a way to unsubscribe.
     pub leavable: HashSet<i64>,
+    /// The invitations in the inbox, by message.
+    pub invites: HashMap<i64, crate::invites::Invite>,
+    /// When old invitations were last looked for.
+    cleared: i64,
+    /// Trouble that was told, and when.
+    pub told: HashMap<String, i64>,
     /// The row two fingers moved aside, and where it is.
     pub slide: Option<crate::slide::Slide>,
     pub slid: rune::Live<[f32; 2]>,
@@ -308,9 +315,12 @@ impl App {
             bar_at: 0,
             page: Page::Read,
             tab: Tab::default(),
-            tab_counts: [0; 4],
+            tab_counts: [0; 5],
             placed: Self::kept_tabs(&store),
             leavable: HashSet::new(),
+            invites: HashMap::new(),
+            cleared: 0,
+            told: HashMap::new(),
             slide: None,
             slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
@@ -356,6 +366,10 @@ impl App {
     /// Called once the window is up.
     pub fn ready(&mut self, handle: AppHandle<Self>) {
         self.handle = Some(handle);
+        if self.tells() {
+            // macOS asks once, the first time.
+            rune_notify::request_permission(|_| {});
+        }
         self.recover_outbox();
         for i in 0..self.accounts.len() {
             let a = &self.accounts[i];
@@ -538,6 +552,7 @@ impl App {
                 if self.apply_rules(&email, &[], now()) > 0 {
                     self.refresh();
                 }
+                self.clear_invites(now());
             }
             News::Offline(why) => self.accounts[i].status = Status::Offline(why),
             News::Denied => {
@@ -588,8 +603,11 @@ impl App {
         self.apply_rules(email, &ids, now());
         self.refresh();
         for a in new {
-            let here = self.mail.iter().any(|m| m.id == a.entry.id && !self.is_aside(m, now()));
-            if here && !a.entry.seen && a.received > now() - FRESH && self.watched.contains(&a.parsed.address) {
+            if a.entry.seen || a.received <= now() - FRESH {
+                continue;
+            }
+            let here = self.mail.iter().find(|m| m.id == a.entry.id && !self.is_aside(m, now())).cloned();
+            if here.is_some_and(|m| self.is_news(&m, now())) {
                 notify(a);
             }
         }
@@ -704,6 +722,7 @@ impl App {
     pub fn refresh(&mut self) {
         self.mail = self.store.inbox().unwrap_or_default();
         self.leavable = self.store.leavable().unwrap_or_default();
+        self.read_invites();
         if self.only.as_ref().is_some_and(|o| self.accounts.iter().all(|a| a.email != *o)) {
             self.only = None;
         }
@@ -1189,6 +1208,7 @@ impl App {
             "ask" => self.ask_page("", tx),
             "write-for-me" => self.write_for_me(),
             "bar" => self.open_bar(tx),
+            "notices" => self.turn_to(Page::Notices, tx),
             "unanswered" => self.turn_to(Page::Unanswered, tx),
             "money" => {
                 self.turn_to(Page::Money, tx);
@@ -1197,7 +1217,7 @@ impl App {
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "snoozed" => self.shelve(Shelf::Snoozed, tx),
-            "tab-people" | "tab-news" | "tab-alerts" | "tab-all" => {
+            "tab-people" | "tab-invites" | "tab-news" | "tab-alerts" | "tab-all" => {
                 self.turn_tab(Tab::of(id).unwrap_or_default(), tx);
             }
             "background" => self.set_background(!self.background),
@@ -1293,7 +1313,12 @@ impl App {
             let had = self.outbox.len();
             self.post(now);
             changed |= had != self.outbox.len();
+            if now - self.cleared > 900 {
+                self.cleared = now;
+                changed |= self.clear_invites(now) > 0;
+            }
             if self.handle.is_some() {
+                self.tell_bills();
                 self.brief_if_due(now);
             }
         }
@@ -1333,12 +1358,14 @@ impl Account {
 }
 
 fn notify(a: &Arrived) {
+    let what = if a.parsed.subject.is_empty() { "No subject" } else { &a.parsed.subject };
+    post_notice(&format!("mail {}", a.entry.id), &a.parsed.name, what, a.entry.thread);
+}
+
+/// Shows a notification that opens a conversation.
+pub fn post_notice(key: &str, title: &str, body: &str, thread: i64) {
     if cfg!(test) {
         return;
     }
-    let what = if a.parsed.subject.is_empty() { "No subject" } else { &a.parsed.subject };
-    let n = rune_notify::Notification::new(format!("mail {}", a.entry.id), &a.parsed.name)
-        .body(what)
-        .info("thread", a.entry.thread.to_string());
-    rune_notify::post(&n);
+    rune_notify::post(&rune_notify::Notification::new(key.to_string(), title).body(body).info("thread", thread.to_string()));
 }

@@ -634,9 +634,48 @@ pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(row().w_full().gap(8.0)
             .child(chip(t, "apart".into(), "Keep both", !f.together).on_press(|s: &mut App| s.list_form.together = false))
             .child(chip(t, "together".into(), "Count them as one", f.together).on_press(|s: &mut App| s.list_form.together = true)))
+        .child(label("Calendar invitations"))
+        .child(row().w_full().gap(8.0)
+            .child(chip(t, "no-invites".into(), "Leave out", !f.invites).on_press(|s: &mut App| s.list_form.invites = false))
+            .child(chip(t, "invites".into(), "Add until they’re over", f.invites).on_press(|s: &mut App| s.list_form.invites = true)))
         .children(f.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
         }));
+    page(t, kit, hair, bar, body)
+}
+
+// Notifications
+
+pub fn notices(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let bar = row().child(heading(t, "Notifications"));
+    let mut body = col().gap(8.0);
+    for (kind, name, about) in crate::notices::KINDS {
+        let on = app.is_told(kind);
+        body = body.child(
+            row().w_full().px(14.0).py(10.0).gap(12.0).radius(8.0).items_center().fill(t.field)
+                .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                    .child(text(name).font(font(13.0, 600.0)).color(t.text))
+                    .child(words(t, about.to_string(), 13.0, 400.0)))
+                .child(chip(t, format!("notify-{kind}"), if on { "On" } else { "Off" }, on).on_press(move |s: &mut App| s.set_told(kind, !on))),
+        );
+    }
+    body = body.child(text("Senders you picked").font(font(13.0, 700.0)).color(t.text).mt(22.0));
+    if app.watched.is_empty() {
+        body = body.child(soft(t, "None. Right-click a message and choose From, then Notify Me."));
+    }
+    for a in &app.watched {
+        let who = a.clone();
+        body = body.child(
+            row().w_full().px(14.0).py(8.0).gap(12.0).radius(8.0).items_center().fill(t.field)
+                .child(text(a.clone()).font(font(13.0, 500.0)).color(t.text).truncate().grow(1.0))
+                .child(small_close(t, &format!("unwatch-{a}"), "Stop notifying me").on_press(move |s: &mut App| s.watch(&who, false))),
+        );
+    }
+    let on = app.background;
+    body = body
+        .child(text("While Letters is closed").font(font(13.0, 700.0)).color(t.text).mt(22.0))
+        .child(soft(t, if on { "A short run every 5 minutes keeps these going." } else { "These only come while Letters is open. It can also look in for a moment every 5 minutes while it’s closed." }))
+        .child(row().mt(4.0).child(button(t, "background", if on { "Turn Off" } else { "Turn On" }, false).on_press(go("background"))));
     page(t, kit, hair, bar, body)
 }
 

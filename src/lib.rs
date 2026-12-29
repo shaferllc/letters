@@ -14,10 +14,12 @@ mod demo;
 mod event;
 mod files;
 mod imap;
+mod invites;
 mod lists;
 mod mcp;
 mod message;
 mod money;
+mod notices;
 mod pages;
 mod pick;
 mod provider;
@@ -81,12 +83,14 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Mailbox", "Search All Your Mail", "everywhere", "cmd+shift+f"),
         item!("Mailbox", "All Mail", "inbox", "cmd+0"),
         item!("Mailbox", "People", "tab-people", "cmd+1"),
-        item!("Mailbox", "Newsletters", "tab-news", "cmd+2"),
-        item!("Mailbox", "Alerts", "tab-alerts", "cmd+3"),
-        item!("Mailbox", "All", "tab-all", "cmd+4"),
+        item!("Mailbox", "Invites", "tab-invites", "cmd+2"),
+        item!("Mailbox", "News", "tab-news", "cmd+3"),
+        item!("Mailbox", "Alerts", "tab-alerts", "cmd+4"),
+        item!("Mailbox", "All", "tab-all", "cmd+5"),
         MenuItem::separator().menu("Mailbox"),
         item!("Mailbox", "Drafts", "drafts", "cmd+shift+d"),
         item!("Mailbox", "Rules", "rules", ""),
+        item!("Mailbox", "Notifications", "notices", ""),
         item!("Mailbox", "Activity", "activity", ""),
         item!("Mailbox", "New Checklist…", "new-list", ""),
         item!("Mailbox", "Brief", "brief", "cmd+b"),

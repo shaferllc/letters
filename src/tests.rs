@@ -789,13 +789,13 @@ fn tabs_part_the_inbox_and_a_sender_can_be_moved() {
     let mut w = Window::open(demo::inbox);
     let all = w.rt.state.rows.len();
     let mut seen = 0;
-    for tab in [Tab::People, Tab::News, Tab::Alerts] {
+    for tab in [Tab::People, Tab::Invites, Tab::News, Tab::Alerts] {
         w.click(tab.word());
         assert!(w.rt.state.rows.iter().all(|r| r.tab == tab));
         assert!(!w.rt.state.rows.is_empty(), "{tab:?}");
         seen += w.rt.state.rows.len();
     }
-    assert_eq!((seen, w.rt.state.tab_counts[3]), (all, all), "everything is in one tab");
+    assert_eq!((seen, w.rt.state.tab_counts[4]), (all, all), "everything is in one tab");
     let who = w.rt.state.rows[0].address.clone();
     let before = w.rt.state.rows.len();
     w.with(|s, _| s.place(&who, Tab::People));
@@ -809,9 +809,9 @@ fn tabs_part_the_inbox_and_a_sender_can_be_moved() {
     assert!(w.rt.state.rows.iter().any(|r| r.thread == news));
     // Archiving what's listed leaves the other tabs alone.
     w.click("tab-news");
-    let (listed, had) = (w.rt.state.rows.len(), w.rt.state.tab_counts[3]);
+    let (listed, had) = (w.rt.state.rows.len(), w.rt.state.tab_counts[4]);
     w.with(|s, tx| s.command("archive-all", tx));
-    assert_eq!(w.rt.state.tab_counts[3], had - listed);
+    assert_eq!(w.rt.state.tab_counts[4], had - listed);
 }
 
 fn swipe(w: &mut Window, key: &str, steps: &[(f32, f32)]) {
@@ -1042,7 +1042,7 @@ fn an_invitation_can_be_answered_and_called_back() {
 fn changes_to_an_invitation_are_one_conversation() {
     let g = Arc::new(Mutex::new(Gmail::default()));
     for (n, title) in [(1, "Vet at 9"), (2, "Vet at 10")] {
-        let ics = format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:v@x\r\nSEQUENCE:{n}\r\nDTSTART:20270101T160000Z\r\nORGANIZER:mailto:d@a.test\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR");
+        let ics = format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:v@x\r\nSEQUENCE:{n}\r\nDTSTART:20990101T160000Z\r\nORGANIZER:mailto:d@a.test\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR");
         let raw = format!("From: Dana <d@a.test>\r\nTo: tom@example.test\r\nSubject: {title}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{title}\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b--\r\n");
         let mut g = g.lock().unwrap();
         g.deliver(n, "x", "x", "x");
@@ -1482,4 +1482,105 @@ fn every_menu_opens_at_any_hour() {
     }
     assert_eq!(crate::pages::snooze_menu().validate(&mut Default::default()), Ok(()));
     assert_eq!((crate::pages::time_picked("day 86400"), crate::pages::time_picked("86400"), crate::pages::time_picked("all")), (Some(86400), Some(86400), None));
+}
+
+/// Puts an invitation in the inbox: its number, what kind it is, its event, and hours until it begins.
+fn invited(s: &mut App, id: i64, method: &str, uid: &str, hours: i64, more: &str) {
+    let t = rune::LocalTime::at_offset((crate::app::now() + hours * 3600) * 1000, 0);
+    let at = format!("{}{:02}{:02}T{:02}{:02}00Z", t.year, t.month, t.day, t.hour, t.minute);
+    let ics = format!("BEGIN:VCALENDAR\nMETHOD:{method}\nBEGIN:VEVENT\nUID:{uid}\nDTSTART:{at}\nSUMMARY:{uid}\nORGANIZER:mailto:d@a.test\n{more}END:VEVENT\nEND:VCALENDAR");
+    let mut m = crate::message::Parsed { name: "Dana".into(), address: "d@a.test".into(), subject: format!("Invitation: {uid}"), ..Default::default() };
+    m.extra.event = crate::event::read(&ics);
+    assert!(m.extra.event.is_some());
+    let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+    s.store.add(demo::GMAIL, &e, crate::app::now() - 1000 + id, &m, true).unwrap();
+}
+
+#[test]
+fn old_invitations_clear_out_and_live_ones_stay() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, _| {
+        invited(s, 51, "REQUEST", "past", -72, "");
+        invited(s, 52, "REQUEST", "today", -3, "");
+        invited(s, 53, "REQUEST", "weekly", -720, "RRULE:FREQ=WEEKLY\n");
+        invited(s, 54, "REQUEST", "off", 48, "");
+        invited(s, 55, "CANCEL", "off", 48, "");
+        // One week called off leaves the rest of the series.
+        invited(s, 56, "CANCEL", "weekly", 48, "RECURRENCE-ID:20990101T000000Z\n");
+        s.refresh();
+        assert_eq!(s.clear_invites(crate::app::now()), 1);
+    });
+    let here = |w: &Window| {
+        let mut ids: Vec<i64> = w.rt.state.mail.iter().map(|m| m.id).collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(here(&w), [52, 53, 54, 55, 56], "a cancellation nobody has read stays");
+    w.with(|s, _| {
+        s.mark(&[55, 56], true);
+        s.clear_invites(crate::app::now());
+    });
+    assert_eq!(here(&w), [52, 53]);
+    w.with(|s, _| {
+        s.activity = s.store.logged().unwrap();
+        let n = s.activity.iter().find(|l| l.ids == [51]).unwrap().n;
+        s.undo_logged(n);
+        s.clear_invites(crate::app::now());
+    });
+    assert_eq!(here(&w), [51, 52, 53], "what's put back stays");
+}
+
+#[test]
+fn appointments_are_a_list_with_the_soonest_first() {
+    let mut w = Window::open(signed_in);
+    w.with(|s, tx| {
+        let l = crate::lists::List { name: "Appointments".into(), says: "appointment".into(), invites: true, ..Default::default() };
+        s.store.set_list(&l).unwrap();
+        s.lists = s.store.lists().unwrap();
+        invited(s, 61, "REQUEST", "later", 90, "");
+        invited(s, 62, "REQUEST", "sooner", 40, "");
+        invited(s, 63, "REQUEST", "sooner", 30, "");
+        invited(s, 64, "REQUEST", "gone", -80, "");
+        invited(s, 65, "REQUEST", "called off", 60, "");
+        invited(s, 66, "CANCEL", "called off", 60, "");
+        s.refresh();
+        s.feed_lists();
+        let n = s.lists[0].n;
+        s.open_list(n, tx);
+    });
+    let told: Vec<(&str, usize)> = w.rt.state.tasks.iter().map(|t| (t.title.as_str(), t.ids.len())).collect();
+    assert_eq!(told, [("sooner", 2), ("later", 1)]);
+    assert_eq!(w.rt.state.left_on(w.rt.state.lists[0].n), 2);
+}
+
+#[test]
+fn notifications_are_for_people_trouble_and_bills() {
+    let mut w = Window::open(signed_in);
+    let now = crate::app::now();
+    let mail = |id: i64, address: &str, subject: &str, bulk: bool| crate::store::Mail { id, account: demo::GMAIL.into(), thread: id, name: "N".into(), address: address.into(), to: String::new(), subject: subject.into(), snippet: String::new(), received: now, seen: false, bulk, link: String::new() };
+    w.with(|s, _| {
+        assert!(s.is_news(&mail(1, "dana@a.test", "Lunch?", false), now));
+        assert!(!s.is_news(&mail(2, "shop@a.test", "70% off", true), now));
+        assert!(!s.is_news(&mail(3, demo::GMAIL, "Note to self", false), now));
+        assert!(s.is_news(&mail(4, "ops@a.test", "Timeout exception 12", true), now));
+        assert!(!s.is_news(&mail(5, "ops@a.test", "Timeout exception 98", true), now + 60), "the same trouble again");
+        assert!(s.is_news(&mail(6, "ops@a.test", "Timeout exception 99", true), now + 7200));
+        s.set_told("people", false);
+        assert!(!s.is_news(&mail(7, "dana@a.test", "Lunch?", false), now));
+        s.store.set_watched("dana@a.test", true).unwrap();
+        s.watched = s.store.watched().unwrap();
+        assert!(s.is_news(&mail(8, "dana@a.test", "Lunch?", false), now));
+        for (id, days) in [(71, 2), (72, 9)] {
+            let d = rune::LocalTime::at((now + days * 86_400) * 1000);
+            let body = format!("Amount due: $40.00. Payment due {}/{}/{}.", d.month, d.day, d.year);
+            let m = crate::message::Parsed { name: format!("Power {id}"), address: format!("{id}@p.test"), subject: "Your bill is ready".into(), body, bulk: true, ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
+            s.store.add(demo::GMAIL, &e, now, &m, true).unwrap();
+        }
+        assert_eq!(s.bills_due(now), [(71, "Power 71".into(), "$40.00. Due in 2 days".into())]);
+        assert!(s.bills_due(now).is_empty(), "once is enough");
+    });
+    w.with(|s, tx| s.command("notices", tx));
+    w.click("notify-errors");
+    assert!(!w.rt.state.is_told("errors"));
 }

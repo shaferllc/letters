@@ -76,7 +76,7 @@ pub fn tend() {
     }
     let Some(store) = folder().and_then(|d| Store::open(&d.join("mail.db")).ok()) else { return };
     let mut app = App::with(store, Credentials::system());
-    if app.rules.is_empty() && app.watched.is_empty() {
+    if app.rules.is_empty() && !app.tells() {
         return;
     }
     for i in 0..app.accounts.len() {
@@ -106,6 +106,7 @@ pub fn tend() {
             }
         }
     }
+    app.tell_bills();
     // Notifications go out from another thread of the system's.
     std::thread::sleep(std::time::Duration::from_secs(2));
 }
