@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.27.4 - 2026-12-28
+
+- **Help:** every feature, setting and key, with a box to search it. Press ?, or use the Help menu.
+- **Tutorials:** seven short ones on the real app. Each step notices when you've done it, and nothing happens to your mail unless you do it.
+- **⌘K** shows on every page. On Today and others it used to open out of sight.
+- **Changing pages** no longer shows the old one through the new one.
+
 ## 0.27.3 - 2026-12-28
 
 - **Checklists that make themselves** no longer mistake people answering or forwarding a form for the form. Any made that way are taken off.

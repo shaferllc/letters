@@ -13,6 +13,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Only the message** (⇧⌘M) hides the sidebar and the list.
 - **Roadmap** (View menu) comes from `ROADMAP.md`, where each feature is marked done as it ships.
 - **Delete and block** (⇧D) deletes what a sender has in the inbox and blocks them, and Undo takes both back.
+- **Help and tutorials** (?) from `HELP.md`. Tests fail if a command or a key is missing from it.
 - **Summaries:** Sum Up (M) on a long conversation gives what it's about, what's settled and what's still open.
 - **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
 - **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and Tidying turns it off.

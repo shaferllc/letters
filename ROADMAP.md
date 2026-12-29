@@ -6,7 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 Everything Tom has asked for lands here first, and is checked off when it ships.
 
-- [ ] Complete help and step-by-step tutorials inside Letters
+- [x] Complete help and step-by-step tutorials inside Letters
 - [x] Delete and block a contact in one step
 - [x] A lot more on a right-click, with blocking
 - [x] Checklists that make themselves
@@ -233,7 +233,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Works without Claude, and with other AI services
 - [ ] Full VoiceOver, keyboard and contrast support
 - [ ] Spanish, then other languages
-- [ ] Help inside the app
+- [x] Help inside the app
 - [ ] Free or paid, decided
 - [ ] A beta group of 10, then 50
 
