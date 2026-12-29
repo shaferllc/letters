@@ -4,8 +4,10 @@ import AppKit
 import WebKit
 
 let args = CommandLine.arguments
-guard args.count == 5, let html = try? String(contentsOfFile: args[1], encoding: .utf8),
-      let width = Double(args[3]), let scale = Double(args[4]) else { exit(2) }
+if args.count != 5 { exit(2) }
+let html: String = (try? String(contentsOfFile: args[1], encoding: .utf8)) ?? ""
+let width: Double = Double(args[3]) ?? 680
+let scale: Double = Double(args[4]) ?? 2
 let folder = URL(fileURLWithPath: args[2])
 let tallest = 6000.0
 let step = 1500.0
