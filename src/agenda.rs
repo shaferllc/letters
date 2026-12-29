@@ -340,7 +340,7 @@ impl App {
                 }
                 match said {
                     // Another week may have been turned to since.
-                    Asked::Is(all) => if s.agenda.view.days(s.agenda.at).0 == from { s.agenda.all = all },
+                    Asked::Is(all) => if s.agenda.view.days(s.agenda.at).0 == from { s.agenda.all = once(all) },
                     Asked::Refused => {
                         s.use_calendar(false);
                         s.say("macOS didn’t let Letters see your calendar. You can allow it in System Settings, under Privacy & Security");
@@ -496,6 +496,16 @@ impl App {
             w.body.insert(&format!("Would one of these work?\n\n{}\n", lines.join("\n")));
         }
     }
+}
+
+/// The same event on several calendars, such as a holiday, once. One that can be changed is kept over one that can't.
+pub fn once(mut all: Vec<Busy>) -> Vec<Busy> {
+    let mut seen = std::collections::HashSet::new();
+    all.sort_by_key(|b| !b.alone);
+    // Apostrophes are straight on one calendar and curly on another.
+    all.retain(|b| seen.insert((b.title.trim().to_lowercase().replace('’', "'"), b.starts, b.ends)));
+    all.sort_by_key(|b| (b.starts, b.ends));
+    all
 }
 
 /// When an event is, as a sentence says it.
@@ -727,6 +737,14 @@ mod tests {
         assert_eq!(join("Notes\nhttps://us02web.zoom.us/j/8123?pwd=x.\nBye"), Some("https://us02web.zoom.us/j/8123?pwd=x".into()));
         assert_eq!(join("<https://meet.google.com/abc-defg-hij>"), Some("https://meet.google.com/abc-defg-hij".into()));
         assert!(join("https://evil.test/zoom.us/j/1").is_none() && join("https://zoom.us.evil.test/j/1").is_none() && join("Room 4").is_none());
+    }
+
+    #[test]
+    fn a_holiday_on_three_calendars_shows_once() {
+        let b = |title: &str, starts: i64, alone: bool| Busy { title: title.into(), starts, ends: starts + DAY, whole: true, alone, ..Busy::default() };
+        let all = once(vec![b("New Year's Day", 0, false), b("New Year’s Day", 0, true), b("new year's day ", 0, false), b("New Year's Day", DAY, false), b("Trip", 0, true)]);
+        assert_eq!(all.len(), 3);
+        assert!(all.iter().any(|x| x.starts == 0 && x.title.starts_with("New") && x.alone));
     }
 
     #[test]

@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.32.1 - 2026-12-29
+
+- **Holidays once:** a day that’s on several of your calendars shows one time. [Try It](agenda)
+
 ## 0.32.0 - 2026-12-29
 
 - **Calendar,** on the left: a day, a week or a month of the calendars on this Mac, iCloud and Google included. [Try It](agenda)
