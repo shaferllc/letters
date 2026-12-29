@@ -43,9 +43,9 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-pub const KEYS: [(&str, &str); 43] = [
+pub const KEYS: [(&str, &str); 46] = [
     ("Letters Help", "?"),
-    ("Categorize", "L"),
+    ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("This week’s reading", "⌃⌘R"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),

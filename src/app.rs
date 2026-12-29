@@ -76,6 +76,10 @@ pub enum Page {
     Road,
     /// How everything works.
     Help,
+    /// Words kept from messages.
+    Clips,
+    /// The week's newsletters, together.
+    Issue,
 }
 
 /// What a notice offers to take back.
@@ -299,6 +303,9 @@ pub struct App {
     /// Who was just blocked, for Undo.
     pub just_blocked: Option<(Vec<String>, bool)>,
     pub help: crate::help::Help,
+    pub reading_in: crate::reading::Reading,
+    /// What someone calls conversations, by conversation.
+    pub called: HashMap<i64, String>,
     pub tour: crate::tour::Tours,
     /// How many times another list has been shown. That one is just there, with nothing moving.
     pub lists_shown: usize,
@@ -450,6 +457,7 @@ impl App {
         let mut app = Self::with(store.unwrap_or_else(Store::memory), Credentials::system());
         app.lock_at_start();
         app.read_blanks_again();
+        app.called = app.store.all_called().unwrap_or_default();
         if !app.creds.is_persistent() {
             app.setup.trouble = Some("Letters can’t reach the Keychain, so it will ask again next time.".into());
         }
@@ -529,6 +537,8 @@ impl App {
             lists_looked: 0,
             just_blocked: None,
             help: crate::help::Help::default(),
+            reading_in: crate::reading::Reading::default(),
+            called: HashMap::new(),
             tour: crate::tour::Tours::default(),
             lists_shown: 0,
             alone: false,
@@ -1274,7 +1284,7 @@ impl App {
                 name: m.name.clone(),
                 address: m.address.clone(),
                 account: m.account.clone(),
-                subject: if m.subject.is_empty() { "No subject".into() } else { m.subject.clone() },
+                subject: if let Some(n) = self.called.get(&m.thread) { n.clone() } else if m.subject.is_empty() { "No subject".into() } else { m.subject.clone() },
                 snippet: m.snippet.clone(),
                 received: m.received,
                 count: 1,
@@ -1354,7 +1364,7 @@ impl App {
         self.load();
     }
 
-    fn load(&mut self) {
+    pub fn load(&mut self) {
         let mut letters: Vec<Letter> = (self.open_ids().into_iter())
             .filter_map(|id| self.letter_of(self.pool().iter().find(|m| m.id == id)?.clone()))
             .collect();
@@ -1394,12 +1404,15 @@ impl App {
             self.heads = None;
             self.unrolled.clear();
             self.unquoted.clear();
+            self.save_note();
+            self.reading_in.renaming = None;
             // Known before the pages are drawn, since folded ones aren't.
             self.open = Some(thread);
             self.fresh = self.open_ids().into_iter().filter(|id| self.pool().iter().any(|m| m.id == *id && !m.seen && !self.is_mine(&m.account, &m.address))).collect();
         }
         self.open = Some(thread);
         self.load();
+        self.hush_reading();
         // What's on screen, wherever it's kept: junk and what a search finds are read by opening too.
         let unread: Vec<i64> = (self.letters.iter().map(|l| &l.mail))
             .filter(|m| self.prefs.marks_read && !m.seen)
@@ -1679,7 +1692,7 @@ impl App {
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
-            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" => reading,
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" => reading,
             "archive" => meant && !self.open_is_archived(),
             "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
             "spam" => meant && !self.is_among_junk(),
@@ -1702,9 +1715,9 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 28] = [
+        const DEPENDS: [&str; 32] = [
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
-            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "",
+            "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone",
         ];
         let now = DEPENDS.iter().enumerate().fold(0_u32, |bits, (i, id)| if self.can(id) { bits | 1 << i } else { bits });
         if now == self.menus {
@@ -1818,6 +1831,12 @@ impl App {
             "subs" => self.open_subs(tx),
             "ai" => self.open_ai(tx),
             "road" => self.open_road(tx),
+            "clips" => self.open_clips(tx),
+            "issue" => self.open_issue(tx),
+            "clean" => self.toggle_clean(),
+            "aloud" => self.read_aloud(),
+            "note" => self.edit_note(tx),
+            "call" => self.edit_name(tx),
             "help" | "tutorials" => self.open_help(tx),
             "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
             "person" => {
@@ -1944,7 +1963,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1992,6 +2011,8 @@ impl App {
                 "i" => self.command("person", tx),
                 "n" => self.command("mute", tx),
                 "l" => self.command("sort", tx),
+                "v" => self.command("clean", tx),
+                "y" => self.command("note", tx),
                 " " => self.command("look", tx),
                 "/" => tx.focus("search", false),
                 _ => return false,

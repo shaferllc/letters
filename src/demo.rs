@@ -173,6 +173,28 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.slide = Some(crate::slide::Slide::at(&k, 230.0));
         s.slid.snap([230.0, 0.0]);
     }),
+    ("issue", |s| {
+        *s = newsletters();
+        s.page = Page::Issue;
+        s.make_issue(now());
+    }),
+    ("reader", |s| {
+        *s = newsletters();
+        s.open = Some(1801);
+        s.load();
+        s.reading_in.clean.insert(1801);
+        s.store.set_note(1801, "Ask Priya whether this belongs in the spring guide.").unwrap();
+    }),
+    ("clips", |s| {
+        *s = newsletters();
+        s.open = Some(1801);
+        s.load();
+        s.keep_clip("The washes ran for two days before anyone noticed the bridge was out.");
+        s.keep_clip("Penstemon wants a dry bed and very little kindness.");
+        s.notice = None;
+        s.page = Page::Clips;
+        s.reading_in.clips = s.store.clips().unwrap();
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;
@@ -803,5 +825,27 @@ pub fn slow() -> App {
         let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
         s.store.add(GMAIL, &e, now() - days * 86_400, &m, false).unwrap();
     }
+    s
+}
+
+/// A week of newsletters.
+#[cfg(any(test, debug_assertions))]
+pub fn newsletters() -> App {
+    let mut s = two();
+    for (id, name, subject, start, n, days) in [
+        (1801, "The Desert Dispatch", "What the monsoon left behind", "The washes ran for two days before anyone noticed the bridge was out.", 14, 1),
+        (1802, "Small Kitchens", "Nine soups for people with one pot", "You only need the pot, a wooden spoon and enough patience to let onions go brown.", 5, 2),
+        (1803, "Plain Type", "The case for wider margins", "Most pages are set by people who never have to read them to the end.", 7, 3),
+        (1804, "Night Trains", "Sleeping your way to Montana", "The Empire Builder leaves Chicago in the afternoon, and by morning the country has changed.", 9, 5),
+    ] {
+        let more = "It’s easy to miss how much changes when nobody is looking, and easier still to forget to write it down. ".repeat(4);
+        let body = format!("View in browser (https://x.test/{id})\n\n{start}\n\n{}\n\nWhat to do about it\n\n- Penstemon wants a dry bed and very little kindness.\n- Desert marigold will grow in a parking lot.\n\nUnsubscribe | Manage preferences", (1..=n).map(|i| format!("Mile {i}. {}", more.trim())).collect::<Vec<_>>().join("\n\n"));
+        let from = format!("hello@{}.test", name.to_lowercase().replace(' ', ""));
+        s.sorted.insert(from.clone(), "newsletters".into());
+        let m = crate::message::Parsed { name: name.into(), address: from, subject: subject.into(), body, bulk: true, ..Default::default() };
+        let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: id == 1803 };
+        s.store.add(GMAIL, &e, now() - days * 86_400, &m, true).unwrap();
+    }
+    s.refresh();
     s
 }

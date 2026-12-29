@@ -3562,3 +3562,66 @@ fn snoozed_mail_leaves_with_a_clock() {
     w.frames(2);
     assert!(w.rt.find("envelope-2").is_some());
 }
+
+#[test]
+fn the_weeks_newsletters_make_an_issue_that_opens_as_clean_text() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| s.command("issue", tx));
+    let names: Vec<String> = w.rt.state.reading_in.issue.iter().map(|s| s.subject.clone()).collect();
+    assert_eq!(names[0], "What the monsoon left behind", "the longest unread one leads");
+    assert_eq!(names.len(), 4);
+    w.click("story-0");
+    assert!(w.rt.state.open == Some(1801) && w.rt.find("clean").is_some());
+    w.keys("v");
+    assert!(w.rt.find("clean").is_none());
+}
+
+#[test]
+fn notes_and_names_are_only_ones_own() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| s.show(1802, tx));
+    w.keys("y");
+    w.keys("Try the leek one");
+    w.click("note-save");
+    assert_eq!(w.rt.state.store.note(1802).as_deref(), Some("Try the leek one"));
+    assert!(w.rt.find("note-shown").is_some());
+    // One that was being written is kept when another conversation is opened.
+    w.with(|s, tx| {
+        s.edit_note(tx);
+        s.reading_in.noting.as_mut().unwrap().1 = rune::TextEdit::new("Leeks on Sunday");
+        s.show(1803, tx);
+    });
+    assert_eq!(w.rt.state.store.note(1802).as_deref(), Some("Leeks on Sunday"));
+    w.with(|s, tx| {
+        s.show(1802, tx);
+        s.edit_name(tx);
+        s.reading_in.renaming.as_mut().unwrap().1 = rune::TextEdit::new("Soup");
+        s.save_name();
+    });
+    let row = |w: &Window| w.rt.state.called.get(&1802).cloned();
+    assert_eq!(row(&w).as_deref(), Some("Soup"));
+    // Answers still go under the real subject.
+    assert!(w.rt.state.mail.iter().any(|m| m.thread == 1802 && m.subject.starts_with("Nine soups")));
+    w.with(|s, tx| {
+        s.edit_name(tx);
+        s.reading_in.renaming.as_mut().unwrap().1 = rune::TextEdit::new("");
+        s.save_name();
+    });
+    assert_eq!(row(&w), None);
+}
+
+#[test]
+fn clips_are_kept_with_a_way_back() {
+    let mut w = Window::open(demo::newsletters);
+    w.with(|s, tx| {
+        s.show(1801, tx);
+        s.keep_clip("Desert marigold will grow in a parking lot.");
+        s.command("clips", tx);
+    });
+    let n = w.rt.state.reading_in.clips[0].n;
+    w.click(&format!("clip-open-{n}"));
+    assert_eq!(w.rt.state.open, Some(1801));
+    w.with(|s, tx| s.command("clips", tx));
+    w.click(&format!("clip-drop-{n}"));
+    assert!(w.rt.state.store.clips().unwrap().is_empty());
+}

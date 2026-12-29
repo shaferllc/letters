@@ -53,17 +53,17 @@ Every action happens at once, and the movement only shows where things went. All
 
 ## 0.28: Reading
 
-- [ ] Reader view: any newsletter as clean text
-- [ ] Magazine: the week’s newsletters laid out as one issue
+- [x] Reader view: any newsletter as clean text
+- [x] Magazine: the week’s newsletters laid out as one issue
 - [ ] Read together: scroll through several messages on one page
-- [ ] Clips: highlight words in a message and keep them, with a link back
-- [ ] Notes on a conversation that only you see
-- [ ] Rename a subject for yourself
+- [x] Clips: highlight words in a message and keep them, with a link back
+- [x] Notes on a conversation that only you see
+- [x] Rename a subject for yourself
 - [ ] Merge conversations that are really one
 - [ ] Timeline view of a long conversation
 - [ ] Two messages side by side
 - [ ] Translate, on this Mac
-- [ ] Read aloud
+- [x] Read aloud
 - [ ] Dark mode for designed mail that keeps its pictures right
 - [ ] Tables in mail copy cleanly into a spreadsheet
 

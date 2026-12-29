@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.28.0 - 2026-12-29
+
+- **This Week’s Reading:** your newsletters from the last seven days as one issue. It’s ⌃⌘R, or in the View menu.
+- **Reader view:** press V for just the words, without the pictures and footers.
+- **Read aloud** in the Mac’s own voice.
+- **Notes to yourself** on any conversation, with Y.
+- **Call it something else:** your own name for a conversation. Its real subject stays, and answers use that.
+- **Clips:** select words, right-click and keep them, with a way back to the message.
+
 ## 0.27.5 - 2026-12-29
 
 - **Snoozed mail** leaves the list with a clock on it, and drops back in when it returns.

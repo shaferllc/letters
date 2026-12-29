@@ -60,6 +60,7 @@ mod prefs;
 mod promise;
 mod provider;
 mod quiet;
+mod reading;
 mod receipts;
 mod road;
 mod rules;
@@ -204,6 +205,8 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),
         gap("View"),
+        item!("View", "This Week’s Reading", "issue", "cmd+ctrl+r"),
+        item!("View", "Clips", "clips", ""),
         item!("View", "Roadmap", "road", ""),
         item!("View", "Only the Message, or Everything", "focus", "cmd+shift+m"),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
@@ -232,6 +235,10 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Message", "Categorize…", "sort", "cmd+l"),
         item!("Message", "Mute, or Not", "mute", ""),
         item!("Message", "Quick Look at the Files", "look", "cmd+y"),
+        item!("Message", "Reader View, On or Off", "clean", ""),
+        item!("Message", "Read Aloud, or Stop", "aloud", ""),
+        item!("Message", "Note to Yourself…", "note", ""),
+        item!("Message", "Call It Something Else…", "call", ""),
         item!("Message", "Show Headers", "headers", "cmd+shift+h"),
         item!("Message", "Open on the Web", "web", "cmd+shift+o"),
         item!("Help", "Letters Help", "help", ""),

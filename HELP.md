@@ -91,6 +91,26 @@ Newsletters, receipts and notices are shown as they were designed. Mail from peo
 Pictures aren’t loaded, because loading one tells the sender you looked. Press Load Pictures for one message, or turn them on for all in Settings, Privacy. Pictures too small to see are always taken out, and so are scripts and forms. Junk and suspected junk never load any.
 [Show Me](settings-reading)
 
+### Reader view
+V, or Reader View above a long newsletter, shows a message as clean text: no pictures, buttons or footers, in a serif face you can change in Settings, Reading. It says about how many minutes it takes. Press it again to go back.
+
+### This week’s reading
+This Week’s Reading, in the View menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category.
+[Show Me](issue)
+
+### Read a message aloud
+Read Aloud, or Stop, in the Message menu, reads the open message in the Mac’s own voice. Choose it again to stop. It stops when you open another conversation. The words don’t leave this Mac.
+
+### Notes to yourself
+Y, or Note to Yourself in the Message menu, adds a note at the top of a conversation. Only you see it. It’s kept on this Mac and isn’t sent with anything. Press the note to change it. Save it empty to remove it.
+
+### Call a conversation something else
+Call It Something Else, in the Message menu, gives a conversation your own name in Letters. Its real subject stays, and answers use that. Save it empty to go back to the subject.
+
+### Clips
+Select words in a message, right-click them and choose Keep This Clip. Clips, in the View menu, lists what you’ve kept, with Copy, Open Message and Remove for each. A clip stays even if its message is deleted.
+[Show Me](clips)
+
 ### Copy text and follow links
 Drag across words to select them, double-click a word, or press three times for a paragraph. ⌘C copies. Right-click for Copy, Copy Whole Message, Copy Link and Open Link.
 Pointing at a link in a designed message shows where it goes before you press it.
@@ -519,6 +539,9 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **/:** saved replies, while writing
 - **⌘B and ⌘I:** bold and italic, while writing
 - **⌃⌥M:** a new message in a small window, from any app
+- **V:** reader view, on or off
+- **Y:** note to yourself
+- **⌃⌘R:** this week’s reading
 - **E:** archive
 - **Delete:** move to the trash
 - **⇧D or ⌘⇧Delete:** delete and block the sender
@@ -562,6 +585,9 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Undo:** takes back the last thing you did.
 - **Mute or Unmute, Pin or Unpin** and **Categorize:** for the open conversation.
 - **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
+- **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
+- **Note to Yourself** and **Call It Something Else:** only you see either.
+- **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
 - **Sum Up With Claude:** sums the open conversation up.
 - **Send Later:** picks a time for the message you’re writing.
@@ -588,8 +614,8 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
-- **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers and Open on the Web.
+- **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, This Week’s Reading, Clips, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers, Reader View, On or Off, Read Aloud, or Stop, Note to Yourself…, Call It Something Else… and Open on the Web.
 - **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

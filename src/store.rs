@@ -143,6 +143,9 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS gate (who TEXT PRIMARY KEY, allowed INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS was (n INTEGER PRIMARY KEY, draft INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS note (thread INTEGER PRIMARY KEY, body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS called (thread INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -1024,6 +1027,50 @@ impl Store {
     pub fn set_draft(&self, d: &Draft, due: Option<i64>) -> Result<()> {
         let sql = "UPDATE draft SET what = ?, due = ?, changed = ? WHERE id = ?";
         self.db.execute(sql, params![json(d), due, crate::app::now(), d.id])?;
+        Ok(())
+    }
+
+    /// What someone wrote to themselves about a conversation.
+    pub fn note(&self, thread: i64) -> Option<String> {
+        self.db.query_row("SELECT body FROM note WHERE thread = ?", [thread], |r| r.get(0)).ok()
+    }
+
+    pub fn set_note(&self, thread: i64, body: &str) -> Result<()> {
+        if body.is_empty() {
+            self.db.execute("DELETE FROM note WHERE thread = ?", [thread])?;
+        } else {
+            self.db.execute("INSERT OR REPLACE INTO note (thread, body) VALUES (?, ?)", params![thread, body])?;
+        }
+        Ok(())
+    }
+
+    /// What someone calls conversations, instead of their subjects.
+    pub fn all_called(&self) -> Result<HashMap<i64, String>> {
+        self.db.prepare("SELECT thread, name FROM called")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_called(&self, thread: i64, name: &str) -> Result<()> {
+        if name.is_empty() {
+            self.db.execute("DELETE FROM called WHERE thread = ?", [thread])?;
+        } else {
+            self.db.execute("INSERT OR REPLACE INTO called (thread, name) VALUES (?, ?)", params![thread, name])?;
+        }
+        Ok(())
+    }
+
+    /// The words kept from messages, newest first.
+    pub fn clips(&self) -> Result<Vec<crate::reading::Clip>> {
+        (self.db.prepare("SELECT n, mail, thread, words, who, subject, at FROM clip ORDER BY n DESC LIMIT 500")?)
+            .query_map([], |r| Ok(crate::reading::Clip { n: r.get(0)?, mail: r.get(1)?, thread: r.get(2)?, words: r.get(3)?, who: r.get(4)?, subject: r.get(5)?, at: r.get(6)? }))?.collect()
+    }
+
+    pub fn add_clip(&self, c: &crate::reading::Clip) -> Result<()> {
+        self.db.execute("INSERT INTO clip (mail, thread, words, who, subject, at) VALUES (?, ?, ?, ?, ?, ?)", params![c.mail, c.thread, c.words, c.who, c.subject, c.at])?;
+        Ok(())
+    }
+
+    pub fn drop_clip(&self, n: i64) -> Result<()> {
+        self.db.execute("DELETE FROM clip WHERE n = ?", [n])?;
         Ok(())
     }
 

@@ -57,7 +57,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !(self.alone && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue)
     }
 }
 
@@ -105,6 +105,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
             Page::Road => crate::road::page(app, &t, &kit, hair),
             Page::Help => crate::help::page(app, &t, &kit, hair),
+            Page::Clips => crate::reading::clips(app, &t, &kit, hair),
+            Page::Issue => crate::reading::issue(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
     root = root.children(crate::tour::card(app, &t));
@@ -168,7 +170,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -1183,6 +1185,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
         menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
+    menu = menu.item(PopupItem::new("clean", "Reader View")).item(PopupItem::new("aloud", "Read Aloud, or Stop")).item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
     menu.item(PopupItem::new("gist", "Sum Up With Claude")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web"))
 }
 
@@ -1209,7 +1212,7 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
     // What's selected, in text or on a drawn page.
     let picked_text = tx.text_selection().map(|t| t.text.to_string()).or_else(|| s.marked().map(web::text_of)).filter(|t| !t.is_empty());
     if picked_text.is_some() {
-        menu = menu.item(PopupItem::new("copy-text", "Copy"));
+        menu = menu.item(PopupItem::new("copy-text", "Copy")).item(PopupItem::new("keep-clip", "Keep This Clip"));
     }
     if m_code.is_some() {
         menu = menu.item(PopupItem::new("copy-code", "Copy Sign-In Code"));
@@ -1227,6 +1230,11 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
         (Some("copy-text"), _) => {
             if let Some(words) = &picked_text {
                 tx.copy(words);
+            }
+        }
+        (Some("keep-clip"), _) => {
+            if let Some(words) = &picked_text {
+                s.keep_clip(words);
             }
         }
         (Some("headers"), _) => s.show_heads(m.id),
@@ -1268,6 +1276,10 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "leave" => opened(s, "unsubscribe"),
         "to-board" => opened(s, "to-board"),
         "gist" => opened(s, "gist"),
+        "clean" => opened(s, "clean"),
+        "aloud" => opened(s, "aloud"),
+        "note" => opened(s, "note"),
+        "call" => opened(s, "call"),
         "heads" => opened(s, "headers"),
         what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
         what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
@@ -1496,7 +1508,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     // Only the latest word on an invitation still counts.
     let from = if last.extra.event.is_some() { app.letters.len() - 1 } else { 0 };
     let shown = &app.letters[from..];
-    let subject = if last.mail.subject.is_empty() { "No subject" } else { &shown[0].mail.subject };
+    let subject = app.called.get(&last.mail.thread).map_or(if last.mail.subject.is_empty() { "No subject" } else { &shown[0].mail.subject }, String::as_str);
+    let naming = crate::reading::name_box(app, t, last.mail.thread);
     let page = col()
         .w_full()
         .max_w(760.0)
@@ -1505,7 +1518,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .pb(60.0)
         .selection_group(true)
         .on_secondary_press(menu_inside)
-        .child(
+        .child(if let Some(n) = naming { n } else {
             text(subject.to_string())
                 .key("subject")
                 .font(leaded(21.0, 700.0, 28.0))
@@ -1513,8 +1526,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .color(t.text)
                 .wrap()
                 .selectable(true)
-                .w_full(),
-        )
+                .w_full()
+        })
+        .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(thread(app, t, shown, hair, web));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
@@ -1922,6 +1936,19 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     .child(pages::button(t, "let-in", "Let In", true).on_press(move |s: &mut App| s.let_in(&who)))
                     .child(pages::button(t, "turn-away", "Block", false).on_press(move |s: &mut App, tx: &mut Tx| s.turn_away(&away, tx)))),
         );
+    }
+    let clean = app.reading_in.clean.contains(&m.id);
+    // Something long enough to settle into can be read as clean text.
+    if clean || (m.bulk && l.body.len() > 900 && !app.in_junk(m.id) && !app.suspects.contains_key(&m.id)) {
+        let id = m.id;
+        out = out.child(row().w_full().pt(12.0).child(small_link(t, format!("clean-{id:x}"), if clean { "Leave Reader View" } else { "Reader View" }).help("Just the words (V)").on_press(move |s: &mut App| {
+            if !s.reading_in.clean.remove(&id) {
+                s.reading_in.clean.insert(id);
+            }
+        })));
+    }
+    if clean {
+        return out.child(crate::reading::clean(app, t, &l.body));
     }
     if l.has_html && web::can_draw() {
         let (id, on) = (m.id, app.as_designed(m.id, m.bulk));
