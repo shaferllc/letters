@@ -17,6 +17,7 @@ mod demo;
 mod event;
 mod faces;
 mod files;
+mod groups;
 mod imap;
 mod invites;
 mod junk;
@@ -120,6 +121,10 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "News", "tab-news", "cmd+3"),
         item!("View", "Alerts", "tab-alerts", "cmd+4"),
         item!("View", "All", "tab-all", "cmd+5"),
+        gap("View"),
+        item!("View", "Group by Sender, or Don’t", "group", "cmd+g"),
+        item!("View", "Fold All Groups", "fold-all", ""),
+        item!("View", "Open All Groups", "unfold-all", ""),
         gap("View"),
         item!("View", "Drafts", "drafts", "cmd+shift+d"),
         item!("View", "Snoozed", "snoozed", ""),

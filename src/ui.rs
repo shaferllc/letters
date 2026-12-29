@@ -9,6 +9,8 @@ use rune::{
 use rune_kit::{Kit, Menu, ScrollBar};
 
 use crate::tabs::Tab;
+use crate::aim::Target;
+use crate::groups::{Group, Line};
 use crate::sorts::Sort;
 use crate::app::{Account, App, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
@@ -41,9 +43,20 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
     (t, kit, if cx.env().scale >= 1.5 { 0.5 } else { 1.0 })
 }
 
+/// Whether rows are under headings that say this already.
+fn grouped_by(app: &App, what: &str) -> bool {
+    let p = &app.prefs;
+    p.group == what || (p.group != "none" && p.inner == what)
+}
+
 /// How tall a row in the list is.
 fn row_h(app: &App) -> f32 {
-    if app.prefs.compact { 56.0 } else { ROW_H }
+    match (grouped_by(app, "sender"), app.prefs.compact) {
+        (true, true) => 36.0,
+        (true, false) => 58.0,
+        (false, true) => 56.0,
+        (false, false) => ROW_H,
+    }
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -465,7 +478,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 }),
         );
     }
-    let top = row().w_full().h(BAR_H).px(12.0).items_center().window_drag().child(search);
+    let top = row().w_full().h(BAR_H).px(12.0).items_center().window_drag().child(search).child(
+        icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
+    );
 
     let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
@@ -561,10 +576,16 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
             .child(col().w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
-                app.rows.len(),
+                app.lines.len(),
                 row_h(app),
-                |s: &App, i| Cow::Borrowed(s.rows[i].key.as_str()),
-                move |s: &App, i| conversation(s, &th, &s.rows[i]),
+                |s: &App, i| Cow::Borrowed(match &s.lines[i] {
+                    Line::Row(r) => s.rows[*r].key.as_str(),
+                    Line::Group(g) => g.key.as_str(),
+                }),
+                move |s: &App, i| match &s.lines[i] {
+                    Line::Row(r) => conversation(s, &th, &s.rows[*r]),
+                    Line::Group(g) => heading(s, &th, g),
+                },
             ))
             .scroll_bar(kit)
     };
@@ -716,6 +737,60 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
     })
 }
 
+/// The heading of a group. A press opens or shuts it, and the keys act on everything in it.
+fn heading(app: &App, t: &Theme, g: &Group) -> El {
+    let target = Target::Group(g.key.clone());
+    let n = g.threads.len();
+    let (key, over, left) = (g.key.clone(), target.clone(), target.clone());
+    let size = if g.inside { 12.5 } else { 13.5 };
+    let threads = g.threads.clone();
+    let face = match (&g.address, g.sort) {
+        (Some(a), _) => Some(avatar(app, a, &g.name, !app.rows.iter().any(|r| r.address == *a && r.tab == Tab::People), 22.0)),
+        (None, Some(s)) => Some(icon(sort_icon(s), 17.0).color(t.accent)),
+        _ => None,
+    };
+    let e = row().role("button").label(format!("{}, {}, {}", g.name, plural(n, "conversation"), if g.folded { "shut" } else { "open" })).focusable(true)
+        .w_full().h(if g.inside { 30.0 } else { 40.0 }).pl(if g.inside { 20.0 } else { 6.0 }).pr(10.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
+        .child(icon(if g.folded { &icons::CHEVRON } else { &icons::DOWN }, 14.0).color(t.soft))
+        .children(face)
+        .child(text(g.name.clone()).font(font(size, if g.inside { 550.0 } else { 700.0 })).color(t.text).truncate())
+        .child(text(n.to_string()).font(font(12.0, 500.0)).color(t.soft))
+        .children((g.unread > 0).then(|| {
+            row().h(17.0).px(6.0).items_center().radius(8.5).fill(t.accent.alpha(if t.dark { 0.22 } else { 0.13 }))
+                .child(text(format!("{} new", g.unread)).font(font(11.0, 600.0)).color(t.accent))
+        }))
+        .on_press(move |s: &mut App| s.fold(&key))
+        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+            let threads = threads.clone();
+            let menu = PopupMenu::new()
+                .item(PopupItem::new("archive", format!("Archive All {n}")))
+                .item(PopupItem::new("delete", format!("Delete All {n}")))
+                .item(PopupItem::new("read", "Mark All as Read"))
+                .submenu("Snooze", pages::snooze_menu())
+                .separator()
+                .item(PopupItem::new("fold", "Fold All Groups"))
+                .item(PopupItem::new("unfold", "Open All Groups"));
+            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                Some("archive") => s.go(&threads, Change::Archive, tx),
+                Some("delete") => s.go(&threads, Change::Trash, tx),
+                Some("read") => s.mark(&threads, true),
+                Some("fold") => s.fold_all(true, tx),
+                Some("unfold") => s.fold_all(false, tx),
+                Some(at) => {
+                    if let Some(at) = pages::time_picked(at) {
+                        s.snooze_all(&threads, Some(at), tx);
+                    }
+                }
+                None => {}
+            });
+        });
+    el().w_full().h(if g.inside { 30.0 } else { 40.0 })
+        .on_pointer_move(move |s: &mut App, _| s.point(over.clone()))
+        .on_hover_change(move |s: &mut App, on, _| s.point_change(left.clone(), on))
+        .child(e)
+        .children(app.aims_at(&target).then(|| offers(app, t, &target)))
+}
+
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let thread = r.thread;
     let picked = app.picked.contains(&r.key);
@@ -723,9 +798,10 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let strong = if r.unread { 650.0 } else { 500.0 };
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
     // Which account it's in only matters when there is more than one listed.
-    let tag = (app.accounts.len() > 1 && app.only.is_none())
+    let own = grouped_by(app, "sender");
+    let tag = (app.accounts.len() > 1 && app.only.is_none() && !grouped_by(app, "account"))
         .then(|| text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft));
-    let sort = r.sort.filter(|s| app.sort != Some(*s)).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
+    let sort = r.sort.filter(|s| app.sort != Some(*s) && !grouped_by(app, "category")).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
@@ -739,8 +815,8 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(18.0).h_full().justify_center().pt(if app.prefs.compact { 24.5 } else { 29.0 }).child(dot))
-        .child(avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0))
+        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else { 29.0 }).child(dot))
+        .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
         .child(
             col()
                 .grow(1.0)
@@ -751,7 +827,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .w_full()
                         .gap(6.0)
                         .items_center()
-                        .child(text(r.name.clone()).font(font(13.0, strong)).color(t.text).truncate())
+                        .child(text(if own { r.subject.clone() } else { r.name.clone() }).font(font(13.0, strong)).color(t.text).truncate())
                         .children(count)
                         .child(el().grow(1.0))
                         .child(text(match app.asleep.get(&r.thread) {
@@ -760,7 +836,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                             None => when(r.received),
                         }).font(font(12.0, 400.0)).color(if r.back { t.accent } else { t.soft })),
                 )
-                .child(text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full())
+                .children((!own).then(|| text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full()))
                 .children((!app.prefs.compact).then(|| {
                     row()
                         .w_full()
@@ -805,10 +881,10 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let e = if on { e.fill(t.accent.alpha(if t.dark { 0.2 } else { 0.11 })) } else { e.hover(t.hover) };
     let key = r.key.clone();
     let row = el().w_full().h(row_h(app)).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
-        .on_pointer_move(move |s: &mut App, _| s.point(thread))
-        .on_hover_change(move |s: &mut App, over, _| s.point_change(thread, over));
+        .on_pointer_move(move |s: &mut App, _| s.point(Target::Row(thread)))
+        .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
-        return row.child(e).children((app.aimed() == Some(thread)).then(|| offers(app, t, thread)));
+        return row.child(e).children(app.aims_at(&Target::Row(thread)).then(|| offers(app, t, &Target::Row(thread))));
     };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
@@ -896,7 +972,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
     if here && let Some(now) = app.mail.iter().find(|m| m.thread == thread && m.address == address).and_then(|m| app.sort_of(m)) {
         let each = Sort::EACH.into_iter().fold(PopupMenu::new(), |m, s| {
-            m.item(PopupItem::new(format!("sort {}", s.word()), if s == now { format!("{} ✓", s.name()) } else { s.name().into() }))
+            m.item(PopupItem::new(format!("sort {}", s.word()), s.name()).checked(s == now))
         });
         menu = menu.submenu("Category", if app.sorted.contains_key(address) { each.separator().item(PopupItem::new("sort auto", "Let Letters Decide")) } else { each });
     }
@@ -1151,19 +1227,23 @@ pub fn ask_when(s: &mut App, tx: &mut Tx) {
 }
 
 /// Asks when a conversation being pointed at should come back.
-pub fn snooze_from(s: &mut App, thread: i64, tx: &mut Tx) {
-    let row = s.rows.iter().find(|r| r.thread == thread).map(|r| r.key.clone()).unwrap_or_default();
+pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx) {
+    let row = match target {
+        Target::Row(t) => s.rows.iter().find(|r| r.thread == *t).map(|r| r.key.clone()).unwrap_or_default(),
+        Target::Group(key) => key.clone(),
+    };
     tx.popup_menu(pages::snooze_menu(), row.as_str(), move |s: &mut App, picked, tx| {
-        if let Some(at) = crate::aim::snoozes(picked) {
-            s.snooze_all(&[thread], Some(at), tx);
+        if let Some(at) = picked.and_then(pages::time_picked) {
+            s.snooze_all(&threads, Some(at), tx);
         }
     });
 }
 
 /// What can be done with the conversation being pointed at, with the key for each.
-fn offers(app: &App, t: &Theme, thread: i64) -> El {
+fn offers(app: &App, t: &Theme, target: &Target) -> El {
     row().key("offers").pin(None, Some(6.0), Some(6.0), None).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
         .children(crate::aim::offers(app).iter().map(|(id, name, key)| {
+            let target = target.clone();
             let glyph = match *id {
                 "archive" => &icons::ARCHIVE,
                 "delete" => &icons::TRASH,
@@ -1175,7 +1255,7 @@ fn offers(app: &App, t: &Theme, thread: i64) -> El {
                 .h(24.0).px(6.0).gap(4.0).items_center().radius(6.0).hover(t.hover).press(t.press)
                 .child(icon(glyph, 15.0).color(t.text))
                 .child(text(*key).font(font(11.0, 650.0)).color(t.soft))
-                .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(thread, id, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(&target, id, tx))
         }))
 }
 

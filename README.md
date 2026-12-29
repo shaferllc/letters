@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.14.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.15.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -35,6 +35,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Sign-in codes** are archived once copied.
 - **The menu bar** shows how many conversations are unread, the newest of them, and the latest code. Closing the window leaves Letters running there.
 - **Point and press**: with the mouse over a conversation in the list, E archives it, Delete deletes it, S snoozes it, U marks it, ! junks it and X picks it, without opening it.
+- **Groups**: the button by the search box (or G) groups the list by sender, company, category, date or account, groups again inside each, and sorts the groups and what's in them. Keys act on a whole group when pointing at its heading.
 - **Settings** has a window of its own (Command-comma).
 - **Pages** drawn as they were designed, with scripts off and pictures only when you ask.
 - **Attachments** to open, save, send and forward.
@@ -139,6 +140,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/spam.rs`, `src/junk.rs` | The junk filter, and the junk folders |
 | `src/sorts.rs` | Categories, and archiving by age |
 | `src/prefs.rs`, `src/settings.rs` | What Settings keeps, and its window |
+| `src/groups.rs`, `src/aim.rs` | Grouping and sorting the list, and keys on what's pointed at |
 | `src/menubar.rs` | The menu bar item and Dock count |
 | `src/files.rs` | Attachments |
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |

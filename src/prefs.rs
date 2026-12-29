@@ -17,6 +17,14 @@ pub struct Prefs {
     pub compact: bool,
     /// Whether keys act on the conversation being pointed at.
     pub points: bool,
+    /// What the list is grouped by, what each group is grouped by, and the order of groups and of
+    /// what's in them. The words are in `groups.rs`.
+    pub group: String,
+    pub inner: String,
+    pub groups: String,
+    pub order: String,
+    /// Whether groups begin shut.
+    pub folded: bool,
     /// The size of plain messages, in points.
     pub size: i64,
     /// What opens after archiving or deleting: next, or nothing.
@@ -66,6 +74,11 @@ impl Default for Prefs {
             tab: "tab-people".into(),
             compact: false,
             points: true,
+            group: "none".into(),
+            inner: "none".into(),
+            groups: "newest".into(),
+            order: "newest".into(),
+            folded: false,
             size: 14,
             after: "next".into(),
             marks_read: true,

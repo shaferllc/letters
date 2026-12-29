@@ -39,11 +39,13 @@ impl App {
                 self.anchor = Some(key.into());
             }
             How::Through => {
-                let at = |k: &str| self.rows.iter().position(|r| r.key == k);
+                let rows: Vec<&Row> = self.shown_rows().collect();
+                let at = |k: &str| rows.iter().position(|r| r.key == k);
                 let Some(to) = at(key) else { return };
                 let from = self.anchor.as_deref().and_then(at).unwrap_or(to);
-                let run = self.rows[from.min(to)..=from.max(to)].iter().map(|r| r.key.clone());
-                self.picked = run.collect();
+                let run = rows[from.min(to)..=from.max(to)].iter().map(|r| r.key.clone());
+                let run: std::collections::BTreeSet<String> = run.collect();
+                self.picked = run.into_iter().collect();
             }
         }
         if self.writing.is_some() {
@@ -68,8 +70,9 @@ impl App {
 
     /// Grows or shrinks what's picked by a row, as Shift with an arrow does.
     pub fn pick_step(&mut self, by: isize, tx: &mut Tx) {
-        let at = |k: &String| self.rows.iter().position(|r| r.key == *k);
-        let from = self.anchor.as_ref().and_then(at).or_else(|| self.rows.iter().position(|r| Some(r.thread) == self.open));
+        let rows: Vec<&Row> = self.shown_rows().collect();
+        let at = |k: &String| rows.iter().position(|r| r.key == *k);
+        let from = self.anchor.as_ref().and_then(at).or_else(|| rows.iter().position(|r| Some(r.thread) == self.open));
         let Some(from) = from else { return };
         let picked: Vec<usize> = self.picked.iter().filter_map(at).collect();
         // The end that moves is the one away from where it began.
@@ -77,8 +80,8 @@ impl App {
             (Some(a), Some(b)) => if *a < from { *a } else { *b },
             _ => from,
         };
-        let to = end.saturating_add_signed(by).min(self.rows.len() - 1);
-        let (anchor, key) = (self.rows[from].key.clone(), self.rows[to].key.clone());
+        let to = end.saturating_add_signed(by).min(rows.len() - 1);
+        let (anchor, key) = (rows[from].key.clone(), rows[to].key.clone());
         self.pick(&key, How::Through, tx);
         self.anchor = Some(anchor);
         tx.scroll_into_view_in(crate::app::LIST, key);

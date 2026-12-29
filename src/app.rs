@@ -278,6 +278,12 @@ pub struct App {
     listed: String,
     /// The rows picked, by key, and the one picking began at.
     pub aim: crate::aim::Aim,
+    /// The rows under their headings, as listed.
+    pub lines: Vec<crate::groups::Line>,
+    /// Conversations in groups that are shut.
+    pub hidden: HashSet<i64>,
+    /// Groups that aren't as the rest are, open or shut.
+    pub folds: HashSet<String>,
     pub picked: HashSet<String>,
     pub anchor: Option<String>,
     pub open: Option<i64>,
@@ -412,6 +418,9 @@ impl App {
             search: TextEdit::new(""),
             listed: String::new(),
             aim: crate::aim::Aim::default(),
+            lines: Vec::new(),
+            hidden: HashSet::new(),
+            folds: HashSet::new(),
             picked: HashSet::new(),
             anchor: None,
             open: None,
@@ -1003,7 +1012,7 @@ impl App {
             self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
             rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
         }
-        self.rows = rows;
+        self.arrange(rows);
         let keys: HashSet<&String> = self.rows.iter().map(|r| &r.key).collect();
         self.picked.retain(|k| keys.contains(k));
         if self.slide.as_ref().is_some_and(|s| !keys.contains(&s.key)) {
@@ -1101,7 +1110,7 @@ impl App {
     /// Opens the conversation `by` rows on from the open one, past any that stand for several.
     pub fn step(&mut self, by: isize, tx: &mut Tx) {
         self.stop_pointing();
-        let single: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
+        let single: Vec<i64> = self.shown_rows().map(|r| r.thread).collect();
         let at = self.open.and_then(|t| single.iter().position(|s| *s == t));
         let to = match at {
             Some(i) => i.saturating_add_signed(by).min(single.len().saturating_sub(1)),
@@ -1115,7 +1124,7 @@ impl App {
     /// The conversation to read once these are gone from the list.
     pub fn after(&self, going: &[i64]) -> Option<i64> {
         let i = self.rows.iter().position(|r| Some(r.thread) == self.open)?;
-        let stays = |r: &&Row| !going.contains(&r.thread);
+        let stays = |r: &&Row| !going.contains(&r.thread) && !self.hidden.contains(&r.thread);
         self.rows[i..].iter().find(stays).or_else(|| self.rows[..i].iter().rev().find(stays)).map(|r| r.thread)
     }
 
@@ -1372,6 +1381,9 @@ impl App {
             "delete" => self.delete(tx),
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "junk" => self.open_junk(tx),
+            "group" => self.toggle_groups(tx),
+            "fold-all" => self.fold_all(true, tx),
+            "unfold-all" => self.fold_all(false, tx),
             "spam" => {
                 let threads = self.meant();
                 self.report_spam(&threads, tx);
@@ -1472,6 +1484,7 @@ impl App {
                 "c" => self.write_new(tx),
                 "s" => crate::ui::ask_when(self, tx),
                 "o" => self.open_on_web(tx),
+                "g" => self.toggle_groups(tx),
                 "/" => tx.focus("search", false),
                 _ => return false,
             },

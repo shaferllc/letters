@@ -31,6 +31,11 @@ const FREE: [&str; 10] =
 /// Endings that are cheap to register and seldom used by anyone else.
 const ODD: [&str; 12] = [".top", ".icu", ".click", ".xyz", ".buzz", ".rest", ".cam", ".sbs", ".cfd", ".monster", ".quest", ".bond"];
 
+/// Whether anyone can have an address there.
+pub fn is_free(address: &str) -> bool {
+    FREE.contains(&domain(address).to_lowercase().as_str())
+}
+
 /// The words of a message that are worth learning from.
 pub fn words(subject: &str, body: &str, address: &str) -> Vec<String> {
     let text: String = format!("{subject} {body}").to_lowercase().chars().take(4000).collect();

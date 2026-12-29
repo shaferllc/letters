@@ -73,11 +73,21 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.peek = true;
         s.pane = crate::settings::Pane::Reading;
     }),
+    ("groups", |s| {
+        *s = two();
+        s.tab = crate::tabs::Tab::All;
+        s.prefs.group = "sender".into();
+        s.prefs.inner = "category".into();
+        s.prefs.groups = "most".into();
+        s.list();
+        s.fold("g:hello@homefinder.test");
+        s.point(crate::aim::Target::Group(s.lines.iter().find_map(|l| match l { crate::groups::Line::Group(g) => Some(g.key.clone()), _ => None }).unwrap()));
+    }),
     ("aim", |s| {
         *s = two();
         s.tab = crate::tabs::Tab::All;
         s.list();
-        s.point(s.rows[1].thread);
+        s.point(crate::aim::Target::Row(s.rows[1].thread));
     }),
     ("junk", |s| {
         *s = two();

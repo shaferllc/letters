@@ -1,34 +1,55 @@
-//! Pointing at a conversation in the list, so a key acts on it without opening it first.
+//! Pointing at something in the list, so a key acts on it without opening it first.
 
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, Shelf};
+use crate::groups::Line;
 use crate::store::Change;
-use crate::{pages, ui};
+use crate::ui;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Row(i64),
+    /// A group's heading, which stands for everything in it.
+    Group(String),
+}
 
 /// Where the mouse is over the list, and whether it's the mouse that was used last.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Aim {
-    over: Option<i64>,
+    over: Option<Target>,
     /// Moving through the list by keys scrolls rows under a mouse that's only resting there.
     mouse: bool,
 }
 
 impl App {
-    /// The conversation being pointed at.
-    pub fn aimed(&self) -> Option<i64> {
-        self.aim.over.filter(|t| self.prefs.points && self.aim.mouse && self.picked.is_empty() && self.rows.iter().any(|r| r.thread == *t))
+    /// What's being pointed at, and where in the list it is.
+    fn target(&self) -> Option<(Target, usize)> {
+        let over = self.aim.over.as_ref().filter(|_| self.prefs.points && self.aim.mouse && self.picked.is_empty())?;
+        let at = self.lines.iter().position(|l| self.target_of(l) == *over)?;
+        Some((over.clone(), at))
     }
 
-    pub fn point(&mut self, thread: i64) {
-        self.aim = Aim { over: Some(thread), mouse: true };
+    fn target_of(&self, l: &Line) -> Target {
+        match l {
+            Line::Row(i) => Target::Row(self.rows[*i].thread),
+            Line::Group(g) => Target::Group(g.key.clone()),
+        }
     }
 
-    /// A row came under the mouse, or left it, which can happen with the mouse at rest.
-    pub fn point_change(&mut self, thread: i64, over: bool) {
+    pub fn aims_at(&self, t: &Target) -> bool {
+        self.aim.over.as_ref() == Some(t) && self.target().is_some()
+    }
+
+    pub fn point(&mut self, t: Target) {
+        self.aim = Aim { over: Some(t), mouse: true };
+    }
+
+    /// Something came under the mouse, or left it, which can happen with the mouse at rest.
+    pub fn point_change(&mut self, t: Target, over: bool) {
         if over {
-            self.aim.over = Some(thread);
-        } else if self.aim.over == Some(thread) {
+            self.aim.over = Some(t);
+        } else if self.aim.over.as_ref() == Some(&t) {
             self.aim.over = None;
         }
     }
@@ -37,9 +58,9 @@ impl App {
         self.aim.mouse = false;
     }
 
-    /// Does what a key says to the conversation being pointed at.
+    /// Does what a key says to what's being pointed at.
     pub fn aim_key(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
-        let Some(t) = self.aimed() else { return false };
+        let Some((t, _)) = self.target() else { return false };
         let what = match &e.key {
             Key::Backspace | Key::Delete => "delete",
             Key::Enter => "open",
@@ -58,54 +79,53 @@ impl App {
             },
             _ => return false,
         };
-        self.aim_does(t, what, tx);
+        self.aim_does(&t, what, tx);
         true
     }
 
-    pub fn aim_does(&mut self, thread: i64, what: &str, tx: &mut Tx) {
-        let at = self.rows.iter().position(|r| r.thread == thread);
-        self.aim_did(thread, what, tx);
+    pub fn aim_does(&mut self, t: &Target, what: &str, tx: &mut Tx) {
+        let at = self.lines.iter().position(|l| self.target_of(l) == *t);
+        self.aim_did(t, what, tx);
         // The next one slides under the mouse, which hasn't moved to say so.
-        if self.rows.iter().all(|r| r.thread != thread) {
-            self.aim.over = at.and_then(|i| self.rows.get(i)).map(|r| r.thread);
+        if self.lines.iter().all(|l| self.target_of(l) != *t) {
+            self.aim.over = at.and_then(|i| self.lines.get(i)).map(|l| self.target_of(l));
         }
     }
 
-    fn aim_did(&mut self, thread: i64, what: &str, tx: &mut Tx) {
-        match what {
-            "archive" => self.archive(&[thread], tx),
-            "delete" => self.go(&[thread], Change::Trash, tx),
-            "mark" => {
-                let unread = self.rows.iter().any(|r| r.thread == thread && r.unread);
-                self.mark(&[thread], unread);
+    fn aim_did(&mut self, t: &Target, what: &str, tx: &mut Tx) {
+        let threads = match t {
+            Target::Row(t) => vec![*t],
+            Target::Group(key) => self.group_of(key).map(|g| g.threads.clone()).unwrap_or_default(),
+        };
+        match (what, t) {
+            ("archive", _) => self.archive(&threads, tx),
+            ("delete", _) => self.go(&threads, Change::Trash, tx),
+            ("mark", _) => {
+                let unread = self.rows.iter().any(|r| threads.contains(&r.thread) && r.unread);
+                self.mark(&threads, unread);
             }
-            "junk" if self.shelf == Shelf::Junk => self.rescue(&[thread]),
-            "junk" => self.report_spam(&[thread], tx),
-            "snooze" if self.shelf != Shelf::Junk => ui::snooze_from(self, thread, tx),
-            "snooze" => {}
-            "pick" => {
-                if let Some(r) = self.rows.iter().find(|r| r.thread == thread) {
-                    self.picked.insert(r.key.clone());
-                }
-            }
-            "open" => self.show(thread, tx),
-            other => {
-                self.show(thread, tx);
+            ("junk", _) if self.shelf == Shelf::Junk => self.rescue(&threads),
+            ("junk", _) => self.report_spam(&threads, tx),
+            ("snooze", _) if self.shelf == Shelf::Junk => {}
+            ("snooze", _) => ui::snooze_from(self, t, threads, tx),
+            ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
+            ("open", Target::Group(key)) => self.fold(key),
+            ("open", Target::Row(t)) => self.show(*t, tx),
+            // Only one message can be answered at a time.
+            (_, Target::Group(_)) => {}
+            (other, Target::Row(t)) => {
+                self.show(*t, tx);
                 self.command(other, tx);
             }
         }
     }
 }
 
-/// What the row being pointed at offers: the action, its name, and its key.
+/// What's offered for what's being pointed at: the action, its name, and its key.
 pub fn offers(app: &App) -> &'static [(&'static str, &'static str, &'static str)] {
     if app.shelf == Shelf::Junk {
         &[("junk", "Not Junk", "!"), ("delete", "Delete", "⌫")]
     } else {
         &[("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")]
     }
-}
-
-pub fn snoozes(picked: Option<&str>) -> Option<i64> {
-    picked.and_then(pages::time_picked)
 }

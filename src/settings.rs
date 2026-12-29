@@ -39,8 +39,8 @@ const PANES: [(Pane, &str, &str, &Icon); 10] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-const KEYS: [(&str, &str); 28] = [
-    ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
+const KEYS: [(&str, &str); 29] = [
+    ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
     ("Select all", "⌘A"), ("Search", "/ or ⌘F"), ("Search all your mail", "⌘⇧F"), ("Find anything", "⌘K"), ("Copy sign-in code", "⌘⇧C"),
@@ -51,7 +51,7 @@ const KEYS: [(&str, &str); 28] = [
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.keyboard_focus_only();
     let (t, kit, hair) = look(app, cx);
-    let side = col().w(190.0).h_full().fill(t.side).px(10.0).pt(12.0).children(PANES.iter().map(|(pane, key, name, glyph)| {
+    let side = col().w(190.0).h_full().fill(t.side).px(10.0).child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag()).children(PANES.iter().map(|(pane, key, name, glyph)| {
         let (pane, on) = (*pane, app.pane == *pane);
         let r = row().key(format!("pane-{key}")).role("tab").label((*name).to_string()).focusable(true).w_full().h(32.0).px(10.0).gap(9.0).items_center().radius(7.0)
             .child(icon(glyph, 17.0).color(if on { t.accent } else { t.soft }))

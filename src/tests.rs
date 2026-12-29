@@ -1996,20 +1996,20 @@ fn keys_act_on_the_conversation_being_pointed_at() {
     };
     let (t, next) = (w.rt.state.rows[1].thread, w.rt.state.rows[2].thread);
     assert_eq!(to(&mut w, 1), t);
-    assert_eq!(w.rt.state.aimed(), Some(t));
+    assert!(w.rt.state.aims_at(&crate::aim::Target::Row(t)));
     assert!(w.rt.find("offer-delete").is_some());
     w.rt.key(KeyEvent::from(Key::Backspace));
     w.frames(3);
     assert!(w.rt.state.mail.iter().all(|m| m.thread != t));
     assert_eq!(w.rt.state.open, Some(1001), "what's open stays open");
     // The next one slides under a mouse at rest, ready for the same key.
-    assert_eq!(w.rt.state.aimed(), Some(next));
+    assert!(w.rt.state.aims_at(&crate::aim::Target::Row(next)));
     w.keys("e");
     assert!(w.rt.state.mail.iter().all(|m| m.thread != next));
     // Going through the list by keys hands the keys back to the open one.
     w.keys("j");
     let open = w.rt.state.open.unwrap();
-    assert_eq!(w.rt.state.aimed(), None);
+    assert!(w.rt.find("offer-delete").is_none());
     w.keys("e");
     assert!(w.rt.state.mail.iter().all(|m| m.thread != open));
     let t = to(&mut w, 1);
@@ -2017,5 +2017,57 @@ fn keys_act_on_the_conversation_being_pointed_at() {
     w.keys("u");
     assert_ne!(w.rt.state.rows.iter().find(|r| r.thread == t).unwrap().unread, was);
     w.with(|s, tx| s.prefer(|p| p.points = false, tx));
-    assert_eq!(w.rt.state.aimed(), None);
+    assert!(w.rt.find("offer-delete").is_none());
+}
+
+#[test]
+fn the_list_is_grouped_and_sorted_inside_and_groups_are_dealt_with_whole() {
+    use crate::groups::Line;
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        s.turn_tab(crate::tabs::Tab::All, tx);
+        for (id, from, subject, ago) in [(301, "a@shop.test", "Zebra sale 20% off", 60), (302, "a@shop.test", "Your order has shipped", 120), (303, "a@shop.test", "Apple sale 10% off", 180), (304, "b@bank.test", "Your statement", 90)] {
+            put(s, id, from, subject, ago, true);
+        }
+        s.refresh();
+    });
+    let n = w.rt.state.rows.len();
+    w.keys("g");
+    let heads = |w: &Window| -> Vec<(String, usize)> {
+        w.rt.state.lines.iter().filter_map(|l| if let Line::Group(g) = l { Some((g.key.clone(), g.threads.len())) } else { None }).collect()
+    };
+    assert_eq!(heads(&w)[0], ("g:a@shop.test".to_string(), 3), "the newest group is first");
+    assert_eq!(w.rt.state.rows.len(), n);
+    assert_eq!(w.rt.state.lines.len(), n + heads(&w).len());
+    let first = |w: &Window, n: usize| -> Vec<String> { w.rt.state.rows[..n].iter().map(|r| r.subject.clone()).collect() };
+    w.with(|s, tx| s.arrange_by("order", "subject", tx));
+    assert_eq!(first(&w, 3), ["Apple sale 10% off", "Your order has shipped", "Zebra sale 20% off"]);
+    w.with(|s, tx| s.arrange_by("inner", "category", tx));
+    let inside: Vec<_> = heads(&w).into_iter().filter(|(k, _)| k.starts_with("g:a@shop.test/")).collect();
+    assert_eq!(inside.len(), 2);
+    for (by, order) in [("company", "most"), ("category", "name"), ("day", "newest"), ("account", "newest"), ("sender", "name")] {
+        w.with(|s, tx| {
+            s.arrange_by("group", by, tx);
+            s.arrange_by("groups", order, tx);
+        });
+        assert_eq!(w.rt.state.rows.len(), n, "{by}");
+        crate::groups::menu(&w.rt.state.prefs).validate(&mut Default::default()).unwrap();
+    }
+    // A shut group is stepped over, and still dealt with whole.
+    w.with(|s, tx| s.arrange_by("groups", "newest", tx));
+    w.click("g:a@shop.test");
+    assert_eq!(w.rt.state.hidden.len(), 3);
+    w.keys("j");
+    assert!(!w.rt.state.hidden.contains(&w.rt.state.open.unwrap()));
+    let (x, y) = w.rt.find("g:a@shop.test").unwrap();
+    w.rt.pointer_move(x, y);
+    w.frames(3);
+    w.keys("e");
+    assert_eq!(w.rt.state.rows.len(), n - 3);
+    w.keys("z");
+    assert_eq!(w.rt.state.rows.len(), n);
+    w.with(|s, tx| s.fold_all(true, tx));
+    assert!(w.rt.state.lines.iter().all(|l| matches!(l, Line::Group(_))));
+    w.with(|s, tx| s.command("group", tx));
+    assert_eq!(w.rt.state.lines.len(), n);
 }
