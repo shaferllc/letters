@@ -11,6 +11,8 @@ const BOTH: f32 = EACH * 2.0;
 /// How far across shows them, and how far does the outer one.
 const SHOWS: f32 = 44.0;
 const DOES: f32 = 215.0;
+/// How far down the list is pulled to look for mail.
+pub const PULL: f32 = 150.0;
 
 /// The row moved aside, and how far: right is positive.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +42,9 @@ impl App {
         if e.touch || !e.precise || self.shelf == crate::app::Shelf::Junk {
             return false;
         }
+        if self.pull_down(&e, tx) {
+            return true;
+        }
         let mine = self.slide.as_ref().is_some_and(|s| s.key == key);
         if e.momentum {
             return mine;
@@ -68,6 +73,23 @@ impl App {
         self.slide = Some(Slide { key: key.into(), x: from + e.dx, held: true });
         self.slid.snap([from + e.dx, 0.0]);
         true
+    }
+
+    /// Follows a pull past the top of the list, and looks for mail when it's let go far enough.
+    fn pull_down(&mut self, e: &WheelEvent, tx: &mut Tx) -> bool {
+        if e.phase == GesturePhase::Ended || e.momentum {
+            let far = self.pull >= PULL && !e.cancelled;
+            let was = std::mem::take(&mut self.pull) > 0.0;
+            if was && far {
+                self.command("check", tx);
+            }
+            return was;
+        }
+        if self.is_aslide() || (self.pull == 0.0 && (e.dy <= 0.0 || e.dx.abs() >= e.dy || self.scrolled.get() > 0.5)) {
+            return false;
+        }
+        self.pull = (self.pull + e.dy).max(0.0);
+        self.pull > 0.0
     }
 
     fn let_go(&mut self, cancelled: bool, tx: &mut Tx) {

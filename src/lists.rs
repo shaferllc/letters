@@ -32,10 +32,12 @@ pub struct List {
     pub together: bool,
     /// Whether calendar invitations go on it too, until they're over.
     pub invites: bool,
+    /// What Letters made it for, if it made it. Empty when someone did.
+    pub auto: String,
 }
 
 impl List {
-    fn takes(&self, address: &str, subject: &str) -> bool {
+    pub fn takes(&self, address: &str, subject: &str) -> bool {
         let subject = subject.to_lowercase();
         let mut says = self.says.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).peekable();
         if self.address.trim().is_empty() && says.peek().is_none() {
@@ -128,6 +130,13 @@ pub fn is_trouble(subject: &str) -> bool {
     ];
     let subject = subject.to_lowercase();
     SAYS.iter().any(|w| subject.contains(w))
+}
+
+/// What comes before the last colon is usually the kind of mail, and after it which one.
+pub fn kind_of(subject: &str) -> String {
+    let kind = subject.rsplit_once(": ").map_or("", |(k, _)| k);
+    let kind = kind.rsplit_once(']').map_or(kind, |(_, k)| k).trim();
+    if ["re", "fw", "fwd"].contains(&kind.to_lowercase().as_str()) { String::new() } else { kind.replace(',', " ") }
 }
 
 fn is_link(value: &str) -> bool {
@@ -293,9 +302,7 @@ impl App {
     /// A list for mail like this message.
     pub fn list_like(&self, id: i64) -> List {
         let Some(m) = self.store.get(id).ok().flatten() else { return List::default() };
-        // What comes before the last colon is usually the kind of mail, and after it which one.
-        let kind = m.subject.rsplit_once(": ").map_or("", |(k, _)| k);
-        let kind = kind.rsplit_once(']').map_or(kind, |(_, k)| k).trim().replace(',', " ");
+        let kind = kind_of(&m.subject);
         let body = self.store.body(id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
         let named = m.subject.rsplit_once(": ").map(|(_, v)| v.trim());
         // The label that says the same as the subject does is the item's name.
@@ -334,6 +341,8 @@ impl App {
             shown: f.shown.clone(),
             together: f.together,
             invites: f.invites,
+            // Changed by hand, it's theirs, and still not one to make again.
+            auto: self.lists.iter().find(|l| l.n == f.n).map(|l| l.auto.clone()).unwrap_or_default(),
         }
     }
 
@@ -382,6 +391,12 @@ impl App {
     }
 
     pub fn drop_list(&mut self, n: i64, tx: &mut Tx) {
+        // One Letters made isn't made again.
+        if let Some(l) = self.lists.iter().find(|l| l.n == n && !l.auto.is_empty()) {
+            let mut no: Vec<String> = self.store.setting("lists refused").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+            no.push(l.auto.clone());
+            self.store.set_setting("lists refused", &serde_json::to_string(&no).unwrap_or_default()).ok();
+        }
         self.store.drop_list(n).ok();
         self.lists = self.store.lists().unwrap_or_default();
         self.list_open = 0;

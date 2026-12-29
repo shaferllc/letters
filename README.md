@@ -10,8 +10,9 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Paste** a screenshot or copied files into a message, and go back to **earlier versions** of it with the hourglass.
 - **Lock** with Touch ID or the Mac's password: when you've been away, at launch, or with ⌃⌘L.
 - **Looks:** five of them with eight accent colors, light and dark, and movement you can turn down.
-- **Only the message** (⇧⌘E) hides the sidebar and the list.
-- **Roadmap** (View menu) comes from `ROADMAP.md`. Marks made in Letters are kept beside the settings.
+- **Only the message** (⇧⌘M) hides the sidebar and the list.
+- **Roadmap** (View menu) comes from `ROADMAP.md`, where each feature is marked done as it ships.
+- **Delete and block** (⇧D) deletes what a sender has in the inbox and blocks them, and Undo takes both back.
 - **Summaries:** Sum Up (M) on a long conversation gives what it's about, what's settled and what's still open.
 - **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
 - **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and Tidying turns it off.
@@ -35,6 +36,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Tabs** for people, invites and everything else, which groups itself by category. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
 - **Reply and write.** A message waits 10 seconds before it goes, so you can call it back.
 - **Rules** that archive by sender, by words, or after some days, for one account.
+- **Checklists make themselves** for errors, appointments, bills and forms, unless Settings says not to.
 - **Checklists** made from mail that comes in the same shape each time, such as a website's forms or alerts. Each
   message is an item with its details and links, and ticking it archives the mail.
 - **Snooze** a conversation until a time. It stays in the inbox on your other devices.

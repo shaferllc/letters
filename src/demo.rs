@@ -158,6 +158,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.prefs.look = "midnight".into();
         s.prefs.accent = "teal".into();
     }),
+    ("pulled", |s| {
+        *s = inbox();
+        s.pull = 160.0;
+        s.prefs.airy = true;
+        s.prefs.face = "serif".into();
+        let k = s.rows[0].key.clone();
+        s.slide = Some(crate::slide::Slide::at(&k, 230.0));
+        s.slid.snap([230.0, 0.0]);
+    }),
     ("locked", |s| {
         *s = two();
         s.lock.on = true;

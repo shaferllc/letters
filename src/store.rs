@@ -336,6 +336,16 @@ impl Store {
             .optional()
     }
 
+    /// Every message kept here from an address, wherever it is but the trash.
+    pub fn ids_from(&self, address: &str) -> Result<Vec<i64>> {
+        self.db.prepare("SELECT id FROM mail WHERE address = ? AND id NOT IN (SELECT id FROM gone)")?.query_map([address], |r| r.get(0))?.collect()
+    }
+
+    /// Whether a message has files with it.
+    pub fn has_files(&self, id: i64) -> bool {
+        self.db.query_row("SELECT attachments != '' FROM mail WHERE id = ?", [id], |r| r.get(0)).unwrap_or(false)
+    }
+
     /// The messages with files whose words haven't been read, newest first. Junk isn't opened.
     pub fn unread_inside(&self, since: i64) -> Result<Vec<(i64, String)>> {
         self.db.prepare("SELECT id, attachments FROM mail WHERE attachments != '' AND received > ? AND id NOT IN (SELECT id FROM inside) \

@@ -29,6 +29,7 @@ mod event;
 mod expire;
 mod faces;
 mod files;
+mod found;
 mod gate;
 mod gist;
 mod groups;
@@ -118,31 +119,52 @@ fn build(init: fn() -> App) -> rune::App<App> {
         })
         .on_focus(|s: &mut App, front, _| s.watch_focus(front))
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
-    menus().into_iter().fold(app, rune::App::menu_item)
+    menus(|_| true).into_iter().fold(app, rune::App::menu_item)
 }
 
-fn menus() -> Vec<MenuItem<App>> {
+/// The menus, without what can't be done now.
+pub fn menus(shows: impl Fn(&str) -> bool) -> Vec<MenuItem<App>> {
+    let all: Vec<(&'static str, &'static str, MenuItem<App>)> = every_item().into_iter().filter(|(_, id, _)| id.is_empty() || shows(id)).collect();
+    let mut out: Vec<(&'static str, &'static str, MenuItem<App>)> = Vec::new();
+    for (menu, id, item) in all {
+        // A line with nothing above it in its menu, or another line, has nothing to part.
+        if id.is_empty() && out.last().is_none_or(|(m, i, _)| *m != menu || i.is_empty()) {
+            continue;
+        }
+        if out.last().is_some_and(|(m, i, _)| *m != menu && i.is_empty()) {
+            out.pop();
+        }
+        out.push((menu, id, item));
+    }
+    if out.last().is_some_and(|(_, i, _)| i.is_empty()) {
+        out.pop();
+    }
+    out.into_iter().map(|(.., item)| item).collect()
+}
+
+/// Every item, with its menu and what it does.
+fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
     macro_rules! item {
         ($menu:literal, $title:literal, $id:literal, $keys:literal) => {{
             let item = MenuItem::new($title, |s: &mut App, tx: &mut Tx| s.command($id, tx)).id($id).menu($menu);
-            match $keys.parse::<Shortcut>() {
+            ($menu, $id, match $keys.parse::<Shortcut>() {
                 Ok(keys) => item.key_equivalent(keys),
                 Err(_) => item,
-            }
+            })
         }};
     }
-    let gap = |menu: &str| MenuItem::separator().menu(menu);
+    let gap = |menu: &'static str| (menu, "", MenuItem::separator().menu(menu));
     vec![
         // With no menu named, it goes under the app's own name, where Mac apps keep it.
         {
             let item = MenuItem::new("Settings…", |s: &mut App, tx: &mut Tx| s.command("settings", tx)).id("settings");
-            match "cmd+,".parse::<Shortcut>() {
+            ("", "settings", match "cmd+,".parse::<Shortcut>() {
                 Ok(keys) => item.key_equivalent(keys),
                 Err(_) => item,
-            }
+            })
         },
-        MenuItem::new("What’s New", |s: &mut App, tx: &mut Tx| s.command("news", tx)).id("news"),
-        MenuItem::new("Check for Updates…", |s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)).id("look-for-update"),
+        ("", "news", MenuItem::new("What’s New", |s: &mut App, tx: &mut Tx| s.command("news", tx)).id("news")),
+        ("", "look-for-update", MenuItem::new("Check for Updates…", |s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)).id("look-for-update")),
         item!("File", "New Message", "write", "cmd+n"),
         item!("File", "New Message in a Small Window", "jot", ""),
         item!("File", "New Checklist…", "new-list", ""),
@@ -183,7 +205,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),
         gap("View"),
         item!("View", "Roadmap", "road", ""),
-        item!("View", "Only the Message, or Everything", "focus", "cmd+shift+e"),
+        item!("View", "Only the Message, or Everything", "focus", "cmd+shift+m"),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("View", "Find Anything…", "bar", "cmd+k"),
         item!("Message", "Reply", "reply", "cmd+shift+r"),
@@ -192,6 +214,7 @@ fn menus() -> Vec<MenuItem<App>> {
         gap("Message"),
         item!("Message", "Archive", "archive", "cmd+e"),
         item!("Message", "Delete", "delete", "cmd+backspace"),
+        item!("Message", "Delete and Block Sender", "block-gone", "cmd+shift+backspace"),
         item!("Message", "Snooze…", "snooze", ""),
         item!("Message", "Put Back", "undo-archive", "cmd+shift+z"),
         gap("Message"),
@@ -199,6 +222,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("Message", "Mark as Unread", "unread", "cmd+u"),
         item!("Message", "Mark as Junk", "spam", ""),
         item!("Message", "Not Junk", "not-spam", ""),
+        item!("Message", "Unsubscribe", "unsubscribe", ""),
         gap("Message"),
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         item!("Message", "Sum Up With Claude", "gist", ""),
@@ -258,4 +282,18 @@ pub fn tend() {
 /// Serves Letters to a local agent over standard input and output.
 pub fn serve_mcp() {
     mcp::serve();
+}
+
+#[cfg(test)]
+mod menu_tests {
+    #[test]
+    fn no_two_menu_items_have_the_same_keys() {
+        let text = include_str!("lib.rs");
+        let mut keys: Vec<&str> = text.lines().map(str::trim).filter(|l| l.starts_with("item!(")).filter_map(|l| l.trim_end_matches("),").rsplit('"').nth(1)).filter(|k| !k.is_empty()).collect();
+        let n = keys.len();
+        assert!(n > 25);
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), n);
+    }
 }

@@ -474,6 +474,29 @@ pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 s.filter(Some(show.clone()), tx);
             }))
             .child(button(t, "person-watch", if watched { "Stop Notifying Me" } else { "Notify Me" }, false).on_press(move |s: &mut App| s.watch(&watch, !watched)))
+            .child({
+                let (a, blocked) = (p.address.clone(), app.is_blocked(&p.address));
+                button(t, "person-block", if blocked { "Unblock" } else { "Block…" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
+                    if blocked {
+                        s.off_the_lists(&a);
+                        return s.say(&format!("Unblocked {a}"));
+                    }
+                    let a = a.clone();
+                    let n = s.store.ids_from(&a).map_or(0, |i| i.len());
+                    let menu = rune::PopupMenu::new()
+                        .item(rune::PopupItem::new("block", "Block"))
+                        .item(rune::PopupItem::new("gone", "Block, and Delete What’s in the Inbox"))
+                        .item(rune::PopupItem::new("all", format!("Block, and Delete All {}", plural(n, "Message"))));
+                    tx.popup_menu(menu, "person-block", move |s: &mut App, picked, tx| match picked {
+                        Some("all") => s.block_and_forget(&a, tx),
+                        Some(what) => {
+                            s.block_now(&[a.clone()], what == "gone", tx);
+                            s.open_person(&a, tx);
+                        }
+                        None => {}
+                    });
+                })
+            })
             .child(button(t, "person-look", if looking { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.look_for_person())));
     if !p.promises.is_empty() {
         let lines = p.promises.iter().map(|x| {

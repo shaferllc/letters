@@ -121,6 +121,20 @@ pub fn hue(n: usize) -> Color {
     Color::srgb(HUES[n % HUES.len()])
 }
 
+/// What messages can be read in.
+pub const FACES: [(&str, &str); 4] = [("", "Standard"), ("serif", "Serif"), ("charter", "Charter"), ("mono", "Mono")];
+
+/// The type a message is read in.
+pub fn read_in(face: &str, size: f32) -> TextStyle {
+    let family = match face {
+        "serif" => rune::Family::Named("New York, Georgia, Times New Roman"),
+        "charter" => rune::Family::Named("Charter, Georgia"),
+        "mono" => rune::Family::SystemMono,
+        _ => rune::Family::Sans,
+    };
+    TextStyle { family, line_height: size * 1.57, ..TextStyle::new(size, 400.0) }
+}
+
 pub const fn font(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight)
 }
@@ -144,6 +158,7 @@ pub mod icons {
 
     icons! {
         SENT r#"<path d="M3 5.500h14v9.500H3zM3.400 6l6.600 5 6.600-5"/>"#
+        BLOCK r#"<circle cx="10" cy="10" r="6.700"/><path d="M5.300 5.300l9.400 9.400"/>"#
         ARCHIVE r#"<path d="M3 4.5h14v3H3zM4.2 7.5v7.2a1.3 1.3 0 0 0 1.3 1.3h9a1.3 1.3 0 0 0 1.3-1.3V7.5M8 10.5h4"/>"#
         SEARCH r#"<circle cx="9" cy="9" r="5.2"/><path d="M12.9 12.9L17 17"/>"#
         REFRESH r#"<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.4h-3.4"/>"#

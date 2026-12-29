@@ -43,7 +43,7 @@ const PANES: [(Pane, &str, &str, &Icon); 12] = [
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
 
-pub const KEYS: [(&str, &str); 41] = [
+pub const KEYS: [(&str, &str); 43] = [
     ("Letters Help", "?"),
     ("Categorize", "L"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"),
@@ -51,7 +51,7 @@ pub const KEYS: [(&str, &str); 41] = [
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
     ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
-    ("Archive", "E"), ("Delete", "Delete"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
+    ("Archive", "E"), ("Delete", "Delete"), ("Delete and block the sender", "⇧D or ⌘⇧Delete"), ("Only the message, or everything", "⌘⇧M"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
     ("Select all", "⌘A"), ("Search", "/ or ⌘F"), ("Search all your mail", "⌘⇧F"), ("Find anything", "⌘K"), ("Copy sign-in code", "⌘⇧C"),
     ("Send", "⌘Return"), ("Send later", "⌘⇧Return"), ("Attach files", "⌘⇧A"), ("Tabs", "⌘1 to ⌘4"), ("Drafts", "⌘⇧D"),
@@ -204,7 +204,8 @@ impl Set<'_> {
                 self.choose("look", "Look", "", &p.look, &crate::theme::LOOKS, |p, v| p.look = v.into()),
                 self.accents(),
                 self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
-                self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else { "roomy" }, &[("roomy", "Roomy"), ("compact", "Compact")], |p, v| p.compact = v == "compact"),
+                self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else if p.airy { "roomy" } else { "comfortable" }, &[("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")], |p, v| (p.compact, p.airy) = (v == "compact", v == "roomy")),
+                self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
                 self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
                 self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Everything Else"), ("tab-all", "All")], |p, v| p.tab = v.into()),
             ]))
@@ -318,6 +319,7 @@ impl Set<'_> {
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("size", "Text size", "For messages shown as text", &p.size.to_string(), &[("13", "Small"), ("14", "Medium"), ("16", "Large"), ("18", "Larger")], |p, v| p.size = v.parse().unwrap_or(14)),
+                self.choose("face", "Typeface", "For messages shown as text", &p.face, &crate::theme::FACES, |p, v| p.face = v.into()),
                 self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
                 self.flips("marks-read", "Mark as read when opened", "", p.marks_read, |p, on| p.marks_read = on),
                 self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
@@ -423,6 +425,7 @@ impl Set<'_> {
 self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
                 self.choose("codes", "Archive sign-in codes", "Codes last minutes, but their emails pile up", &p.codes, &[("used", "Once I copy one"), ("day", "Then, or after a day"), ("never", "Never")], |p, v| p.codes = v.into()),
                 self.flips("closes", "Put away alerts that fixed themselves", "When something is back up, that alert and the ones about it being down are archived. If it breaks again, the new one stays", p.closes, |p, on| p.closes = on),
+                self.flips("finds-lists", "Make checklists by itself", "When mail shows there’s one to keep: errors, appointments, bills, or a form that comes in the same shape. One you remove isn’t made again", p.finds_lists, |p, on| p.finds_lists = on),
                 self.flips("expires", "Put offers away once they end", "A sale’s email is archived the day after its last day. Pinned mail stays", p.expires, |p, on| p.expires = on),
                 self.flips("invites", "Clear out old invitations", "A day after an event is over, and cancelled ones once you’ve read them", p.invites, |p, on| p.invites = on),
             ]))

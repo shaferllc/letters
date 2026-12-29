@@ -49,7 +49,7 @@ fn row_h(app: &App, own: bool) -> f32 {
         (true, true) => 36.0,
         (true, false) => 58.0,
         (false, true) => 56.0,
-        (false, false) => ROW_H,
+        (false, false) => ROW_H + if app.prefs.airy { 16.0 } else { 0.0 },
     }
 }
 
@@ -216,6 +216,18 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
             let n = l.n;
             side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
+                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+                    let menu = PopupMenu::new().item(PopupItem::new("change", "Change This Checklist…")).separator().item(PopupItem::new("drop", "Remove This Checklist"));
+                    tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                        Some("change") => {
+                            if let Some(l) = s.lists.iter().find(|l| l.n == n).cloned() {
+                                s.edit_list(l, tx);
+                            }
+                        }
+                        Some(_) => s.drop_list(n, tx),
+                        None => {}
+                    });
+                })
         })))
         .children((!app.own_sorts.is_empty()).then(|| {
             col().w_full()
@@ -694,6 +706,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     } else {
         col()
             .key(LIST)
+            .on_scroll_offset({
+                let at = app.scrolled.clone();
+                move |p| at.set(p.offset[1])
+            })
             .w_full()
             .grow(1.0)
             .min_h(0.0)
@@ -722,7 +738,16 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(wider(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
+        .children((app.pull > 0.0).then(|| pulled(t, app.pull)))
         .child(body)
+}
+
+/// The arrow that turns as the list is pulled down, and says when letting go will look for mail.
+fn pulled(t: &Theme, pull: f32) -> El {
+    let part = (pull / crate::slide::PULL).min(1.0);
+    row().key("pulled").w_full().h(44.0 * part).center().gap(8.0).clip_rounded(0.0).transition(rune::Transition::opacity())
+        .child(icon(&icons::REFRESH, 16.0).color(if part >= 1.0 { t.accent } else { t.soft }).rotate(part * 5.5))
+        .child(text(if part >= 1.0 { "Let go to check" } else { "Pull to check for mail" }).font(font(12.0, 600.0)).color(if part >= 1.0 { t.accent } else { t.soft }))
 }
 
 /// Whose junk is listed, when there's more than one account.
@@ -938,7 +963,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else { 29.0 }).child(dot))
+        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else if app.prefs.airy { 37.0 } else { 29.0 }).child(dot))
         .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
         .child(
             col()
@@ -1021,7 +1046,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             .center()
             .gap(4.0)
             .fill(fill)
-            .child(icon(glyph, 18.0).color(ink))
+            .child(icon(glyph, 18.0).color(ink).scale(if far { 1.35 } else { 1.0 }).scale_motion(rune::Spring::new(0.28, 0.45)))
             .child(text(name.to_string()).font(font(11.5, 600.0)).color(ink))
             .on_press(move |s: &mut App, tx: &mut Tx| s.slide_does(id, tx))
     };
@@ -1040,9 +1065,11 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .w(wide)
     };
     let each = crate::slide::EACH;
+    // The color deepens as the row goes, and the icon jumps once letting go will do it.
+    let deep = 0.45 + 0.55 * (slide.x.abs() / (each * 2.0)).min(1.0);
     let (outer, inner) = app.slides(slide.x > 0.0);
     let far = far && app.long_swipe(slide.x > 0.0).is_some();
-    let tray = rune::row().h_full();
+    let tray = rune::row().h_full().opacity(deep);
     let tray = if slide.x >= 0.0 {
         tray.pin(Some(0.0), Some(0.0), None, Some(0.0)).child(one(outer, if far { slide.x } else { each })).children((!far).then(|| one(inner, each)))
     } else {
@@ -1075,6 +1102,8 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
+        .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
+        .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
 }
 
 /// What can be done with a conversation in the list, or the one that's open.
@@ -1088,6 +1117,9 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .separator();
     if here {
         menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
+        if !app.is_mine(account, address) {
+            menu = menu.item(PopupItem::new("gone-all", "Delete and Block Sender"));
+        }
         menu = menu.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
         menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
         menu = mark_and_snooze(app, menu, &[thread]).separator();
@@ -1100,23 +1132,60 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         }
         menu = menu.separator();
     }
-    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")));
+    let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
+    let mine = app.is_mine(account, address);
+    if !mine {
+        // Letting someone in, or shutting them out.
+        if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
+            menu = menu.item(PopupItem::new("let-in", "Let In"));
+        }
+        menu = if app.is_blocked(address) {
+            menu.item(PopupItem::new("unblock", format!("Unblock {address}")))
+        } else {
+            menu.submenu("Block", block_menu(app, address))
+        };
+        if here {
+            menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
+        }
+        if app.can_leave(thread) {
+            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+        }
+        menu = menu.separator();
+    }
+    menu = menu.submenu(format!("From {name}"), sender_menu(app, accounts, address).separator().item(PopupItem::new("only", "Show Only Their Mail")).item(PopupItem::new("write-them", "Write Them a New Message")));
     if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
         menu = menu.submenu("Category", crate::sorts::whole_menu(app, m));
     }
-    if app.mail.iter().any(|m| m.thread == thread && app.held.contains(&m.id)) {
-        menu = menu.item(PopupItem::new("let-in", "Let In")).item(PopupItem::new("turn-away", "Block"));
-    }
+    menu = menu.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
     menu = if app.boards.is_empty() { menu.item(PopupItem::new("to-board", "Add to Manifest")) } else { menu.submenu("Add to Manifest", crate::board::board_menu(app)) };
-    menu = menu.item(PopupItem::new("copy", "Copy Email Address"));
-    if here {
-        let suspected = app.mail.iter().any(|m| m.thread == thread && app.suspects.contains_key(&m.id));
-        menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
+    menu = menu.separator();
+    menu = menu.submenu("Copy", PopupMenu::new()
+        .item(PopupItem::new("copy", "Email Address"))
+        .item(PopupItem::new("copy-named", "Name and Address"))
+        .item(PopupItem::new("copy-subject", "Subject")));
+    menu = menu.submenu("Find", PopupMenu::new()
+        .item(PopupItem::new("find-subject", "Mail With This Subject"))
+        .item(PopupItem::new("find-them", "Everything From Them"))
+        .item(PopupItem::new("find-place", format!("Everything From {}", crate::provider::domain(address)))));
+    if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
+        menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
-    if app.can_leave(thread) {
-        menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+    menu.item(PopupItem::new("gist", "Sum Up With Claude")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web"))
+}
+
+/// Who to block: the address, everyone at its place, and whether what's here goes too.
+fn block_menu(_: &App, address: &str) -> PopupMenu {
+    let place = format!("@{}", crate::provider::domain(address));
+    let menu = PopupMenu::new()
+        .item(PopupItem::new("block", address.to_string()))
+        .item(PopupItem::new("block-gone", format!("{address}, and Delete Their Mail")));
+    // Anyone can have an address at some places.
+    if crate::gate::is_anyones(&place) {
+        return menu;
     }
-    menu.separator().item(PopupItem::new("web", "Open on the Web"))
+    menu.separator()
+        .item(PopupItem::new("block-place", format!("Everyone at {}", &place[1..])))
+        .item(PopupItem::new("block-place-gone", format!("Everyone at {}, and Delete Their Mail", &place[1..])))
 }
 
 /// The same menu, opened from inside the message.
@@ -1161,7 +1230,17 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
     });
 }
 
-fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
+/// A subject without what answering and forwarding put before it.
+fn bare(subject: &str) -> &str {
+    let mut s = subject.trim();
+    while let Some((k, rest)) = s.split_once(':').filter(|(k, _)| ["re", "fw", "fwd"].contains(&k.trim().to_lowercase().as_str())) {
+        let _ = k;
+        s = rest.trim();
+    }
+    s
+}
+
+pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, picked: Option<&str>, tx: &mut Tx) {
     let Some(picked) = picked else { return };
     let first = threads.first().copied();
     // These work on the conversation that's open, so it opens first.
@@ -1175,6 +1254,56 @@ fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, pick
         "reply" | "reply-all" | "forward" | "to-inbox" | "web" => opened(s, picked),
         "leave" => opened(s, "unsubscribe"),
         "to-board" => opened(s, "to-board"),
+        "gist" => opened(s, "gist"),
+        "heads" => opened(s, "headers"),
+        what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
+        what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
+        "block-all" => {
+            let mut all: Vec<String> = s.mail.iter().filter(|m| threads.contains(&m.thread) && !s.is_mine(&m.account, &m.address)).map(|m| m.address.clone()).collect();
+            all.sort_unstable();
+            all.dedup();
+            s.block_now(&all, false, tx);
+        }
+        "gone-all" => s.block_senders(threads, tx),
+        "unblock" => {
+            s.off_the_lists(address);
+            s.off_the_lists(&format!("@{}", crate::provider::domain(address)));
+            s.say(&format!("Unblocked {address}"));
+        }
+        "list-like" => pick_for_sender(s, &[account.to_string()], address, Some("list-form"), tx),
+        "write-them" => {
+            let name = s.name_of(address).unwrap_or_default();
+            s.write_to(&name, address, tx);
+        }
+        l if l.starts_with("to-list ") => {
+            if let Ok(n) = l[8..].parse() {
+                s.add_to_list(n, threads);
+            }
+        }
+        what @ ("copy-named" | "copy-subject" | "find-subject" | "find-them" | "find-place") => {
+            let of = first.and_then(|t| s.mail.iter().chain(&s.results).chain(&s.junk).find(|m| m.thread == t)).map(|m| (m.name.clone(), m.subject.clone()));
+            let (name, subject) = of.unwrap_or_default();
+            match what {
+                "copy-named" => tx.copy(&if name.is_empty() || name == address { address.to_string() } else { format!("{name} <{address}>") }),
+                "copy-subject" => tx.copy(&subject),
+                _ => {
+                    let words = match what {
+                        "find-subject" => bare(&subject).replace(['"', '%'], " "),
+                        "find-them" => address.to_string(),
+                        _ => crate::provider::domain(address).to_string(),
+                    };
+                    s.choose(None, tx);
+                    s.search = rune::TextEdit::new(words);
+                    s.search_everywhere();
+                }
+            }
+        }
+        "save-files" => {
+            let with = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t && s.store.has_files(m.id)).map(|m| m.id));
+            if let Some(id) = with {
+                s.fetch_files(id, crate::files::Want::SaveAll);
+            }
+        }
         "let-in" => s.let_in(address),
         "mute" => s.mute(threads, tx),
         "turn-away" => s.turn_away(address, tx),
@@ -1304,6 +1433,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(icon_button(t, "forward", "Forward (F)", &icons::FORWARD))
         .children(here.then(|| icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE)))
         .child(icon_button(t, "delete", "Delete (Delete)", &icons::TRASH))
+        .children((here && !own).then(|| icon_button(t, "block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK)))
         .children(here.then(|| {
             icon_button(t, "snooze", "Snooze (S)", &icons::CLOCK).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
         }))
@@ -1493,6 +1623,7 @@ fn offers(app: &App, t: &Theme, target: &Target) -> El {
             let glyph = match *id {
                 "archive" => &icons::ARCHIVE,
                 "delete" => &icons::TRASH,
+                "block-gone" => &icons::BLOCK,
                 "snooze" => &icons::CLOCK,
                 "junk" => &icons::INBOX,
                 _ => &icons::UNREAD,
@@ -1798,7 +1929,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     let body = if long { own.get(..own.floor_char_boundary(LONGEST)).unwrap_or_default() } else { own };
     let line = |s: &str| {
         text(s.to_string())
-            .font(leaded(app.prefs.size as f32, 400.0, app.prefs.size as f32 * 1.57))
+            .font(crate::theme::read_in(&app.prefs.face, app.prefs.size as f32))
             
             .color(t.text)
             .wrap()
@@ -1820,7 +1951,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         let spans = links.iter().map(|(at, _)| rune::Span::new(at.start, at.end).color(t.accent)).collect();
         // Pointing at one shows all of where it goes.
         let words = links.into_iter().fold(rune::rich(shown, spans), |e, (at, url)| e.link(rune::Link::new(at, url.clone()).help(url)));
-        words.font(leaded(size, 400.0, size * 1.57)).color(t.text).wrap_anywhere().selectable(true).w_full()
+        words.font(crate::theme::read_in(&app.prefs.face, size)).color(t.text).wrap_anywhere().selectable(true).w_full()
             .on_link(|_: &mut App, url: &str, tx: &mut Tx| {
                 tx.open_url(url).ok();
             })

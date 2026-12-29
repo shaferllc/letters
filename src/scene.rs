@@ -127,8 +127,18 @@ pub fn desert(at: i64, w: f32, h: f32) -> El {
 impl App {
     /// Shows a message leaving.
     pub fn fly(&mut self) {
+        self.sound("Pop");
         self.flights += 1;
         self.flying = Some(None);
+    }
+
+    /// Plays one of the Mac's own sounds, quietly, if someone turned them on.
+    pub fn sound(&self, name: &str) {
+        if !self.prefs.sounds || cfg!(test) || !cfg!(target_os = "macos") {
+            return;
+        }
+        let file = format!("/System/Library/Sounds/{name}.aiff");
+        std::thread::spawn(move || std::process::Command::new("/usr/bin/afplay").args(["-v", "0.35", &file]).status());
     }
 
     /// Lets the envelope go once it has been seen.

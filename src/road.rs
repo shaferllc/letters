@@ -1,8 +1,9 @@
-//! The road to 1.0, from ROADMAP.md: what's done, what's next, and what's left to mark off.
+//! The road to 1.0, from ROADMAP.md: what's done, what's next, and what's left. A
+//! feature is marked done in the file when it ships, and not by hand.
 
 use std::collections::HashMap;
 
-use rune::{El, PointerPress, PopupItem, PopupMenu, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, icon, row, text};
 
 use crate::app::{App, Page};
 use crate::pages::{button, group, words};
@@ -34,8 +35,6 @@ pub fn stages(file: &str) -> Vec<Stage> {
 #[derive(Default)]
 pub struct Road {
     pub stages: Vec<Stage>,
-    /// What someone marked or unmarked here, which is later than what the file says.
-    marks: HashMap<String, bool>,
     /// What someone wants done next.
     wanted: Option<String>,
     /// The stages opened or shut by hand.
@@ -44,8 +43,7 @@ pub struct Road {
 
 impl Road {
     pub fn is_done(&self, what: &str) -> bool {
-        let filed = || self.stages.iter().flat_map(|s| &s.items).any(|(w, d)| w == what && *d);
-        self.marks.get(what).copied().unwrap_or_else(filed)
+        self.stages.iter().flat_map(|s| &s.items).any(|(w, d)| w == what && *d)
     }
 
     /// What's next: what someone asked for, or the first thing that isn't done.
@@ -63,14 +61,7 @@ impl App {
     pub fn open_road(&mut self, tx: &mut Tx) {
         self.turn_to(Page::Road, tx);
         self.road.stages = stages(FILE);
-        self.road.marks = self.store.setting("road").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         self.road.wanted = self.store.setting("road next").filter(|s| !s.is_empty());
-    }
-
-    pub fn mark_road(&mut self, what: &str) {
-        let done = !self.road.is_done(what);
-        self.road.marks.insert(what.into(), done);
-        self.store.set_setting("road", &serde_json::to_string(&self.road.marks).unwrap_or_default()).ok();
     }
 
     pub fn want_next(&mut self, what: &str) {
@@ -97,13 +88,11 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             .child(text(format!("of {all}")).font(font(13.0, 400.0)).color(t.soft)))
         .child(bar(t, "all", done, all, 6.0));
     if let Some((stage, what)) = r.next() {
-        let mark = what.to_string();
         body = body.child(
             row().key("road-next").w_full().mt(10.0).px(16.0).py(14.0).gap(14.0).items_center().radius(12.0).fill(t.accent.alpha(if t.dark { 0.16 } else { 0.09 }))
                 .child(col().grow(1.0).min_w(0.0).gap(2.0)
                     .child(text(format!("Next up · {stage}")).font(font(12.5, 600.0)).color(t.accent))
-                    .child(words(t, what, 15.0, 650.0)))
-                .child(button(t, "road-done", "Mark Done", true).on_press(move |s: &mut App, _: &mut Tx| s.mark_road(&mark))),
+                    .child(words(t, what, 15.0, 650.0))),
         );
     }
     let current = r.next().map(|(s, _)| s.to_string());
@@ -125,8 +114,8 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
         if open {
             body = body.child(group(t, hair, s.items.iter().enumerate().map(|(k, (what, _))| {
                 let on = r.is_done(what);
-                let (mark, ask) = (what.clone(), what.clone());
-                row().key(format!("road-{i}-{k}")).role("checkbox").label(format!("{what}, {}", if on { "done" } else { "to do" })).focusable(true)
+                let ask = what.clone();
+                row().key(format!("road-{i}-{k}")).role("listitem").label(format!("{what}, {}", if on { "done" } else { "to do" }))
                     .w_full().px(16.0).py(10.0).gap(12.0).items_center().hover(t.hover)
                     .child({
                         let b = el().size(20.0, 20.0).radius(6.0).center();
@@ -137,15 +126,9 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
                         }
                     })
                     .child(text(what.clone()).font(leaded(13.5, 450.0, 20.0)).color(if on { t.soft } else { t.text }).wrap().grow(1.0).min_w(0.0))
-                    .on_press(move |s: &mut App, _: &mut Tx| s.mark_road(&mark))
-                    .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
-                        let ask = ask.clone();
-                        tx.popup_menu(PopupMenu::new().item(PopupItem::new("next", "Do This Next")), at, move |s: &mut App, picked, _| {
-                            if picked.is_some() {
-                                s.want_next(&ask);
-                            }
-                        });
-                    })
+                    .children((!on && r.next().is_none_or(|(_, n)| n != what)).then(|| {
+                        button(t, &format!("next-{i}-{k}"), "Do Next", false).h(24.0).px(9.0).on_press(move |s: &mut App, _: &mut Tx| s.want_next(&ask))
+                    }))
             }).collect()));
         }
     }
@@ -159,12 +142,12 @@ mod tests {
     #[test]
     fn the_roadmap_reads_and_every_item_is_said_once() {
         let all = stages(FILE);
-        assert!(all.len() >= 15 && all[0].name.starts_with("0.27"));
+        assert!(all.len() >= 16 && all[0].name == "You asked for" && all[1].name.starts_with("0.27"));
         let mut each: Vec<&String> = all.iter().flat_map(|s| s.items.iter().map(|(w, _)| w)).collect();
         let n = each.len();
         each.sort();
         each.dedup();
-        assert_eq!(each.len(), n, "marks are kept by what an item says");
+        assert_eq!(each.len(), n, "what is next is kept by what an item says");
         assert!(!FILE.contains('\\'));
     }
 }

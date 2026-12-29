@@ -12,13 +12,13 @@ What you do in Letters happens at the service too: archive something here and it
 - **On the left:** Today, your inbox, the places mail is kept apart, your checklists, categories you made, and your accounts. A number is how many are there. Some lines only show when they have something in them, such as Snoozed, Maybe Junk and Drafts.
 - **In the middle:** the list of conversations, with a search box above it.
 - **On the right:** the conversation you’re reading.
-- **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail.
+- **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail. Pulling the list down with two fingers and letting go checks too.
 Today, Files, Who Gets In and a few others use the middle and the right together.
-**Only the Message, or Everything** in the View menu (⌘⇧E) hides the left side and the list while you read or write. Press it again, or Esc, to bring them back.
+**Only the Message, or Everything** in the View menu (⌘⇧M) hides the left side and the list while you read or write. Press it again, or Esc, to bring them back.
 [Show Me](inbox)
 
 ### Find anything
-Press ⌘K and start typing. It finds commands, categories, checklists, accounts, mail from someone, everything with a person, and lets you write to them. The last two lines search all your mail for what you typed, or put it to Claude as a question.
+Press ⌘K and start typing. It finds commands you can use right now, categories, checklists, accounts, mail from someone, everything with a person, and lets you write to them. The last two lines search all your mail for what you typed, or put it to Claude as a question.
 The arrows move through the lines, Return takes one and Esc closes it. It opens over the list, so go to your inbox first if you’re on a page without one.
 
 ### Find help
@@ -145,20 +145,31 @@ Z or the left arrow goes back a step. Esc stops.
 [Try It](pass)
 
 ### Keys on what you point at
-Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
+Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, ⇧D deletes and blocks, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
 Settings, Reading can turn this off, so keys act on the open conversation.
 
 ### Swipe
-With two fingers on a trackpad, move across a conversation in the list. To the right shows archive and read or unread. To the left shows delete and snooze. A long swipe does the outer one. Settings, Reading changes what a long swipe does. Swiping doesn’t work in Junk or with a mouse wheel.
+With two fingers on a trackpad, move across a conversation in the list. To the right shows archive and read or unread. To the left shows delete and snooze. A long swipe does the outer one, and its icon grows when letting go will do it. Settings, Reading changes what a long swipe does. Swiping doesn’t work in Junk or with a mouse wheel.
 [Show Me](settings-reading)
 
 ### Pick several
 ⌘-click adds one, and ⇧-click adds everything in between. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
 
 ### Right-click
-Right-click a conversation for everything you can do with it: reply, archive, delete, mute, pin, mark, snooze, change its category, add it to Manifest, copy the address, mark as junk, unsubscribe and open on the web.
-Under From there’s more for the sender: everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me and Show Only Their Mail.
-Group headings, tabs, accounts, and categories you made have menus of their own.
+Right-click a conversation for everything you can do with it. Besides replying, archiving, deleting, snoozing and the rest:
+- **Block:** the address, or everyone at its place, and delete their mail with it if you like.
+- **Category, Add to Checklist** and **Add to Manifest**
+- **Copy:** the address, the name and address, or the subject.
+- **Find:** mail with this subject, or everything from them or their place.
+- **Save Attachments to Downloads,** when there are some.
+Under From there’s more for the sender: everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me, Show Only Their Mail and Write Them a New Message.
+With several picked, the menu is for all of them. Group headings, tabs, accounts, checklists, and categories you made have menus of their own.
+
+### Delete and block
+⇧D, or the crossed circle beside Delete, blocks whoever wrote last and deletes what they have in your inbox. Undo in the note that follows takes back both.
+To only block, right-click and choose Block, for one address or everyone at a place. Their mail goes to Junk from then on. The same menu says Unblock later.
+Someone’s own page (I) has Block… too, which can also delete everything from them that Letters keeps, archived or not. The lists are on Who Gets In.
+[Show Me](gate)
 
 ### Snooze
 S puts a conversation away until later today, tomorrow, Monday, a week, a month, or a day you pick. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
@@ -314,8 +325,14 @@ Always Archive, in a sender’s menu, makes one in a press. Settings, Rules list
 ### Checklists
 A checklist is fed by mail that comes in the same shape each time, such as a form on your website or alerts from a program. Each message is an item with its details and links. Ticking it archives the mail.
 Say who the mail is from, or words in its subject. If the messages have labelled lines, choose which one names each item and which to show. A list can count items with the same name as one, and can hold calendar invitations. Start With Errors and Alerts fills it in for you.
+To put one message on a list yourself, right-click it and choose Add to Checklist. Not a Task takes an item off without archiving its mail.
 Removing a list leaves its mail where it is.
 [Try It](new-list)
+
+### Checklists that make themselves
+When your mail shows there’s one to keep, Letters makes it and says so. It makes them for errors, appointments and invitations, bills, and mail that comes as a form in the same shape at least three times. It’s worked out on this Mac.
+Right-click a checklist on the left to change or remove it. One you remove isn’t made again. Make checklists by itself, in Settings, Junk and Tidying, turns this off.
+[Show Me](settings-tidying)
 
 ### What Letters tidies by itself
 - **Categories** are archived when they’ve stayed as long as you said.
@@ -388,7 +405,7 @@ For one sender, right-click their mail, choose From, then Notify Me.
 [Show Me](settings-notices)
 
 ### New versions
-Letters looks a few times a day with this Mac’s GitHub sign-in, and says when one is ready. Press it at the bottom left, then Update and Reopen. Nothing is put in until you do. What’s New lists what changed, and Roadmap what’s planned.
+Letters looks a few times a day with this Mac’s GitHub sign-in, and says when one is ready. Press it at the bottom left, then Update and Reopen. Nothing is put in until you do. What’s New lists what changed, and Roadmap, in the View menu, has what’s done and what’s planned. Do Next, beside something there, says what you’d like next.
 [Show Me](news)
 
 ## Settings, one by one
@@ -397,7 +414,8 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 - **Appearance:** light, dark, or the same as your Mac.
 - **Look** and **Accent:** five looks and eight colors.
 - **Movement:** Calm keeps the fades and drops the rest.
-- **List:** Compact shows more at once, without previews.
+- **List:** compact, comfortable or roomy. Compact shows more at once, without previews.
+- **Sounds:** soft ones for sending, archiving and an empty inbox. They’re off to begin with.
 - **Open on Today:** otherwise Letters opens on your mail.
 - **First tab:** the one the inbox starts on.
 - **Show Letters in the menu bar:** and keep running when the window closes.
@@ -414,7 +432,7 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 [Show Me](settings-accounts)
 
 ### Reading
-- **Text size:** for messages shown as text.
+- **Text size** and **Typeface:** for messages shown as text. The typefaces are Standard, Serif, Charter and Mono.
 - **Keys act on the message you point at**
 - **Mark as read when opened**
 - **After archiving or deleting:** open the next one, or go back to the list.
@@ -448,6 +466,7 @@ How long each category stays in the inbox, and the senders you sorted yourself. 
 - **Who gets in:** only people you allow, anyone who’s written before, or everyone.
 - **Archive sign-in codes**
 - **Put away alerts that fixed themselves**
+- **Make checklists by itself**
 - **Put offers away once they end**
 - **Clear out old invitations**
 - **Make it up at:** the hour of the daily digest. Below it is who’s in it, and Unmute All.
@@ -502,6 +521,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌃⌥M:** a new message in a small window, from any app
 - **E:** archive
 - **Delete:** move to the trash
+- **⇧D or ⌘⇧Delete:** delete and block the sender
 - **Z:** undo, or call a message back
 - **S:** snooze
 - **U:** mark as unread
@@ -525,7 +545,8 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌘⇧D:** drafts
 - **⌘R:** check for mail
 - **⌘⇧L:** live server activity
-- **⌘⇧E:** only the message, or everything
+- **⌘⇧M:** only the message, or everything
+- **⌘⇧E:** archive everything listed
 - **⌃⌘L:** lock Letters
 - **⌘,:** Settings
 - **Esc:** close, let go or go back
@@ -533,8 +554,10 @@ In the Message menu, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete
 [Show Me](keys)
 
 ### Everything ⌘K can do
+It only offers what can be done now. The ones about a message need one open or picked.
 - **New Message:** starts one. **Reply, Reply All** and **Forward** answer or pass on the open one.
 - **Archive, Delete, Mark as Read, Mark as Unread** and **Mark as Junk:** for the open conversation, or the ones you’ve picked.
+- **Delete and Block Sender:** deletes what they have in the inbox, and blocks them.
 - **Unsubscribe:** stops the list the open message is from.
 - **Undo:** takes back the last thing you did.
 - **Mute or Unmute, Pin or Unpin** and **Categorize:** for the open conversation.
@@ -561,11 +584,12 @@ In the Message menu, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete
 - **Letters Help, Tutorials** and **Keyboard Shortcuts:** help.
 
 ### What’s in the menus
+A menu leaves out what can’t be done now. With no message open, the items about one aren’t there.
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search and Search All Your Mail.
 - **View:** Today, the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Drafts, Snoozed, Junk, Maybe Junk, Clear the Inbox, Files, Subscriptions, AI Activity, Who Gets In, Rules, Activity, Live Server Activity, Roadmap, Only the Message, or Everything, Lock Letters and Find Anything…
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers and Open on the Web.
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Delete and Block Sender, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Archive Everything Listed, Sum Up With Claude, Pin to the Top, or Not, Everything With This Person, Add to Manifest, Categorize…, Mute, or Not, Quick Look at the Files, Show Headers and Open on the Web.
 - **Help:** Letters Help, Tutorials and Keyboard Shortcuts.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 
