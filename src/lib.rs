@@ -57,7 +57,9 @@ mod md;
 mod message;
 mod mind;
 mod misses;
+mod dev;
 mod money;
+mod tune;
 mod menubar;
 mod notices;
 mod pages;
@@ -243,6 +245,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Subscriptions", "subs", ""),
         item!("Go", "Calendar", "agenda", ""),
         item!("Go", "Money and Home", "money", ""),
+        item!("Go", "Developer", "dev", ""),
         item!("Go", "Trips", "trips", ""),
         item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),
@@ -291,6 +294,9 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Conversation", "Quick Look at the Files", "look", "cmd+y"),
         item!("Conversation", "Copy Table for a Spreadsheet", "copy-table", ""),
         item!("Conversation", "Show Headers", "headers", "cmd+shift+h"),
+        item!("Conversation", "View Source", "source", ""),
+        item!("Conversation", "Save as .eml", "eml", ""),
+        item!("Conversation", "Open in Claude Code", "fix", ""),
         item!("Conversation", "Open on the Web", "web", "cmd+shift+o"),
         item!("Help", "Letters Help", "help", ""),
         item!("Help", "Tutorials", "tutorials", ""),
@@ -336,6 +342,11 @@ pub fn start() {
 /// Does what the rules say while the app is closed.
 pub fn tend() {
     background::tend();
+}
+
+/// Does one thing asked for in a terminal. False when it couldn't.
+pub fn terminal(args: &[String]) -> bool {
+    mcp::terminal(args)
 }
 
 /// Serves Letters to a local agent over standard input and output.

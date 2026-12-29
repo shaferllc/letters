@@ -161,6 +161,40 @@ fn forward(name: &str, args: &Value, who: &str) -> Result<Value, String> {
         .unwrap_or_else(|_| Err("Letters closed before it answered.".into()))
 }
 
+/// Does what someone typed in a terminal, and prints what came of it.
+pub fn terminal(args: &[String]) -> bool {
+    let piped = || {
+        let mut s = String::new();
+        if !io::IsTerminal::is_terminal(&io::stdin()) {
+            io::stdin().take(LONGEST).read_to_string(&mut s).ok();
+        }
+        s.trim_end().to_string()
+    };
+    let (name, ask) = match crate::dev::typed(args, piped) {
+        Ok(all) => all,
+        Err(why) => {
+            for (cmd, about) in crate::dev::COMMANDS.iter().filter(|_| why.is_empty()) {
+                println!("{cmd:<30} {about}");
+            }
+            if !why.is_empty() {
+                eprintln!("{why}");
+            }
+            return why.is_empty();
+        }
+    };
+    match forward(name, &ask, "Terminal") {
+        Ok(v) => {
+            // What reads it may have heard enough, as head does.
+            writeln!(io::stdout(), "{}", if args.iter().any(|a| a == "--json") { v.to_string() } else { crate::dev::printed(name, &v) }).ok();
+            true
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            false
+        }
+    }
+}
+
 fn launch(socket: &Path) -> io::Result<UnixStream> {
     let exe = std::env::current_exe()?.canonicalize()?;
     let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"));

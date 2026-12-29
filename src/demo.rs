@@ -384,6 +384,48 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
         s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
     }),
+    ("dev", |s| {
+        *s = dev();
+        s.read_dev();
+        s.page = Page::Dev;
+    }),
+    ("dev-apps", |s| {
+        *s = dev();
+        s.read_dev();
+        s.dev.tab = crate::dev::Tab::Apps;
+        s.page = Page::Dev;
+    }),
+    ("dev-mail", |s| {
+        *s = dev();
+        let v = |x: &[&str]| x.iter().map(ToString::to_string).collect::<Vec<_>>();
+        s.dev.domains = vec![crate::dev::judge("northfork.test", &v(&["10 mail.northfork.test."]), &v(&["v=spf1 include:_spf.northfork.test mx ~all"]), &v(&["v=DMARC1; p=none"]), &[])];
+        s.dev.tab = crate::dev::Tab::Domains;
+        s.page = Page::Dev;
+    }),
+    ("dev-terminal", |s| {
+        *s = dev();
+        s.dev.tab = crate::dev::Tab::Terminal;
+        s.page = Page::Dev;
+    }),
+    ("dev-pull", |s| {
+        *s = dev();
+        let v = serde_json::json!({"title": "Take the date from the form", "state": "OPEN", "reviewDecision": "APPROVED", "additions": 3, "deletions": 1, "changedFiles": 1, "statusCheckRollup": [{"name": "Tests", "conclusion": "SUCCESS"}, {"name": "Style", "conclusion": "FAILURE"}]});
+        s.dev.pulls.insert(806, crate::dev::read_pull("northfork/almanac", 12, &v, "diff --git a/src/form.rs b/src/form.rs\nindex 1..2 100644\n--- a/src/form.rs\n+++ b/src/form.rs\n@@ -4,3 +4,5 @@\n fn date() {\n-    today()\n+    form\n+        .date()\n+        .unwrap_or_else(today)\n }"));
+        s.open = Some(5806);
+        s.list();
+    }),
+    ("tune", |s| {
+        *s = dev();
+        for (i, a) in ["a@one.test", "b@two.test", "c@three.test", "d@four.test", "homes@listings.test", "homes@listings.test"].iter().enumerate() {
+            let m = crate::store::Mail { address: a.to_string(), subject: "Last chance: 20% off".into(), ..s.mail[i].clone() };
+            s.missed("junk not caught", &m, "inbox", "junk");
+        }
+        let m = crate::store::Mail { address: "support@lookout.test".into(), subject: "Job failed".into(), ..s.mail[0].clone() };
+        s.missed("not junk", &m, "The mail service", "inbox");
+        s.missed("not junk", &m, "The mail service", "inbox");
+        s.mind.tab = crate::mind::Tab::Tune;
+        s.page = Page::Ai;
+    }),
     ("purse", |s| {
         *s = purse();
         s.find_money();
@@ -1027,6 +1069,24 @@ pub fn trips() -> App {
 }
 
 /// Bills with a past, a refund, a return, trials, a warranty and tax papers.
+pub fn dev() -> App {
+    let mut app = two();
+    let day = 86_400;
+    let mail = |id: i64, name: &str, address: &str, subject: &str, body: &str, ago: i64| add(&app, id, GMAIL, name, address, subject, body, now() - ago, true);
+    let sql = "Critical alert\nSQLSTATE[08006] [7] connection to server at 10.0.0.4 failed (Connection: pgsql, SQL: select 1)\n/app/vendor/laravel/framework/src/Connection.php:825\n/app/app/Jobs/DispatchDueDrips.php:42";
+    for i in 0..4 {
+        mail(800 + i, "Lookout", "support@lookout.test", "[Almanac] Job failed: DispatchDueDrips", sql, 3600 + i * day);
+    }
+    mail(804, "Lookout", "support@lookout.test", "[Almanac] ErrorException in POST /subscribe", "ErrorException: Undefined array key \"plan\"\n/app/app/Http/Controllers/Subscribe.php:18", 2 * day);
+    mail(805, "GitHub", "notifications@github.com", "[northfork/ferry] Run failed: Tests - main", "Repository: northfork/ferry\nView results: https://github.com/northfork/ferry/actions/runs/1", 5 * day);
+    mail(806, "Priya Nair", "notifications@github.com", "[northfork/almanac] Take the date from the form (PR #12)", "View it on GitHub: https://github.com/northfork/almanac/pull/12", 7200);
+    for (i, (what, ago)) in [("almanac.test is down", 9 * day + 7200), ("almanac.test is back up", 9 * day), ("ferry.test is down", 20 * day), ("ferry.test is back up", 18 * day + 9000)].iter().enumerate() {
+        mail(810 + i as i64, "Beacon", "alerts@beacon.test", what, "Checked every minute.", *ago);
+    }
+    app.refresh();
+    app
+}
+
 pub fn purse() -> App {
     let mut app = two();
     let day = 86_400;

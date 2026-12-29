@@ -180,6 +180,24 @@ pub fn secure_bridge(tcp: TcpStream) -> io::Result<Tls> {
     Ok(rustls::StreamOwned::new(tls, tcp))
 }
 
+/// Sends JSON to a web address someone put on a rule.
+pub fn tell(url: &str, json: &str) -> io::Result<()> {
+    use std::io::{Read, Write};
+    let (host, path) = parts(url).ok_or_else(|| io::Error::other("The address isn’t one Letters can use."))?;
+    let tcp = dial_public(&host, 443)?;
+    tcp.set_read_timeout(Some(CONNECT))?;
+    let mut s = secure(tcp, &host)?;
+    write!(s, "POST {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Letters\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}", json.len())?;
+    s.flush()?;
+    let mut head = [0; 12];
+    s.read_exact(&mut head)?;
+    let said = String::from_utf8_lossy(&head);
+    match said.split(' ').nth(1).and_then(|c| c.get(..1)) {
+        Some("2") => Ok(()),
+        _ => Err(io::Error::other(format!("It said {said}"))),
+    }
+}
+
 /// Unsubscribes the way mail services agreed on: one POST, with nothing in it about the person
 /// beyond what the sender put in the link.
 pub fn unsubscribe(url: &str) -> io::Result<()> {
@@ -301,7 +319,7 @@ pub fn join(base: &str, link: &str) -> Option<String> {
 }
 
 /// The host and path of an https link.
-fn parts(url: &str) -> Option<(String, String)> {
+pub fn parts(url: &str) -> Option<(String, String)> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("HTTPS://"))?;
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (host, path) = rest.split_at(end);

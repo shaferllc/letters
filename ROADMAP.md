@@ -172,22 +172,22 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] Morning brief read aloud
 - [ ] A local model for small jobs, so less leaves the Mac
 - [x] A spending view of what each kind of use costs
-- [ ] Tune Letters from your corrections, shown first and changed only on your yes
+- [x] Tune Letters from your corrections, shown first and changed only on your yes
 
 ## 0.35: Developer tools
 
-- [ ] Open the failing repo in Claude Code from an error alert
-- [ ] Error mail grouped by its stack trace
-- [ ] Status board for your apps, with history
-- [ ] Pull request mail with the diff and the checks inside
-- [ ] Deliverability tester for your own domains
+- [x] Open the failing repo in Claude Code from an error alert
+- [x] Error mail grouped by its stack trace
+- [x] Status board for your apps, with history
+- [x] Pull request mail with the diff and the checks inside
+- [x] Deliverability tester for your own domains
 - [ ] DMARC reports read and charted
-- [ ] Webhook on a rule
+- [x] Webhook on a rule
 - [ ] Shortcuts and AppleScript
-- [ ] A command line tool
+- [x] A command line tool
 - [ ] Raycast and Spotlight search
 - [ ] Small plugins in a scripts folder
-- [ ] View source, and save as .eml
+- [x] View source, and save as .eml
 
 ## 0.36: Every account
 

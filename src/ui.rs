@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev)
     }
 }
 
@@ -119,6 +119,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Agenda => crate::agenda::page(app, &t, &kit, hair),
             Page::Trips => crate::trip::page(app, &t, &kit, hair),
             Page::Purse => crate::purse::page(app, &t, &kit, hair),
+            Page::Dev => crate::dev::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -1119,7 +1120,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     if app.open.is_some_and(|o| o != thread) {
         read = read.item(PopupItem::new("beside", "Open Beside the Other"));
     }
-    menu = menu.submenu("Read", read.separator().item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("web", "Open on the Web")));
+    menu = menu.submenu("Read", read.separator().item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("source", "View Source")).item(PopupItem::new("eml", "Save as .eml")).item(PopupItem::new("web", "Open on the Web")));
     let mut keep = PopupMenu::new();
     if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
         keep = keep.submenu("Category", crate::sorts::whole_menu(app, m));
@@ -1256,6 +1257,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "merge" => s.merge(threads, tx),
         "part" => threads.iter().for_each(|t| s.part(*t, tx)),
         "heads" => opened(s, "headers"),
+        "source" | "eml" | "fix" => opened(s, picked),
         what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
         what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
         "block-all" => {
@@ -1509,6 +1511,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         })
         .children(crate::reading::timeline(app, t, shown))
         .children(crate::plan::circle(app, t, shown))
+        .children(shown.last().and_then(|l| crate::dev::strip(app, t, &l.mail, &l.body)))
         .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
         .children(thread(app, t, shown, hair, web));

@@ -1,5 +1,18 @@
 # What's new in Letters
 
+## 0.35.0 - 2026-12-29
+
+- **Developer,** under Tools, gathers error alerts by where they broke. [Try It](dev)
+- **Open in Claude Code:** from an alert, straight into that project. [Try It](help-Open an alert in Claude Code)
+- **Your apps, 30 days:** which days had trouble. [Try It](dev-apps)
+- **Pull requests:** the changes and checks inside the message. [Try It](help-Pull requests)
+- **Mail Setup:** check a domain’s SPF, DKIM and DMARC. [Try It](dev-mail)
+- **Tune:** what your corrections add up to, changed only when you say. [Try It](tune)
+- **Webhooks:** a rule can tell Slack or your own site about new mail. [Try It](help-Tell another service about mail)
+- **In a terminal:** list, read, archive and draft. [Try It](help-Letters in a terminal)
+- **View Source** and **Save as .eml,** in the right-click menu. [Try It](help-View source, and save as .eml)
+- TestFlight invitations are no longer filed under Travel.
+
 ## 0.34.0 - 2026-12-29
 
 - **Rules in a sentence:** type “archive GitHub mail unless it names me”, look it over, and save. [Try It](help-A rule in a sentence)

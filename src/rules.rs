@@ -16,6 +16,12 @@ pub struct Rule {
     pub unless: String,
     /// How many days mail stays in the inbox first.
     pub days: i64,
+    /// Leaves the mail where it is, for a rule that only tells something else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stay: bool,
+    /// A web address told of each message as it comes in. Empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hook: String,
 }
 
 fn phrases(s: &str) -> impl Iterator<Item = String> + '_ {
@@ -29,7 +35,7 @@ impl Rule {
     }
 
     pub fn is_plain(&self) -> bool {
-        self.says.is_empty() && self.unless.is_empty() && self.days == 0 && !self.address.is_empty()
+        self.says.is_empty() && self.unless.is_empty() && self.days == 0 && !self.stay && self.hook.is_empty() && !self.address.is_empty()
     }
 
     /// Whether it says enough to be safe. One for anyone's mail has to look for something.
@@ -60,19 +66,30 @@ impl Rule {
         (says.peek().is_none() || says.any(|p| text.contains(&p))) && !phrases(&self.unless).any(|p| text.contains(&p))
     }
 
+    /// Where it tells, without the rest of the address, which can hold a secret.
+    pub fn host(&self) -> &str {
+        self.hook.trim_start_matches("https://").split(['/', '?', '#']).next().unwrap_or_default()
+    }
+
     pub fn due(&self, received: i64, now: i64) -> bool {
         received + self.days * 86_400 <= now
     }
 
     /// It in words.
     pub fn told(&self) -> String {
-        let mut out = String::from("Archive ");
+        let mut out = String::from(if self.stay { "Watch for " } else { "Archive " });
         out += &if self.address.is_empty() { "mail".into() } else { format!("mail from {}", self.address) };
         if !self.says.is_empty() {
             out += &format!(" that says {}", self.says);
         }
         if !self.unless.is_empty() {
             out += &format!(" unless it says {}", self.unless);
+        }
+        if !self.hook.is_empty() {
+            out += &format!(" and tell {}", self.host());
+        }
+        if self.stay {
+            return out;
         }
         out += &match self.days {
             0 => ", as it comes in".into(),

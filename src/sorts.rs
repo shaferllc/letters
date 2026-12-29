@@ -136,7 +136,10 @@ pub fn guess(subject: &str, snippet: &str, address: &str, list: bool) -> Sort {
     if says(&["order", "receipt", "refund", "purchase", "you paid", "your return"]) {
         return Sort::Orders;
     }
-    if says(&["flight", "boarding", "itinerary", "your trip", "reservation", "hotel", "check-in", "booking"]) || from(&domain, &TRAVEL) && !list {
+    // Whole words, or a TestFlight invitation is a trip.
+    let words: Vec<&str> = subject.split(|c: char| !c.is_alphanumeric() && c != '-').collect();
+    let trip = ["flight", "flights", "boarding", "itinerary", "reservation", "reservations", "hotel", "check-in", "booking"].iter().any(|w| words.contains(w)) || says(&["your trip"]);
+    if trip || from(&domain, &TRAVEL) && !list {
         return Sort::Travel;
     }
     if from(&domain, &SOCIAL) {
@@ -365,6 +368,9 @@ mod tests {
             ("Payment failed for invoice 88", "billing@github.com", false, Sort::Bills),
             ("[app] Run failed: tests", "notifications@github.com", true, Sort::Systems),
             ("New sign-in from a Mac", "no-reply@accounts.test", false, Sort::SignIns),
+            ("Your flight to Denver is on time", "trips@air.test", false, Sort::Travel),
+            ("Tom invited you to test Observe in TestFlight", "no_reply@email.apple.com", false, Sort::Updates),
+            ("Preflight Pro 9 is here", "news@callas.test", true, Sort::Letters),
             ("Your itinerary to Denver", "trips@air.test", false, Sort::Travel),
             ("Dana mentioned you", "notify@mail.linkedin.com", true, Sort::Social),
             ("December in review", "hello@letter.test", true, Sort::Letters),

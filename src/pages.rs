@@ -601,7 +601,7 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let takes = app.rule_takes().len();
     let whole = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
     body = body
-        .child(label("Archive mail from"))
+        .child(label("Mail from"))
         .child(boxed(field(t, "rule-address", "Sender’s address", "Anyone. Or an address, or everyone at a place like aol.com", &f.address, |s| &mut s.rule.address, "rule-says")))
         .children(crate::gate::named(&f.address.text).map(|who| {
             let name = who.strip_prefix('@').map_or(who.clone(), |p| format!("everyone at {p}"));
@@ -612,15 +612,20 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(boxed(field(t, "rule-says", "Words it says", "Anything. Separate words with commas", &f.says, |s| &mut s.rule.says, "rule-unless")))
         .child(label("Unless it says any of"))
         .child(boxed(field(t, "rule-unless", "Words that keep it", "Such as: error, failed", &f.unless, |s| &mut s.rule.unless, "rule-says")))
-        .child(label("When"))
-        .child(row().w_full().gap(6.0).wrap().children(DAYS.iter().map(|(n, name)| {
+        .child(label("Then"))
+        .child(row().w_full().gap(6.0).children([(false, "Archive It"), (true, "Leave It in the Inbox")].into_iter().map(|(on, name)| chip(t, format!("rule-stay-{on}"), name, f.stay == on).on_press(move |s: &mut App| s.rule.stay = on))))
+        .child(label("And tell a web address, if you like"))
+        .child(boxed(field(t, "rule-hook", "Web address to tell", "https://hooks.slack.com/…", &f.hook, |s| &mut s.rule.hook, "rule-address")))
+        .children((!f.hook.text.trim().is_empty()).then(|| soft(t, "It’s sent the sender, subject and time of each new message, never what it says.")))
+        .children((!f.stay).then(|| label("When")))
+        .children((!f.stay).then(|| row().w_full().gap(6.0).wrap().children(DAYS.iter().map(|(n, name)| {
             let n = *n;
             chip(t, format!("rule-days-{n}"), name, f.days == n).on_press(move |s: &mut App| s.rule.days = n)
-        })))
+        }))))
         .children(f.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
         }))
-        .children(whole.then(|| {
+        .children((whole && !f.stay).then(|| {
             soft(t, match takes {
                 0 => "Nothing in your inbox matches this right now.".to_string(),
                 n => format!("Saving it archives {} already in your inbox.", crate::app::plural(n, "message")),

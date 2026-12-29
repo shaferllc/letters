@@ -651,6 +651,7 @@ pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         crate::mind::Tab::Facts => Some(crate::mind::facts as fn(&App, &Theme, f32, El) -> El),
         crate::mind::Tab::Groups => Some(crate::mind::groups as _),
         crate::mind::Tab::Cost => Some(crate::mind::cost as _),
+        crate::mind::Tab::Tune => Some(crate::tune::page as _),
         crate::mind::Tab::Table => Some(crate::mind::table as _),
     } {
         return wide(t, kit, "page", part(app, t, hair, body), 760.0);

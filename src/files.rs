@@ -26,6 +26,9 @@ pub enum Want {
     Receipt,
     /// Read the words in its files, for searching.
     Inside,
+    /// Show the whole message as it came, or save that as a file.
+    Source,
+    Eml,
     /// Read it again, since what's kept of it came from an early version.
     Again,
 }
@@ -135,6 +138,13 @@ impl App {
             return;
         }
         let Some(raw) = raw else { return self.say("That message isn’t on the server any more") };
+        let (whole, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| matches!(w, Want::Source | Want::Eml));
+        for want in whole {
+            self.keep_whole(id, &raw, &want);
+        }
+        if wants.is_empty() {
+            return;
+        }
         let files = files(&raw);
         for want in wants {
             self.do_with(&files, want);
@@ -164,6 +174,21 @@ impl App {
         if self.letters.iter().any(|l| l.mail.id == id) {
             self.webs.remove(&id);
             self.reload();
+        }
+    }
+
+    /// The message as it came: opened as plain text, so nothing in it runs, or saved to Downloads.
+    fn keep_whole(&mut self, id: i64, raw: &[u8], want: &Want) {
+        let subject = self.store.get(id).ok().flatten().map(|m| m.subject).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Message".into());
+        let name: String = subject.chars().map(|c| if c.is_control() || "/:\\".contains(c) { '-' } else { c }).take(80).collect();
+        if *want == Want::Eml {
+            let saved = downloads().and_then(|d| put(&d, &format!("{name}.eml"), raw).ok());
+            return self.say(&saved.map_or_else(|| "It couldn’t be saved".into(), |p| format!("Saved {} to Downloads", shown(&p))));
+        }
+        let path = folder().and_then(|d| put(&d.join("opened"), &format!("{name}.txt"), raw).ok());
+        match path.map(|p| if cfg!(test) { Ok(()) } else { Command::new("/usr/bin/open").arg("-t").arg(p).spawn().map(|_| ()) }) {
+            Some(Ok(())) => self.notice = None,
+            _ => self.say("The source didn’t open"),
         }
     }
 
@@ -207,7 +232,7 @@ impl App {
                 let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
                 Some(format!("Saved {} to Downloads", plural(n, "file")))
             }
-            Want::Receipt | Want::Inside | Want::Again => None,
+            Want::Receipt | Want::Inside | Want::Again | Want::Source | Want::Eml => None,
             Want::Forward => {
                 let dir = self.outgoing();
                 let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();

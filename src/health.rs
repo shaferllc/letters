@@ -39,9 +39,13 @@ impl App {
 
     /// Works out how each app is, down ones first.
     pub fn read_health(&self, of: Option<&str>) -> Vec<Health> {
+        self.health_since(of, now() - BACK)
+    }
+
+    pub fn health_since(&self, of: Option<&str>, since: i64) -> Vec<Health> {
         const SAYS: [&str; 12] = ["down", " up", "reach", "recover", "resolved", "offline", "online", "respond", "normal", "firing", "triggered", "[up]"];
         // Alerts that are archived or thrown away were still true.
-        let all: Vec<_> = self.store.about(&SAYS, now() - BACK).unwrap_or_default().into_iter()
+        let all: Vec<_> = self.store.about(&SAYS, since).unwrap_or_default().into_iter()
             .filter(|m| of.is_none_or(|o| o == m.account) && !self.suspects.contains_key(&m.id))
             .filter_map(|m| state(&m.subject).map(|(up, what)| (m, up, what))).collect();
         // Only a sender who has said something came back is a monitor. "Prices are down" is a sale.

@@ -16,11 +16,19 @@ pub struct RuleForm {
     pub says: TextEdit,
     pub unless: TextEdit,
     pub days: i64,
+    pub stay: bool,
+    pub hook: TextEdit,
     pub trouble: Option<String>,
 }
 
 /// Snoozed until there's an answer. New mail in a conversation always brings it back.
 pub const ANSWER: i64 = 9_999_999_999;
+
+/// What a web address is told. `text` is what Slack shows, and `content` what Discord does.
+pub fn told_hook(m: &crate::store::Mail) -> serde_json::Value {
+    let line = format!("{}: {}", m.name, m.subject);
+    serde_json::json!({"text": line, "content": line, "id": m.id.to_string(), "account": m.account, "name": m.name, "address": m.address, "subject": m.subject, "received": m.received})
+}
 
 /// Until when, in words.
 pub fn until(t: i64) -> String {
@@ -98,11 +106,12 @@ impl App {
         }
         let spared = self.store.spared().unwrap_or_default();
         let inbox = self.store.inbox().unwrap_or_default();
+        self.tell_hooks(&rules, &inbox, came);
         let mut out = Vec::new();
         for m in inbox.iter().filter(|m| m.account == account && !self.pins.contains(&m.thread) && !spared.contains(&m.id) && !self.suspects.contains_key(&m.id)) {
             let new = came.contains(&m.id);
             let mut text: Option<String> = None;
-            let hit = rules.iter().any(|r| {
+            let hit = rules.iter().filter(|r| !r.stay).any(|r| {
                 let turn = if r.days == 0 { new } else { r.due(m.received, now) && !self.is_asleep(m.thread, now) };
                 if !turn {
                     return false;
@@ -127,6 +136,27 @@ impl App {
             self.store.log(now, "A rule", Change::Archive, &out).ok();
         }
         n
+    }
+
+    /// Tells the web addresses on rules about new mail: who it's from and its subject, never what it says.
+    fn tell_hooks(&self, rules: &[&Rule], inbox: &[crate::store::Mail], came: &[i64]) {
+        for r in rules.iter().filter(|r| !r.hook.is_empty()) {
+            for m in inbox.iter().filter(|m| m.account == r.account && came.contains(&m.id) && !self.suspects.contains_key(&m.id)).take(20) {
+                let body = if r.says.is_empty() && r.unless.is_empty() { Some(String::new()) } else { self.store.body(m.id).ok().flatten().map(|(b, _)| b) };
+                if !body.is_some_and(|b| r.means(&m.account, &m.address, &m.subject, &b)) {
+                    continue;
+                }
+                let (url, host, account, what) = (r.hook.clone(), r.host().to_string(), m.account.clone(), told_hook(m).to_string());
+                if cfg!(test) {
+                    continue;
+                }
+                std::thread::spawn(move || {
+                    let step = crate::wire::begin(&account, &format!("Telling {host} about new mail"), "POST");
+                    let done = tls::tell(&url, &what).map_err(|e| e.to_string());
+                    step.end(done.is_ok(), done.as_ref().err().map_or("OK", String::as_str));
+                });
+            }
+        }
     }
 
     pub fn is_ruled(&self, account: &str, address: &str) -> bool {
@@ -169,6 +199,8 @@ impl App {
             says: TextEdit::new(rule.says),
             unless: TextEdit::new(rule.unless),
             days: rule.days,
+            stay: rule.stay,
+            hook: TextEdit::new(rule.hook),
             trouble: None,
         };
         self.page = Page::Rule;
@@ -187,12 +219,17 @@ impl App {
             says: f.says.text.trim().into(),
             unless: f.unless.text.trim().into(),
             days: f.days,
+            stay: f.stay,
+            hook: f.hook.text.trim().into(),
         }
     }
 
     /// The inbox messages the rule on the form would archive now.
     pub fn rule_takes(&self) -> Vec<i64> {
         let (rule, now) = (self.formed(), now());
+        if rule.stay {
+            return Vec::new();
+        }
         (self.mail.iter())
             .filter(|m| rule.due(m.received, now) && !self.is_asleep(m.thread, now))
             .filter(|m| {
@@ -208,6 +245,14 @@ impl App {
         let rule = self.formed();
         if !rule.is_whole() {
             self.rule.trouble = Some("Say who the mail is from, or some words of three letters or more to look for.".into());
+            return;
+        }
+        if !rule.hook.is_empty() && tls::parts(&rule.hook).is_none() {
+            self.rule.trouble = Some("The web address has to begin with https://".into());
+            return;
+        }
+        if rule.stay && rule.hook.is_empty() {
+            self.rule.trouble = Some("A rule that leaves mail in the inbox needs a web address to tell, or it does nothing.".into());
             return;
         }
         let takes = self.rule_takes();

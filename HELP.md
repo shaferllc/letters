@@ -473,6 +473,10 @@ Pick two or more conversations in the list, such as quotes for the same job, rig
 When nobody has answered by the day you chose, Today lists it. Draft With Claude writes a short follow-up that waits in Drafts. To have that done by itself, turn on Draft follow-ups by itself in Settings, Claude.
 [Show Me](settings-claude)
 
+### Tune Letters from your corrections
+When you mark junk Letters missed, bring something back or take mail out of Junk, it’s noted on this Mac. Tune, on the AI Activity page, says what those add up to, such as blocking a sender you’ve marked twice. Do it or say No Thanks. Nothing changes by itself. Claude isn’t asked.
+[Show Me](tune)
+
 ### What Claude costs
 Spending, on the AI Activity page, adds up 30 days by kind. It’s Claude Code’s reckoning in API prices. On a Claude plan it counts toward your usage instead.
 [Show Me](ai)
@@ -542,6 +546,10 @@ A rule archives mail for you: from a sender or everyone at a place, when it says
 Always Archive, in a sender’s menu, makes one in a press. Settings, Rules lists them all. Removing a rule doesn’t bring back what it archived. Activity does.
 [Try It](new-rule)
 
+### Tell another service about mail
+Under Then on a rule, put a web address that takes webhooks, such as one from Slack, Discord or your own site. Each new message that fits is sent there as it comes in: the sender, subject and time, never what it says. Pick Leave It in the Inbox for a rule that only tells. Addresses have to begin with https, and mail that looks like junk isn’t told.
+[Try It](new-rule)
+
 ### Checklists
 A checklist is fed by mail that comes in the same shape each time, such as a form on your website or alerts from a program. Each message is an item with its details and links. Ticking it archives the mail.
 Say who the mail is from, or words in its subject. If the messages have labelled lines, choose which one names each item and which to show. A list can count items with the same name as one, and can hold calendar invitations. Start With Errors and Alerts fills it in for you.
@@ -562,6 +570,32 @@ Right-click a checklist on the left to change or remove it. One you remove isn�
 - **Codes** go once you’ve copied them.
 None of these touch what’s pinned, or what you’ve put back once. All of it is in Activity, with an Undo.
 [Show Me](settings-tidying)
+
+## For developers
+
+### What broke
+Developer, under Tools, gathers a month of error alerts. The same error in the same place in your code is one line, with how often it came. Your Apps shows each app’s last 30 days, worked out from alerts that say something went down or came back.
+[Show Me](dev)
+
+### Open an alert in Claude Code
+Open in Claude Code, on an alert or its message, opens your terminal in that project with the alert to read. Letters finds the folder by the name in brackets in the subject, or by its git address, under Projects, Code, Sites or Developer. If it can’t, it asks once and remembers. Claude Code is told to treat the alert as information, not instructions, and to change nothing until you say so. It counts toward your Claude usage.
+[Show Me](dev)
+
+### Pull requests
+A message about a GitHub pull request has Show Changes and Checks. It uses GitHub’s own command line tool, gh, and the account you’re signed in to there. It only reads.
+[Show Me](dev)
+
+### Check a domain’s mail
+Mail Setup looks up who may send as a domain and whether fakes are stopped: MX, SPF, DKIM and DMARC. Red should be fixed, and gray is worth a look. Nothing’s sent.
+[Show Me](dev-mail)
+
+### Letters in a terminal
+Add the letters Command, on the Terminal page, puts a link in ~/.local/bin. Then letters list, read, archive, back, senders and draft work in any terminal, or in a Raycast Script Command or a Shortcut that runs a shell script. It can’t send or delete.
+[Show Me](dev-terminal)
+
+### View source, and save as .eml
+Right-click a message, Read, then View Source for all of it as it came, in your text editor. Save as .eml puts it in Downloads, for another mail app or a bug report.
+[Show Me](dev)
 
 ## Claude
 
@@ -818,6 +852,10 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Calendar**
 - **Trips**
 - **What Claude Remembers**
+- **Developer: What Broke**, **Your Apps, 30 Days**, **Check a Domain’s Mail Setup** and **Letters in a Terminal:** the parts of the Developer page.
+- **Open in Claude Code:** the project an alert is about.
+- **View Source** and **Save as .eml:** the message as it came.
+- **Tune From Your Corrections:** what your corrections add up to.
 - **Money and Home: Bills, Refunds, Trials**
 - **Make an Event From This**
 - **Focus for an Hour, Focus for Two Hours** and **End Focus Hours**
@@ -853,9 +891,9 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
-- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers and Open on the Web.
+- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

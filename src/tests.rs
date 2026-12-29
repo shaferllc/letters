@@ -4066,9 +4066,14 @@ fn measure() {
     println!("{:<28}{:>9}", "days found, people lost", format!("{}, {}", s.people.found.len(), s.people.lost.len()));
     clock("money, the first time", 1, &mut || s.read_purse());
     clock("money, after that", 5, &mut || s.read_purse());
+    clock("developer page", 3, &mut || s.read_dev());
     if std::env::var("LETTERS_SAY").is_ok() {
         s.find_money();
         s.purse.all.iter().for_each(|t| println!("{:?} | {} | {} | {} | {:?}", t.said.kind, t.mail.name, t.mail.subject.chars().take(70).collect::<String>(), t.said.sum, t.said.by.map(|d| d - crate::app::now() / 86_400)));
+        s.read_dev();
+        s.dev.errors.iter().take(40).for_each(|e| println!("Broke | {} | {} | {} | {} | {:?}", e.app, e.what.chars().take(90).collect::<String>(), e.place, e.mail.len(), std::env::var_os("HOME").and_then(|h| crate::dev::find_repo(std::path::Path::new(&h), &e.app))));
+        s.dev.history.iter().for_each(|(n, d)| println!("App | {n} | {}", d.iter().map(|x| match x { Some(true) => '+', Some(false) => 'x', None => '.' }).collect::<String>()));
+        s.ideas().iter().for_each(|i| println!("Idea | {} | {}", i.what, i.why));
         s.bills.iter().for_each(|b| println!("Bill | {} | {:?}", b.name, b.amount));
     }
     clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
@@ -4762,4 +4767,70 @@ fn what_claude_gives_back_waits_to_be_looked_over() {
     for i in 0..4 {
         w.click(&format!("mind-{i}"));
     }
+}
+
+#[test]
+fn errors_gather_and_corrections_only_change_things_on_a_press() {
+    let mut w = Window::open(demo::dev);
+    w.with(|s, tx| {
+        s.command("dev", tx);
+        assert_eq!(s.dev.errors.len(), 3, "{:?}", s.dev.errors);
+        assert_eq!((s.dev.errors[0].mail.len(), s.dev.errors[0].place.as_str(), s.dev.errors[0].app.as_str()), (4, "app/Jobs/DispatchDueDrips.php:42", "Almanac"));
+        assert_eq!(s.dev.history.len(), 1);
+        assert!(s.dev.history[0].1.contains(&Some(false)) && s.dev.history[0].1[29] == Some(true));
+    });
+    w.frames(3);
+    w.click("dev-3");
+    w.frames(3);
+    w.with(|s, _| assert_eq!(s.dev.tab, crate::dev::Tab::Terminal));
+
+    w.with(|s, tx| {
+        let m = crate::store::Mail { address: "homes@listings.test".into(), subject: "New homes".into(), ..s.mail[0].clone() };
+        s.missed("junk not caught", &m, "inbox", "junk");
+        assert!(s.ideas().is_empty(), "once is no pattern");
+        s.missed("junk not caught", &m, "inbox", "junk");
+        let trusted = crate::store::Mail { address: "support@lookout.test".into(), ..m };
+        s.missed("not junk", &trusted, "The mail service", "inbox");
+        s.missed("not junk", &trusted, "The mail service", "inbox");
+        assert_eq!(s.ideas().len(), 2);
+        assert!(!s.is_blocked("homes@listings.test"), "nothing changes by itself");
+        s.command("tune", tx);
+    });
+    w.frames(3);
+    w.click("idea-0-yes");
+    w.frames(3);
+    w.with(|s, _| {
+        assert!(s.is_blocked("homes@listings.test"));
+        assert_eq!(s.ideas().len(), 1);
+    });
+    w.click("idea-0-no");
+    w.with(|s, _| assert!(s.ideas().is_empty() && s.lists_say.get("support@lookout.test") != Some(&true), "turned down for good"));
+}
+
+#[test]
+fn a_rule_can_tell_a_web_address_and_leave_the_mail() {
+    let r = Rule { account: demo::GMAIL.into(), says: "failed".into(), stay: true, hook: "https://hooks.example.test/services/secret".into(), ..Rule::default() };
+    assert_eq!(r.told(), "Watch for mail that says failed and tell hooks.example.test");
+    assert!(!r.is_plain());
+    let old: Rule = serde_json::from_str(r#"{"account":"a","address":"b@c.test","says":"","unless":"","days":0}"#).unwrap();
+    assert!(old.is_plain() && !serde_json::to_string(&old).unwrap().contains("hook"));
+    let mut w = Window::open(demo::dev);
+    w.with(|s, tx| {
+        let before = s.mail.len();
+        let ids: Vec<i64> = s.mail.iter().map(|m| m.id).collect();
+        s.edit_rule(Rule { hook: String::new(), ..r.clone() }, tx);
+        s.save_rule(tx);
+        assert!(s.rule.trouble.is_some() && s.rules.is_empty(), "it would do nothing");
+        s.edit_rule(Rule { hook: "http://plain.test/x".into(), ..r.clone() }, tx);
+        s.save_rule(tx);
+        assert!(s.rule.trouble.as_ref().is_some_and(|t| t.contains("https")));
+        s.edit_rule(r.clone(), tx);
+        assert!(s.rule_takes().is_empty());
+        s.save_rule(tx);
+        assert_eq!(s.rules.len(), 1);
+        assert_eq!(s.apply_rules(demo::GMAIL, &ids, crate::app::now()), 0);
+        assert_eq!(s.mail.len(), before);
+        let v = crate::tidy::told_hook(&s.mail[0]);
+        assert!(v.get("body").is_none() && v["text"].as_str().unwrap().contains(&s.mail[0].subject));
+    });
 }

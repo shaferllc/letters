@@ -30,6 +30,7 @@ pub enum Tab {
     Groups,
     Cost,
     Table,
+    Tune,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -358,7 +359,7 @@ pub fn spent(uses: &[crate::ai::Use], now: i64) -> Vec<(String, usize, f64)> {
 
 /// The parts of the AI page.
 pub fn tabs(app: &App, t: &Theme) -> El {
-    let mut all = vec![(Tab::Log, "Activity"), (Tab::Facts, "What It Remembers"), (Tab::Groups, "Categories"), (Tab::Cost, "Spending")];
+    let mut all = vec![(Tab::Log, "Activity"), (Tab::Facts, "What It Remembers"), (Tab::Groups, "Categories"), (Tab::Cost, "Spending"), (Tab::Tune, "Tune")];
     if app.mind.table.is_some() || app.mind.comparing {
         all.push((Tab::Table, "Comparison"));
     }

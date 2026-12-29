@@ -117,6 +117,7 @@ pub enum Page {
     Trips,
     /// Bills, refunds, trials and papers.
     Purse,
+    Dev,
     /// One message at a time.
     Sweep,
 }
@@ -353,6 +354,7 @@ pub struct App {
     pub agenda: crate::agenda::Agenda,
     pub hours: crate::hours::Hours,
     pub purse: crate::purse::Purse,
+    pub dev: crate::dev::Dev,
     pub mind: crate::mind::Mind,
     pub trips: Vec<Vec<crate::trip::Part>>,
     /// Travel mail that no trip could be read from.
@@ -626,6 +628,7 @@ impl App {
             agenda: crate::agenda::Agenda::default(),
             hours: crate::hours::Hours::default(),
             purse: crate::purse::Purse::default(),
+            dev: crate::dev::Dev::default(),
             mind: crate::mind::Mind::default(),
             trips: Vec::new(),
             travel: Vec::new(),
@@ -1880,7 +1883,7 @@ impl App {
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
-            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "to-event" | "sort" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "to-event" | "sort" | "fix" | "source" | "eml" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
             "archive" => meant && !self.open_is_archived(),
             "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" | "aside" | "later" => meant,
             "show-aside" => self.in_pile(Pile::Aside) > 0,
@@ -1908,7 +1911,7 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 41] = ["to-event", "hours-end",
+        const DEPENDS: [&str; 44] = ["fix", "source", "eml", "to-event", "hours-end",
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
             "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate", "aside", "later", "show-aside", "show-later",
         ];
@@ -2045,6 +2048,24 @@ impl App {
             "to-event" => self.event_from_mail(tx),
             "trips" => self.open_trips(tx),
             "money" => self.open_purse(self.purse.tab, tx),
+            "dev" => self.open_dev(self.dev.tab, tx),
+            "dev-apps" => self.open_dev(crate::dev::Tab::Apps, tx),
+            "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
+            "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
+            "tune" => {
+                self.command("ai", tx);
+                self.mind.tab = crate::mind::Tab::Tune;
+            }
+            "fix" => {
+                if let Some(id) = self.letters.last().map(|l| l.mail.id) {
+                    self.fix_with_claude(id, tx);
+                }
+            }
+            what @ ("source" | "eml") => {
+                if let Some(id) = self.letters.last().map(|l| l.mail.id) {
+                    self.fetch_files(id, if what == "source" { crate::files::Want::Source } else { crate::files::Want::Eml });
+                }
+            }
             "hours-1" => self.focus_until(now() + 3600),
             "hours-2" => self.focus_until(now() + 7200),
             "hours-end" => self.end_focus(),
@@ -2225,7 +2246,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
