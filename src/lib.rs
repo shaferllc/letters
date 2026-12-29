@@ -26,6 +26,7 @@ mod codes;
 mod compose;
 #[cfg(any(test, debug_assertions))]
 mod demo;
+mod desk;
 mod event;
 mod expire;
 mod faces;
@@ -128,6 +129,7 @@ fn build(init: fn() -> App) -> rune::App<App> {
                 tx.quit();
             }
         })
+        .turn_scope_with_key(|s: &mut App, key| s.enter_window(key), |s: &mut App, key| s.leave_window(key))
         .on_focus(|s: &mut App, front, _| s.watch_focus(front))
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
     menus(|_| true).into_iter().fold(app, rune::App::menu_item)
@@ -178,6 +180,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         ("", "look-for-update", MenuItem::new("Check for Updates…", |s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)).id("look-for-update")),
         item!("File", "New Message", "write", "cmd+n"),
         item!("File", "New Message in a Small Window", "jot", ""),
+        item!("File", "Open Message in Its Own Window", "own-window", "cmd+ctrl+o"),
         item!("File", "New Checklist…", "new-list", ""),
         item!("File", "New Rule…", "new-rule", ""),
         gap("File"),

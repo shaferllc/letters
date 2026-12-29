@@ -4390,3 +4390,46 @@ fn a_picture_is_marked_up_in_place_of_the_message_and_goes_back_to_it() {
     assert_eq!(w.rt.state.writing.as_ref().unwrap().body.text.trim(), "Look:");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn messages_in_windows_of_their_own_dont_mix() {
+    let mut w = Window::open(signed_in);
+    let start = |w: &mut Window, subject: &str| {
+        w.with(|s, tx| s.command("write", tx));
+        w.with(|s, _| s.writing.as_mut().unwrap().subject = rune::TextEdit::new(subject));
+    };
+    let subject = |s: &App| s.writing.as_ref().map(|w| w.subject.text.to_string());
+    start(&mut w, "One");
+    w.with(|s, tx| s.command("own-window", tx));
+    assert!(w.rt.state.writing.is_none() && w.rt.state.page == crate::app::Page::Read, "the main window is back to the mail");
+    start(&mut w, "Two");
+    w.with(|s, tx| s.command("own-window", tx));
+    start(&mut w, "Three");
+    w.with(|s, tx| {
+        for (key, is) in [("desk 1", "One"), ("desk 2", "Two")] {
+            s.enter_window(Some(key));
+            assert_eq!(subject(s).as_deref(), Some(is));
+            assert!(s.at_desk());
+            s.writing.as_mut().unwrap().body = rune::TextEdit::new(format!("Body of {is}"));
+            s.save_writing();
+            s.leave_window(Some(key));
+        }
+        assert_eq!(subject(s).as_deref(), Some("Three"));
+        s.enter_window(Some("main"));
+        s.leave_window(Some("main"));
+        assert_eq!(subject(s).as_deref(), Some("Three"), "the main window is itself");
+        // Closing one keeps it as a draft and leaves the others be.
+        s.enter_window(Some("desk 1"));
+        s.shut_desk(tx);
+        s.leave_window(Some("desk 1"));
+        assert_eq!(subject(s).as_deref(), Some("Three"));
+    });
+    let s = &w.rt.state;
+    assert_eq!(s.desks.all.len(), 1);
+    let one = s.store.drafts().unwrap().into_iter().find(|d| d.subject == "One").unwrap();
+    assert_eq!(one.body, "Body of One");
+    let two = s.store.drafts().unwrap().into_iter().find(|d| d.subject == "Two").unwrap().id;
+    assert_eq!(s.desk_of(two).as_deref(), Some("desk 2"));
+    w.with(|s, tx| s.discard(two, tx));
+    assert!(w.rt.state.desks.all["desk 2"].writing.is_none(), "thrown away, so its window closes");
+}

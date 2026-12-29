@@ -335,6 +335,7 @@ pub struct App {
     pub leaving: bool,
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
+    pub desks: crate::desk::Desks,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
     /// How far down the list has been pulled past its top, and how far it's scrolled.
@@ -596,6 +597,7 @@ impl App {
             slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
             jot: crate::jot::Jot::default(),
+            desks: crate::desk::Desks::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
             pull: 0.0,
@@ -2055,6 +2057,7 @@ impl App {
             "snooze" => crate::ui::ask_when(self, tx),
             "photos" => self.use_photos(!self.has_photos()),
             "send-later" => crate::ui::ask_when_to_send(self, tx),
+            "own-window" => self.open_desk(tx),
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
             "news" => {

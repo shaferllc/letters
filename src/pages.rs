@@ -123,15 +123,17 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     let id = w.draft.id;
     let bar = row()
+        // The buttons that close a window are on the left.
+        .children(app.at_desk().then(|| el().w(66.0)))
         .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
-        .child(
-            button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
+        // Claude's draft comes back to the main window, so it's asked for there.
+        .children((!app.at_desk()).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
-                .on_press(go("write-for-me")),
-        )
+                .on_press(go("write-for-me"))))
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
         .child(crate::ui::icon_button(t, "templates", "Templates", &icons::BOX))
         .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
+        .children((!app.at_desk()).then(|| crate::ui::icon_button(t, "own-window", "Open in Its Own Window (⌃⌘O)", &icons::OUT)))
         .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
         .child(crate::ui::icon_button(t, "send-later", "Send Later (⌘⇧Return)", &icons::CLOCK))

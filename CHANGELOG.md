@@ -3,6 +3,7 @@
 ## 0.30.1 - 2026-12-29
 
 - **Mark up a picture** before you send it: arrows, boxes, crop, and Hide, which paints over a part for good. [Try It](help-Mark up a picture)
+- **Drafts in their own windows:** ⌃⌘O moves what you’re writing to a window of its own, so you can read, or write another. [Try It](help-Several messages at once)
 - **Pictures in the text:** drop one on a message, or press Put in Text. [Try It](help-Pictures in the text)
 - **Tables and to-dos** while writing, with a button for each. [Try It](help-Tables and to-dos while writing)
 - **Emoji:** type a colon and a word, like :tada. [Try It](help-Emoji)

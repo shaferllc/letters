@@ -307,6 +307,10 @@ Everything you type is kept in Drafts as you go. Close keeps it there, and the t
 ⌘Return sends it.
 [Try It](write)
 
+### Several messages at once
+⌃⌘O, or the arrow at the top of a message, moves it to a window of its own. The main window goes back to your mail, so you can read while you write or start another. Open as many as you like. Closing a window keeps its message in Drafts, and pressing that draft brings the window forward. Write With Claude works in the main window.
+[Try It](write)
+
 ### Formatting
 Select words and use the buttons above the message, ⌘B or ⌘I. Or type the marks: two stars on each side for bold, one on each side for italic, and - at the start of a line for a list. Link, Code, To-Do and Table have buttons too. Preview shows how it will look.
 A message with no formatting goes as plain text. Settings, Writing turns formatting off.
@@ -697,6 +701,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Set Aside, or Put Back** and **Reply Later, or Not:** for the open conversation, or the ones you’ve picked. **What’s Set Aside** and **The Reply Later Pile** show them, and **Answer the Reply Later Pile** goes through it.
 - **Translate, or Go Back:** the open message in your Mac’s language. **Read Together** shows what you’ve picked on one page. **Copy Table for a Spreadsheet** copies the open message’s biggest table.
 - **Your Week:** the last seven days, looked back on.
+- **Open Message in Its Own Window:** moves what you’re writing out of the main window.
 - **Templates, Save as a Template** and **Answer Their Questions:** for the message you’re writing.
 - **Pins, Sent, Archive, Everything Kept** and **Trash:** the places on the left with those names.
 - **Make Room:** large mail, old mail, duplicates and what’s in the trash.
@@ -727,7 +732,7 @@ It only offers what can be done now. The ones about a message need one open or p
 ### What’s in the menus
 A menu leaves out what can’t be done now. With no message open, the items about one aren’t there.
 - **Letters:** Settings…, What’s New and Check for Updates…
-- **File:** New Message, New Message in a Small Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
+- **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.

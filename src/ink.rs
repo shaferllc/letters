@@ -38,9 +38,8 @@ impl Picture {
     pub fn read(path: &Path) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
         let png = if bytes.starts_with(b"\x89PNG") { bytes } else { converted(path)? };
-        let image = rune::ClipboardImage::from_png(png)?.to_rgba()?;
-        let (w, h) = (image.width() as usize, image.height() as usize);
-        let rgba = image.into_raw();
+        let (w, h, rgba) = rune::image::png_rgba_bytes(&png)?;
+        let (w, h) = (w as usize, h as usize);
         (rgba.len() == w * h * 4 && w > 0 && h > 0).then_some(Self { w, h, rgba })
     }
 
@@ -390,8 +389,7 @@ mod tests {
     #[test]
     fn a_picture_survives_being_saved_and_marks_land_where_they_should() {
         let mut p = plain(120, 80);
-        let back = rune::ClipboardImage::from_png(p.png()).unwrap().to_rgba().unwrap();
-        assert!((back.width(), back.height()) == (120, 80) && back.into_raw() == p.rgba, "the PNG reads back the same");
+        assert!(rune::image::png_rgba_bytes(&p.png()) == Some((120, 80, p.rgba.clone())), "the PNG reads back the same");
         let at = |p: &Picture, x: usize, y: usize| p.rgba[(y * p.w + x) * 4..][..3].to_vec();
         p.arrow((10.0, 40.0), (100.0, 40.0), [255, 0, 0]);
         assert_eq!(at(&p, 50, 40), [255, 0, 0]);

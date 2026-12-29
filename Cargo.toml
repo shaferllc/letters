@@ -15,7 +15,7 @@ tools = ["rune/default", "rune-kit/default"]
 
 [dependencies]
 miniz_oxide = "0.8"
-rune = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["accessibility", "aat", "animated-icons", "css-grid", "desktop-shell", "icons", "json", "layer-effects", "macos-standard-menus", "metal-backend", "native-file-dialog", "partial-damage", "retained-paint", "spellcheck", "svg", "text-edit", "text-full", "text-selection", "uber-shaders", "virtual-list", "x11"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["accessibility", "aat", "animated-icons", "css-grid", "desktop-shell", "icons", "json", "layer-effects", "macos-standard-menus", "metal-backend", "native-file-dialog", "partial-damage", "png", "retained-paint", "spellcheck", "svg", "text-edit", "text-full", "text-selection", "uber-shaders", "virtual-list", "x11"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", default-features = false, features = ["menu"] }
 mail-parser = "1.1"
 rusqlite = { version = "0.37", features = ["bundled"] }

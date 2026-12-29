@@ -412,6 +412,9 @@ impl App {
         if self.in_small_window(id) {
             return tx.focus_window("jot");
         }
+        if let Some(key) = self.desk_of(id) {
+            return tx.focus_window(key);
+        }
         self.save_writing();
         let found = self.store.drafts().unwrap_or_default().into_iter().find(|d| d.id == id);
         if let Some(d) = found {
@@ -539,6 +542,9 @@ impl App {
         }
         if self.in_small_window(id) {
             self.jot.writing = None;
+        }
+        if let Some(d) = self.desk_of(id).and_then(|k| self.desks.all.get_mut(&k)) {
+            d.writing = None;
         }
         self.read_drafts();
         self.say("Draft thrown away");

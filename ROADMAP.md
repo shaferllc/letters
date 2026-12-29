@@ -107,7 +107,7 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Send when they usually read
 - [x] Templates with subject, people and attachments
 - [x] One message to many people, each sent alone
-- [ ] Several drafts open in their own windows
+- [x] Several drafts open in their own windows
 - [x] Tables and checklists while writing
 - [x] Emoji as you type
 - [ ] A GIF picker
