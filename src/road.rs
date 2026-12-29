@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn the_roadmap_reads_and_every_item_is_said_once() {
         let all = stages(FILE);
-        assert!(all.len() >= 15 && all[0].name.starts_with("0.27"));
+        assert!(all.len() >= 16 && all[0].name == "You asked for" && all[1].name.starts_with("0.27"));
         let mut each: Vec<&String> = all.iter().flat_map(|s| s.items.iter().map(|(w, _)| w)).collect();
         let n = each.len();
         each.sort();

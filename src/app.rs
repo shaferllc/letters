@@ -287,6 +287,9 @@ pub struct App {
     pub jot: crate::jot::Jot,
     pub lock: crate::lock::Lock,
     pub road: crate::road::Road,
+    /// How far down the list has been pulled past its top, and how far it's scrolled.
+    pub pull: f32,
+    pub scrolled: std::rc::Rc<std::cell::Cell<f32>>,
     /// Which of the menu items that come and go are there.
     menus: u32,
     /// When checklists were last looked for.
@@ -514,6 +517,8 @@ impl App {
             jot: crate::jot::Jot::default(),
             lock: crate::lock::Lock::default(),
             road: crate::road::Road::default(),
+            pull: 0.0,
+            scrolled: std::rc::Rc::default(),
             menus: 0,
             lists_looked: 0,
             just_blocked: None,
@@ -1509,6 +1514,7 @@ impl App {
             _ => format!("Archived {n}"),
         };
         self.say_with(&what, Undo::Archive);
+        self.sound(if self.mail.is_empty() { "Glass" } else { "Tink" });
         if let Some(next) = next.filter(|_| self.prefs.after == "next") {
             self.show(next, tx);
         }
@@ -1662,7 +1668,7 @@ impl App {
         match id {
             "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "sort" | "headers" | "web" => reading,
             "archive" => meant && !self.open_is_archived(),
-            "delete" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
+            "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" => meant,
             "spam" => meant && !self.is_among_junk(),
             "not-spam" => meant && self.is_among_junk(),
             "unsubscribe" => reading && self.open.is_some_and(|t| self.can_leave(t)),
@@ -1765,6 +1771,10 @@ impl App {
                 self.activity = self.store.logged().unwrap_or_default();
             }
             "delete" => self.delete(tx),
+            "block-gone" => {
+                let threads = self.meant();
+                self.block_senders(&threads, tx);
+            }
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
             "gate" => self.open_gate(tx),
@@ -1942,6 +1952,7 @@ impl App {
                 "u" => self.mark_unread(),
                 "#" => self.delete(tx),
                 "!" => self.command("spam", tx),
+                "D" => self.command("block-gone", tx),
                 "f" => self.forward(tx),
                 "r" => self.reply(false, tx),
                 "a" => self.reply(true, tx),

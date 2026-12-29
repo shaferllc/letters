@@ -212,6 +212,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         gap("Message"),
         item!("Message", "Archive", "archive", "cmd+e"),
         item!("Message", "Delete", "delete", "cmd+backspace"),
+        item!("Message", "Delete and Block Sender", "block-gone", "cmd+shift+backspace"),
         item!("Message", "Snooze…", "snooze", ""),
         item!("Message", "Put Back", "undo-archive", "cmd+shift+z"),
         gap("Message"),

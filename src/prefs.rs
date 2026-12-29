@@ -34,6 +34,12 @@ pub struct Prefs {
     pub tab: String,
     /// Shorter rows, with no preview.
     pub compact: bool,
+    /// Taller rows, with room around them.
+    pub airy: bool,
+    /// The typeface messages are read in. The words are in `theme.rs`.
+    pub face: String,
+    /// Whether sending, clearing the inbox and the like make a sound.
+    pub sounds: bool,
     /// Whether keys act on the conversation being pointed at.
     pub points: bool,
     /// How the list is arranged, and how Everything Else is.
@@ -128,6 +134,9 @@ impl Default for Prefs {
             home: true,
             tab: "tab-people".into(),
             compact: false,
+            airy: false,
+            face: String::new(),
+            sounds: false,
             points: true,
             layout: Layout::default(),
             rest: Layout { group: "category".into(), ..Layout::default() },

@@ -2,6 +2,25 @@
 
 What's done, what's next and what's left. Letters shows this page under View, Roadmap.
 
+## You asked for
+
+Everything Tom has asked for lands here first, and is checked off when it ships.
+
+- [ ] Complete help and step-by-step tutorials inside Letters
+- [x] Delete and block a contact in one step
+- [x] A lot more on a right-click, with blocking
+- [x] Checklists that make themselves
+- [x] Menus without what can't be done when no message is open
+- [x] The roadmap inside Letters, checked off as features ship
+- [x] Everything asked for goes on the roadmap
+- [x] Animations and design elements
+- [x] Block everyone at a domain
+- [x] An allow list and a block list, with cards to let people in
+- [x] A page of all AI activity
+- [x] Adding a Google account without an app password
+- [x] Deleted junk stays gone, and Delete All empties the whole folder
+- [x] Opening a message marks it read everywhere
+
 ## 0.27: Motion and design
 
 Every action happens at once, and the movement only shows where things went. All of it turns off with the Mac’s Reduce Motion setting.
@@ -9,7 +28,7 @@ Every action happens at once, and the movement only shows where things went. All
 **Motion**
 
 - [x] Archived mail folds shut and the list closes up around the gap
-- [ ] Swipes stretch, then snap, with a color that deepens as you pull
+- [x] Swipes deepen in color as you pull, and the icon jumps when letting go will do it
 - [x] New mail drops into the list and pushes the rest down
 - [x] A sent message goes into an envelope and leaves
 - [ ] Snoozed mail slides off toward the clock, and slides back when it returns
@@ -17,18 +36,18 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Counts roll like an odometer
 - [x] The highlight glides between rows and sidebar items
 - [ ] Opening a conversation grows it out of its row
-- [ ] Pull down past the top to check for mail
+- [x] Pull down past the top to check for mail
 
 **Design**
 
 - [x] An inbox-zero scene that changes with the time of day and the season, drawn by Letters
 - [x] Accent colors
 - [x] Themes: Paper, Midnight, Desert and High Contrast
-- [ ] Compact, comfortable and roomy lists
-- [ ] Text size and a choice of reading font
+- [x] Compact, comfortable and roomy lists
+- [x] Text size and a choice of reading font
 - [ ] A redrawn icon set with small movements on hover
 - [ ] Seasonal app icons you can pick
-- [ ] Soft sounds for send, archive and inbox zero, off to start
+- [x] Soft sounds for send, archive and inbox zero, off to start
 - [ ] A calmer Today page with one large headline
 - [x] A focus view that hides everything but the message
 

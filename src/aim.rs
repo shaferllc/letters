@@ -70,6 +70,7 @@ impl App {
                 "s" => "snooze",
                 "u" => "mark",
                 "!" => "junk",
+                "D" => "block-gone",
                 "x" => "pick",
                 "." => "pin",
                 "b" => "to-board",
@@ -110,6 +111,7 @@ impl App {
             }
             ("junk", _) if self.shelf == Shelf::Junk => self.rescue(&threads),
             ("junk", _) => self.report_spam(&threads, tx),
+            ("block-gone", _) => self.block_senders(&threads, tx),
             ("snooze", _) if self.shelf == Shelf::Junk => {}
             ("snooze", _) => ui::snooze_from(self, t, threads, tx),
             ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
@@ -137,6 +139,6 @@ pub fn offers(app: &App) -> &'static [(&'static str, &'static str, &'static str)
     if app.shelf == Shelf::Junk {
         &[("junk", "Not Junk", "!"), ("delete", "Delete", "⌫")]
     } else {
-        &[("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")]
+        &[("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")]
     }
 }

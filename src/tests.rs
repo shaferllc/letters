@@ -3394,3 +3394,53 @@ fn menus_offer_only_what_can_be_done() {
     w.keys("r");
     assert!(w.rt.state.can("send") && !w.rt.state.can("archive"));
 }
+
+#[test]
+fn deleting_and_blocking_is_one_key_and_can_be_undone() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        put(s, 985, "spam@loud.test", "Buy now", 60, false);
+        put(s, 986, "spam@loud.test", "Last call", 90, false);
+        s.refresh();
+    });
+    w.with(|s, tx| s.show(985, tx));
+    w.keys("D");
+    let here = |w: &Window, id: i64| w.rt.state.mail.iter().any(|m| m.id == id);
+    assert!(!here(&w, 985) && !here(&w, 986) && w.rt.state.is_blocked("spam@loud.test"));
+    w.with(|s, tx| s.undo(tx));
+    assert!(here(&w, 985) && here(&w, 986) && !w.rt.state.is_blocked("spam@loud.test"));
+    w.with(|s, tx| s.block_and_forget("spam@loud.test", tx));
+    assert!(w.rt.state.store.ids_from("spam@loud.test").unwrap().is_empty());
+}
+
+#[test]
+fn pulling_the_list_down_looks_for_mail() {
+    let mut w = Window::open(demo::inbox);
+    let pull = |w: &mut Window, dy: f32, phase: rune::GesturePhase| {
+        w.with(|s, tx| {
+            let key = s.rows[0].key.clone();
+            s.slide_row(&key, rune::WheelEvent::new(0.0, dy).precise(true).phase(phase), tx)
+        })
+    };
+    use rune::GesturePhase::{Ended, Moved};
+    assert!(!pull(&mut w, -20.0, Moved), "scrolling down is the list's");
+    assert!(pull(&mut w, 60.0, Moved) && pull(&mut w, 100.0, Moved));
+    assert!(w.rt.state.pull >= crate::slide::PULL);
+    assert!(pull(&mut w, 0.0, Ended));
+    assert_eq!(w.rt.state.pull, 0.0);
+}
+
+#[test]
+fn blocking_from_a_conversation_blocks_only_who_wrote_last() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        for (id, from, ago) in [(1701, "friend@people.test", 90), (1702, "pushy@people.test", 60)] {
+            let m = crate::message::Parsed { name: from.into(), address: from.into(), subject: "Plans".into(), body: "x".into(), ..Default::default() };
+            let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: 1701, link: String::new(), seen: true };
+            s.store.add(demo::GMAIL, &e, crate::app::now() - ago, &m, true).unwrap();
+        }
+        s.refresh();
+    });
+    w.with(|s, tx| s.block_senders(&[1701], tx));
+    assert!(w.rt.state.is_blocked("pushy@people.test") && !w.rt.state.is_blocked("friend@people.test"));
+}

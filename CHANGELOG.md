@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.27.2 - 2026-12-28
+
+- **Delete and block:** ⇧D, or the crossed circle beside Delete. It blocks who wrote last and deletes what they have in your inbox. A person's page can delete everything from them. Undo takes it back.
+- **Pull the list down** to check for mail.
+- **Swipes** deepen in color, and the icon jumps when letting go will do it.
+- **Compact, comfortable or roomy** lists, and four typefaces to read in. Both are in Settings.
+- **What you ask for** goes on the roadmap, at the top.
+- **Sounds** for sending, archiving and an empty inbox. They're off until you turn them on.
+
 ## 0.27.1 - 2026-12-28
 
 - **Right-click a message** for a lot more: block the sender or everyone at their address's place, delete their mail with it, add it to a checklist, copy or find by sender or subject, save its files, write them a new message. Undo takes a block back.

@@ -49,7 +49,7 @@ fn row_h(app: &App, own: bool) -> f32 {
         (true, true) => 36.0,
         (true, false) => 58.0,
         (false, true) => 56.0,
-        (false, false) => ROW_H,
+        (false, false) => ROW_H + if app.prefs.airy { 16.0 } else { 0.0 },
     }
 }
 
@@ -704,6 +704,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     } else {
         col()
             .key(LIST)
+            .on_scroll_offset({
+                let at = app.scrolled.clone();
+                move |p| at.set(p.offset[1])
+            })
             .w_full()
             .grow(1.0)
             .min_h(0.0)
@@ -732,7 +736,16 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(wider(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
+        .children((app.pull > 0.0).then(|| pulled(t, app.pull)))
         .child(body)
+}
+
+/// The arrow that turns as the list is pulled down, and says when letting go will look for mail.
+fn pulled(t: &Theme, pull: f32) -> El {
+    let part = (pull / crate::slide::PULL).min(1.0);
+    row().key("pulled").w_full().h(44.0 * part).center().gap(8.0).clip_rounded(0.0).transition(rune::Transition::opacity())
+        .child(icon(&icons::REFRESH, 16.0).color(if part >= 1.0 { t.accent } else { t.soft }).rotate(part * 5.5))
+        .child(text(if part >= 1.0 { "Let go to check" } else { "Pull to check for mail" }).font(font(12.0, 600.0)).color(if part >= 1.0 { t.accent } else { t.soft }))
 }
 
 /// Whose junk is listed, when there's more than one account.
@@ -948,7 +961,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else { 29.0 }).child(dot))
+        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else if app.prefs.airy { 37.0 } else { 29.0 }).child(dot))
         .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
         .child(
             col()
@@ -1031,7 +1044,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             .center()
             .gap(4.0)
             .fill(fill)
-            .child(icon(glyph, 18.0).color(ink))
+            .child(icon(glyph, 18.0).color(ink).scale(if far { 1.35 } else { 1.0 }).scale_motion(rune::Spring::new(0.28, 0.45)))
             .child(text(name.to_string()).font(font(11.5, 600.0)).color(ink))
             .on_press(move |s: &mut App, tx: &mut Tx| s.slide_does(id, tx))
     };
@@ -1050,9 +1063,11 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .w(wide)
     };
     let each = crate::slide::EACH;
+    // The color deepens as the row goes, and the icon jumps once letting go will do it.
+    let deep = 0.45 + 0.55 * (slide.x.abs() / (each * 2.0)).min(1.0);
     let (outer, inner) = app.slides(slide.x > 0.0);
     let far = far && app.long_swipe(slide.x > 0.0).is_some();
-    let tray = rune::row().h_full();
+    let tray = rune::row().h_full().opacity(deep);
     let tray = if slide.x >= 0.0 {
         tray.pin(Some(0.0), Some(0.0), None, Some(0.0)).child(one(outer, if far { slide.x } else { each })).children((!far).then(|| one(inner, each)))
     } else {
@@ -1100,6 +1115,9 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .separator();
     if here {
         menu = menu.item(PopupItem::new("archive", "Archive")).item(PopupItem::new("delete", "Delete"));
+        if !app.is_mine(account, address) {
+            menu = menu.item(PopupItem::new("gone-all", "Delete and Block Sender"));
+        }
         menu = menu.item(PopupItem::new("mute", if app.is_muted(thread) { "Unmute" } else { "Mute" }));
         menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
         menu = mark_and_snooze(app, menu, &[thread]).separator();
@@ -1244,6 +1262,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
             all.dedup();
             s.block_now(&all, false, tx);
         }
+        "gone-all" => s.block_senders(threads, tx),
         "unblock" => {
             s.off_the_lists(address);
             s.off_the_lists(&format!("@{}", crate::provider::domain(address)));
@@ -1411,6 +1430,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(icon_button(t, "forward", "Forward (F)", &icons::FORWARD))
         .children(here.then(|| icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE)))
         .child(icon_button(t, "delete", "Delete (Delete)", &icons::TRASH))
+        .children((here && !own).then(|| icon_button(t, "block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK)))
         .children(here.then(|| {
             icon_button(t, "snooze", "Snooze (S)", &icons::CLOCK).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
         }))
@@ -1600,6 +1620,7 @@ fn offers(app: &App, t: &Theme, target: &Target) -> El {
             let glyph = match *id {
                 "archive" => &icons::ARCHIVE,
                 "delete" => &icons::TRASH,
+                "block-gone" => &icons::BLOCK,
                 "snooze" => &icons::CLOCK,
                 "junk" => &icons::INBOX,
                 _ => &icons::UNREAD,
@@ -1905,7 +1926,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     let body = if long { own.get(..own.floor_char_boundary(LONGEST)).unwrap_or_default() } else { own };
     let line = |s: &str| {
         text(s.to_string())
-            .font(leaded(app.prefs.size as f32, 400.0, app.prefs.size as f32 * 1.57))
+            .font(crate::theme::read_in(&app.prefs.face, app.prefs.size as f32))
             
             .color(t.text)
             .wrap()
@@ -1927,7 +1948,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         let spans = links.iter().map(|(at, _)| rune::Span::new(at.start, at.end).color(t.accent)).collect();
         // Pointing at one shows all of where it goes.
         let words = links.into_iter().fold(rune::rich(shown, spans), |e, (at, url)| e.link(rune::Link::new(at, url.clone()).help(url)));
-        words.font(leaded(size, 400.0, size * 1.57)).color(t.text).wrap_anywhere().selectable(true).w_full()
+        words.font(crate::theme::read_in(&app.prefs.face, size)).color(t.text).wrap_anywhere().selectable(true).w_full()
             .on_link(|_: &mut App, url: &str, tx: &mut Tx| {
                 tx.open_url(url).ok();
             })

@@ -332,6 +332,35 @@ impl App {
         self.say_with(&format!("Blocked {name}{moved}"), crate::app::Undo::Block);
     }
 
+    /// Deletes conversations, and everything else in the inbox from who sent them, and blocks them.
+    pub fn block_senders(&mut self, threads: &[i64], tx: &mut Tx) {
+        // The last one to write in each, since others in a conversation did nothing.
+        let mut who: Vec<String> = threads.iter().filter_map(|t| {
+            let all = self.mail.iter().chain(&self.results).chain(&self.junk);
+            all.filter(|m| m.thread == *t && !self.is_mine(&m.account, &m.address)).max_by_key(|m| m.received).map(|m| m.address.clone())
+        }).collect();
+        who.sort_unstable();
+        who.dedup();
+        if who.is_empty() {
+            return self.say("That’s your own mail");
+        }
+        self.block_now(&who, true, tx);
+    }
+
+    /// Blocks someone and deletes everything from them that's kept here, the archive too.
+    pub fn block_and_forget(&mut self, address: &str, tx: &mut Tx) {
+        let ids = self.store.ids_from(address).unwrap_or_default();
+        self.set_gate(address, false, "You blocked them");
+        if !ids.is_empty() {
+            self.put(ids.clone(), crate::store::Change::Trash, "You");
+        }
+        self.refresh();
+        self.read_gate();
+        self.just_blocked = Some((vec![address.into()], !ids.is_empty()));
+        self.open_person(address, tx);
+        self.say_with(&format!("Blocked {address}, and deleted {}", crate::app::plural(ids.len(), "message")), crate::app::Undo::Block);
+    }
+
     /// Blocks who a rule was being written about, in place of the rule.
     pub fn block_from_rule(&mut self, who: &str, tx: &mut Tx) {
         self.set_gate(who, false, "You blocked them");

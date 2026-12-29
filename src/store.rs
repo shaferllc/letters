@@ -336,6 +336,11 @@ impl Store {
             .optional()
     }
 
+    /// Every message kept here from an address, wherever it is but the trash.
+    pub fn ids_from(&self, address: &str) -> Result<Vec<i64>> {
+        self.db.prepare("SELECT id FROM mail WHERE address = ? AND id NOT IN (SELECT id FROM gone)")?.query_map([address], |r| r.get(0))?.collect()
+    }
+
     /// Whether a message has files with it.
     pub fn has_files(&self, id: i64) -> bool {
         self.db.query_row("SELECT attachments != '' FROM mail WHERE id = ?", [id], |r| r.get(0)).unwrap_or(false)
