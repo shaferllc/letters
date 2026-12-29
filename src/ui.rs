@@ -81,7 +81,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
         .children(listed.then(|| conversations(app, &t, &kit, hair)))
         .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
-        .child(match app.page {
+        .child(row().key(format!("at-{:?}", app.page)).grow(1.0).min_w(0.0).h_full().transition(crate::scene::arrives()).transition_opacity_motion(rune::Curve::tween(0.2, rune::Easing::EASE_OUT), rune::Anim::INSTANT).child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
             Page::Drafts => pages::drafts(app, &t, &kit, hair),
@@ -97,7 +97,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
             Page::Road => crate::road::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
-        });
+        }));
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
     }
