@@ -381,6 +381,31 @@ fn send<S: Read + Write>(imap: &mut Imap<S>, changes: &[Edit], inbox: &[Entry]) 
     let read = last(&[Change::Read, Change::Unread]);
     imap.mark_seen(&uids(&read, Change::Read), true)?;
     imap.mark_seen(&uids(&read, Change::Unread), false)?;
+    // Junk and the archive have mail to read too.
+    let away: Vec<&&Edit> = read.iter().filter(|e| inbox.iter().all(|i| i.id != e.id)).collect();
+    if !away.is_empty() {
+        let mut left = away;
+        for junk in [true, false] {
+            if left.is_empty() {
+                break;
+            }
+            let Ok(place) = (if junk { imap.junk() } else { imap.archive() }) else { continue };
+            let there = imap.select(&place)?;
+            let mut newest = None;
+            let (mut yes, mut no, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+            for e in left {
+                match imap.find(&e.key, there, &mut newest)? {
+                    Some(uid) if e.change == Change::Read => yes.push(uid),
+                    Some(uid) => no.push(uid),
+                    None => rest.push(e),
+                }
+            }
+            imap.mark_seen(&yes, true)?;
+            imap.mark_seen(&no, false)?;
+            left = rest;
+        }
+        imap.select("INBOX")?;
+    }
     let moves: Vec<&Edit> = {
         let mut out: Vec<&Edit> = Vec::new();
         for e in changes.iter().filter(|e| e.change.moves()) {

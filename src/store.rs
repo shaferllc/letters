@@ -140,6 +140,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS receipt (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, vendor TEXT NOT NULL, amount TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL, files TEXT NOT NULL, state INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ai (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, what TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -333,12 +334,46 @@ impl Store {
             .optional()
     }
 
-    /// The messages whose sender, subject or text has every word in `query`.
+    /// The messages with files whose words haven't been read, newest first. Junk isn't opened.
+    pub fn unread_inside(&self, since: i64) -> Result<Vec<(i64, String)>> {
+        self.db.prepare("SELECT id, attachments FROM mail WHERE attachments != '' AND received > ? AND id NOT IN (SELECT id FROM inside) \
+            AND id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk) AND id NOT IN (SELECT id FROM verdict) ORDER BY received DESC")?
+            .query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_inside(&self, id: i64, words: &str) -> Result<()> {
+        self.db.execute("INSERT OR REPLACE INTO inside VALUES (?, ?)", params![id, words])?;
+        Ok(())
+    }
+
+    pub fn inside(&self, id: i64) -> Option<String> {
+        self.db.query_row("SELECT words FROM inside WHERE id = ?", [id], |r| r.get(0)).ok()
+    }
+
+    #[cfg(test)]
+    pub fn set_files(&self, id: i64, names: &str) {
+        self.db.execute("UPDATE mail SET attachments = ? WHERE id = ?", params![names, id]).expect("it is there");
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn set_thread(&self, id: i64, thread: i64) {
+        self.db.execute("UPDATE mail SET thread = ? WHERE id = ?", [thread, id]).expect("it is there");
+    }
+
+    pub fn drop_inside(&self) -> Result<()> {
+        self.db.execute("DELETE FROM inside", [])?;
+        Ok(())
+    }
+
+    /// The messages whose sender, subject, text or files have every word in `query`.
     pub fn search(&self, query: &str, everywhere: bool) -> Result<Vec<i64>> {
         let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
+        let mut n = 0;
         let words: Vec<String> = (query.split_whitespace())
             .map(|w| {
-                sql += " AND (name || ' ' || address || ' ' || subject || ' ' || body) LIKE ? ESCAPE '\\'";
+                n += 1;
+                sql += &format!(" AND ((name || ' ' || address || ' ' || subject || ' ' || body) LIKE ?{n} ESCAPE '\\' \
+                    OR (attachments != '' AND (attachments LIKE ?{n} ESCAPE '\\' OR EXISTS (SELECT 1 FROM inside WHERE inside.id = mail.id AND words LIKE ?{n} ESCAPE '\\'))))");
                 let w = w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
                 format!("%{w}%")
             })
@@ -1017,6 +1052,7 @@ impl Store {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM head WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM inside WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",

@@ -102,7 +102,7 @@ impl App {
     /// Marks conversations read or unread. Unread marks only the newest message, as mail apps do.
     pub fn mark(&mut self, threads: &[i64], seen: bool) {
         let mut once = HashSet::new();
-        let ids: Vec<i64> = (self.mail.iter())
+        let ids: Vec<i64> = (self.pool().iter())
             .filter(|m| threads.contains(&m.thread) && m.seen != seen && (seen || once.insert(m.thread)))
             .map(|m| m.id)
             .collect();

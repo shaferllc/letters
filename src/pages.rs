@@ -96,7 +96,7 @@ fn heading(t: &Theme, s: &str) -> El {
     text(s.to_string()).font(font(15.0, 700.0)).color(t.text).truncate()
 }
 
-fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextEdit, edit: fn(&mut App) -> &mut TextEdit, next: &'static str) -> El {
+pub fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextEdit, edit: fn(&mut App) -> &mut TextEdit, next: &'static str) -> El {
     text_input(value, font(14.0, 400.0))
         .key(key)
         .label(name.to_string())
@@ -210,7 +210,8 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
         }))
         .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
-        .child(
+        .children(app.prefs.rich.then(|| tools(t, w.looks)))
+        .child(if w.looks { looks(t, &w.body.text).min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 }).pt(16.0) } else {
             text_input(&w.body, leaded(14.0, 400.0, 22.0))
                 .key("body")
                 .label("Message")
@@ -223,8 +224,8 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .no_focus_ring()
                 .on_edit(|s: &mut App| &mut writing(s).body)
                 // Return starts a new line. Sending takes a button or ⌘Return.
-                .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx)),
-        )
+                .on_submit(|s: &mut App, tx: &mut Tx| s.new_line(tx))
+        })
         .children(slash_menu(app, t));
     let sign = app.signature(&w.draft.from);
     if !sign.is_empty() {
@@ -262,6 +263,80 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(text(quoted).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap().w_full());
     }
     page(t, kit, hair, bar, body)
+}
+
+/// The buttons that format what's picked.
+pub fn tools(t: &Theme, looks: bool) -> El {
+    use crate::md::Mark;
+    let one = |key: &'static str, name: &'static str, help: &'static str, m: Mark, style: rune::TextStyle| {
+        el().key(key).role("button").label(help).help(help).focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
+            .child(text(name).font(style).color(if looks { t.faint } else { t.soft }))
+            .on_press(move |s: &mut App, tx: &mut Tx| s.put_mark(m, tx))
+    };
+    row().w_full().h(26.0).mt(12.0).ml(-9.0).gap(2.0).items_center()
+        .child(one("md-bold", "B", "Bold (⌘B)", Mark::Bold, font(13.5, 800.0)))
+        .child(one("md-italic", "I", "Italic (⌘I)", Mark::Italic, font(13.5, 500.0).italic()))
+        .child(one("md-link", "Link", "Link", Mark::Link, font(12.5, 500.0)))
+        .child(one("md-list", "List", "List", Mark::List, font(12.5, 500.0)))
+        .child(one("md-code", "Code", "Code", Mark::Code, font(12.0, 500.0).mono()))
+        .child(el().grow(1.0))
+        .child(el().key("looks").role("button").label(if looks { "Keep Writing" } else { "Preview" }).focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
+            .child(text(if looks { "Keep Writing" } else { "Preview" }).font(font(12.5, 600.0)).color(t.accent)).on_press(go("looks")))
+}
+
+/// What's written, the way it will look.
+pub fn looks(t: &Theme, said: &str) -> El {
+    use crate::md::{Bit, Block};
+    fn lay(all: &[Bit], out: &mut String, spans: &mut Vec<rune::Span>, t: &Theme, how: (bool, bool)) {
+        let style = |a: usize, b: usize| {
+            let s = rune::Span::new(a, b);
+            let s = if how.0 { s.bold() } else { s };
+            if how.1 { s.italic() } else { s }
+        };
+        for b in all {
+            let from = out.len();
+            match b {
+                Bit::Text(s) => {
+                    *out += s;
+                    if how.0 || how.1 {
+                        spans.push(style(from, out.len()));
+                    }
+                }
+                Bit::Bold(i) => lay(i, out, spans, t, (true, how.1)),
+                Bit::Italic(i) => lay(i, out, spans, t, (how.0, true)),
+                Bit::Code(s) => {
+                    *out += s;
+                    spans.push(style(from, out.len()).mono());
+                }
+                Bit::Link(s, _) => {
+                    *out += s;
+                    spans.push(style(from, out.len()).color(t.accent));
+                }
+            }
+        }
+    }
+    let lines = |all: &[Vec<Bit>], size: f32, bold: bool| {
+        let (mut s, mut spans) = (String::new(), Vec::new());
+        for (i, l) in all.iter().enumerate() {
+            if i > 0 {
+                s.push('\n');
+            }
+            lay(l, &mut s, &mut spans, t, (bold, false));
+        }
+        rune::rich(s, spans).font(leaded(size, 400.0, size * 1.57)).color(t.text).wrap_anywhere().w_full()
+    };
+    let all = crate::md::read(said);
+    let none = all.is_empty();
+    col().key("looks-like").w_full().gap(12.0).children(none.then(|| text("Nothing written yet").font(font(14.0, 400.0)).color(t.faint))).children(all.iter().map(|b| match b {
+        Block::Lines(l) => lines(l, 14.0, false),
+        Block::Heading(n, h) => lines(std::slice::from_ref(h), [19.0, 16.5, 14.5][n - 1], true),
+        Block::List(from, all) => col().w_full().gap(4.0).children(all.iter().enumerate().map(|(i, l)| {
+            let dot = from.map_or("•".to_string(), |n| format!("{}.", n + i));
+            row().w_full().gap(8.0).child(text(dot).font(leaded(14.0, 400.0, 22.0)).color(t.soft).w(16.0)).child(lines(std::slice::from_ref(l), 14.0, false).grow(1.0).min_w(0.0))
+        })),
+        Block::Code(s) => col().w_full().px(12.0).py(10.0).radius(7.0).fill(t.field).child(text(s.clone()).font(leaded(12.5, 400.0, 19.0).mono()).color(t.text).wrap_anywhere().w_full()),
+        Block::Quote(l) => row().w_full().gap(12.0).child(el().w(3.0).h_full().radius(2.0).fill(t.edge)).child(lines(l, 14.0, false).color(t.soft).grow(1.0).min_w(0.0)),
+    }))
 }
 
 /// The replies that fit what follows a slash.

@@ -251,7 +251,8 @@ impl Server for Gmail {
             ["UID", "FETCH", set, "(UID", "FLAGS", ..] => {
                 for uid in uids(set) {
                     let id = uid - ALL;
-                    out.push(format!("* 1 FETCH (X-GM-THRID {id} X-GM-MSGID {id} UID {uid} FLAGS ())").into_bytes());
+                    let seen = if self.all[&i64::from(id)].1 { "\\Seen" } else { "" };
+                    out.push(format!("* 1 FETCH (X-GM-THRID {id} X-GM-MSGID {id} UID {uid} FLAGS ({seen}))").into_bytes());
                 }
             }
             ["UID", "FETCH", set, ..] => {
@@ -315,7 +316,7 @@ impl Server for Gmail {
             ["UID", "STORE", set, sign, "(\\Seen)"] => {
                 self.log.push(line.into());
                 for uid in uids(set) {
-                    let id = self.inbox[&uid];
+                    let id = if folder == "INBOX" { self.inbox[&uid] } else { i64::from(uid - ALL) };
                     self.all.get_mut(&id).unwrap().1 = sign.starts_with('+');
                 }
             }
@@ -816,8 +817,9 @@ fn an_account_without_app_passwords_signs_in_through_the_browser() {
     assert!(w.rt.find("ask-google").is_some() && w.rt.find("password").is_none());
     w.with(|s, tx| s.add_account(tx));
     w.with(|s, tx| s.setup_use("other@gmail.com", tx));
-    assert!(w.rt.find("ask-google").is_some());
+    assert!(w.rt.state.setup.asking.is_some(), "and goes straight there");
     w.click("use-password");
+    assert!(w.rt.state.setup.asking.is_none());
     assert!(w.rt.find("password").is_some());
 }
 
@@ -2055,6 +2057,20 @@ fn sure_junk_moves_itself_and_can_be_brought_back() {
     w.click("junk");
     assert_eq!(w.subjects().len(), 2);
     assert!(w.rt.state.mail.iter().all(|m| m.id != id(9)), "it stays out of the inbox");
+    // Opening one reads it, here and there, though it's not in the inbox.
+    let unread = |w: &Window| w.rt.state.junk.iter().filter(|m| !m.seen).map(|m| m.id).collect::<Vec<_>>();
+    assert_eq!(unread(&w).len(), 2);
+    w.with(|s, tx| s.show(id(9), tx));
+    assert_eq!(unread(&w), [id(7)]);
+    w.jobs.push(Job::Junk);
+    w.sync(&g, PASSWORD);
+    assert!(g.lock().unwrap().all[&9].1 && !g.lock().unwrap().all[&7].1);
+    assert_eq!(unread(&w), [id(7)], "and it stays read after the junk folder is looked at again");
+    // Read on a phone, it's read here.
+    g.lock().unwrap().all.get_mut(&7).unwrap().1 = true;
+    w.jobs.push(Job::Junk);
+    w.sync(&g, PASSWORD);
+    assert!(unread(&w).is_empty());
     w.with(|s, tx| s.show(id(7), tx));
     w.click("not-spam");
     w.sync(&g, PASSWORD);
@@ -2947,4 +2963,127 @@ fn many_deletions_read_the_archive_once() {
     newest.as_mut().unwrap().push((999, "made-up@id".into()));
     assert_eq!(imap.find("made-up@id", there, &mut newest).unwrap(), Some(999), "and it's used again");
     assert_eq!(names.len(), there.exists as usize);
+}
+
+#[test]
+fn formatting_is_marked_shown_and_sent_both_ways() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.write_to("Priya", "priya@a.test", tx));
+    w.click("body");
+    w.keys("It is done");
+    w.with(|s, _| s.writing.as_mut().unwrap().body.set_selection(6, 10));
+    // The menus' keys for the open conversation format while writing.
+    w.with(|s, tx| s.command("to-board", tx));
+    let body = |w: &Window| w.rt.state.writing.as_ref().unwrap().body.text.to_string();
+    assert_eq!(body(&w), "It is **done**");
+    w.with(|s, _| s.writing.as_mut().unwrap().body.set_selection(14, 14));
+    w.keys("\n- one\ntwo\n\nend");
+    assert_eq!(body(&w), "It is **done**\n- one\n- two\nend", "a list goes on until an empty line");
+    w.click("looks");
+    assert!(w.rt.find("looks-like").is_some() && w.rt.find("body").is_none());
+    w.click("looks");
+    assert!(w.rt.find("body").is_some());
+    let d = w.with(|s, _| { s.save_writing(); s.writing.as_ref().unwrap().draft.clone() });
+    let raw = String::from_utf8(w.rt.state.sealed_raw(&d)).unwrap();
+    assert!(raw.contains("multipart/alternative") && raw.contains("<b>done</b>") && raw.contains("It is done"), "{raw}");
+    // One with no formatting is plain, and so is any with formatting off.
+    let plain = crate::compose::Draft { body: "It is done".into(), ..d.clone() };
+    assert!(!String::from_utf8(w.rt.state.sealed_raw(&plain)).unwrap().contains("text/html"));
+    w.with(|s, _| s.prefs.rich = false);
+    let raw = String::from_utf8(w.rt.state.sealed_raw(&d)).unwrap();
+    assert!(!raw.contains("text/html") && raw.contains("**done**"));
+    assert!(w.rt.find("md-bold").is_none());
+}
+
+#[test]
+fn a_small_window_writes_without_touching_the_big_one() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.write_to("Priya", "priya@a.test", tx));
+    w.click("body");
+    w.keys("Big one");
+    w.with(|s, tx| s.command("jot", tx));
+    w.click("jot-to");
+    w.keys("dana@a.test");
+    w.click("jot-send");
+    let trouble = |w: &Window| w.rt.state.jot.writing.as_ref().and_then(|j| j.trouble.clone());
+    assert!(trouble(&w).unwrap().contains("subject"), "it asks about a missing subject here too");
+    w.click("jot-subject");
+    w.keys("Hi");
+    w.click("jot-body");
+    w.keys("Small one\nmore");
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().body.text.to_string(), "Big one");
+    w.click("jot-send");
+    assert!(w.rt.state.jot.writing.is_none() && w.rt.state.outbox.len() == 1);
+    assert!(w.rt.state.writing.is_some() && w.rt.state.page == crate::app::Page::Write, "the big window stays as it was");
+    // Called back into the same window.
+    w.click("jot-undo");
+    assert!(w.rt.state.outbox.is_empty());
+    assert_eq!(w.rt.state.jot.writing.as_ref().unwrap().body.text.to_string(), "Small one\nmore");
+    // And moved to the big one, where what was there is kept as a draft.
+    w.click("jot-grow");
+    assert!(w.rt.state.jot.writing.is_none());
+    assert_eq!(w.rt.state.writing.as_ref().unwrap().subject.text.to_string(), "Hi");
+    assert!(w.rt.state.store.drafts().unwrap().iter().any(|d| d.body == "Big one"));
+}
+
+#[test]
+fn a_long_conversation_shows_what_is_new() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        demo::long(s);
+        s.close_reader();
+        s.show(900, tx);
+    });
+    assert_eq!(w.rt.state.letters.len(), 6);
+    assert!(w.rt.find("new-from-here").is_some());
+    let folded = |w: &Window| (900..906).filter(|i| w.rt.find(&format!("fold-{i:x}")).is_some()).collect::<Vec<_>>();
+    assert_eq!(folded(&w), [900, 901, 902, 903], "what was read, and not what's new or last");
+    assert!(w.rt.state.mail.iter().filter(|m| m.thread == 900).all(|m| m.seen), "opening it reads it");
+    w.with(|s, _| s.refresh());
+    assert!(w.rt.find("new-from-here").is_some(), "and what was new stays marked while it's open");
+    // What it answers is put away, and comes back.
+    let quoted = format!("quoted-{:x}", 905);
+    w.click(&quoted);
+    assert!(w.rt.find(&quoted).is_none());
+    w.click(&format!("fold-{:x}", 901));
+    assert_eq!(folded(&w), [900, 902, 903]);
+    // Looked at again later, nothing is new.
+    w.with(|s, tx| {
+        s.close_reader();
+        s.show(900, tx);
+    });
+    assert!(w.rt.find("new-from-here").is_none() && folded(&w).len() == 5);
+    w.with(|s, tx| s.prefer(|p| p.folds = false, tx));
+    assert!(folded(&w).is_empty());
+}
+
+#[test]
+fn a_search_finds_words_inside_attachments() {
+    let mut w = Window::open(demo::two);
+    let id = w.rt.state.mail[0].id;
+    w.with(move |s, _| s.store.set_files(id, "Scan 004.pdf"));
+    let find = |w: &Window, q: &str| w.rt.state.store.search(q, false).unwrap().contains(&id);
+    assert!(find(&w, "scan 004") && !find(&w, "zebrafish"));
+    let left = |w: &Window| w.rt.state.store.unread_inside(0).unwrap().iter().filter(|(i, _)| *i == id).count();
+    assert_eq!(left(&w), 1);
+    w.with(move |s, _| s.store.set_inside(id, "Total for the zebrafish tank 100%").unwrap());
+    assert!(find(&w, "zebrafish") && find(&w, "tank 100%") && !find(&w, "zebrafish 200"));
+    assert_eq!(left(&w), 0, "each is read once");
+    // The message says where it was found.
+    w.with(|s, _| s.search = rune::TextEdit::new("zebrafish"));
+    w.with(move |s, tx| {
+        s.list();
+        let t = s.rows[0].thread;
+        s.show(t, tx);
+    });
+    assert!(w.rt.find(&format!("within-{id:x}")).is_some());
+}
+
+#[test]
+fn an_invitation_shows_its_day_once_allowed() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| (demo::SCENES.iter().find(|(n, _)| *n == "day").unwrap().1)(s));
+    assert!(w.rt.find("your-day").is_some() && w.rt.find("see-day").is_none());
+    w.with(|s, _| s.use_calendar(false));
+    assert!(w.rt.find("your-day").is_none() && w.rt.find("see-day").is_some());
 }

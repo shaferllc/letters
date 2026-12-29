@@ -24,6 +24,8 @@ pub enum Want {
     Forward,
     /// Keep it with the receipts.
     Receipt,
+    /// Read the words in its files, for searching.
+    Inside,
     /// Read it again, since what's kept of it came from an early version.
     Again,
 }
@@ -125,6 +127,10 @@ impl App {
         if !receipts.is_empty() {
             self.got_receipt(id, raw.as_deref());
         }
+        let (inside, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| *w == Want::Inside);
+        if !inside.is_empty() {
+            self.got_inside(id, raw.as_deref());
+        }
         if wants.is_empty() {
             return;
         }
@@ -201,7 +207,7 @@ impl App {
                 let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
                 Some(format!("Saved {} to Downloads", plural(n, "file")))
             }
-            Want::Receipt | Want::Again => None,
+            Want::Receipt | Want::Inside | Want::Again => None,
             Want::Forward => {
                 let dir = self.outgoing();
                 let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();

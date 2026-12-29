@@ -33,7 +33,7 @@ impl Shown {
         out.extend(self.newest.iter().map(|(t, says)| act(&format!("open {t}"), says)));
         out.extend([
             TrayItem::Separator,
-            act("do write", "New Message"),
+            act("do jot", "New Message"),
             act("do check", "Check for Mail"),
             TrayItem::Separator,
             act("show", "Open Letters"),
@@ -121,11 +121,7 @@ impl App {
                 }
                 Some(("do", what)) => {
                     let what = what.to_string();
-                    let shows = what == "write";
                     h.update(move |app, tx| app.command(&what, tx));
-                    if shows {
-                        h.open();
-                    }
                 }
                 _ if id == "show" => h.open(),
                 _ if id == "quit" => h.quit(),

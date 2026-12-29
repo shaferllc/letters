@@ -216,7 +216,9 @@ impl App {
             // With a client made, the browser is the quicker way.
             self.setup.browser = self.setup.client.is_some();
             if self.setup.browser {
-                return tx.blur();
+                // Nothing to fill in, so it goes straight there.
+                tx.blur();
+                return self.ask_google(tx);
             }
         }
         tx.focus(if self.setup.needs_login() { "login" } else { "password" }, false);

@@ -292,7 +292,9 @@ impl App {
         if !can_draw() {
             return;
         }
-        let wanted: Vec<i64> = (self.letters.iter())
+        let wanted: Vec<i64> = (self.letters.iter().enumerate())
+            .filter(|(i, _)| !self.is_put_away(&self.letters, *i))
+            .map(|(_, l)| l)
             .filter(|l| l.has_html && self.as_designed(l.mail.id, l.mail.bulk) && !self.webs.contains_key(&l.mail.id))
             .map(|l| l.mail.id)
             .collect();

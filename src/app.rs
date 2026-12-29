@@ -276,6 +276,16 @@ pub struct App {
     /// Whether an unsubscribe is under way.
     pub leaving: bool,
     pub writing: Option<Writing>,
+    pub jot: crate::jot::Jot,
+    /// What's on the calendar around open invitations, by the midnight they start from.
+    pub days: HashMap<i64, crate::cal::Day>,
+    /// Where the search was found inside the files of the open messages.
+    pub within: HashMap<i64, String>,
+    /// The open messages that were unread when it was opened, and the read ones someone unfolded.
+    pub fresh: HashSet<i64>,
+    pub unrolled: HashSet<i64>,
+    /// Messages shown with what they answer.
+    pub unquoted: HashSet<i64>,
     pub drafts: Vec<Draft>,
     pub scheduled: Vec<(Draft, i64)>,
     /// Pictures of senders, by address or by a company's site, and what was looked for when.
@@ -468,6 +478,12 @@ impl App {
             slide: None,
             slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
+            jot: crate::jot::Jot::default(),
+            days: HashMap::new(),
+            within: HashMap::new(),
+            fresh: HashSet::new(),
+            unrolled: HashSet::new(),
+            unquoted: HashSet::new(),
             writing: None,
             drafts: Vec::new(),
             scheduled: Vec::new(),
@@ -585,6 +601,7 @@ impl App {
             app.set_menu_bar();
             app.back_up_if_due();
             app.learn_boards();
+            app.set_shortcut();
             let new = app.is_new_version() && !app.setting_up();
             if new {
                 app.open_news(tx);
@@ -801,7 +818,7 @@ impl App {
                     .ok();
             }
             News::Junk(entries) => {
-                let held = self.held(&email).0;
+                let (held, read) = self.held(&email);
                 let there: HashSet<i64> = entries.iter().map(|e| e.id).collect();
                 self.store
                     .together(|s| {
@@ -811,6 +828,10 @@ impl App {
                         for id in there.iter().filter(|id| !held.contains(id)) {
                             s.set_junk(*id, true)?;
                             s.set_gone(*id, true)?;
+                        }
+                        // Read somewhere else is read here.
+                        for e in entries.iter().filter(|e| !read.contains(&e.id)) {
+                            s.set_seen(e.id, e.seen)?;
                         }
                         Ok(())
                     })
@@ -1201,7 +1222,7 @@ impl App {
     }
 
     /// The mail being looked through: the inbox, or what a wider search found.
-    fn pool(&self) -> &[Mail] {
+    pub fn pool(&self) -> &[Mail] {
         if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() || (self.is_kept_sort() && self.listed.trim().is_empty()) { &self.results } else { &self.mail }
     }
 
@@ -1261,8 +1282,13 @@ impl App {
         self.naming = None;
         self.read_again(&letters);
         self.strange = letters.iter().filter_map(|l| Some((l.mail.id, self.looks_like(&l.mail)?))).collect();
+        let looking = self.listed.trim().to_string();
+        self.within = if looking.is_empty() { HashMap::new() } else {
+            letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &looking)?))).collect()
+        };
         self.letters = letters;
         self.draw_pages();
+        self.look_at_day();
     }
 
     pub fn show(&mut self, thread: i64, tx: &mut Tx) {
@@ -1275,13 +1301,20 @@ impl App {
         self.drafts = self.store.drafts().unwrap_or_default();
         self.page = Page::Read;
         self.unpick();
-        if self.open != Some(thread) {
+        let turned = self.open != Some(thread);
+        if turned {
             self.heads = None;
+            self.unrolled.clear();
+            self.unquoted.clear();
+            // Known before the pages are drawn, since folded ones aren't.
+            self.open = Some(thread);
+            self.fresh = self.open_ids().into_iter().filter(|id| self.pool().iter().any(|m| m.id == *id && !m.seen && !self.is_mine(&m.account, &m.address))).collect();
         }
         self.open = Some(thread);
         self.load();
-        let unread: Vec<i64> = (self.mail.iter())
-            .filter(|m| self.prefs.marks_read && m.thread == thread && !m.seen)
+        // What's on screen, wherever it's kept: junk and what a search finds are read by opening too.
+        let unread: Vec<i64> = (self.letters.iter().map(|l| &l.mail))
+            .filter(|m| self.prefs.marks_read && !m.seen)
             .map(|m| m.id)
             .collect();
         if !unread.is_empty() {
@@ -1561,6 +1594,21 @@ impl App {
             "write" => self.write_new(tx),
             "reply" => self.reply(false, tx),
             "reply-all" => self.reply(true, tx),
+            // While writing, these two mean what they do everywhere else.
+            "send" if self.jot.front => self.send_jot(tx),
+            "jot" => self.open_jot(tx),
+            "to-board" | "bold" if self.is_writing() => self.put_mark(crate::md::Mark::Bold, tx),
+            "person" | "italic" if self.is_writing() => self.put_mark(crate::md::Mark::Italic, tx),
+            "looks" => {
+                if let Some(w) = &mut self.writing {
+                    w.looks = !w.looks;
+                    if w.looks {
+                        tx.blur();
+                    } else {
+                        tx.focus("body", false);
+                    }
+                }
+            }
             "send" if self.quick.is_some() => self.send_quick(tx),
             "send" => self.send(tx),
             "stop-writing" => self.stop_writing(tx),
@@ -1817,6 +1865,7 @@ impl App {
                 changed |= self.clear_invites(now) > 0;
                 changed |= self.clear_codes(now) > 0;
                 self.back_up_if_due();
+                self.next_inside();
             }
             if self.handle.is_some() {
                 self.tell_bills();

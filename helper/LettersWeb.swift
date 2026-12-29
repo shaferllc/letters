@@ -2,7 +2,10 @@
 // LettersWeb <page.html> <folder> <width> <scale>. Prints JSON.
 import AppKit
 import Contacts
+import EventKit
 import ImageIO
+import PDFKit
+import Vision
 import WebKit
 
 /// Any image as a small square of plain RGBA on white, which is all Letters will read.
@@ -67,7 +70,75 @@ func faces(_ folder: String, _ size: Int) -> Int32 {
     return 0
 }
 
+/// LettersWeb day <from> <to>: what's on the calendars between two moments. Only looks.
+func day(_ from: Double, _ to: Double) -> Int32 {
+    guard to > from, to - from < 9 * 86_400 else { return 2 }
+    let store = EKEventStore()
+    let wait = DispatchSemaphore(value: 0)
+    var allowed = false
+    let done: (Bool, Error?) -> Void = { yes, _ in
+        allowed = yes
+        wait.signal()
+    }
+    if #available(macOS 14.0, *) { store.requestFullAccessToEvents(completion: done) } else { store.requestAccess(to: .event, completion: done) }
+    wait.wait()
+    if !allowed { return 7 }
+    let between = store.predicateForEvents(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), calendars: nil)
+    let all: [[String: Any]] = store.events(matching: between).prefix(100).compactMap { e in
+        let declined = e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
+        if declined || e.status == .canceled { return nil }
+        return ["title": e.title ?? "Busy", "starts": Int(e.startDate.timeIntervalSince1970), "ends": Int(e.endDate.timeIntervalSince1970),
+                "whole": e.isAllDay, "free": e.availability == .free, "calendar": e.calendar?.title ?? ""]
+    }
+    guard let said = try? JSONSerialization.data(withJSONObject: all) else { return 8 }
+    FileHandle.standardOutput.write(said)
+    return 0
+}
+
+/// The words in a picture.
+func see(_ image: CGImage) -> String {
+    guard min(image.width, image.height) >= 120 else { return "" }
+    let look = VNRecognizeTextRequest()
+    look.recognitionLevel = .accurate
+    look.usesLanguageCorrection = true
+    try? VNImageRequestHandler(cgImage: image).perform([look])
+    return (look.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
+/// LettersWeb words <file> <out>: the text in a PDF, a document or a picture.
+func words(_ from: String, _ to: String) -> Int32 {
+    let url = URL(fileURLWithPath: from)
+    var out = ""
+    switch url.pathExtension.lowercased() {
+    case "pdf":
+        guard let pdf = PDFDocument(url: url), !pdf.isLocked else { return 5 }
+        for i in 0..<min(pdf.pageCount, 200) where out.count < 200_000 { out += (pdf.page(at: i)?.string ?? "") + "\n" }
+        // A scan has pictures of words, and none of its own.
+        if out.filter({ !$0.isWhitespace }).count < 40 {
+            for i in 0..<min(pdf.pageCount, 8) {
+                guard let page = pdf.page(at: i) else { continue }
+                let box = page.bounds(for: .mediaBox)
+                let k = 2000 / max(box.width, box.height, 1)
+                let shot = page.thumbnail(of: NSSize(width: box.width * k, height: box.height * k), for: .mediaBox)
+                if let image = shot.cgImage(forProposedRect: nil, context: nil, hints: nil) { out += see(image) + "\n" }
+            }
+        }
+    case "docx", "doc", "rtf":
+        let kinds: [String: NSAttributedString.DocumentType] = ["docx": .officeOpenXML, "doc": .docFormat, "rtf": .rtf]
+        guard let kind = kinds[url.pathExtension.lowercased()],
+              let text = try? NSAttributedString(url: url, options: [.documentType: kind], documentAttributes: nil) else { return 5 }
+        out = text.string
+    default:
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3000, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return 5 }
+        out = see(image)
+    }
+    return (try? String(out.prefix(200_000)).write(toFile: to, atomically: false, encoding: .utf8)) == nil ? 6 : 0
+}
+
 let args = CommandLine.arguments
+if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
+if args.count == 4 && args[1] == "words" { exit(words(args[2], args[3])) }
 if args.count == 5 && args[1] == "icon" { exit(shrink(args[2], args[3], Int(args[4]) ?? 96)) }
 if args.count == 4 && args[1] == "faces" { exit(faces(args[2], Int(args[3]) ?? 96)) }
 /// LettersWeb pdf <page.html> <out.pdf>: the page on sheets of letter paper.

@@ -61,6 +61,49 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Tom Shafer".into()));
         s.page = Page::Write;
     }),
+    ("thread", |s| {
+        *s = two();
+        long(s);
+        s.fresh = [904, 905].into();
+        s.within.insert(905, "…Subtotal 1,180.00 Tax 94.40 Total due $1,274.40 by January 12. Please pay by transfer…".into());
+    }),
+    ("day", |s| {
+        *s = two();
+        let at = now() - now().rem_euclid(3600) + 86_400;
+        let t = |x: i64| Some(crate::event::Time::Moment(x));
+        s.store.set_setting("calendar", "on").unwrap();
+        s.open = Some(1001);
+        s.list();
+        let e = crate::event::Event { uid: "e1".into(), method: "REQUEST".into(), title: "Design review".into(), place: "Zoom".into(), starts: t(at), ends: t(at + 3600), organizer: "priya@northfork.test".into(), ..Default::default() };
+        if let Some(l) = s.letters.last_mut() {
+            l.extra.event = Some(e);
+        }
+        let b = |title: &str, from: i64, to: i64| crate::cal::Busy { title: title.into(), starts: at + from, ends: at + to, ..Default::default() };
+        let day = crate::cal::Day::Is(vec![b("Standup", -7200, -6300), b("Dentist", 1800, 5400), crate::cal::Busy { whole: true, ..b("Mom’s birthday", -30_000, 50_000) }]);
+        for d in -2..3 {
+            let lt = rune::LocalTime::at(at * 1000);
+            let mid = at - i64::from(lt.hour) * 3600 - i64::from(lt.minute) * 60 - i64::from(lt.second);
+            s.days.insert(mid + d * 86_400, day.clone());
+        }
+    }),
+    ("jot", |s| {
+        *s = two();
+        let d = Draft { from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Thursday".into(), body: "Can we push the call to 3? The staging build needs another hour.".into(), ..Draft::default() };
+        s.jot.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.jot.peek = true;
+    }),
+    ("format", |s| {
+        *s = two();
+        let d = Draft { id: 1, from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Templates".into(), body: FORMATTED.into(), ..Draft::default() };
+        s.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.page = Page::Write;
+    }),
+    ("looks", |s| {
+        *s = two();
+        let d = Draft { id: 1, from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Templates".into(), body: FORMATTED.into(), ..Draft::default() };
+        s.writing = Some(Writing { looks: true, ..Writing::new(d, "Tom Shafer".into()) });
+        s.page = Page::Write;
+    }),
     ("settings", |s| {
         *s = two();
         s.watched = vec!["deals@stackyard.test".into()];
@@ -622,4 +665,23 @@ pub fn ai(s: &mut App) {
     add(900, u("Conversation summary", "New templates"), 8_200, Some(said(3_100, 190, 0.012, r#"{"said":"Priya needs both templates by Thursday.","decided":["Staging first"],"open":["Who signs off"]}"#)));
     add(3, u("Question about your mail", "When does the domain renew?"), 0, None);
     s.thinking = s.thinking.last().copied().into_iter().collect();
+}
+
+const FORMATTED: &str = "Hi Priya,\n\n**Both templates are on staging.** The [doctors list](https://staging.northfork.test/doctors) sorts by *specialty* now.\n\n- Tables scroll on phones\n- Print styles match the magazine\n- `npm run build` is down to 9 seconds\n\n> Can we have it by Thursday?\n\nYes. Anything else before then?";
+
+/// A conversation of six messages, two of them new.
+pub fn long(s: &mut App) {
+    let said = ["Can both templates be on staging by Thursday?", "Yes. The doctors list is nearly there.", "Great. What about print?", "Print is done.\n\nOn Monday, Priya Raman wrote:\n> Great. What about print?", "Two things from the review:\n\nThe map is too tall on phones, and the filter forgets what was picked.", "Here’s the invoice too.\n\nOn Tuesday, Tom Shafer wrote:\n> Print is done."];
+    for (i, body) in said.iter().enumerate() {
+        let i = i as i64;
+        let (name, who) = if i % 2 == 0 || i == 5 { ("Priya Raman", "priya@northfork.test") } else { ("Tom Shafer", GMAIL) };
+        add(s, 900 + i, GMAIL, name, who, "Magazine templates", body, now() - 90_000 + i * 9000, false);
+        s.store.set_thread(900 + i, 900);
+        s.store.set_seen(900 + i, i < 4).unwrap();
+    }
+    s.refresh();
+    s.tab = crate::tabs::Tab::All;
+    s.open = Some(900);
+    s.letters.clear();
+    s.list();
 }

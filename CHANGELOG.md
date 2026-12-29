@@ -1,5 +1,15 @@
 # What's new in Letters
 
+## 0.24.0 - 2026-12-28
+
+- **Formatting:** bold, italic, links, lists and code while you write, with the buttons, ⌘B and ⌘I, or by typing **marks**. Preview shows how it will look. A message with none still goes as plain text.
+- **Write from any app:** ⌃⌥M opens a small window for a new message, wherever you are. New Message in the menu bar opens it too. Change the keys in Settings, under Writing.
+- **Your calendar beside invitations:** see what else is on that day, and what an invitation runs into. macOS asks you first.
+- **Search inside attachments:** finds words in PDFs, documents, scans and photos. They're read on this Mac.
+- **What's new in long conversations:** what you've read folds to a line, a rule marks where the new messages start, and repeated text is put away.
+- **Reading junk marks it read:** opening a message in Junk, the archive or a search now marks it read, here and on the server.
+- **Faster Google sign-in:** adding another Google account goes straight to your browser.
+
 ## 0.23.0 - 2026-12-28
 
 - **AI Activity:** a page with everything AI does with your mail. See each time Letters asks Claude, with exactly what was sent and what came back, how long it took and how much it used. What agents read, archive and draft is there too.

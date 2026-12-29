@@ -295,6 +295,7 @@ impl Set<'_> {
                 self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
                 self.flips("marks-read", "Mark as read when opened", "", p.marks_read, |p, on| p.marks_read = on),
                 self.choose("after", "After archiving or deleting", "", &p.after, &[("next", "Open the next one"), ("list", "Go back to the list")], |p, v| p.after = v.into()),
+                self.flips("folds", "Fold what you’ve read", "In a conversation of three or more, messages you’ve seen shrink to a line", p.folds, |p, on| p.folds = on),
                 self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),
             ]))
             .child(self.head("A long swipe with two fingers"))
@@ -327,6 +328,8 @@ impl Set<'_> {
                 })));
         }
         lines.push(self.flips("checks", "Look over messages first", "Brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it", p.checks, |p, on| p.checks = on));
+        lines.push(self.choose("anywhere", "Write from any app", self.app.jot.trouble.as_deref().unwrap_or("Opens a small window for a new message, wherever you are"), &p.anywhere, &crate::jot::KEYS, |p, v| p.anywhere = v.into()));
+        lines.push(self.flips("rich", "Formatting", "Bold, links and lists while you write, with **marks** or the buttons. A message with none still goes as plain text", p.rich, |p, on| p.rich = on));
         lines.push(self.flips("promises", "Notice promises", "When you write something like “I’ll send it Friday”, Letters offers to remind you", p.promises, |p, on| p.promises = on));
         let mut saved: Vec<El> = self.app.snips().into_iter().map(|s| self.kept(s.key, &s.name, "Its name\nThe reply. {name} becomes who you’re writing to", true)).collect();
         if let Some((key, _)) = self.app.editing.as_ref().filter(|(k, _)| k.starts_with("reply ") && self.app.store.setting(k).is_none_or(|v| v.is_empty())) {
@@ -482,6 +485,18 @@ impl Set<'_> {
             .child(self.card(vec![
                 self.flips("pictures", "Load pictures in email", "Senders can tell when you open a message with pictures in it. Tracking pixels are always taken out, and suspected spam never loads any", p.pictures, |p, on| p.pictures = on),
                 self.line("Company logos", "Fetched once from each company’s own website when its mail first comes, then kept here. Opening mail fetches nothing", self.switch("logos", "Company logos", app.has_logos(), |s, tx| s.command("logos", tx))),
+                self.line("Search inside attachments", "PDFs, documents and pictures are read on this Mac, for the last two years of mail. The words stay here and the files aren’t kept", self.switch("inside", "Search inside attachments", p.inside, |s, tx| {
+                    s.prefer(|p| p.inside = !p.inside, tx);
+                    if s.prefs.inside {
+                        s.next_inside();
+                    } else {
+                        s.store.drop_inside().ok();
+                    }
+                })),
+                self.line("Your calendar beside invitations", "macOS asks you first. Letters only looks, and keeps nothing", self.switch("calendar", "Your calendar beside invitations", app.uses_calendar(), |s, _| {
+                    let on = !s.uses_calendar();
+                    s.use_calendar(on);
+                })),
                 self.line("Photos from Contacts", "macOS asks you first. They stay on this Mac", self.switch("photos", "Photos from Contacts", app.has_photos(), |s, tx| s.command("photos", tx))),
             ]))
             .child(self.head("What’s kept"))

@@ -14,6 +14,7 @@ const GOOGLE_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 const GOOGLE_TWO_STEP: &str = "https://myaccount.google.com/signinoptions/twosv";
 const GOOGLE_PROJECT: &str = "https://console.cloud.google.com/projectcreate";
 const GOOGLE_NAME: &str = "https://console.cloud.google.com/auth/overview/create";
+const GOOGLE_AUDIENCE: &str = "https://console.cloud.google.com/auth/audience";
 const GOOGLE_CLIENT: &str = "https://console.cloud.google.com/auth/clients/create";
 const APPLE_ACCOUNT: &str = "https://account.apple.com/account/manage";
 const APPLE_MAIL: &str = "https://www.icloud.com/mail/";
@@ -268,12 +269,16 @@ fn browser(app: &App, t: &Theme) -> El {
             .child(col().w_full().gap(18.0).mt(6.0).mb(6.0)
                 .child(step(t, 1, "Make a project named Letters", vec![open("google-project", "Open Google Cloud", GOOGLE_PROJECT)]))
                 .child(step(t, 2, "Fill in its sign-in page", vec![
-                    para(t, "Name it Letters and use your own address. For Audience, choose Internal if you can. If only External is there, choose it, then press Publish App on the Audience page, or Google will sign you out every week."),
+                    para(t, "Name it Letters and use your own address. For Audience, choose Internal if you can. If only External is there, choose it."),
                     open("google-name", "Open the Sign-In Page", GOOGLE_NAME),
                 ]))
                 .child(step(t, 3, "Make a client, with Desktop app as its type", vec![
                     para(t, "Then choose Download JSON."),
                     open("google-client", "Open Clients", GOOGLE_CLIENT),
+                ]))
+                .child(step(t, 4, "If you chose External, press Publish App", vec![
+                    para(t, "Until then Google says access is blocked. It doesn’t need Google’s verification for an app only you use."),
+                    open("google-publish", "Open Audience", GOOGLE_AUDIENCE),
                 ])))
             .children(trouble(app, t))
             .child(main_button(t, "choose-client", "Choose the Downloaded File…", false, App::choose_client).mt(2.0))
@@ -284,7 +289,8 @@ fn browser(app: &App, t: &Theme) -> El {
             .child(para(t, "Google opens in your browser. Choose this account there and allow Letters to use its mail. If Google warns that it hasn’t verified the app, that’s because it’s your own: choose Advanced, then go on.").mb(8.0))
             .children(trouble(app, t))
             .child(main_button(t, "ask-google", if trying { "Signing in…" } else if asking { "Waiting for your browser…" } else { "Sign In With Google" }, asking || trying, App::ask_google).mt(2.0))
-            .children(asking.then(|| para(t, "If Google says the app is blocked, the company that runs this account has to allow it. Its Google administrator can.")))
+            .children(asking.then(|| para(t, "If Google says access is blocked because Letters is being tested, press Publish App on its Audience page, then try again. If it names your company’s policy, only its Google administrator can allow it.")))
+            .children(asking.then(|| row().w_full().justify_center().child(link(t, "open-audience", "Open the Audience Page", |s, tx| s.setup_open(GOOGLE_AUDIENCE, tx)))))
             .child(para(t, "The key Google gives is kept in your Mac’s Keychain. You can take it back in your Google Account at any time.").mt(2.0))
             .child(row().w_full().justify_center().mt(6.0).child(if asking {
                 link(t, "stop-asking", "Stop Waiting", |s, _| s.stop_asking_google())

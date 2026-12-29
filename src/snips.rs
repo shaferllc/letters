@@ -60,6 +60,19 @@ impl App {
         }
     }
 
+    /// Whether a message is open to write, with formatting to put in it.
+    pub fn is_writing(&self) -> bool {
+        self.prefs.rich && self.writing.is_some() && self.quick.is_none()
+    }
+
+    /// Formats what's picked in the message being written.
+    pub fn put_mark(&mut self, m: crate::md::Mark, tx: &mut Tx) {
+        if let Some(w) = self.writing.as_mut().filter(|w| !w.looks) {
+            crate::md::mark(&mut w.body, m);
+            tx.focus("body", false);
+        }
+    }
+
     pub fn offers(&self) -> Vec<Offer> {
         let Some(e) = self.typing().filter(|e| e.focused) else { return Vec::new() };
         let Some((at, word)) = slash(e).filter(|(at, _)| self.slash_off != Some(*at)) else { return Vec::new() };
@@ -114,8 +127,18 @@ impl App {
     /// Return in a message: takes what the slash menu has picked, or starts a new line.
     pub fn new_line(&mut self, tx: &mut Tx) {
         if self.offers().is_empty() {
+            let rich = self.prefs.rich;
             if let Some(e) = self.typing_mut() {
-                e.insert("\n");
+                // In a list, the next line is the next thing on it. Return on an empty one ends it.
+                let at = e.focus;
+                let start = e.text[..at].rfind('\n').map_or(0, |i| i + 1);
+                let (head, rest) = (e.text[start..at].to_string(), e.text[at..].chars().next().is_none_or(|c| c == '\n'));
+                if rich && rest && head == "- " && e.anchor == at {
+                    e.set_selection(start, at);
+                    e.insert("");
+                } else {
+                    e.insert(if rich && head.starts_with("- ") { "\n- " } else { "\n" });
+                }
             }
         } else {
             self.take_offer(self.slash_at, tx);

@@ -22,7 +22,7 @@ pub struct Event {
     pub repeats: bool,
     pub cancelled: bool,
     /// The lines an answer has to repeat as they came.
-    lines: Vec<String>,
+    pub lines: Vec<String>,
     pub file: String,
 }
 

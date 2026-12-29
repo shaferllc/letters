@@ -92,6 +92,14 @@ pub struct Prefs {
     pub door: bool,
     /// Whether messages are looked over before they go.
     pub checks: bool,
+    /// The shortcut that opens a new message from any app.
+    pub anywhere: String,
+    /// Whether the words in attachments are read, for searching.
+    pub inside: bool,
+    /// Whether read messages in a long conversation start folded.
+    pub folds: bool,
+    /// Whether marks like **this** become formatting.
+    pub rich: bool,
     /// The hour the day's digest is made up.
     pub digest_hour: i64,
     /// Whether to look for new versions.
@@ -139,6 +147,10 @@ impl Default for Prefs {
             model: "sonnet".into(),
             door: true,
             checks: true,
+            anywhere: "ctrl+alt+m".into(),
+            rich: true,
+            inside: true,
+            folds: true,
             digest_hour: 7,
             updates: true,
             each_brief: false,
@@ -175,7 +187,11 @@ impl Prefs {
 impl App {
     /// Changes a setting, keeps it, and makes it so.
     pub fn prefer(&mut self, change: impl FnOnce(&mut Prefs), tx: &mut Tx) {
+        let keys = self.prefs.anywhere.clone();
         change(&mut self.prefs);
+        if keys != self.prefs.anywhere {
+            self.set_shortcut();
+        }
         self.store.set_setting("prefs", &serde_json::to_string(&self.prefs).unwrap_or_default()).ok();
         self.apply_look(tx);
         self.set_menu_bar();

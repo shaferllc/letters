@@ -13,6 +13,7 @@ mod bridge;
 mod alike;
 mod board;
 mod brief;
+mod cal;
 mod check;
 mod door;
 mod person;
@@ -33,11 +34,14 @@ mod heads;
 mod health;
 mod home;
 mod imap;
+mod inside;
 mod invites;
+mod jot;
 mod junk;
 mod links;
 mod lists;
 mod mcp;
+mod md;
 mod message;
 mod misses;
 mod money;
@@ -66,6 +70,7 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod thread;
 mod tidy;
 mod tls;
 mod today;
@@ -130,6 +135,7 @@ fn menus() -> Vec<MenuItem<App>> {
         MenuItem::new("What’s New", |s: &mut App, tx: &mut Tx| s.command("news", tx)).id("news"),
         MenuItem::new("Check for Updates…", |s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)).id("look-for-update"),
         item!("File", "New Message", "write", "cmd+n"),
+        item!("File", "New Message in a Small Window", "jot", ""),
         item!("File", "New Checklist…", "new-list", ""),
         item!("File", "New Rule…", "new-rule", ""),
         gap("File"),

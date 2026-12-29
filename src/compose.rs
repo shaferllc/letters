@@ -76,6 +76,8 @@ pub struct Writing {
     pub trouble: Option<String>,
     /// What to look at before it goes.
     pub notes: Vec<crate::check::Note>,
+    /// Whether it's shown the way it will look.
+    pub looks: bool,
 }
 
 impl Writing {
@@ -89,6 +91,7 @@ impl Writing {
             files: draft.files.clone(),
             trouble: (!draft.trouble.is_empty()).then(|| draft.trouble.clone()),
             notes: Vec::new(),
+            looks: false,
             draft,
         }
     }
@@ -160,11 +163,13 @@ fn kind_of(f: &std::path::Path) -> &'static str {
     }
 }
 
-fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64) -> Result<(Vec<String>, Vec<u8>), String> {
+fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64, rich: bool) -> Result<(Vec<String>, Vec<u8>), String> {
     let (to, cc) = (people(&d.to)?, people(&d.cc)?);
     let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
     let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let own = if sign.is_empty() { d.body.clone() } else { format!("{}\n\n{sign}", d.body.trim_end()) };
+    let rich = rich && d.calendar.is_empty() && crate::md::is_formatted(&d.body);
+    let words = if rich { crate::md::plain(&d.body) } else { d.body.clone() };
+    let own = if sign.is_empty() { words } else { format!("{}\n\n{sign}", words.trim_end()) };
     let text = if d.quoted.is_empty() { own } else { format!("{}\n\n{}", own.trim_end(), d.quoted) };
     let mut m = MessageBuilder::new()
         .from((one_line(name), d.sender().to_string()))
@@ -185,7 +190,9 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64) -> Result
         let bytes = std::fs::read(f).map_err(|_| format!("{} is missing.", crate::files::shown(f)))?;
         m = m.attachment(kind_of(f), crate::files::shown(f), bytes);
     }
-    m = if d.calendar.is_empty() {
+    m = if rich {
+        m.text_body(text).html_body(crate::md::page(&d.body, sign, &d.quoted))
+    } else if d.calendar.is_empty() {
         m.text_body(text)
     } else {
         m.body(MimePart::new(
@@ -372,6 +379,9 @@ impl App {
     }
 
     pub fn edit_draft(&mut self, id: i64, tx: &mut Tx) {
+        if self.in_small_window(id) {
+            return tx.focus_window("jot");
+        }
         self.save_writing();
         let found = self.store.drafts().unwrap_or_default().into_iter().find(|d| d.id == id);
         if let Some(d) = found {
@@ -434,13 +444,19 @@ impl App {
         if self.writing.as_ref().is_some_and(|w| w.draft.id == id) {
             self.done_writing(tx);
         }
+        if self.in_small_window(id) {
+            self.jot.writing = None;
+        }
         self.read_drafts();
         self.say("Draft thrown away");
     }
 
     /// Up to four people whose name or address starts like the last one being typed.
     pub fn suggested(&self) -> Vec<(String, String)> {
-        let Some(w) = &self.writing else { return Vec::new() };
+        self.writing.as_ref().map(|w| self.suggest_for(w)).unwrap_or_default()
+    }
+
+    pub fn suggest_for(&self, w: &Writing) -> Vec<(String, String)> {
         let last = w.to.text.rsplit(',').next().unwrap_or_default().trim().to_lowercase();
         if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| *a == last) {
             return Vec::new();
@@ -624,14 +640,14 @@ impl App {
 
     #[cfg(test)]
     pub fn sealed_raw(&self, d: &Draft) -> Vec<u8> {
-        mime(d, "Tom", &self.signed(d), &d.message, now()).unwrap().1
+        mime(d, "Tom", &self.signed(d), &d.message, now(), self.prefs.rich).unwrap().1
     }
 
     /// A draft made ready to send, with what signing in to send takes.
     pub fn sealed(&self, d: &Draft, now: i64) -> Result<(Kind, String, String, smtp::Letter), String> {
         let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
         let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
-        let (to, raw) = mime(d, &self.my_name(&d.from), &self.signed(d), &d.message, now)?;
+        let (to, raw) = mime(d, &self.my_name(&d.from), &self.signed(d), &d.message, now, self.prefs.rich)?;
         Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.sender().to_string(), to, raw }))
     }
 
@@ -830,7 +846,7 @@ mod tests {
             references: vec!["1@b".into()],
             ..Draft::default()
         };
-        let (to, raw) = mime(&d, "Tom", "", "9@a", 0).unwrap();
+        let (to, raw) = mime(&d, "Tom", "", "9@a", 0, true).unwrap();
         assert_eq!(to, ["dana@b.test", "x@c.test"]);
         let m = crate::message::read(&raw).unwrap();
         assert_eq!((m.name.as_str(), m.address.as_str(), m.body.as_str()), ("Tom", "tom@a.test", "Yes.\n.\nSee you — Tom\n\n> hi"));

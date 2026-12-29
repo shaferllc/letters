@@ -35,6 +35,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Shows what else is on your calendar beside an invitation. Letters only looks, and keeps nothing.</string>
+  <key>NSCalendarsUsageDescription</key><string>Shows what else is on your calendar beside an invitation. Letters only looks, and keeps nothing.</string>
   <key>NSContactsUsageDescription</key><string>Shows your contacts’ photos beside their mail. They stay on this Mac.</string>
 </dict>
 </plist>

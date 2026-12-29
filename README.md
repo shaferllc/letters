@@ -104,6 +104,13 @@ Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/rel
 puts the app on the private GitHub repository. Letters looks there every six hours with the `gh` that's signed in on the
 Mac, checks the size, the checksum and the signature, and waits for you to press Update and Reopen.
 
+## Formatting, and what stays on this Mac
+
+`src/md.rs` reads the marks in a message (a small part of Markdown) and makes the HTML half of it. A message
+with none goes as plain text. The helper reads calendars (`LettersWeb day`) for the card beside an invitation,
+and the words in attachments (`LettersWeb words`, with PDFKit and Vision) for searching. Only the words are
+kept, in the `inside` table. ⌃⌥M opens the small window in `src/jot.rs` from any app.
+
 ## AI activity
 
 Every question Letters puts to Claude goes through `App::have_claude`, and every call from an agent through

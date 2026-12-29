@@ -54,6 +54,9 @@ fn row_h(app: &App, own: bool) -> f32 {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    if app.jot.peek {
+        return crate::jot::view(app, cx);
+    }
     if app.peek {
         return crate::settings::view(app, cx);
     }
@@ -1328,7 +1331,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .w_full(),
         )
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))
-        .children(shown.iter().enumerate().map(|(i, l)| letter(app, t, l, i > 0, hair, web)));
+        .children(thread(app, t, shown, hair, web));
     main.child(bar).child(el().w_full().h(hair).fill(t.edge)).child(
         col()
             .key(READER)
@@ -1501,6 +1504,7 @@ fn invitation(app: &App, t: &Theme, e: &Event, latest: bool) -> El {
     if !latest || e.cancelled || e.method == "REPLY" {
         return card;
     }
+    card = card.children(crate::cal::beside(app, t, e));
     let given = app.answered(&e.uid);
     let choice = |key: &str, name: &str, a: Answer| {
         pages::button(t, key, name, given.as_deref() == Some(a.word())).on_press(move |s: &mut App| s.answer_event(a))
@@ -1513,6 +1517,48 @@ fn invitation(app: &App, t: &Theme, e: &Event, latest: bool) -> El {
             .child(choice("event-no", "Decline", Answer::No));
     }
     card.child(buttons.child(pages::button(t, "event-open", "Add to Calendar", false).on_press(|s: &mut App| s.open_event())))
+}
+
+/// A conversation's messages. In a long one, what's been read is folded to a line each, and a rule
+/// marks where the new ones start.
+fn thread(app: &App, t: &Theme, shown: &[Letter], hair: f32, web: &str) -> Vec<El> {
+    let mut out = Vec::new();
+    let mut told = false;
+    let mut after_line = false;
+    for (i, l) in shown.iter().enumerate() {
+        let id = l.mail.id;
+        if !told && i > 0 && app.fresh.contains(&id) {
+            told = true;
+            let n = shown[i..].iter().filter(|l| app.fresh.contains(&l.mail.id)).count();
+            out.push(row().key("new-from-here").w_full().mt(22.0).gap(10.0).items_center()
+                .child(text(if n == 1 { "New".to_string() } else { format!("{n} new") }).font(font(12.0, 700.0)).color(t.accent))
+                .child(el().grow(1.0).h(1.0).fill(t.accent.alpha(0.45))));
+            after_line = true;
+        }
+        if app.is_put_away(shown, i) {
+            out.push(folded(app, t, l, i > 0 && !after_line, hair));
+        } else {
+            out.push(letter(app, t, l, i > 0 && !after_line, hair, web));
+        }
+        after_line = false;
+    }
+    out
+}
+
+/// A message that's been read, as one line.
+fn folded(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32) -> El {
+    let (id, m) = (l.mail.id, &l.mail);
+    let start: String = crate::thread::parted(&l.body).0.split_whitespace().take(30).collect::<Vec<_>>().join(" ");
+    let date = LocalTime::at(m.received * 1000);
+    let day = when(m.received);
+    col().key(format!("m{id:x}")).w_full().pt(if rule { 10.0 } else { 14.0 })
+        .children(rule.then(|| el().w_full().h(hair).fill(t.edge).mb(6.0)))
+        .child(row().key(format!("fold-{id:x}")).role("button").label(format!("Show the message from {}", m.name)).focusable(true).w_full().h(38.0).px(6.0).ml(-6.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
+            .child(avatar(app, &m.address, &m.name, m.bulk, 24.0))
+            .child(text(m.name.clone()).font(font(13.5, 600.0)).color(t.text))
+            .child(text(start).font(font(13.0, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
+            .child(text(if day.contains(':') { clock(&date) } else { day }).font(font(12.5, 400.0)).color(t.soft))
+            .on_press(move |s: &mut App| s.unroll(id)))
 }
 
 fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) -> El {
@@ -1584,6 +1630,11 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             let n = plural(app.letters.len() - 1, "earlier version");
             out = out.child(text(format!("Replaces {n}")).font(font(12.5, 400.0)).color(t.soft).mt(8.0));
         }
+    }
+    if let Some(found) = app.within.get(&m.id) {
+        out = out.child(col().key(format!("within-{:x}", m.id)).w_full().mt(12.0).px(12.0).py(9.0).gap(2.0).radius(9.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.08 }))
+            .child(text("In an attachment").font(font(12.0, 700.0)).color(t.accent))
+            .child(text(found.clone()).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap_anywhere().selectable(true).w_full()));
     }
     if !l.attachments.is_empty() {
         out = out.child(row().w_full().gap(8.0).pt(10.0).wrap().children(l.attachments.iter().enumerate().map(|(i, a)| {
@@ -1711,8 +1762,11 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             }
         }
     }
-    let long = l.body.len() > LONGEST;
-    let body = if long { l.body.get(..l.body.floor_char_boundary(LONGEST)).unwrap_or_default() } else { &l.body };
+    // What it answers is right above, so it's put away. The first message may answer something that isn't.
+    let first = app.letters.first().is_some_and(|x| x.mail.id == m.id);
+    let (own, old) = if first || app.unquoted.contains(&m.id) { (l.body.as_str(), "") } else { crate::thread::parted(&l.body) };
+    let long = own.len() > LONGEST;
+    let body = if long { own.get(..own.floor_char_boundary(LONGEST)).unwrap_or_default() } else { own };
     let line = |s: &str| {
         text(s.to_string())
             .font(leaded(app.prefs.size as f32, 400.0, app.prefs.size as f32 * 1.57))
@@ -1744,6 +1798,13 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     }));
     if long {
         words = words.child(line(&format!("The rest is too long to show here. Open it in {web} to read it all.")).color(t.soft));
+    }
+    if !old.is_empty() {
+        let id = m.id;
+        words = words.child(row().child(el().key(format!("quoted-{id:x}")).role("button").label("Show what it answers").help("Show what it answers").focusable(true).h(20.0).px(8.0).center().radius(6.0).fill(t.field).hover(t.hover)
+            .child(text("•••").font(font(9.0, 700.0)).color(t.soft)).on_press(move |s: &mut App| {
+                s.unquoted.insert(id);
+            })));
     }
     out.child(words)
 }
