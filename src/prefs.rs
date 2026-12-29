@@ -90,6 +90,8 @@ pub struct Prefs {
     pub model: String,
     /// Whether first messages wait to be let in.
     pub door: bool,
+    /// Whether only people on the allow list get in.
+    pub strict: bool,
     /// Whether messages are looked over before they go.
     pub checks: bool,
     /// The shortcut that opens a new message from any app.
@@ -146,6 +148,7 @@ impl Default for Prefs {
             hour: 6,
             model: "sonnet".into(),
             door: true,
+            strict: true,
             checks: true,
             anywhere: "ctrl+alt+m".into(),
             rich: true,

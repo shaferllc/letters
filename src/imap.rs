@@ -646,6 +646,27 @@ impl<S: Read + Write> Imap<S> {
         self.fetch(&uids, most)
     }
 
+    /// The addresses the newest sent messages went to.
+    pub fn written_to(&mut self, count: u32) -> Result<Vec<String>> {
+        let Some(folder) = self.sent()? else { return Ok(Vec::new()) };
+        let n = self.select(&folder)?.exists;
+        let mut out = Vec::new();
+        let mut from = n.saturating_sub(count - 1).max(1);
+        while n > 0 && from <= n {
+            let to = (from + 499).min(n);
+            let replies = self.run(&format!("FETCH {from}:{to} (UID BODY.PEEK[HEADER.FIELDS (TO CC)])"))?;
+            for f in fetches(&replies) {
+                if let Some(p) = body(f).and_then(message::read) {
+                    out.extend(p.extra.to.into_iter().chain(p.extra.cc).map(|a| a.to_lowercase()));
+                }
+            }
+            from = to + 1;
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
     /// One whole message, from the inbox or failing that the archive.
     pub fn whole(&mut self, key: &str, id: i64) -> Result<Option<Vec<u8>>> {
         self.part(key, id, "BODY.PEEK[]")

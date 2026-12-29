@@ -94,7 +94,7 @@ pub fn weigh(store: &Store, id: i64, m: &Parsed) -> Option<(f64, String)> {
         return None;
     }
     let mut why: Vec<(f64, String)> = Vec::new();
-    if crate::junk::blocked(store).contains(&m.address) {
+    if crate::junk::blocked(store).contains(&m.address) || store.gate_says(&m.address) == Some(false) {
         why.push((9.0, "you’ve called this sender’s mail junk".into()));
     }
     if m.extra.flagged {

@@ -48,6 +48,8 @@ pub enum Job {
     Junk,
     /// Move everything in junk to the trash.
     EmptyJunk,
+    /// See who's been written to, for the allow list.
+    Wrote,
     /// Get one message's headers.
     Head(i64, String),
 }
@@ -63,6 +65,7 @@ struct Todo {
     samples: bool,
     junk: bool,
     empty: bool,
+    wrote: bool,
     heads: Vec<(i64, String)>,
 }
 
@@ -79,6 +82,7 @@ impl Todo {
             Job::Samples => self.samples = true,
             Job::Junk => self.junk = true,
             Job::EmptyJunk => self.empty = true,
+            Job::Wrote => self.wrote = true,
             Job::Head(id, key) => self.heads.push((id, key)),
         }
     }
@@ -109,6 +113,8 @@ pub enum News {
     Junked(Vec<Arrived>),
     /// What the junk folder holds now.
     Junk(Vec<Entry>, usize),
+    /// Who's been written to lately.
+    Wrote(Vec<String>),
     /// How many went to the trash when junk was emptied.
     Emptied(usize),
     /// Finished looking.
@@ -318,6 +324,12 @@ fn round<S: Read + Write>(
     if std::mem::take(&mut todo.samples) {
         let sent = imap.sent_lately(25, 60_000)?;
         tell(News::Samples(sent.iter().filter_map(|f| message::read(&f.raw)).collect()));
+        imap.select("INBOX")?;
+    }
+    if todo.wrote {
+        let to = imap.written_to(2000)?;
+        todo.wrote = false;
+        tell(News::Wrote(to));
         imap.select("INBOX")?;
     }
     if todo.empty {

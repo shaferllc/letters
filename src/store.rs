@@ -106,7 +106,7 @@ pub struct Store {
 }
 
 /// The tables that go in a backup.
-const KEPT: [&str; 12] = ["met", "accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
+const KEPT: [&str; 13] = ["gate", "met", "accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
@@ -141,6 +141,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ai (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS gate (who TEXT PRIMARY KEY, allowed INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -668,6 +669,45 @@ impl Store {
         let sql = if on { "INSERT OR IGNORE INTO trusted VALUES (?)" } else { "DELETE FROM trusted WHERE address = ?" };
         self.db.execute(sql, [address])?;
         Ok(())
+    }
+
+    /// The allowed and the blocked, newest first.
+    pub fn gate(&self) -> Result<Vec<crate::gate::Entry>> {
+        (self.db.prepare("SELECT who, allowed, why, at FROM gate ORDER BY at DESC, who")?)
+            .query_map([], |r| Ok(crate::gate::Entry { who: r.get(0)?, allowed: r.get(1)?, why: r.get(2)?, at: r.get(3)? }))?.collect()
+    }
+
+    pub fn set_gate(&self, who: &str, allowed: bool, why: &str, at: i64) -> Result<()> {
+        self.db.prepare_cached("INSERT OR REPLACE INTO gate VALUES (?, ?, ?, ?)")?.execute(params![who, allowed, why, at])?;
+        Ok(())
+    }
+
+    /// What the lists say about an address or where it is.
+    pub fn gate_says(&self, address: &str) -> Option<bool> {
+        let all: std::collections::HashMap<String, bool> = self.gate().ok()?.into_iter().map(|e| (e.who, e.allowed)).collect();
+        crate::gate::says(&all, address)
+    }
+
+    pub fn drop_gate(&self, who: &str) -> Result<()> {
+        self.db.execute("DELETE FROM gate WHERE who = ?", [who])?;
+        self.db.execute("DELETE FROM met WHERE address = ?", [who])?;
+        Ok(())
+    }
+
+    /// What each sender is called in their newest mail.
+    pub fn names(&self) -> Result<HashMap<String, String>> {
+        self.db.prepare("SELECT address, name, max(received) FROM mail WHERE name != '' GROUP BY address")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn all_trusted(&self) -> Result<Vec<String>> {
+        column(&self.db, "SELECT address FROM trusted")
+    }
+
+    /// Senders with three or more messages thrown away unread since a time, and none read.
+    pub fn tiring(&self, since: i64) -> Result<Vec<(String, String, usize)>> {
+        (self.db.prepare("SELECT m.address, max(m.name), count(*) n FROM mail m WHERE m.received > ?1 AND m.address != '' GROUP BY m.address
+            HAVING sum(NOT m.seen AND m.id IN (SELECT id FROM gone) AND m.id NOT IN (SELECT id FROM junk)) >= 3 AND sum(m.seen) = 0 ORDER BY n DESC LIMIT 40")?)
+            .query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as usize)))?.collect()
     }
 
     /// Everyone who's been let in.

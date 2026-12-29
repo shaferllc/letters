@@ -379,6 +379,10 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.letters.clear();
         s.list();
     }),
+    ("gate", |s| {
+        *s = door();
+        gate(s);
+    }),
     ("door-today", |s| {
         *s = door();
         s.look_at_today();
@@ -684,4 +688,22 @@ pub fn long(s: &mut App) {
     s.open = Some(900);
     s.letters.clear();
     s.list();
+}
+
+/// Who Gets In, with a few people on each list.
+pub fn gate(s: &mut App) {
+    for a in [GMAIL, ICLOUD] {
+        s.store.set_setting(&format!("wrote {a}"), "1").unwrap();
+    }
+    for (who, allowed, why, ago) in [("priya@northfork.test", true, "You’ve written to them", 90_000), ("@stackyard.test", true, "You let them in", 200_000), ("sam@fieldnote.test", true, "You let them in", 60), ("@growth.test", false, "You blocked them", 300_000)] {
+        s.store.set_gate(who, allowed, why, now() - ago).unwrap();
+    }
+    let known: Vec<String> = s.mail.iter().map(|m| m.address.clone()).filter(|a| !["elena@marshstudio.test", "hello@trailhead.test", "kev@growthdesk.test"].contains(&a.as_str())).collect();
+    for a in known {
+        s.store.set_gate(&a, true, "You’ve written to them", now() - 400_000).unwrap();
+    }
+    s.start_gate();
+    s.refresh();
+    s.page = Page::Gate;
+    s.read_gate();
 }

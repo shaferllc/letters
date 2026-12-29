@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.25.0 - 2026-12-28
+
+- **Who Gets In:** an allow list and a block list, and everyone waits until they're allowed. Go through who's waiting a card at a time: drag right to let someone in, left to block them, or use the arrow keys.
+- **Letters learns who you know:** anyone you've written to is allowed already, and so is whoever you sort or bring back from Junk. It points out senders you keep deleting unread.
+- **Whole domains:** allow or block everyone at a place by typing something like aol.com. Rules take one too, and offer to block instead.
+- **Nothing is lost:** waiting mail stays in the inbox at your mail service. Sign-in codes, invitations and answers to you always come through. To go back to how it was, choose who gets in under Settings, Junk and Tidying.
+
 ## 0.24.1 - 2026-12-28
 
 - **Emptying Junk empties it:** Letters lists the newest 150, so older junk used to move up as you deleted. Delete All now offers to move the whole folder to the trash, and says how many there are.

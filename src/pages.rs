@@ -523,7 +523,12 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let whole = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
     body = body
         .child(label("Archive mail from"))
-        .child(boxed(field(t, "rule-address", "Sender’s address", "Anyone", &f.address, |s| &mut s.rule.address, "rule-says")))
+        .child(boxed(field(t, "rule-address", "Sender’s address", "Anyone. Or an address, or everyone at a place like aol.com", &f.address, |s| &mut s.rule.address, "rule-says")))
+        .children(crate::gate::named(&f.address.text).map(|who| {
+            let name = who.strip_prefix('@').map_or(who.clone(), |p| format!("everyone at {p}"));
+            row().w_full().mt(2.0).child(text(format!("Block {name} instead")).key("rule-block").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+                .help("Their mail goes to Junk, in every account").on_press(move |s: &mut App, tx: &mut Tx| s.block_from_rule(&who, tx)))
+        }))
         .child(label("That says any of"))
         .child(boxed(field(t, "rule-says", "Words it says", "Anything. Separate words with commas", &f.says, |s| &mut s.rule.says, "rule-unless")))
         .child(label("Unless it says any of"))

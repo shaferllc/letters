@@ -111,6 +111,12 @@ with none goes as plain text. The helper reads calendars (`LettersWeb day`) for 
 and the words in attachments (`LettersWeb words`, with PDFKit and Vision) for searching. Only the words are
 kept, in the `inside` table. ⌃⌥M opens the small window in `src/jot.rs` from any app.
 
+## Who gets in
+
+`src/gate.rs` keeps the allow and block lists (the `gate` table: an address, or `@` and a domain), and
+`src/door.rs` works out whose mail waits. With the strict gate, which is the default, that's anyone not on the
+allow list. It starts from who's in Sent (`Job::Wrote`) and learns from there. `src/deck.rs` draws the cards.
+
 ## AI activity
 
 Every question Letters puts to Claude goes through `App::have_claude`, and every call from an agent through

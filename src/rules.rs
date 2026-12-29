@@ -37,9 +37,19 @@ impl Rule {
         !self.address.is_empty() || phrases(&self.says).any(|p| p.chars().count() >= 3)
     }
 
+    /// Whether an address is who it's about: that address, or anyone at a place like aol.com.
+    fn is_from(&self, address: &str) -> bool {
+        if self.address.is_empty() || self.address == address {
+            return true;
+        }
+        let place = self.address.trim_start_matches('@');
+        let at = crate::provider::domain(address);
+        !place.contains('@') && !at.is_empty() && (at == place || at.strip_suffix(place).is_some_and(|r| r.ends_with('.')))
+    }
+
     /// Whether it means a message from `address` in `account`, whatever its age.
     pub fn means(&self, account: &str, address: &str, subject: &str, body: &str) -> bool {
-        if self.account != account || !self.is_whole() || (!self.address.is_empty() && self.address != address) {
+        if self.account != account || !self.is_whole() || !self.is_from(address) {
             return false;
         }
         if self.says.is_empty() && self.unless.is_empty() {
@@ -83,6 +93,11 @@ mod tests {
         assert!(cron.means("me", "cron@a.test", "Cron <run>", "all well"));
         assert!(!cron.means("me", "cron@a.test", "Cron <run>", "2 jobs FAILED"));
         assert!(!cron.means("other", "cron@a.test", "", "") && !cron.means("me", "x@a.test", "", ""));
+        for place in ["aol.com", "@aol.com"] {
+            let all = Rule::from("me", place);
+            assert!(all.means("me", "bob@aol.com", "", "") && all.means("me", "x@mail.aol.com", "", ""));
+            assert!(!all.means("me", "bob@notaol.com", "", "") && !all.means("me", "aol.com@x.test", "", ""));
+        }
         let codes = Rule { account: "me".into(), says: "sign-in code, verification code".into(), days: 1, ..Rule::default() };
         assert!(codes.means("me", "any@a.test", "Your verification code", "") && !codes.means("me", "any@a.test", "Hi", ""));
         assert!(!codes.due(0, 86_399) && codes.due(0, 86_400));

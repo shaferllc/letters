@@ -15,6 +15,7 @@ mod board;
 mod brief;
 mod cal;
 mod check;
+mod deck;
 mod door;
 mod person;
 mod subs;
@@ -27,6 +28,7 @@ mod demo;
 mod event;
 mod faces;
 mod files;
+mod gate;
 mod gist;
 mod groups;
 mod google;
@@ -168,7 +170,7 @@ fn menus() -> Vec<MenuItem<App>> {
         item!("View", "Files", "files", ""),
         item!("View", "Subscriptions", "subs", ""),
         item!("View", "AI Activity", "ai", ""),
-        item!("View", "New Senders", "door", ""),
+        item!("View", "Who Gets In", "gate", ""),
         item!("View", "Rules", "rules", ""),
         item!("View", "Activity", "activity", ""),
         item!("View", "Live Server Activity", "live", "cmd+shift+l"),

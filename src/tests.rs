@@ -72,7 +72,7 @@ impl Server for Cloud {
         let here = self.folders.entry(folder.clone()).or_default();
         let literal = |start: String, raw: &str| [format!("{start} {{{}}}\r\n{raw}", raw.len()).as_bytes(), b")"].concat();
         let head = |raw: &str| {
-            let keep = |l: &&str| ["message-id:", "date:", "from:", "subject:"].iter().any(|h| l.to_lowercase().starts_with(h));
+            let keep = |l: &&str| ["message-id:", "date:", "from:", "subject:", "to:", "cc:"].iter().any(|h| l.to_lowercase().starts_with(h));
             let lines: Vec<&str> = raw.split("\r\n\r\n").next().unwrap().split("\r\n").filter(keep).collect();
             format!("{}\r\n\r\n", lines.join("\r\n"))
         };
@@ -3112,4 +3112,79 @@ fn emptying_junk_reaches_what_is_not_listed() {
     w.sync_cloud(&c);
     assert_eq!((deleted(&c), c.lock().unwrap().subjects("Junk").len()), (160, 0));
     assert!(w.rt.state.junk.is_empty() && w.rt.state.all_junk() == 0, "and nothing takes its place");
+}
+
+#[test]
+fn everyone_waits_until_they_are_allowed() {
+    let mut w = Window::open(demo::door);
+    let waiting = |w: &Window| w.rt.state.callers(None).iter().map(|c| c.address.clone()).collect::<Vec<_>>();
+    assert_eq!(waiting(&w).len(), 3, "until who's been written to is known, only first messages wait");
+    let regular = w.rt.state.mail.iter().find(|m| !m.bulk && !w.rt.state.is_mine(&m.account, &m.address) && !w.rt.state.held.contains(&m.id) && !w.rt.state.store.is_trusted(&m.address)).map(|m| m.address.clone());
+    // What was sent says who's known.
+    w.with(|s, _| {
+        s.learned_sent(demo::GMAIL, &["priya@northfork.test".into()]);
+        s.learned_sent(demo::ICLOUD, &[]);
+    });
+    assert!(!waiting(&w).contains(&"priya@northfork.test".to_string()));
+    if let Some(r) = regular.filter(|r| r != "priya@northfork.test") {
+        assert!(waiting(&w).contains(&r), "someone who only ever wrote in waits now");
+    }
+    // A card at a time.
+    w.with(|s, tx| s.command("gate", tx));
+    let first = w.rt.state.waiting_cards()[0].address.clone();
+    let n = w.rt.state.waiting_cards().len();
+    w.click("deck-later");
+    assert_ne!(w.rt.state.waiting_cards()[0].address, first);
+    assert_eq!(w.rt.state.waiting_cards().len(), n);
+    let first = w.rt.state.waiting_cards()[0].clone();
+    w.keys("{Right}");
+    if w.rt.state.deck.inside.is_empty() {
+        w.click("deck-allow");
+    }
+    assert_eq!(w.rt.state.deck.inside[0].0, first.address);
+    assert!(!waiting(&w).contains(&first.address) && w.rt.state.mail.iter().any(|m| m.address == first.address));
+    let next = w.rt.state.waiting_cards()[0].clone();
+    w.click("deck-block");
+    assert!(w.rt.state.is_blocked(&next.address) && w.rt.state.mail.iter().all(|m| m.address != next.address), "blocked mail goes to junk");
+    // The lists, by hand, and by place.
+    w.click("gate-find");
+    w.keys("aol.com");
+    assert!(w.rt.find("gate-add-allow").is_none(), "anyone can be at aol.com");
+    w.click("gate-add-block");
+    assert!(w.rt.state.is_blocked("bob@aol.com") && w.rt.state.is_blocked("x@mail.aol.com") && !w.rt.state.is_blocked("bob@notaol.com"));
+    let p = crate::message::Parsed { address: "bob@aol.com".into(), subject: "Hi".into(), body: "Hello there".into(), ..Default::default() };
+    assert!(crate::spam::judge(&w.rt.state.store, 1, &p).is_some());
+    // Writing to someone allows them, and they can be taken off again.
+    w.with(|s, _| {
+        s.store.trust("kev@growthdesk.test", true).unwrap();
+        s.refresh();
+    });
+    let kev = |w: &Window| crate::gate::says(&w.rt.state.lists_say, "kev@growthdesk.test");
+    if kev(&w).is_none() {
+        assert!(!w.rt.state.mail.iter().any(|m| m.address == "kev@growthdesk.test"));
+    }
+    w.with(|s, _| s.switch_gate("kev@growthdesk.test", true));
+    assert_eq!(kev(&w), Some(true));
+    w.with(|s, _| s.off_the_lists("kev@growthdesk.test"));
+    assert_eq!(kev(&w), None);
+}
+
+#[test]
+fn a_rule_can_be_a_block_for_a_whole_place() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.edit_rule(Rule::default(), tx));
+    w.click("rule-address");
+    w.keys("aol.com");
+    w.click("rule-block");
+    assert_eq!(w.rt.state.page, crate::app::Page::Gate);
+    assert!(w.rt.state.is_blocked("anyone@aol.com") && w.rt.state.deck.blocked);
+}
+
+#[test]
+fn who_was_written_to_comes_from_sent_mail() {
+    let c = cloud();
+    c.lock().unwrap().put("Sent Messages", ("Message-ID: <s1@x.test>\r\nTo: Dana <Dana@A.test>, sam@b.test\r\nCc: kim@c.test\r\nSubject: Hi\r\n\r\nHello\r\n".into(), true, false));
+    let mut imap = Imap::new(serve(c), Kind::Apple, demo::ICLOUD).unwrap();
+    imap.login("tom.s", "aaaa-bbbb").unwrap();
+    assert_eq!(imap.written_to(10).unwrap(), ["dana@a.test", "kim@c.test", "sam@b.test"]);
 }

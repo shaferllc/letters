@@ -69,8 +69,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root = root
         .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
         .child(el().w(hair).h_full().fill(t.edge))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai)).then(|| conversations(app, &t, &kit, hair)))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai)).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate)).then(|| conversations(app, &t, &kit, hair)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate)).then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -85,6 +85,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Person => crate::home::person(app, &t, &kit, hair),
             Page::Subs => crate::home::subs(app, &t, &kit, hair),
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
+            Page::Gate => crate::deck::page(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -138,7 +139,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai))
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate))
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -153,9 +154,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         shelves.push(side_row(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, app.shelf == Shelf::Suspects).on_press(command("suspects")));
     }
     let callers = app.callers(None).len();
-    if callers > 0 || app.shelf == Shelf::Door {
-        shelves.push(side_row(t, "door", &icons::PEOPLE, "New Senders", callers, app.shelf == Shelf::Door && app.page == Page::Read).on_press(command("door")));
-    }
+    shelves.push(side_row(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || (app.shelf == Shelf::Door && app.page == Page::Read)).on_press(command("gate")));
     let bundled = app.mail.iter().filter(|m| app.is_digested(&m.address)).count();
     if bundled > 0 || app.shelf == Shelf::Digest {
         shelves.push(side_row(t, "digest", &icons::NEWS, "Digest", bundled, app.shelf == Shelf::Digest && app.page == Page::Read).on_press(command("digest")));
@@ -579,7 +578,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "New Senders" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };

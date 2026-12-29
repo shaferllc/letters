@@ -11,7 +11,7 @@ use crate::theme::{Theme, font, icons, leaded};
 use crate::ui::{BAR_H, avatar, when};
 
 /// A page in the middle of all the room there is.
-fn wide(t: &Theme, kit: &Kit, key: &'static str, body: El, most: f32) -> El {
+pub fn wide(t: &Theme, kit: &Kit, key: &'static str, body: El, most: f32) -> El {
     col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg)
         .child(el().w_full().h(BAR_H * 0.6).window_drag())
         .child(
@@ -72,9 +72,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     .child(button(t, &format!("away-{i}"), "Block", false).on_press(move |s: &mut App, tx: &mut Tx| s.turn_away(&away, tx))));
             l.role("button").label(format!("{}, {}", c.name, c.newest.subject)).focusable(true).hover(t.hover).press(t.press).on_press(move |s: &mut App, tx: &mut Tx| s.open_caller(id, tx))
         }).collect();
-        body = body.child(title(t, &icons::PEOPLE, "Writing for the first time")).child(group(t, hair, lines));
+        body = body.child(title(t, &icons::PEOPLE, if app.is_strict() { "Waiting to get in" } else { "Writing for the first time" })).child(group(t, hair, lines));
         if callers.len() > 5 {
-            body = body.child(row().child(button(t, "more-callers", &format!("{} More", callers.len() - 5), false).on_press(go("door"))));
+            body = body.child(row().child(button(t, "more-callers", &format!("{} More", callers.len() - 5), false).on_press(go("gate"))));
         }
     }
     if !app.promises.is_empty() {

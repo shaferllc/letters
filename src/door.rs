@@ -1,4 +1,5 @@
-//! Someone's first message waits to be let in. It stays in the inbox at the mail service, and only
+//! Someone who hasn't been let in waits. With the strict gate that's anyone not on the allow list.
+//! Without it, it's someone's first message. It stays in the inbox at the mail service, and only
 //! Letters keeps it apart, so nothing is lost if it's never looked at.
 
 use std::collections::HashSet;
@@ -33,22 +34,37 @@ impl App {
         if !self.prefs.door {
             return;
         }
+        let strict = self.prefs.strict;
         let since: std::collections::HashMap<String, i64> = self.accounts.iter().map(|a| (a.email.clone(), self.door_since(&a.email))).collect();
+        // Until it's known who an account writes to, only first messages wait there.
+        let learned: HashSet<String> = self.accounts.iter().filter(|a| strict && self.knows_sent(&a.email)).map(|a| a.email.clone()).collect();
         let met = self.store.met().unwrap_or_default();
         let sites: HashSet<&str> = met.iter().map(|a| crate::spam::domain(a)).filter(|d| !d.is_empty() && !crate::spam::is_free(&format!("x@{d}"))).collect();
-        let (mut held, mut known) = (HashSet::new(), HashSet::new());
+        let (mut held, mut known, mut taught) = (HashSet::new(), HashSet::new(), Vec::new());
         for m in &self.mail {
-            let Some(from) = since.get(&m.account).filter(|s| m.received >= **s) else { continue };
-            if met.contains(&m.address) || known.contains(&m.address) || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
+            let Some(from) = since.get(&m.account) else { continue };
+            let strict = learned.contains(&m.account);
+            if (!strict && m.received < *from) || known.contains(&m.address) || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
                 continue;
             }
-            if self.store.is_trusted(&m.address)
-                || self.watched.contains(&m.address)
-                || self.placed.contains_key(&m.address)
-                || sites.contains(crate::spam::domain(&m.address))
-                || self.store.wrote_before(&m.address, *from)
-            {
+            match crate::gate::says(&self.lists_say, &m.address) {
+                Some(true) => continue,
+                Some(false) => {}
+                None if self.store.is_trusted(&m.address) => {
+                    taught.push((m.address.clone(), "You wrote to them, or brought their mail back"));
+                    known.insert(m.address.clone());
+                    continue;
+                }
+                None if self.watched.contains(&m.address) || self.placed.contains_key(&m.address) || self.sorted.contains_key(&m.address) => {
+                    taught.push((m.address.clone(), "You sorted their mail"));
+                    known.insert(m.address.clone());
+                    continue;
+                }
+                None => {}
+            }
+            if !strict && (met.contains(&m.address) || sites.contains(crate::spam::domain(&m.address)) || self.store.wrote_before(&m.address, *from)) {
                 known.insert(m.address.clone());
+                self.store.meet(&m.address).ok();
                 continue;
             }
             // An invitation, a code that's wanted now and an answer to something here come straight in.
@@ -64,8 +80,8 @@ impl App {
                 held.insert(m.id);
             }
         }
-        for a in &known {
-            self.store.meet(a).ok();
+        for (a, why) in taught {
+            self.set_gate(&a, true, why);
         }
         self.held = held;
     }
@@ -98,6 +114,7 @@ impl App {
     /// Lets someone in, now and from now on.
     pub fn let_in(&mut self, address: &str) {
         self.store.meet(address).ok();
+        self.set_gate(address, true, "You let them in");
         self.after_door();
         self.say("Let in. Their mail comes to the inbox from now on");
     }
@@ -105,6 +122,7 @@ impl App {
     pub fn let_everyone_in(&mut self) {
         for c in self.callers(None) {
             self.store.meet(&c.address).ok();
+            self.set_gate(&c.address, true, "You let everyone in");
         }
         self.after_door();
         self.say("Everyone’s in");
@@ -113,6 +131,7 @@ impl App {
     /// Sends what someone wrote to junk, with whatever else they send.
     pub fn turn_away(&mut self, address: &str, tx: &mut rune::Tx) {
         let threads: Vec<i64> = self.mail.iter().filter(|m| m.address == address && self.held.contains(&m.id)).map(|m| m.thread).collect();
+        self.set_gate(address, false, "You blocked them");
         self.report_spam(&threads, tx);
         self.after_door();
         self.say_with("Blocked. Their mail goes to junk from now on", crate::app::Undo::Archive);

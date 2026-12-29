@@ -70,6 +70,8 @@ pub enum Page {
     Subs,
     /// What AI has done.
     Ai,
+    /// Who's allowed and who isn't.
+    Gate,
 }
 
 /// What a notice offers to take back.
@@ -279,6 +281,11 @@ pub struct App {
     pub leaving: bool,
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
+    /// What the allow and block lists say, and the page of them.
+    pub lists_say: HashMap<String, bool>,
+    pub deck: crate::gate::Deck,
+    /// What people are called, by address, for the lists.
+    pub names: HashMap<String, String>,
     /// What's on the calendar around open invitations, by the midnight they start from.
     pub days: HashMap<i64, crate::cal::Day>,
     /// Where the search was found inside the files of the open messages.
@@ -482,6 +489,9 @@ impl App {
             slid: rune::Live::new([0.0, 0.0]),
             leaving: false,
             jot: crate::jot::Jot::default(),
+            lists_say: HashMap::new(),
+            deck: crate::gate::Deck::default(),
+            names: HashMap::new(),
             days: HashMap::new(),
             within: HashMap::new(),
             fresh: HashSet::new(),
@@ -583,6 +593,7 @@ impl App {
         self.placed = Self::kept_tabs(s);
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
+        self.start_gate();
         self.pins = self.store.setting("pins").and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
         self.read_quiet();
         self.read_sorts();
@@ -749,7 +760,13 @@ impl App {
     pub fn take(&mut self, i: usize, news: News) {
         let email = self.accounts[i].email.clone();
         match news {
-            News::Connected => self.accounts[i].status = Status::Checking,
+            News::Connected => {
+                self.accounts[i].status = Status::Checking;
+                if !self.knows_sent(&email) {
+                    self.accounts[i].tell(Job::Wrote);
+                }
+            }
+            News::Wrote(to) => self.learned_sent(&email, &to),
             News::Inbox(entries) => {
                 let held = self.held(&email);
                 let known = self.store.known(&email).unwrap_or_default();
@@ -1644,6 +1661,7 @@ impl App {
             "delete" => self.delete(tx),
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
+            "gate" => self.open_gate(tx),
             "digest" => self.shelve(Shelf::Digest, tx),
             "clear-digest" => self.clear_digest(None),
             "mute" => {
@@ -1767,10 +1785,13 @@ impl App {
         if tx.text_focused() {
             return false;
         }
+        if self.page == Page::Gate {
+            return self.gate_key(e, tx);
+        }
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1841,7 +1862,8 @@ impl App {
         }
         let time = self.poll_time(tx);
         let ended = self.poll_notice(clock, tx);
-        typed || ended || time
+        let dealt = self.poll_deck(clock, tx);
+        typed || ended || time || dealt
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.
