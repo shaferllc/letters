@@ -58,6 +58,8 @@ pub enum Page {
     Pass,
     /// Every file that came by mail.
     Files,
+    /// What changed, and a newer version when there is one.
+    News,
 }
 
 /// What a notice offers to take back.
@@ -302,6 +304,7 @@ pub struct App {
     pub reading: Option<i64>,
     /// Conversations kept at the top.
     pub pins: Vec<i64>,
+    pub updates: crate::updates::Updates,
     pub brief_trouble: Option<String>,
     pub background: bool,
     /// The address whose mail is listed, or everyone's.
@@ -452,6 +455,7 @@ impl App {
             gists: HashMap::new(),
             reading: None,
             pins: Vec::new(),
+            updates: Default::default(),
             brief_trouble: None,
             background: crate::background::is_on(),
             store,
@@ -519,6 +523,10 @@ impl App {
             app.apply_look(tx);
             app.set_menu_bar();
             app.back_up_if_due();
+            let new = app.is_new_version() && !app.setting_up();
+            if new {
+                app.open_news(tx);
+            }
             if app.prefs.home && app.page == Page::Read && app.open.is_none() && !app.setting_up() {
                 app.open_today(tx);
             }
@@ -1526,6 +1534,13 @@ impl App {
             "send-later" => crate::ui::ask_when_to_send(self, tx),
             "attach" => self.attach(tx),
             "make-brief" => self.make_brief(),
+            "news" => {
+                self.updates.since = None;
+                self.open_news(tx);
+            }
+            "look-for-update" => self.look_for_update(true),
+            "update" => self.open_news(tx),
+            "put-in-update" => self.put_in_update(),
             "gist" => self.make_gist(),
             "pin" => {
                 if let Some(t) = self.open {
@@ -1575,7 +1590,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -1671,6 +1686,7 @@ impl App {
                 self.tell_bills();
                 self.tell_promises(now);
                 self.brief_if_due(now);
+                self.update_if_due(now);
             }
         }
         if changed {

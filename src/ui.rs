@@ -66,8 +66,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root = root
         .child(sidebar(app, &t, &kit, cx.titlebar_inset()))
         .child(el().w(hair).h_full().fill(t.edge))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files)).then(|| conversations(app, &t, &kit, hair)))
-        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files)).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News)).then(|| conversations(app, &t, &kit, hair)))
+        .children((!matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News)).then(|| el().w(hair).h_full().fill(t.edge)))
         .child(match app.page {
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -78,6 +78,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Today => crate::home::today(app, &t, &kit, hair),
             Page::Pass => crate::home::pass(app, &t, &kit, hair),
             Page::Files => crate::home::files(app, &t, &kit, hair),
+            Page::News => crate::home::news(app, &t, &kit, hair),
         });
     if let Some(n) = &app.notice {
         root = root.child(notice(&t, &n.text, n.undo));
@@ -131,8 +132,11 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         .pr(10.0);
     let several = app.accounts.len() > 1;
     let all = side_row(t, "all-senders", &icons::INBOX, if several { "All Inboxes" } else { "Inbox" }, app.count(None),
-        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files))
-        .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx));
+        app.sender.is_none() && app.only.is_none() && app.sort.is_none() && app.shelf == Shelf::Inbox && !matches!(app.page, Page::Today | Page::Pass | Page::Files | Page::News))
+        .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
+        .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
+            tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
+        });
     let snoozed = app.snoozed();
     let mut shelves = Vec::new();
     if snoozed > 0 || app.shelf == Shelf::Snoozed {
@@ -291,8 +295,58 @@ fn account(app: &App, t: &Theme, a: &Account) -> El {
     e
 }
 
+/// What can be done with a mailbox, or with all of them.
+fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
+    let brief = if app.is_briefing(of) { "Reading Your Mail…" } else if app.brief_of(of).is_some() { "New Brief" } else { "Brief Me" };
+    PopupMenu::new()
+        .item(PopupItem::new("today", "Today and Brief"))
+        .item(PopupItem::new("brief", brief))
+        .separator()
+        .item(PopupItem::new("pass", "Clear the Inbox"))
+        .item(PopupItem::new("read", "Mark All as Read"))
+        .item(PopupItem::new("junk", "Show Junk"))
+        .item(PopupItem::new("check", "Check for Mail"))
+}
+
+fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mut Tx) {
+    let account = of.map(str::to_string);
+    match picked {
+        Some("today") => {
+            s.today_of = account;
+            s.open_today(tx);
+        }
+        Some("brief") => {
+            s.today_of.clone_from(&account);
+            s.open_today(tx);
+            s.brief_for(account);
+        }
+        Some("pass") => s.pass_through(account, tx),
+        Some("read") => {
+            let now = crate::app::now();
+            let mut threads: Vec<i64> = s.mail.iter().filter(|m| !m.seen && of.is_none_or(|o| o == m.account) && !s.is_aside(m, now)).map(|m| m.thread).collect();
+            threads.sort_unstable();
+            threads.dedup();
+            s.mark(&threads, true);
+        }
+        Some("junk") => {
+            s.open_junk(tx);
+            s.junk_of(account, tx);
+        }
+        Some("check") => s.check(),
+        _ => {}
+    }
+}
+
 fn account_menu(app: &App, email: &str) -> PopupMenu {
-    let menu = PopupMenu::new().item(PopupItem::new("again", "Sign In Again…"));
+    let web = app.accounts.iter().find(|a| a.email == email).map_or("the Web", |a| a.kind.web());
+    let menu = box_menu(app, Some(email))
+        .item(PopupItem::new("write", "New Message From Here"))
+        .separator()
+        .item(PopupItem::new("copy", "Copy Address"))
+        .item(PopupItem::new("web", format!("Open {web}")))
+        .item(PopupItem::new("settings", "Account Settings…"))
+        .separator()
+        .item(PopupItem::new("again", "Sign In Again…"));
     let lost = match app.unsent(email) {
         0 => "Remove Account".to_string(),
         n => format!("Remove Account and Lose {}", plural(n, "Unsent Change")),
@@ -300,11 +354,22 @@ fn account_menu(app: &App, email: &str) -> PopupMenu {
     menu.separator().item(PopupItem::new("remove", lost))
 }
 
-fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut Tx) {
+pub fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut Tx) {
     match picked {
         Some("again") => s.sign_in_again(email, tx),
         Some("remove") => s.remove_account(email, tx),
-        _ => {}
+        Some("write") => s.write_new_from(email, tx),
+        Some("copy") => {
+            tx.copy(email);
+            s.say("Copied");
+        }
+        Some("web") => {
+            if let Some(a) = s.accounts.iter().find(|a| a.email == email) {
+                tx.open_url(&a.kind.inbox(email)).ok();
+            }
+        }
+        Some("settings") => s.open_settings_at(crate::settings::Pane::Accounts, tx),
+        other => pick_for_box(s, Some(email), other, tx),
     }
 }
 
@@ -397,7 +462,16 @@ fn status(app: &App, t: &Theme) -> El {
     } else {
         words = words.role("button").focusable(true).on_press(command("live"));
     }
-    row()
+    let ready = app.updates.ready.as_ref().map(|r| {
+        row().w_full().px(10.0).pb(2.0).child(
+            row().key("update").role("button").label(format!("Letters {} is ready", r.version)).focusable(true).w_full().h(32.0).px(11.0).gap(9.0).items_center().radius(7.0)
+                .fill(t.accent.alpha(if t.dark { 0.2 } else { 0.12 })).hover(t.hover)
+                .child(icon(&icons::GIFT, 15.0).color(t.accent))
+                .child(text(app.updates.doing.map_or_else(|| format!("Letters {} is ready", r.version), str::to_string)).font(font(12.5, 600.0)).color(t.accent).truncate().grow(1.0))
+                .on_press(command("update")),
+        )
+    });
+    let foot = row()
         .w_full()
         .pl(20.0)
         .pr(10.0)
@@ -405,7 +479,8 @@ fn status(app: &App, t: &Theme) -> El {
         .gap(6.0)
         .items_center()
         .child(words)
-        .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
+        .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH));
+    col().w_full().children(ready).child(foot)
 }
 
 // The conversations

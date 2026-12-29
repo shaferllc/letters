@@ -1199,6 +1199,51 @@ fn each_mailbox_has_its_own_day_and_brief() {
 }
 
 #[test]
+fn a_mailbox_does_its_things_from_a_right_click() {
+    let mut w = Window::open(demo::two);
+    let (one, other) = (w.rt.state.accounts[0].email.clone(), w.rt.state.accounts[1].email.clone());
+    let ids = right_click(&mut w, &format!("account-{one}"));
+    for id in ["today", "brief", "pass", "read", "junk", "check", "write", "copy", "web", "settings", "again", "remove"] {
+        assert!(ids.iter().any(|i| i == id), "{id} in {ids:?}");
+    }
+    let all = right_click(&mut w, "all-senders");
+    assert!(all.iter().any(|i| i == "brief") && !all.iter().any(|i| i == "remove"));
+
+    let e = other.clone();
+    w.with(move |s, tx| crate::ui::pick_for_account(s, &e, Some("today"), tx));
+    assert_eq!((w.rt.state.page, w.rt.state.today_of.clone()), (crate::app::Page::Today, Some(other.clone())));
+    let e = one.clone();
+    w.with(move |s, tx| crate::ui::pick_for_account(s, &e, Some("read"), tx));
+    assert!(w.rt.state.mail.iter().filter(|m| m.account == one).all(|m| m.seen));
+    let e = other.clone();
+    w.with(move |s, tx| crate::ui::pick_for_account(s, &e, Some("pass"), tx));
+    assert!(w.rt.state.pass_mail().iter().all(|m| m.account == other));
+    let e = other.clone();
+    w.with(move |s, tx| crate::ui::pick_for_account(s, &e, Some("write"), tx));
+    assert_eq!(w.rt.state.page, crate::app::Page::Write);
+}
+
+#[test]
+fn an_update_shows_what_it_brings_and_the_new_version_what_changed() {
+    let mut w = Window::open(demo::two);
+    assert!(w.rt.find("update").is_none());
+    let r = crate::updates::release(r#"{"tag_name":"v9.0.0","body":"- **Pins:** new","assets":[{"name":"Letters-9.0.0.zip","size":9,"digest":"sha256:0"}]}"#);
+    let old = crate::updates::release(r#"{"tag_name":"v0.1.0","body":"","assets":[{"name":"Letters-0.1.0.zip","size":9,"digest":"sha256:0"}]}"#);
+    w.with(move |s, tx| s.found_update(false, Ok(old), tx));
+    assert!(w.rt.state.updates.ready.is_none(), "an older one isn't an update");
+    w.with(move |s, tx| s.found_update(false, Ok(r), tx));
+    assert_ne!(w.rt.state.page, crate::app::Page::News, "it doesn't get in the way");
+    w.click("update");
+    assert_eq!(w.rt.state.page, crate::app::Page::News);
+    w.click("put-in-update");
+    assert!(w.rt.state.updates.trouble.is_some(), "only an app can be swapped");
+
+    w.with(|s, tx| s.found_update(false, Ok(None), tx));
+    assert!(w.rt.state.is_new_version() && w.rt.state.news().iter().any(|c| c.version == "0.19.0"));
+    assert!(!w.rt.state.is_new_version(), "said once");
+}
+
+#[test]
 fn the_brief_from_before_there_were_several_is_kept() {
     let s = Store::memory();
     s.set_setting("brief", r#"{"at": 5, "summary": "Old"}"#).unwrap();

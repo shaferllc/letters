@@ -315,6 +315,16 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.look_at_today();
         s.page = Page::Today;
     }),
+    ("news", |s| {
+        *s = two();
+        s.page = Page::News;
+        s.updates.since = Some("0.18.1".into());
+    }),
+    ("update", |s| {
+        *s = two();
+        s.page = Page::News;
+        s.updates.ready = crate::updates::release(r#"{"tag_name":"v9.0.0","body":"- **Person page:** everything with one person in one place.\n- **Quick Look:** press Space on an attachment.","assets":[{"name":"Letters-9.0.0.zip","size":9,"digest":"sha256:0"}]}"#);
+    }),
     ("gist", |s| {
         *s = inbox();
         s.pin(1001);

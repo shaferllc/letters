@@ -185,6 +185,13 @@ impl Set<'_> {
                 self.choose("counts", "Count", "Unread conversations", &p.counts, &[("people", "People"), ("all", "Everything"), ("none", "Nothing")], |p, v| p.counts = v.into()),
                 self.flips("badge", "Show the count on the Dock icon", "", p.badge, |p, on| p.badge = on),
             ]))
+            .child(self.head("Updates"))
+            .child(self.card(vec![
+                self.flips("updates", "Look for new versions", "A few times a day, with this Mac’s GitHub sign-in. Nothing is put in until you say so", p.updates, |p, on| p.updates = on),
+                self.line(&format!("Letters {}", crate::updates::VERSION), "", row().gap(8.0)
+                    .child(button(self.t, "news", "What’s New", false).on_press(|s: &mut App, tx: &mut Tx| s.command("news", tx)))
+                    .child(button(self.t, "look-for-update", self.app.updates.doing.unwrap_or("Check Now"), false).on_press(|s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)))),
+            ]))
             .child(self.head("While Letters is closed"))
             .child(self.card(vec![self.line(
                 "Look in every 5 minutes",

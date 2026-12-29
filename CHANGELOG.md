@@ -1,0 +1,37 @@
+# What's new in Letters
+
+## 0.19.0 - 2026-12-28
+
+- **Updates:** Letters looks for new versions, says when one is ready, and puts it in with one click. Then it shows you what changed.
+- **Right-click a mailbox:** its Today and brief, clear it, mark it all read, its junk, a new message from it, copy the address, open it on the web, and its settings. All Inboxes has a menu too.
+- **What’s New:** this page, whenever you want it, from the Letters menu or Settings.
+
+## 0.18.1 - 2026-12-28
+
+- **Brief for each mailbox:** pick one along the top of Today for its own day and its own brief. One for each every morning is in Settings, under Claude.
+- **Summaries:** Sum Up (M) on a long conversation gives what it’s about, what’s settled and what’s still open.
+- **Pins:** full stop keeps a conversation on top, and nothing archives it by itself.
+- **Clear It** beside one mailbox clears only that mailbox.
+
+## 0.17.0 - 2026-12-28
+
+- **Alerts that fixed themselves** are archived together with the alert they answer.
+- **Reply from Today,** under what someone wrote.
+- **Saved replies:** type / while writing.
+- **Promises:** after “I’ll send it Friday”, Letters offers to remind you that morning.
+- **Receipts** are saved as PDFs in ~/Receipts by month, with a spreadsheet for each year.
+- **Files:** every attachment in one searchable place.
+
+## 0.16.0 - 2026-12-28
+
+- **Today** opens first: who’s waiting, what’s due and what broke.
+- **Clear the Inbox** (P) goes through it a sender at a time.
+- **Headers and live server activity,** and a backup every day.
+
+## 0.15.0 - 2026-12-28
+
+- **Grouping and sorting,** two levels deep, with keys that act on what you point at.
+
+## 0.14.0 - 2026-12-28
+
+- **Settings window,** a menu bar count, junk mailboxes, categories and tidying up by age.

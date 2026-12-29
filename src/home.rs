@@ -319,3 +319,43 @@ pub fn pass(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!p.did.is_empty()).then(|| text(app.pass_told()).font(font(12.5, 400.0)).color(t.soft))));
     wide(t, kit, "page", body, 720.0)
 }
+
+/// What changed, with a newer version on top when there is one.
+pub fn news(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let u = &app.updates;
+    let list = |all: &[crate::updates::Changes], dated: bool| {
+        all.iter().map(|c| {
+            let lines = c.items.iter().map(|(name, about)| {
+                col().w_full().px(16.0).py(11.0).gap(2.0)
+                    .children((!name.is_empty()).then(|| words(t, name.clone(), 14.0, 650.0)))
+                    .children((!about.is_empty()).then(|| text(about.clone()).font(leaded(13.5, 400.0, 20.0)).color(if name.is_empty() { t.text } else { t.soft }).wrap().w_full().selectable(true)))
+            }).collect();
+            col().w_full().gap(8.0)
+                .children(dated.then(|| title(t, &icons::GIFT, &c.version).child(text(c.day.clone()).font(font(12.5, 400.0)).color(t.soft))))
+                .child(group(t, hair, lines))
+        }).collect::<Vec<_>>()
+    };
+    let mut body = col().w_full().gap(10.0);
+    if let Some(r) = &u.ready {
+        let all = crate::updates::changes(&format!("## {}\n{}", r.version, r.notes));
+        body = body
+            .child(text("Update").font(font(13.0, 600.0)).color(t.soft))
+            .child(words(t, format!("Letters {} is ready", r.version), 21.0, 700.0))
+            .child(row().w_full().gap(12.0).items_center().mb(6.0)
+                .child(button(t, "put-in-update", u.doing.unwrap_or("Update and Reopen"), true).on_press(go("put-in-update")))
+                .child(text(format!("You have {}", crate::updates::VERSION)).font(font(13.0, 400.0)).color(t.soft)))
+            .children(u.trouble.as_ref().map(|e| text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full()))
+            .children(list(&all, false));
+        return wide(t, kit, "page", body, 680.0);
+    }
+    let all = app.news();
+    let new = u.since.is_some();
+    body = body
+        .child(text(if new { "Letters was updated" } else { "What’s new" }).font(font(13.0, 600.0)).color(t.soft))
+        .child(words(t, if new { format!("What’s new in {}", crate::updates::VERSION) } else { format!("Letters {}", crate::updates::VERSION) }, 21.0, 700.0).mb(4.0))
+        .children(list(&all, !new || all.len() > 1))
+        .child(row().mt(10.0).gap(8.0)
+            .child(button(t, "news-done", "Done", true).on_press(go("today")))
+            .child(button(t, "look-for-update", u.doing.unwrap_or("Check for Updates"), false).on_press(go("look-for-update"))));
+    wide(t, kit, "page", body, 680.0)
+}

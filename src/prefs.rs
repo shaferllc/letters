@@ -88,6 +88,8 @@ pub struct Prefs {
     /// The hour the daily brief is made.
     pub hour: i64,
     pub model: String,
+    /// Whether to look for new versions.
+    pub updates: bool,
     /// Whether each mailbox gets a morning brief of its own.
     pub each_brief: bool,
 }
@@ -129,6 +131,7 @@ impl Default for Prefs {
             stays: std::collections::HashMap::new(),
             hour: 6,
             model: "sonnet".into(),
+            updates: true,
             each_brief: false,
         }
     }

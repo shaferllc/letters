@@ -51,9 +51,13 @@ fn settled(app: &App) -> Vec<String> {
 impl App {
     /// Starts with whoever has the most mail, and leaves people for last.
     pub fn start_pass(&mut self, tx: &mut Tx) {
+        self.pass_through(if self.page == Page::Today { self.today_of.clone() } else { self.only.clone() }, tx);
+    }
+
+    /// Clears one mailbox, or all of them.
+    pub fn pass_through(&mut self, of: Option<String>, tx: &mut Tx) {
         let (skip, now) = (settled(self), now());
         let mut who: Vec<(String, usize, bool)> = Vec::new();
-        let of = if self.page == Page::Today { self.today_of.clone() } else { self.only.clone() };
         for m in self.mail.iter().filter(|m| of.as_ref().is_none_or(|o| *o == m.account) && !self.is_aside(m, now) && !skip.contains(&m.address) && !self.is_mine(&m.account, &m.address)) {
             let person = self.tab_of(m) != Tab::Rest;
             match who.iter_mut().find(|(a, ..)| *a == m.address) {

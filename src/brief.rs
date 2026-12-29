@@ -153,7 +153,7 @@ impl App {
         self.briefing.iter().any(|b| b == account.unwrap_or_default())
     }
 
-    fn brief_for(&mut self, account: Option<String>) {
+    pub fn brief_for(&mut self, account: Option<String>) {
         let key = account.clone().unwrap_or_default();
         if self.briefing.contains(&key) {
             return;

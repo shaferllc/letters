@@ -230,6 +230,10 @@ impl App {
         }
     }
 
+    pub fn write_new_from(&mut self, email: &str, tx: &mut Tx) {
+        self.start_writing(Draft { from: email.into(), remind: self.prefs.remind, ..Draft::default() }, "to", tx);
+    }
+
     /// A draft that answers a message.
     pub fn answer(&self, l: &Letter, all: bool, body: &str) -> Draft {
         let mine = |a: &str| self.is_mine(&l.mail.account, a);

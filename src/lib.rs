@@ -59,6 +59,7 @@ mod tidy;
 mod tls;
 mod today;
 mod ui;
+mod updates;
 mod web;
 mod welcome;
 mod wire;
@@ -115,6 +116,8 @@ fn menus() -> Vec<MenuItem<App>> {
                 Err(_) => item,
             }
         },
+        MenuItem::new("What’s New", |s: &mut App, tx: &mut Tx| s.command("news", tx)).id("news"),
+        MenuItem::new("Check for Updates…", |s: &mut App, tx: &mut Tx| s.command("look-for-update", tx)).id("look-for-update"),
         item!("File", "New Message", "write", "cmd+n"),
         item!("File", "New Checklist…", "new-list", ""),
         item!("File", "New Rule…", "new-rule", ""),

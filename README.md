@@ -1,6 +1,6 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.18.
+A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.19.
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -87,6 +87,12 @@ scripts/mac-app.sh          # makes dist/Letters.app
 cargo test                  # runs against a pretend Gmail and iCloud
 ```
 
+## Releases
+
+Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/release.sh`. It tests, builds, signs and
+puts the app on the private GitHub repository. Letters looks there every six hours with the `gh` that's signed in on the
+Mac, checks the size, the checksum and the signature, and waits for you to press Update and Reopen.
+
 ## Accounts
 
 Each account needs an app password of its own, which setup walks through:
@@ -166,6 +172,7 @@ claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/
 | `src/web.rs`, `helper/LettersWeb.swift` | Drawing pages |
 | `src/event.rs` | Invitations |
 | `src/background.rs` | The run while Letters is closed |
+| `src/updates.rs`, `CHANGELOG.md` | New versions, and what changed |
 | `src/brief.rs`, `src/claude.rs`, `src/gist.rs` | What Claude is asked, and how |
 | `src/money.rs` | Bills and deliveries |
 | `src/tabs.rs`, `src/slide.rs` | The tabs, and swipes |

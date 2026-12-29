@@ -43,6 +43,15 @@ impl Kind {
         }
     }
 
+    /// Where that is.
+    pub fn inbox(self, email: &str) -> String {
+        match self {
+            Self::Google => format!("https://mail.google.com/mail/?authuser={email}"),
+            Self::Apple => "https://www.icloud.com/mail/".into(),
+            Self::Proton => "https://mail.proton.me/".into(),
+        }
+    }
+
     pub fn host(self) -> &'static str {
         match self {
             Self::Google => "imap.gmail.com",
