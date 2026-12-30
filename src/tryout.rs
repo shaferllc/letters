@@ -12,7 +12,7 @@ const ON_MAIL: [(&str, &str); 9] = [
 ];
 /// What only opens a page.
 #[cfg(test)]
-const PAGES: [&str; 28] = ["dev-terminal", "dev", "dev-apps", "dev-mail", "tune", "week", "money", "trips", "agenda", "projects", "folk", "room", "pins", "activity", "issue", "clips", "help", "tutorials", "road", "gate", "files", "subs", "ai", "today", "snoozed", "bar", "settings", "focus"];
+const PAGES: [&str; 29] = ["folders", "dev-terminal", "dev", "dev-apps", "dev-mail", "tune", "week", "money", "trips", "agenda", "projects", "folk", "room", "pins", "activity", "issue", "clips", "help", "tutorials", "road", "gate", "files", "subs", "ai", "today", "snoozed", "bar", "settings", "focus"];
 
 #[cfg(test)]
 pub fn is_known(id: &str) -> bool {

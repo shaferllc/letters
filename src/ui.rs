@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places)
     }
 }
 
@@ -120,6 +120,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Trips => crate::trip::page(app, &t, &kit, hair),
             Page::Purse => crate::purse::page(app, &t, &kit, hair),
             Page::Dev => crate::dev::page(app, &t, &kit, hair),
+            Page::Places => crate::places::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -1127,6 +1128,9 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     }
     keep = keep.submenu("Add to Checklist", (app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone())))).separator().item(PopupItem::new("list-like", "New Checklist for Mail Like This…")));
     keep = keep.submenu("Add to Project", app.project_menu());
+    if here {
+        keep = keep.submenu("Move to Folder", app.folder_menu(account));
+    }
     keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
     keep = keep.separator().item(PopupItem::new("to-event", "Make an Event…"))
         .submenu("Remind Me in Reminders", crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), |m, (name, at)| m.item(PopupItem::new(format!("remind {at}"), name))));
@@ -1288,6 +1292,8 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
                 s.add_to_list(n, threads);
             }
         }
+        p if p.starts_with("folder ") => s.move_to_folder(threads, &p[7..]),
+        "folders" => s.open_places(first.and_then(|t| s.mail.iter().find(|m| m.thread == t)).map(|m| m.account.clone()), tx),
         "copy-link" => {
             if let Some(m) = first.and_then(|t| s.mail.iter().chain(&s.results).chain(&s.junk).find(|m| m.thread == t)) {
                 tx.copy(&format!("letters://message/{}", m.id));

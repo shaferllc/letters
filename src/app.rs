@@ -118,6 +118,8 @@ pub enum Page {
     /// Bills, refunds, trials and papers.
     Purse,
     Dev,
+    /// Folders on the server.
+    Places,
     /// One message at a time.
     Sweep,
 }
@@ -132,6 +134,8 @@ pub enum Undo {
     Block,
     /// Offers to bring up what was promised.
     Promise,
+    /// Takes back a move to a folder.
+    Folder,
 }
 
 /// A move that can be taken back, and its place in the log.
@@ -355,6 +359,7 @@ pub struct App {
     pub hours: crate::hours::Hours,
     pub purse: crate::purse::Purse,
     pub dev: crate::dev::Dev,
+    pub places: crate::places::Places,
     pub ear: Option<crate::ear::Ear>,
     pub spotlighting: bool,
     #[cfg(test)]
@@ -551,6 +556,7 @@ impl App {
 
     pub fn with(store: Store, creds: Credentials) -> Self {
         let accounts = (store.accounts().unwrap_or_default().into_iter())
+            .inspect(|(email, kind, _)| if *kind == Kind::Other { crate::servers::recall(&store, email) })
             .map(|(email, kind, login)| Account { email, kind, login, status: Status::Checking, jobs: None, run: 0 })
             .collect();
         let mut app = Self {
@@ -633,6 +639,7 @@ impl App {
             hours: crate::hours::Hours::default(),
             purse: crate::purse::Purse::default(),
             dev: crate::dev::Dev::default(),
+            places: crate::places::Places::default(),
             ear: None,
             spotlighting: false,
             #[cfg(test)]
@@ -949,6 +956,9 @@ impl App {
                 if !self.knows_sent_lately(&email) {
                     self.accounts[i].tell(Job::Wrote);
                 }
+                if !self.places.folders.contains_key(&email) {
+                    self.accounts[i].tell(Job::Folders);
+                }
             }
             News::Wrote(to, answers) => {
                 self.store.together(|s| answers.iter().try_for_each(|a| s.set_answered(a))).ok();
@@ -1021,6 +1031,9 @@ impl App {
             News::Unbinned(ids) => self.unbinned(&email, &ids),
             // The window has to turn to it, so `hear` does this one.
             News::Brought(_) => {}
+            News::Folders(all) => self.got_folders(&email, all),
+            News::Folder(name, some, last) => self.got_folder(&email, &name, some, last),
+            News::Wouldnt(why) => self.say(&format!("{email} wouldn’t do that: {why}")),
             News::Whole(id, raw) => self.got_files(id, raw),
             News::Head(id, raw) => self.got_heads(id, raw),
             News::Samples(sent) => {
@@ -1190,6 +1203,7 @@ impl App {
             let others: Vec<String> = self.setup.bridge.addresses.iter().filter(own).cloned().collect();
             self.store.set_setting(&format!("aliases {}", who.email), &others.join(" ")).ok();
         }
+        self.keep_servers(&who.email);
         let saved = self.creds.write_account(who.kind.service(), &who.email, who.password.as_bytes());
         let account = Account {
             email: who.email.clone(),
@@ -1763,6 +1777,10 @@ impl App {
         if self.unsend(tx) {
             return;
         }
+        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Folder) {
+            self.notice = None;
+            return self.unmove();
+        }
         // Blocking someone comes off with the notice about it, and so does what it moved.
         if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Block) && let Some((who, moved)) = self.just_blocked.take() {
             self.notice = None;
@@ -1881,7 +1899,7 @@ impl App {
                 format!("https://mail.google.com/mail/?authuser={}#all/{}", a.email, last.mail.link)
             }
             Kind::Apple => "https://www.icloud.com/mail/".into(),
-            Kind::Proton => "https://mail.proton.me/".into(),
+            k @ (Kind::Proton | Kind::Other) => k.inbox(&a.email),
         };
         tx.open_url(&url).ok();
     }
@@ -2060,6 +2078,7 @@ impl App {
             "dev-apps" => self.open_dev(crate::dev::Tab::Apps, tx),
             "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
             "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
+            "folders" => self.open_places(None, tx),
             "dictate" => self.dictate(),
             "talk" => self.talk(tx),
             "scripts" => self.open_scripts(),
@@ -2258,7 +2277,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

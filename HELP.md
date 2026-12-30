@@ -886,6 +886,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Calendar**
 - **Trips**
 - **What Claude Remembers**
+- **Folders and Labels:** what’s in each on the server, and new ones.
 - **Dictate, or Stop** and **Talk to Letters:** say it instead of typing it.
 - **Open the Scripts Folder:** for scripts of your own.
 - **Make Letters the App for Email Links:** addresses on web pages start a message here.
@@ -928,7 +929,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

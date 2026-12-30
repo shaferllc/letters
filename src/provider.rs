@@ -6,6 +6,8 @@ pub enum Kind {
     Apple,
     /// Proton's Bridge app, which runs on this Mac and does the decrypting.
     Proton,
+    /// Any other service, whose servers are in `servers.rs`.
+    Other,
 }
 
 const PROTON: [&str; 3] = ["proton.me", "protonmail.com", "pm.me"];
@@ -19,11 +21,12 @@ impl Kind {
             Self::Google => "google",
             Self::Apple => "apple",
             Self::Proton => "proton",
+            Self::Other => "imap",
         }
     }
 
     pub fn from_code(s: &str) -> Option<Self> {
-        [Self::Google, Self::Apple, Self::Proton].into_iter().find(|k| k.code() == s)
+        [Self::Google, Self::Apple, Self::Proton, Self::Other].into_iter().find(|k| k.code() == s)
     }
 
     pub fn name(self) -> &'static str {
@@ -31,6 +34,7 @@ impl Kind {
             Self::Google => "Gmail",
             Self::Apple => "iCloud",
             Self::Proton => "Proton",
+            Self::Other => "The mail service",
         }
     }
 
@@ -40,6 +44,7 @@ impl Kind {
             Self::Google => "Gmail",
             Self::Apple => "iCloud Mail",
             Self::Proton => "Proton Mail",
+            Self::Other => "the Web",
         }
     }
 
@@ -49,6 +54,7 @@ impl Kind {
             Self::Google => format!("https://mail.google.com/mail/?authuser={email}"),
             Self::Apple => "https://www.icloud.com/mail/".into(),
             Self::Proton => "https://mail.proton.me/".into(),
+            Self::Other => crate::servers::of(email).map(|s| s.web).filter(|w| !w.is_empty()).unwrap_or_else(|| format!("https://{}/", domain(email))),
         }
     }
 
@@ -57,6 +63,7 @@ impl Kind {
             Self::Google => "imap.gmail.com",
             Self::Apple => "imap.mail.me.com",
             Self::Proton => "127.0.0.1",
+            Self::Other => "",
         }
     }
 
@@ -66,6 +73,7 @@ impl Kind {
             Self::Google => "app.letters.gmail",
             Self::Apple => "app.letters.icloud",
             Self::Proton => "app.letters.proton",
+            Self::Other => "app.letters.imap",
         }
     }
 
@@ -103,6 +111,8 @@ impl Kind {
     pub fn users(self, login: &str) -> Vec<String> {
         match (self, login.split_once('@')) {
             (Self::Apple, Some((name, _))) if is_icloud(login) => vec![name.into(), login.into()],
+            // Some want the whole address, and some only what's before the @.
+            (Self::Other, Some((name, _))) => vec![login.into(), name.into()],
             _ => vec![login.into()],
         }
     }

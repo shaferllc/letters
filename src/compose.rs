@@ -728,7 +728,7 @@ impl App {
             let (done, raw) = match self.sealed(&d, now) {
                 Ok((kind, user, password, letter)) => {
                     let done = smtp::send(kind, &user, &password, &letter);
-                    if done.is_ok() && kind == Kind::Apple {
+                    if done.is_ok() && matches!(kind, Kind::Apple | Kind::Other) {
                         keep.push((d.from.clone(), letter.raw.clone()));
                     }
                     (done, letter.raw)
@@ -788,7 +788,7 @@ impl App {
         let a = self.accounts.iter().find(|a| a.email == d.from).ok_or("Its account is gone.")?;
         let password = self.password_of(a).ok_or("Sign in to this account again first.")?;
         let (to, raw) = mime(d, &self.my_name(&d.from), &self.signed(d), &d.message, now, self.prefs.rich)?;
-        Ok((a.kind, a.login.clone(), password, smtp::Letter { from: d.sender().to_string(), to, raw }))
+        Ok((a.kind, a.login.clone(), password, smtp::Letter { account: d.from.clone(), from: d.sender().to_string(), to, raw }))
     }
 
     pub fn posted(&mut self, id: i64, done: Result<(), smtp::Error>, raw: Vec<u8>) {
@@ -808,7 +808,7 @@ impl App {
                 }
                 // Gmail puts what it sends in Sent by itself. iCloud leaves that to the app.
                 let a = self.accounts.iter().find(|a| a.email == d.from);
-                if let Some(a) = a.filter(|a| a.kind == Kind::Apple) {
+                if let Some(a) = a.filter(|a| matches!(a.kind, Kind::Apple | Kind::Other)) {
                     a.tell(Job::Keep(raw));
                 }
                 self.sent_with_promise(&d);

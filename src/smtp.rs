@@ -20,6 +20,8 @@ fn failed(e: impl std::fmt::Display) -> Error {
 }
 
 pub struct Letter {
+    /// The account it goes through.
+    pub account: String,
     pub from: String,
     pub to: Vec<String>,
     pub raw: Vec<u8>,
@@ -41,6 +43,20 @@ pub fn send(kind: Kind, user: &str, password: &str, letter: &Letter) -> Result<(
             s.ask("STARTTLS", 220)?;
             let s = tls::secure(s.into_plain()?, host).map_err(failed)?;
             let mut s = Session { s: BufReader::new(s) };
+            s.submit(user, password, letter)
+        }
+        Kind::Other => {
+            let to = crate::servers::of(&letter.account).filter(crate::servers::Servers::is_whole).ok_or_else(|| failed("Letters doesn’t know this account’s servers. Sign in to it again."))?;
+            let tcp = tls::dial(&to.smtp, to.smtp_port).map_err(failed)?;
+            // These begin in the clear, and get a name or password only once they're encrypted.
+            let mut s = if [587, 25, 2525].contains(&to.smtp_port) {
+                let mut s = Session::new(tcp)?;
+                s.ask("EHLO letters.local", 250)?;
+                s.ask("STARTTLS", 220)?;
+                Session { s: BufReader::new(tls::secure(s.into_plain()?, &to.smtp).map_err(failed)?) }
+            } else {
+                Session::new(tls::secure(tcp, &to.smtp).map_err(failed)?)?
+            };
             s.submit(user, password, letter)
         }
         Kind::Proton => match crate::bridge::smtp_port().map_err(failed)? {
@@ -219,7 +235,7 @@ mod tests {
         let key = crate::google::made_up("r-send", "p");
         let (here, mut there) = UnixStream::pair().unwrap();
         there.write_all(b"220 hi\r\n250 ok\r\n334 eyJ9\r\n").unwrap();
-        let l = Letter { from: "a@b.test".into(), to: vec!["x@b.test".into()], raw: Vec::new() };
+        let l = Letter { account: String::new(), from: "a@b.test".into(), to: vec!["x@b.test".into()], raw: Vec::new() };
         let done = Session::new(here).and_then(|mut s| s.submit("a@b.test", &key, &l));
         assert!(matches!(done, Err(Error::Failed(_))));
         let mut heard = String::new();
@@ -230,7 +246,7 @@ mod tests {
     #[test]
     fn a_letter_is_handed_over_whole_or_not_at_all() {
         assert_eq!(base64(b"\0a\0bc"), "AGEAYmM=");
-        let l = |to: &str| Letter { from: "tom@a.test".into(), to: vec!["x@b.test".into(), to.into()], raw: b"Subject: Hi\n\n.dot\r\nend".into() };
+        let l = |to: &str| Letter { account: String::new(), from: "tom@a.test".into(), to: vec!["x@b.test".into(), to.into()], raw: b"Subject: Hi\n\n.dot\r\nend".into() };
         const GOOD: &[&str] = &["250-a\r\n250 AUTH", "235 ok", "250 ok", "250 ok", "250 ok", "354 go", "250 queued", "221 bye"];
         let (done, heard) = talk(GOOD, &l("y@b.test"));
         assert_eq!(done, Ok(()));

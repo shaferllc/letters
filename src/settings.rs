@@ -349,7 +349,7 @@ impl Set<'_> {
             let how = match &a.status {
                 Status::Denied => "Needs signing in again".to_string(),
                 Status::Offline(why) => why.clone(),
-                _ => format!("{}, working", a.kind.name()),
+                _ => format!("{}, working", if a.kind == crate::provider::Kind::Other { crate::servers::of(&a.email).map_or_else(|| "IMAP".into(), |s| s.name) } else { a.kind.name().to_string() }),
             };
             let bad = matches!(a.status, Status::Denied | Status::Offline(_));
             let mut lines = vec![
@@ -365,8 +365,21 @@ impl Set<'_> {
                 self.kept(format!("name {}", a.email), "Your name on messages", "Tom Shafer", false),
                 self.kept(format!("signature {}", a.email), "Signature", "Your name, a title, a phone number", true),
             ];
-            if a.kind == crate::provider::Kind::Proton {
-                lines.push(self.kept(format!("aliases {}", a.email), "Other addresses, with spaces between", "info@example.com", false));
+            lines.push(self.kept(format!("aliases {}", a.email), if a.kind == crate::provider::Kind::Google { "Other addresses you send from, with spaces between. Add them in Gmail’s own settings first" } else { "Other addresses you send from, with spaces between" }, "info@example.com", false));
+            let (taken, into) = (a.email.clone(), a.email.clone());
+            match &app.places.copying {
+                Some(c) if c.account == a.email => {
+                    let how = if c.all == 0 { "Beginning…".to_string() } else { format!("{} of {}", c.done, plural(c.all, "message")) };
+                    lines.push(self.line(if c.out { "Copying all of it" } else { "Putting the file’s mail in" }, &how, button(t, "stop-copy", "Stop", false).on_press(|s: &mut App| s.stop_copy())));
+                }
+                _ => match &app.places.to_import {
+                    Some((to, file, n)) if *to == a.email => lines.push(self.line(
+                        &format!("Put {} in {to}?", plural(*n, "message")), &format!("From {}, into a folder named Imported", file.file_name().unwrap_or_default().to_string_lossy()),
+                        row().gap(8.0).child(button(t, "import-no", "Cancel", false).on_press(|s: &mut App| s.places.to_import = None)).child(button(t, "import-yes", "Put Them In", true).on_press(|s: &mut App| s.import_now())))),
+                    _ => lines.push(self.line("Take a copy, or add one", "Everything in the account, as MBOX files that other mail apps read. Junk and the trash are left out", row().gap(8.0)
+                        .child(button(t, &format!("import-{}", a.email), "Import…", false).on_press(move |s: &mut App, tx: &mut Tx| s.import(&into, tx)))
+                        .child(button(t, &format!("export-{}", a.email), "Export…", false).on_press(move |s: &mut App, tx: &mut Tx| s.export(&taken, tx))))),
+                },
             }
             lines.push(self.line("Remove this account", "Its mail stays with the service. The copy here and the kept password go", button(t, &format!("remove-{}", a.email), "Remove…", false).on_press(
                 move |s: &mut App, tx: &mut Tx| {

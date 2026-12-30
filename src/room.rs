@@ -327,7 +327,8 @@ impl App {
         if !self.store.known(email).unwrap_or_default().contains_key(&a.entry.id) {
             self.store.add(email, &a.entry, a.received, &a.parsed, false).ok();
         }
-        if self.room.bringing.take() == Some(a.entry.id) && self.page == Page::Room {
+        let wanted = self.places.bringing.take() == Some(a.entry.id) && self.page == Page::Places;
+        if wanted || self.room.bringing.take() == Some(a.entry.id) && self.page == Page::Room {
             self.notice = None;
             self.show(a.entry.thread, tx);
         }

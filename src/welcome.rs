@@ -145,7 +145,7 @@ fn address(app: &App, t: &Theme) -> El {
         .gap(8.0)
         .child(title(t, if first { "Welcome to Letters" } else { "Add an account" }))
         .child(
-            para(t, "Letters works with Gmail, iCloud and Proton, including your own domain or a work address if one of them runs its mail.")
+            para(t, "Letters works with Gmail, iCloud, Proton, Fastmail, Yahoo and nearly any other mail service, including your own domain or a work address.")
                 .mb(10.0),
         )
         .child(label(t, "Email address"))
@@ -206,7 +206,9 @@ fn address(app: &App, t: &Theme) -> El {
 fn who(app: &App, t: &Theme, elsewhere: bool) -> El {
     let d = app.setup.address();
     let d = domain(&d).to_string();
-    let why = if elsewhere {
+    let why = if app.setup.microsoft {
+        format!("Microsoft runs {d}’s mail. It doesn’t take passwords from mail apps, only its own sign-in, which Letters doesn’t have yet. If that’s wrong, choose who does.")
+    } else if elsewhere {
         format!("{d} doesn’t seem to use Gmail, iCloud or Proton, the only ones Letters can read so far. If you know it does, choose which.")
     } else {
         format!("Letters couldn’t look up {d}. Choose who runs its mail.")
@@ -224,6 +226,7 @@ fn who(app: &App, t: &Theme, elsewhere: bool) -> El {
                 .child(button(t, "pick-apple".into(), "iCloud").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Apple, tx)))
                 .child(button(t, "pick-proton".into(), "Proton").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Proton, tx))),
         )
+        .child(row().w_full().child(button(t, "pick-other".into(), "Another Service").grow(1.0).on_press(|s: &mut App, tx: &mut Tx| s.setup_pick(Kind::Other, tx))))
         .children(trouble(app, t))
         .child(row().w_full().justify_center().mt(8.0).child(link(t, "back", "Use a different address", App::setup_back)))
 }
@@ -303,6 +306,41 @@ fn browser(app: &App, t: &Theme) -> El {
         .child(if again { link(t, "close-setup", "Not Now", App::close_setup) } else { link(t, "back", "Use a different address", App::setup_back) }))
 }
 
+/// Signing in to a service Letters has no page for.
+fn other(app: &App, t: &Theme) -> El {
+    let s = &app.setup;
+    let (email, f, busy) = (s.address(), &s.servers, s.trying.is_some());
+    let known = f.found.is_whole();
+    let again = app.accounts.iter().any(|a| a.email == email);
+    let url = f.found.password.clone();
+    let intro = match (known, url.is_empty()) {
+        (true, false) => format!("{} wants a password made for apps. Your usual one won’t work.", f.found.name),
+        (true, true) => format!("{} runs this address. Your usual password should work, unless it gives out separate ones for mail apps.", f.found.name),
+        _ => "Letters couldn’t find this address’s servers. Your mail service’s help pages have them, usually under IMAP.".into(),
+    };
+    let mut out = col().w_full().gap(8.0).child(title(t, &email)).child(para(t, &intro));
+    if !url.is_empty() {
+        out = out.child(row().w_full().child(button(t, "other-password".into(), "Open Its Password Page").on_press(move |s: &mut App, tx: &mut Tx| s.setup_open(&url, tx))));
+    }
+    if f.open {
+        let pair = |a: El, b: El| row().w_full().gap(8.0).child(el().grow(1.0).min_w(0.0).child(a)).child(el().w(84.0).child(b));
+        out = out.child(label(t, "Incoming mail server, and its port"))
+            .child(pair(input(t, "imap", "Incoming mail server", "imap.example.com", &f.imap, |s| &mut s.setup.servers.imap, App::sign_in), input(t, "imap-port", "Incoming port", "993", &f.imap_port, |s| &mut s.setup.servers.imap_port, App::sign_in)))
+            .child(label(t, "Outgoing mail server, and its port"))
+            .child(pair(input(t, "smtp", "Outgoing mail server", "smtp.example.com", &f.smtp, |s| &mut s.setup.servers.smtp, App::sign_in), input(t, "smtp-port", "Outgoing port", "465", &f.smtp_port, |s| &mut s.setup.servers.smtp_port, App::sign_in)))
+            .child(label(t, "User name, if it isn’t the address"))
+            .child(input(t, "imap-user", "User name", &email, &f.user, |s| &mut s.setup.servers.user, App::sign_in));
+    }
+    out.child(label(t, "Password").mt(4.0))
+        .child(input(t, "password", "Password", "", &s.password, |s| &mut s.setup.password, App::sign_in))
+        .children(trouble(app, t))
+        .child(main_button(t, "sign-in", if busy { "Signing in…" } else { "Sign In" }, busy, App::sign_in).mt(2.0))
+        .child(para(t, &if f.open { "The password only goes over an encrypted connection to a server that proves its name. It’s kept in your Mac’s Keychain.".to_string() } else { format!("The password goes to {}, encrypted, and is kept in your Mac’s Keychain.", f.found.imap) }).mt(2.0))
+        .child(row().w_full().gap(20.0).justify_center().mt(6.0)
+            .children((!f.open).then(|| link(t, "change-servers", "Change the Servers", |s, _| s.setup.servers.open = true)))
+            .child(if again { link(t, "close-setup", "Not Now", App::close_setup) } else { link(t, "back", "Use a different address", App::setup_back) }))
+}
+
 fn password(app: &App, t: &Theme, kind: Kind) -> El {
     let s = &app.setup;
     let email = s.address();
@@ -318,6 +356,8 @@ fn password(app: &App, t: &Theme, kind: Kind) -> El {
     let mut steps = col().w_full().gap(18.0).mt(6.0).mb(6.0);
     let intro;
     match kind {
+        // It has a page of its own.
+        Kind::Other => return other(app, t),
         Kind::Google => {
             intro = "Gmail wants an app password here: 16 letters that work only for Letters. Your usual password won’t work.";
             let mut one = vec![

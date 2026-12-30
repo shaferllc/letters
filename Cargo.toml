@@ -35,7 +35,7 @@ opt-level = 1
 
 # The app that ships: slower to build, and smaller and quicker for it.
 [profile.ship]
-opt-level = "s"
+opt-level = "z"
 inherits = "release"
 lto = "fat"
 codegen-units = 1

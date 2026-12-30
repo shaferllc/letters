@@ -64,6 +64,14 @@ pub enum Job {
     Refile(Vec<Light>, Vec<Light>),
     /// Get one message a survey found, to read it here.
     Bring(Light),
+    /// See what folders there are.
+    Folders,
+    /// See what's newest in one.
+    Folder(String),
+    NewFolder(String),
+    /// Move messages from the inbox to a folder, and back.
+    Put(Vec<(i64, String)>, String),
+    Unput(Vec<String>, String),
 }
 
 /// What has piled up to do.
@@ -84,6 +92,11 @@ struct Todo {
     unbin: Vec<Light>,
     refile: Vec<(Light, bool)>,
     bring: Vec<Light>,
+    folders: bool,
+    folder: Option<String>,
+    make: Vec<String>,
+    put: Vec<(Vec<(i64, String)>, String)>,
+    unput: Vec<(Vec<String>, String)>,
 }
 
 impl Todo {
@@ -98,6 +111,11 @@ impl Todo {
             Job::Unbin(some) => self.unbin.extend(some),
             Job::Refile(sent, rest) => self.refile.extend(sent.into_iter().map(|l| (l, true)).chain(rest.into_iter().map(|l| (l, false)))),
             Job::Bring(one) => self.bring.push(one),
+            Job::Folders => self.folders = true,
+            Job::Folder(name) => self.folder = Some(name),
+            Job::NewFolder(name) => self.make.push(name),
+            Job::Put(mail, to) => self.put.push((mail, to)),
+            Job::Unput(keys, from) => self.unput.push((keys, from)),
             Job::Gather(words) => self.gather.push(words),
             Job::Keep(raw) => self.keep.push(raw),
             Job::Whole(id, key) => self.whole.push((id, key)),
@@ -148,6 +166,11 @@ pub enum News {
     /// Messages that are out of the trash now, and whether that's all of them.
     Refiled(Vec<i64>, bool),
     Brought(Arrived),
+    Folders(Vec<crate::places::Folder>),
+    /// What's in a folder, and whether that's all of it.
+    Folder(String, Vec<Light>, bool),
+    /// Something asked for that the server wouldn't do.
+    Wouldnt(String),
     /// Finished looking.
     Done,
     /// Will try again by itself.
@@ -293,7 +316,7 @@ fn denied(why: &str) -> bool {
     let why = why.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| why.contains(w));
     !says(&["simultaneous", "unavailable", "try again", "[limit]"])
-        && says(&["authenticationfailed", "authentication failed", "alert", "invalid", "password", "no such user"])
+        && says(&["authenticationfailed", "authentication failed", "alert", "invalid", "password", "no such user", "login failed", "incorrect", "bad credentials"])
 }
 
 /// Waits for something to do, then takes everything that has piled up. `None` once the app is gone.
@@ -322,6 +345,20 @@ fn round<S: Read + Write>(
     if !todo.changes.is_empty() {
         send(imap, &todo.changes, &entries)?;
         tell(News::Sent(std::mem::take(&mut todo.changes)));
+        let inbox = imap.select("INBOX")?;
+        entries = imap.entries(inbox)?;
+    }
+    if !todo.put.is_empty() || !todo.unput.is_empty() {
+        // Each is tried once. What isn't moved shows in the inbox again, since that's where it is.
+        for (mail, to) in std::mem::take(&mut todo.put) {
+            let ids: HashSet<i64> = mail.iter().map(|(id, _)| *id).collect();
+            let here: Vec<u32> = entries.iter().filter(|e| ids.contains(&e.id)).map(|e| e.uid).collect();
+            tried(imap.shift(&here, &to), tell)?;
+        }
+        for (keys, from) in std::mem::take(&mut todo.unput) {
+            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+            tried(carry(imap, &from, &keys, "INBOX").map(|_| ()), tell)?;
+        }
         let inbox = imap.select("INBOX")?;
         entries = imap.entries(inbox)?;
     }
@@ -427,6 +464,19 @@ fn round<S: Read + Write>(
         went?;
         imap.select("INBOX")?;
     }
+    for name in std::mem::take(&mut todo.make) {
+        tried(imap.make_folder(&name), tell)?;
+        todo.folders = true;
+    }
+    if std::mem::take(&mut todo.folders) {
+        tell(News::Folders(imap.every_folder()?));
+    }
+    if let Some(name) = todo.folder.take() {
+        let looked = imap.survey(&Want::In(name.clone()), crate::places::LISTED, |some| tell(News::Folder(name.clone(), some, false)));
+        tell(News::Folder(name.clone(), Vec::new(), true));
+        tried(looked, tell)?;
+        imap.select("INBOX")?;
+    }
     for want in std::mem::take(&mut todo.survey) {
         let looked = imap.survey(&want, SURVEYS, |some| tell(News::Surveyed(want.clone(), some, false)));
         tell(News::Surveyed(want.clone(), Vec::new(), true));
@@ -448,6 +498,22 @@ fn round<S: Read + Write>(
         imap.select("INBOX")?;
     }
     Ok(())
+}
+
+/// Passes on a refusal, which is no reason to stop. A lost connection is.
+fn tried(done: imap::Result<()>, tell: &dyn Fn(News)) -> imap::Result<()> {
+    match done {
+        Err(Error::Refused(why)) => {
+            tell(News::Wouldnt(why));
+            Ok(())
+        }
+        done => done,
+    }
+}
+
+/// Opens another connection to an account, for something long.
+pub fn on_its_own(who: &Login) -> imap::Result<Imap<crate::tls::Tls>> {
+    sign_in(&who.kind.users(&who.login), &who.password, &Cell::new(0), || imap::connect(who.kind, &who.email))
 }
 
 /// Messages in the selected folder, whole.

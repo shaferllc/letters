@@ -162,6 +162,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
 
     all.push(heading(app, t, "folders", "Folders", None));
     if open("folders") {
+        all.push(place(t, "folders", &icons::BOX, "All Folders", 0, app.page == Page::Places));
         all.push(place(t, "kept", &icons::ARCHIVE, "Archive", 0, on(Shelf::Archive)));
         let bundled = app.mail.iter().filter(|m| app.is_digested(&m.address)).count();
         if bundled > 0 || app.shelf == Shelf::Digest {

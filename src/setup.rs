@@ -44,6 +44,10 @@ pub struct Setup {
     pub asking: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The sign-in under way.
     pub trying: Option<Trying>,
+    /// Where the mail of any other service is.
+    pub servers: crate::servers::Form,
+    /// Whether Microsoft runs the address.
+    pub microsoft: bool,
     /// Goes up with each question asked, so a late answer to an old one is ignored.
     asked: u64,
 }
@@ -71,6 +75,8 @@ impl Default for Setup {
             client: None,
             asking: None,
             trying: None,
+            servers: crate::servers::Form::default(),
+            microsoft: false,
             asked: 0,
         }
     }
@@ -84,6 +90,17 @@ impl Setup {
     #[cfg(test)]
     pub fn asked(&self) -> u64 {
         self.asked
+    }
+
+    /// Begins another question, and gives its number.
+    pub fn ask_again(&mut self) -> u64 {
+        self.busy = true;
+        self.asked += 1;
+        self.asked
+    }
+
+    pub fn is_waiting(&self, asked: u64) -> bool {
+        self.busy && self.asked == asked
     }
 
     /// Whether to ask for the iCloud address as well.
@@ -136,6 +153,12 @@ impl App {
         self.setup.browser = self.password_of(&self.accounts[i]).is_some_and(|p| crate::google::is_key(&p));
         if kind == Kind::Google {
             self.read_client();
+        }
+        if kind == Kind::Other {
+            self.setup.servers = crate::servers::of(email).map_or_else(Default::default, crate::servers::Form::of);
+            if self.setup.login.text != email {
+                self.setup.servers.user = TextEdit::new(self.setup.login.text.to_string());
+            }
         }
         if self.setup.browser {
             tx.blur();
@@ -200,7 +223,12 @@ impl App {
             None => {
                 // An error from the tool starts with a semicolon and names no server.
                 let elsewhere = named.lines().any(|l| l.starts_with(|c: char| c.is_ascii_digit()));
+                let microsoft = crate::servers::is_microsoft(domain(&self.setup.address()), named);
+                if elsewhere && !microsoft {
+                    return self.look_for_servers(named);
+                }
                 self.setup.step = Step::Who { elsewhere };
+                self.setup.microsoft = microsoft;
             }
         }
     }
@@ -209,6 +237,10 @@ impl App {
         self.setup.trouble = None;
         if kind == Kind::Proton {
             self.look_for_bridge();
+        }
+        if kind == Kind::Other {
+            let known = crate::servers::known(domain(&self.setup.address()));
+            self.setup.servers = known.map_or_else(Default::default, crate::servers::Form::of);
         }
         self.setup.step = Step::Password(kind);
         if kind == Kind::Google {
@@ -280,6 +312,26 @@ impl App {
         let email = self.setup.address();
         let typed = self.setup.login.text.trim().to_lowercase();
         let login = if self.setup.needs_login() && !typed.is_empty() { typed } else { email.clone() };
+        if kind == Kind::Other {
+            let servers = match self.setup.servers.typed(&email) {
+                Ok(s) => s,
+                Err(why) => {
+                    self.setup.servers.open = true;
+                    self.setup.trouble = Some(why);
+                    return;
+                }
+            };
+            // A password someone chose can have spaces in it.
+            let password = self.setup.password.text.to_string();
+            if password.is_empty() {
+                self.setup.trouble = Some("Type the password here.".into());
+                return tx.focus("password", false);
+            }
+            let user = self.setup.servers.user.text.trim().to_string();
+            self.setup.trouble = None;
+            crate::servers::keep(&email, servers);
+            return self.try_signing_in(Login { login: if user.is_empty() { email.clone() } else { user }, email, kind, password });
+        }
         // Google shows app passwords in four groups with spaces between.
         let password: String = self.setup.password.text.split_whitespace().collect();
         if !is_address(&login) {
@@ -322,6 +374,11 @@ impl App {
                 t.who.password.chars().count()
             ),
             Kind::Proton => format!("Bridge didn’t accept that for {login}. Check that the address is on the account signed in to Bridge, and copy the password again."),
+            Kind::Other => {
+                let app = !self.setup.servers.found.password.is_empty();
+                self.setup.servers.open |= !app;
+                format!("{} didn’t accept that. Check the password{}.", self.setup.servers.found.name, if app { ". It has to be one made for apps, not your usual one" } else { ", and the user name and servers below" })
+            }
             Kind::Apple if is_icloud(&login) => {
                 format!("iCloud didn’t accept that. Check {login}, and that this is an app-specific password.")
             }
@@ -348,7 +405,7 @@ impl App {
 }
 
 /// What a tool prints, given a few seconds to do it.
-fn output(tool: &str, args: &[&str]) -> Option<String> {
+pub fn output(tool: &str, args: &[&str]) -> Option<String> {
     let mut child = Command::new(tool)
         .args(args)
         .stdin(Stdio::null())

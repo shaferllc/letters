@@ -146,7 +146,7 @@ impl Server for Cloud {
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
             }
             ["UID", "SEARCH", "ALL"] => {
-                assert!(folder == "Junk" || folder == "Deleted Messages");
+                assert!(!folder.is_empty());
                 out.push(format!("* SEARCH {}", here.keys().map(ToString::to_string).collect::<Vec<_>>().join(" ")).into_bytes());
             }
             ["APPEND", ..] => {
@@ -878,7 +878,16 @@ fn setup_says_where_to_get_a_password() {
     assert_eq!(w.rt.state.setup.step, Step::Address, "an old answer is ignored");
     let asked = w.rt.state.setup.asked();
     w.with(|s, tx| s.setup_looked_up(asked, Some("0 mx.elsewhere.test."), tx));
-    assert_eq!(w.rt.state.setup.step, Step::Who { elsewhere: true });
+    assert!(w.rt.state.setup.busy, "it looks for that service's servers");
+    let asked = w.rt.state.setup.asked();
+    w.with(|s, tx| s.found_servers(asked, None, tx));
+    assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Other));
+    assert!(w.rt.find("imap").is_some(), "it found none, so it asks");
+    w.click("back");
+    w.with(|s, tx| s.setup_use("tom@firm.test", tx));
+    let asked = w.rt.state.setup.asked();
+    w.with(|s, tx| s.setup_looked_up(asked, Some("0 firm-test.mail.protection.outlook.com."), tx));
+    assert!(w.rt.state.setup.step == Step::Who { elsewhere: true } && w.rt.state.setup.microsoft);
     w.click("pick-apple");
     assert!(w.rt.find("login").is_none() && w.rt.find("password").is_some());
 }
@@ -1917,7 +1926,7 @@ fn proton_is_read_and_sent_through_its_bridge() {
         l if l.starts_with("MAIL") || l.starts_with("RCPT") || l == "." => "250 ok\r\n".into(),
         _ => String::new(),
     });
-    let letter = crate::smtp::Letter { from: "tom@pm.me".into(), to: vec!["dana@a.test".into()], raw: b"Subject: Hi\r\n\r\nHello\r\n".to_vec() };
+    let letter = crate::smtp::Letter { account: String::new(), from: "tom@pm.me".into(), to: vec!["dana@a.test".into()], raw: b"Subject: Hi\r\n\r\nHello\r\n".to_vec() };
     crate::smtp::bridge(port, "tom@pm.me", "from bridge", &letter).unwrap();
     assert!(heard.join().unwrap().contains(&"Hello".to_string()));
 }
@@ -4952,5 +4961,91 @@ fn a_script_leaves_a_draft_and_archives_but_cannot_send() {
         assert_eq!((s.mail.len(), s.drafts.len(), s.outbox.len()), (n - 1, 1, 0));
         assert_eq!(s.notice.as_ref().unwrap().text, "Filed");
     });
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn any_imap_service_signs_in_and_is_remembered() {
+    let c = cloud();
+    let mut w = Window::open(signed_in);
+    let me = "tom.s@mail.example.com";
+    w.with(|s, tx| s.setup_use(me, tx));
+    let asked = w.rt.state.setup.asked();
+    w.with(|s, tx| s.setup_looked_up(asked, Some("0 mx.example.com."), tx));
+    let asked = w.rt.state.setup.asked();
+    let found = crate::servers::Servers { name: "Example".into(), imap: "imap.example.com".into(), imap_port: 993, smtp: "smtp.example.com".into(), smtp_port: 465, ..Default::default() };
+    w.with(|s, tx| {
+        s.adding = true;
+        s.found_servers(asked, Some(found.clone()), tx);
+    });
+    assert!(w.rt.find("imap").is_none(), "nothing more to ask");
+    w.click("password");
+    w.keys("aaaa-bbbb");
+    w.click("sign-in");
+    w.sync_as(&c, me, Kind::Other, me, "aaaa-bbbb");
+    let s = &w.rt.state;
+    assert_eq!((s.accounts[1].kind, s.accounts[1].email.as_str()), (Kind::Other, me));
+    assert_eq!(s.store.setting(&format!("servers {me}")).and_then(|v| serde_json::from_str::<crate::servers::Servers>(&v).ok()), Some(found.clone()));
+    assert_eq!(crate::servers::of(me), Some(found));
+    assert_eq!(s.mail.iter().filter(|m| m.account == me).count(), 4);
+    let d = crate::compose::Draft { from: me.into(), to: "ann@a.test".into(), body: "Hi".into(), ..Default::default() };
+    let (kind, _, password, l) = s.sealed(&d, 1).unwrap();
+    assert_eq!((kind, password.as_str(), l.account.as_str()), (Kind::Other, "aaaa-bbbb", me));
+}
+
+#[test]
+fn mail_moves_to_a_folder_and_back() {
+    let c = cloud();
+    let mut w = with_cloud(&c);
+    w.jobs = vec![Job::NewFolder("House".into())];
+    w.sync_cloud(&c);
+    let all = &w.rt.state.places.folders[demo::ICLOUD];
+    assert!(all.iter().any(|f| f.shown == "House" && !f.own), "{all:?}");
+    let m = w.rt.state.mail.iter().find(|m| m.subject == "Statement").unwrap().clone();
+    let key = w.rt.state.store.place(m.id).unwrap().unwrap().1;
+    w.jobs = vec![Job::Put(vec![(m.id, key.clone())], "House".into()), Job::Folder("House".into())];
+    w.with(|s, tx| {
+        s.places.account = demo::ICLOUD.into();
+        s.open_places(None, tx);
+        s.places.open = Some(crate::places::Folder { name: "House".into(), shown: "House".into(), own: false });
+    });
+    w.sync_cloud(&c);
+    assert_eq!(c.lock().unwrap().subjects("House"), ["Statement"]);
+    assert!(!w.subjects().contains(&"Statement"));
+    assert_eq!(w.rt.state.places.mail.iter().map(|l| l.subject.as_str()).collect::<Vec<_>>(), ["Statement"]);
+    w.frames(3);
+    // What's in a folder can still be fetched whole.
+    w.jobs = vec![Job::Whole(m.id, key.clone())];
+    w.with(|s, _| s.wanted.push((m.id, crate::files::Want::Report)));
+    w.sync_cloud(&c);
+    assert!(w.rt.state.wanted.is_empty());
+    w.jobs = vec![Job::Unput(vec![key], "House".into())];
+    w.sync_cloud(&c);
+    assert!(c.lock().unwrap().subjects("House").is_empty() && c.lock().unwrap().subjects("INBOX").contains(&"Statement"));
+    // A folder the server doesn't have leaves the mail where it is.
+    assert!(w.rt.state.mail.iter().any(|x| x.id == m.id));
+}
+
+#[test]
+fn a_whole_account_is_copied_out_without_junk() {
+    let c = cloud();
+    c.lock().unwrap().put("Junk", ("Message-ID: <j@x.test>\r\nSubject: Win\r\n\r\nx\r\n".into(), false, false));
+    c.lock().unwrap().put("House", ("Message-ID: <h@x.test>\r\nSubject: Fence\r\n\r\nFrom us\r\n".into(), false, false));
+    c.lock().unwrap().folders.insert("Deleted Messages".into(), BTreeMap::new());
+    let dir = std::env::temp_dir().join(format!("letters-export-{}", std::process::id()));
+    let mut imap = Imap::new(serve(c.clone()), Kind::Apple, demo::ICLOUD).unwrap();
+    imap.login("tom.s", "aaaa-bbbb").unwrap();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    assert_eq!(crate::places::export(&mut imap, &dir, &stop, &|_, _| {}).unwrap(), 5);
+    let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect();
+    names.sort();
+    assert_eq!(names, ["House.mbox", "INBOX.mbox"]);
+    let mut n = 0;
+    crate::places::each(&dir.join("INBOX.mbox"), |_| { n += 1; true }).unwrap();
+    assert_eq!(n, 4);
+    assert!(c.lock().unwrap().log.is_empty(), "it only reads");
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(crate::places::export(&mut imap, &dir, &stop, &|_, _| {}).is_err());
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "the copy from before stays");
     std::fs::remove_dir_all(dir).ok();
 }

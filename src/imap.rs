@@ -204,6 +204,8 @@ pub enum Want {
     Old(Kinds, i64),
     /// What's in the trash.
     Trash,
+    /// The newest in one folder.
+    In(String),
 }
 
 /// The kinds of old mail that can be cleaned out.
@@ -263,7 +265,7 @@ const GLANCE: Duration = Duration::from_millis(400);
 
 /// Connects over TLS.
 pub fn connect(kind: Kind, account: &str) -> Result<Imap<Tls>> {
-    let step = wire::begin(account, &format!("Connecting to {}", kind.name()), if kind == Kind::Proton { "Proton Mail Bridge on this Mac" } else { kind.host() });
+    let step = wire::begin(account, &format!("Connecting to {}", kind.name()), &match kind { Kind::Proton => "Proton Mail Bridge on this Mac".to_string(), Kind::Other => crate::servers::of(account).map(|s| s.imap).unwrap_or_default(), k => k.host().into() });
     let done = reach(kind, account);
     step.end(done.is_ok(), &done.as_ref().err().map_or_else(|| "Encrypted".to_string(), ToString::to_string));
     done
@@ -273,20 +275,30 @@ fn reach(kind: Kind, account: &str) -> Result<Imap<Tls>> {
     if kind == Kind::Proton {
         return bridge(crate::bridge::imap_port()?, account);
     }
+    if kind == Kind::Other {
+        let s = crate::servers::of(account).filter(crate::servers::Servers::is_whole).ok_or_else(|| Error::Lost("Letters doesn’t know this account’s servers. Sign in to it again.".into()))?;
+        let tcp = tls::dial(&s.imap, s.imap_port)?;
+        // The one port that begins in the clear. Everywhere else is encrypted from the start.
+        return if s.imap_port == 143 { upgrade(tcp, |t| tls::secure(t, &s.imap), kind, account) } else { Imap::new(tls::secure(tcp, &s.imap)?, kind, account) };
+    }
     let tcp = tls::dial(kind.host(), 993)?;
     Imap::new(tls::secure(tcp, kind.host())?, kind, account)
 }
 
 /// Signs on to Proton's Bridge, which speaks in the clear until it's asked to encrypt.
 pub fn bridge(port: u16, account: &str) -> Result<Imap<Tls>> {
-    let tcp = tls::dial_bridge(port)?;
+    upgrade(tls::dial_bridge(port)?, tls::secure_bridge, Kind::Proton, account)
+}
+
+/// Turns a connection that began in the clear into an encrypted one, before anything about the person is said.
+fn upgrade(tcp: std::net::TcpStream, secure: impl FnOnce(std::net::TcpStream) -> io::Result<Tls>, kind: Kind, account: &str) -> Result<Imap<Tls>> {
     let mut plain = BufReader::new(tcp);
     let line = |plain: &mut BufReader<_>| -> Result<String> {
         let mut said = String::new();
         plain.by_ref().take(2000).read_line(&mut said)?;
         Ok(said)
     };
-    let odd = || Error::Lost("Proton Mail Bridge said something Letters didn’t expect.".into());
+    let odd = || Error::Lost(if kind == Kind::Proton { "Proton Mail Bridge said something Letters didn’t expect." } else { "The server wouldn’t encrypt the connection, so nothing was sent." }.into());
     if !line(&mut plain)?.starts_with("* OK") {
         return Err(odd());
     }
@@ -295,7 +307,7 @@ pub fn bridge(port: u16, account: &str) -> Result<Imap<Tls>> {
     if !line(&mut plain)?.starts_with("s OK") || !plain.buffer().is_empty() {
         return Err(odd());
     }
-    Ok(Imap::over(tls::secure_bridge(plain.into_inner())?, Kind::Proton, account))
+    Ok(Imap::over(secure(plain.into_inner())?, kind, account))
 }
 
 impl<S: Read + Write> Imap<S> {
@@ -431,7 +443,12 @@ impl<S: Read + Write> Imap<S> {
         if crate::google::is_key(password) {
             return self.login_with_key(email, password);
         }
-        self.run(&format!("LOGIN {} {}", quote(email), quote(password)))?;
+        // Letters outside plain ASCII have to go by length.
+        if password.is_ascii() && email.is_ascii() {
+            self.run(&format!("LOGIN {} {}", quote(email), quote(password)))?;
+        } else {
+            self.tell_parts(&[Piece::Plain("LOGIN ".into()), Piece::Text(email.into()), Piece::Plain(" ".into()), Piece::Text(password.into())])?;
+        }
         Ok(())
     }
 
@@ -476,12 +493,54 @@ impl<S: Read + Write> Imap<S> {
             .collect())
     }
 
+    pub fn every_folder(&mut self) -> Result<Vec<crate::places::Folder>> {
+        Ok(crate::places::sorted(self.folders()?))
+    }
+
+    /// Makes a folder. Its name is already the way servers write them.
+    pub fn make_folder(&mut self, name: &str) -> Result<()> {
+        let inside = self.kind != Kind::Google && !name.starts_with("INBOX") && self.folders()?.iter().any(|(f, _)| f.starts_with("INBOX."));
+        self.run(&format!("CREATE {}", quote(&if inside { format!("INBOX.{name}") } else { name.into() })))?;
+        Ok(())
+    }
+
+    /// The server's name for a folder, which is made if it isn't there.
+    pub fn ready_folder(&mut self, name: &str) -> Result<String> {
+        let find = |all: Vec<crate::places::Folder>| all.into_iter().find(|f| f.shown.eq_ignore_ascii_case(name)).map(|f| f.name);
+        if let Some(f) = find(self.every_folder()?) {
+            return Ok(f);
+        }
+        self.make_folder(name)?;
+        find(self.every_folder()?).ok_or_else(|| Error::Refused("The mail service didn’t make the folder.".into()))
+    }
+
+    pub fn put_in(&mut self, folder: &str, raw: &[u8]) -> Result<()> {
+        self.tell_parts(&[Piece::Plain(format!("APPEND {} (\\Seen) ", quote(folder))), Piece::Bytes(raw)])?;
+        Ok(())
+    }
+
+    /// Everything in a folder, which is left selected.
+    pub fn all_in(&mut self, folder: &str) -> Result<Vec<u32>> {
+        if self.select(folder)?.exists == 0 {
+            return Ok(Vec::new());
+        }
+        let mut all = self.search("ALL")?;
+        all.sort_unstable();
+        Ok(all)
+    }
+
+    /// Messages in the selected folder with all that's attached.
+    pub fn fetch_whole(&mut self, uids: &[u32]) -> Result<Vec<Fetched>> {
+        let replies = self.run(&format!("UID FETCH {} (UID INTERNALDATE BODY.PEEK[])", set(uids)))?;
+        Ok(fetches(&replies).filter_map(|f| Some(Fetched { uid: uid(f)?, received: f.get("INTERNALDATE").and_then(|d| when(d.str())).unwrap_or(0), raw: body(f)?.to_vec() })).collect())
+    }
+
     /// The name of the folder for something, which depends on the account's language. `names` are
     /// what it's called when the server doesn't mark it.
     fn folder(&mut self, mark: &str, names: &[&str]) -> Result<Option<String>> {
         let all = self.folders()?;
         let marked = all.iter().find(|(_, marks)| marks.iter().any(|m| m.eq_ignore_ascii_case(mark)));
-        let named = || names.iter().find_map(|n| all.iter().find(|(f, _)| f.eq_ignore_ascii_case(n)));
+        let named = || names.iter().find_map(|n| all.iter().find(|(f, _)| f.eq_ignore_ascii_case(n) || f.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("INBOX.") || p.eq_ignore_ascii_case("INBOX/")) && f[6..].eq_ignore_ascii_case(n)));
         Ok(marked.or_else(named).map(|(f, _)| f.clone()))
     }
 
@@ -495,24 +554,26 @@ impl<S: Read + Write> Imap<S> {
                         .into(),
                 )
             }),
-            Kind::Apple | Kind::Proton => {
+            Kind::Apple | Kind::Proton | Kind::Other => {
                 if let Some(name) = self.folder("\\Archive", &["Archive"])? {
                     return Ok(name);
                 }
                 // iCloud makes this folder the first time someone archives, so it may not be there.
-                self.run("CREATE \"Archive\"")?;
-                Ok("Archive".into())
+                // Some servers keep every folder inside the inbox.
+                let name = if self.folders()?.iter().any(|(f, _)| f.starts_with("INBOX.")) { "INBOX.Archive" } else { "Archive" };
+                self.run(&format!("CREATE {}", quote(name)))?;
+                Ok(name.into())
             }
         }
     }
 
     pub fn trash(&mut self) -> Result<String> {
-        let found = self.folder("\\Trash", &["Deleted Messages", "Trash", "[Gmail]/Trash"])?;
+        let found = self.folder("\\Trash", &["Deleted Messages", "Trash", "[Gmail]/Trash", "Deleted Items", "Deleted"])?;
         found.ok_or_else(|| Error::Refused(format!("{} is hiding its trash from mail apps.", self.kind.name())))
     }
 
     pub fn junk(&mut self) -> Result<String> {
-        let found = self.folder("\\Junk", &["Junk", "Spam", "[Gmail]/Spam"])?;
+        let found = self.folder("\\Junk", &["Junk", "Spam", "[Gmail]/Spam", "Bulk Mail", "Bulk", "Junk E-mail", "Junk Mail"])?;
         found.ok_or_else(|| Error::Refused(format!("{} is hiding its spam folder from mail apps.", self.kind.name())))
     }
 
@@ -594,7 +655,7 @@ impl<S: Read + Write> Imap<S> {
         let replies = self.flags(&set(uids))?;
         let keys = match self.kind {
             Kind::Google => HashMap::new(),
-            Kind::Apple | Kind::Proton => self.names(&format!("UID FETCH {}", set(uids)))?.into_iter().collect(),
+            Kind::Apple | Kind::Proton | Kind::Other => self.names(&format!("UID FETCH {}", set(uids)))?.into_iter().collect(),
         };
         Ok(self.read(&replies, &keys))
     }
@@ -602,7 +663,7 @@ impl<S: Read + Write> Imap<S> {
     fn flags(&mut self, which: &str) -> Result<Vec<Vec<Value>>> {
         self.run(&match self.kind {
             Kind::Google => format!("UID FETCH {which} (UID FLAGS X-GM-MSGID X-GM-THRID)"),
-            Kind::Apple | Kind::Proton => format!("UID FETCH {which} (UID FLAGS)"),
+            Kind::Apple | Kind::Proton | Kind::Other => format!("UID FETCH {which} (UID FLAGS)"),
         })
     }
 
@@ -672,8 +733,12 @@ impl<S: Read + Write> Imap<S> {
     /// Goes through a whole account for `want`, by headers alone. `with` gets them a few hundred at a
     /// time.
     pub fn survey(&mut self, want: &Want, most: usize, mut with: impl FnMut(Vec<Light>)) -> Result<()> {
-        let mut folders = if *want == Want::Trash { vec![self.trash()?] } else { vec![self.archive()?] };
-        if self.kind != Kind::Google && *want != Want::Trash {
+        let mut folders = match want {
+            Want::Trash => vec![self.trash()?],
+            Want::In(f) => vec![f.clone()],
+            _ => vec![self.archive()?],
+        };
+        if self.kind != Kind::Google && !matches!(want, Want::Trash | Want::In(_)) {
             folders.insert(0, "INBOX".into());
             if matches!(want, Want::Large(_)) {
                 folders.extend(self.sent()?);
@@ -688,7 +753,7 @@ impl<S: Read + Write> Imap<S> {
             }
             let mut uids = self.search(&match want {
                 Want::Large(n) => format!("LARGER {n}"),
-                Want::Trash => "ALL".into(),
+                Want::Trash | Want::In(_) => "ALL".into(),
                 Want::Old(kinds, before) => {
                     let d = rune::LocalTime::at(before * 1000);
                     if self.kind == Kind::Google {
@@ -723,7 +788,7 @@ impl<S: Read + Write> Imap<S> {
                     let at = when(f.get("INTERNALDATE")?.str())?;
                     // Some servers answer a search with more than was asked for, so each is checked.
                     let starred = f.get("FLAGS").is_some_and(|l| l.list().iter().any(|f| f.str().eq_ignore_ascii_case("\\Flagged")));
-                    if match want { Want::Large(n) => size <= *n, Want::Old(_, before) => starred || at >= *before, Want::Trash => false } {
+                    if match want { Want::Large(n) => size <= *n, Want::Old(_, before) => starred || at >= *before, Want::Trash | Want::In(_) => false } {
                         return None;
                     }
                     let said = message::read(body(f)?).unwrap_or_default();
@@ -805,7 +870,7 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn sent(&mut self) -> Result<Option<String>> {
-        self.folder("\\Sent", &["Sent Messages", "Sent"])
+        self.folder("\\Sent", &["Sent Messages", "Sent", "Sent Items", "Sent Mail"])
     }
 
     /// The newest messages this person has sent, whole up to `most` bytes.
@@ -864,6 +929,17 @@ impl<S: Read + Write> Imap<S> {
         if at.is_none() && let Ok(folder) = self.junk() {
             let there = self.select(&folder)?;
             at = self.find(key, there, &mut None)?;
+        }
+        if at.is_none() && self.kind != Kind::Google {
+            // It may have been moved to a folder of someone's own.
+            for f in self.every_folder()?.into_iter().filter(|f| !f.own).take(60) {
+                let there = self.select(&f.name)?;
+                // Only by asking: reading through every folder would take too long.
+                at = self.find(key, Selected { exists: 0, ..there }, &mut None)?;
+                if at.is_some() {
+                    break;
+                }
+            }
         }
         let Some(at) = at else { return Ok(None) };
         let replies = self.run(&format!("UID FETCH {at} (UID {what})"))?;
