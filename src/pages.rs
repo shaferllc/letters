@@ -127,7 +127,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(app.at_desk().then(|| el().w(66.0)))
         .child(heading(t, if !w.notes.is_empty() { "" } else if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
         // Claude's draft comes back to the main window, so it's asked for there.
-        .children((!app.at_desk()).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
+        .children((!app.at_desk() && app.here.claude).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
                 .on_press(go("write-for-me"))))
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
@@ -526,7 +526,7 @@ fn small_close(t: &Theme, key: &str, name: &str) -> El {
 // Rules
 
 pub fn rules(app: &App, t: &Theme) -> El {
-    let mut body = col().w_full().gap(8.0).child(crate::mind::rule_box(app, t)).child(row().child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule"))));
+    let mut body = col().w_full().gap(8.0).children(app.here.claude.then(|| crate::mind::rule_box(app, t))).child(row().child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule"))));
     if app.rules.is_empty() {
         body = body.child(soft(t, "Rules archive mail for you. One can be about a sender, about certain words, or both, and can wait some days first."));
     }

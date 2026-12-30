@@ -5591,3 +5591,76 @@ fn every_scene_is_covered() {
         std::fs::write(from.join(format!("covered/{name}.png")), crate::shy::covered(&shot, &parts).unwrap().png()).unwrap();
     }
 }
+
+#[test]
+fn what_needs_an_app_that_is_not_here_is_not_shown() {
+    // Claude has a page of its own in Settings, which says what it takes.
+    let named = ["Manifest", "Claude", "Raycast", "Brief Me", "Sum Up", "To Board"];
+    let said = |w: &Window| w.rt.elements().iter().filter_map(|e| e.text.clone().or(e.label.clone())).filter(|t| t != "Claude" && named.iter().any(|n| t.contains(n))).collect::<Vec<_>>();
+    let mut w = Window::open(demo::two);
+    let mut had = 0;
+    let mut left = Vec::new();
+    for bare in [false, true] {
+        for (name, set) in demo::SCENES {
+            // These show what Claude did before, or are the words of the help and the changelog.
+            if name.starts_with("mind") || ["ai", "brief", "brief-one", "ask", "gist", "help", "help-find", "road", "news", "update", "rule", "tune", "slow", "covered", "find-setting"].contains(name) {
+                continue;
+            }
+            w.with(|s, _| {
+                set(s);
+                s.here = if bare { crate::here::Here::NONE } else { crate::here::Here::ALL };
+                s.ink = None;
+            });
+            w.frames(2);
+            let all = said(&w);
+            if bare { left.extend(all.into_iter().map(|t| format!("{name}: {t}"))) } else { had += all.len() }
+        }
+    }
+    assert!(left.is_empty(), "{left:#?}");
+    assert!(had > 20, "they're there with the apps: {had}");
+    w.with(|s, tx| {
+        *s = demo::two();
+        s.here = crate::here::Here::NONE;
+        s.command("folk", tx);
+        s.open_help(tx);
+        let help: String = s.help.areas.iter().flat_map(|a| &a.topics).map(|t| format!("{} {:?}", t.name, t.lines)).collect();
+        assert!(!help.contains("Manifest") && !help.contains("Raycast") && help.contains("Archive"));
+        assert!(!s.can("to-board") && !s.can("fix") && !s.can("gist") && s.can("today"));
+        s.prefs.gist_here = true;
+        assert!(s.fits("gist"), "this Mac can sum up by itself");
+    });
+}
+
+#[test]
+fn an_appointment_goes_on_the_calendar_with_one_press() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| (demo::SCENES.iter().find(|(n, _)| *n == "visit").unwrap().1)(s));
+    let v = w.rt.state.visit.clone().expect("it's read from the message");
+    assert_eq!((v.title.as_str(), v.place.as_str()), ("Appointment with Desert Dental", "12 Main St, Mesa"));
+    w.click("visit-add");
+    assert!(w.rt.find("visit-add").is_none() && w.rt.find("visit-show").is_some(), "it isn't offered twice");
+    w.with(|s, tx| s.show(1001, tx));
+    assert!(w.rt.state.visit.is_none() && w.rt.find("visit").is_none());
+}
+
+/// How often an appointment would have been read from kept mail, as each message came. Only counts.
+#[test]
+#[ignore = "needs a copy of real mail"]
+fn appointments_in_kept_mail() {
+    let s = App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory());
+    let started = std::time::Instant::now();
+    let (mut n, mut offered, mut far) = (0, 0, 0);
+    let (mut kinds, mut hours) = (std::collections::BTreeMap::<String, usize>::new(), std::collections::BTreeMap::<u32, usize>::new());
+    for m in s.store.lately(20_000).unwrap() {
+        let Some((body, _)) = s.store.body(m.id).ok().flatten() else { continue };
+        n += 1;
+        if let Some(v) = crate::visit::read(&m, &body, true, m.received) {
+            let sort = s.sort_of(&m).map_or("a person", |s| s.name()).to_string();
+            offered += usize::from(!["Offers", "Newsletters", "Social"].contains(&sort.as_str()));
+            *kinds.entry(sort).or_default() += 1;
+            far += usize::from(v.starts - m.received > 200 * 86_400);
+            *hours.entry(rune::LocalTime::at(v.starts * 1000).hour as u32).or_default() += 1;
+        }
+    }
+    println!("{n} read in {:?}: {offered} offered, {kinds:?}, {far} over 200 days ahead, hours {hours:?}", started.elapsed());
+}

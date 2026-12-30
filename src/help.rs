@@ -120,7 +120,11 @@ impl App {
     pub fn open_help(&mut self, tx: &mut Tx) {
         self.turn_to(Page::Help, tx);
         self.stop_pointing();
-        self.help = Help { areas: areas(FILE), ..Help::default() };
+        let file: Vec<&str> = FILE.lines().filter(|l| self.here.covers(l)).collect();
+        let mut areas = areas(&file.join("\n"));
+        // One about nothing that's here has nothing left in it.
+        areas.iter_mut().for_each(|a| a.topics.retain(|t| !t.lines.is_empty() && (self.here.claude || t.name != "Open an alert in Claude Code")));
+        self.help = Help { areas, ..Help::default() };
         self.read_tours();
         self.offer_tour();
         if self.settings_open {

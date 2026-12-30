@@ -39,7 +39,7 @@ pub struct Item {
     pub text: String,
 }
 
-fn tool() -> Option<PathBuf> {
+pub fn tool() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     [home.join(".local/bin/claude"), home.join(".claude/local/claude"), "/opt/homebrew/bin/claude".into(), "/usr/local/bin/claude".into()]
         .into_iter()
@@ -199,7 +199,7 @@ impl App {
 
     /// The mailboxes that get a brief each morning. The one with no name is all of them together.
     pub fn morning_briefs(&self) -> Vec<String> {
-        if !self.daily_brief() {
+        if !self.daily_brief() || !self.here.claude {
             return Vec::new();
         }
         if self.prefs.each_brief && self.accounts.len() > 1 { self.accounts.iter().map(|a| a.email.clone()).collect() } else { vec![String::new()] }

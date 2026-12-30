@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.38.4 - 2026-12-30
+
+- **Appointments:** mail that confirms one has Add to Calendar above it, with the day, the time and the place read from it. [Try It](help-An appointment in a message)
+- **Only what works here:** what needs Manifest, Raycast or Claude Code doesn’t show unless this Mac has it, and shows up by itself once it does. Developer is on the left only for people who write programs. [Try It](settings-claude)
+
 ## 0.38.3 - 2026-12-30
 
 - **A picture with a request:** mark the part of the screen you mean. Everything from your mail is covered first, and you see it before it goes. [Try It](help-Ask for a change)

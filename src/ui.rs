@@ -269,9 +269,9 @@ pub fn behind(e: El, name: &str, fill: rune::Color, radius: f32) -> El {
 /// What can be done with a mailbox, or with all of them.
 pub fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
     let brief = if app.is_briefing(of) { "Reading Your Mail…" } else if app.brief_of(of).is_some() { "New Brief" } else { "Brief Me" };
-    PopupMenu::new()
-        .item(PopupItem::new("today", "Today and Brief"))
-        .item(PopupItem::new("brief", brief))
+    let menu = PopupMenu::new();
+    let menu = if app.here.claude { menu.item(PopupItem::new("today", "Today and Brief")).item(PopupItem::new("brief", brief)) } else { menu.item(PopupItem::new("today", "Today")) };
+    menu
         .separator()
         .item(PopupItem::new("pass", "Clear the Inbox"))
         .item(PopupItem::new("read", "Mark All as Read"))
@@ -1089,7 +1089,8 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("archive", format!("Archive {n}")))
         .item(PopupItem::new("delete", format!("Delete {n}")));
     let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
-    let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together")).item(PopupItem::new("compare", "Compare With Claude")).item(PopupItem::new("merge", "Make These One Conversation"));
+    let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together"));
+    let menu = if app.fits("compare") { menu.item(PopupItem::new("compare", "Compare With Claude")) } else { menu }.item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1142,8 +1143,8 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         menu = menu.separator();
     }
     // Everything else, by what it's for.
-    let mut read = PopupMenu::new()
-        .item(PopupItem::new("gist", "Sum Up"))
+    let read = PopupMenu::new();
+    let mut read = if app.fits("gist") { read.item(PopupItem::new("gist", "Sum Up")) } else { read }
         .item(PopupItem::new("clean", "Reader View"))
         .item(PopupItem::new("aloud", "Read Aloud, or Stop"))
         .item(PopupItem::new("translate", "Translate, or Go Back"));
@@ -1163,7 +1164,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
             keep = keep.submenu("Move to Another Account", app.account_menu_to(account));
         }
     }
-    keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
+    keep = if !app.here.manifest { keep } else if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
     keep = keep.separator().item(PopupItem::new("to-event", "Make an Event…"))
         .submenu("Remind Me in Reminders", crate::tidy::later(now()).into_iter().fold(PopupMenu::new(), |m, (name, at)| m.item(PopupItem::new(format!("remind {at}"), name))));
     keep = keep.separator().item(PopupItem::new("note", "Note to Yourself…")).item(PopupItem::new("call", "Call It Something Else…"));
@@ -1516,7 +1517,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!here && !own).then(|| icon_button(t, "to-inbox", "Move to Inbox", &icons::INBOX)))
         .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
-        .children((app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
+        .children((app.fits("gist") && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Has Claude sum up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {
@@ -1567,6 +1568,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         })
         .children(crate::reading::timeline(app, t, shown))
         .children(crate::plan::circle(app, t, shown))
+        .children(crate::visit::card(app, t))
         .children(shown.last().and_then(|l| crate::dev::strip(app, t, &l.mail, &l.body)))
         .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))

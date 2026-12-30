@@ -420,6 +420,12 @@ pub struct App {
     /// An odd link that was pressed, and mail that asks for money somewhere new.
     pub wary: Option<crate::wary::Wary>,
     pub wish: Option<crate::wish::Wish>,
+    /// The appointment the open message confirms.
+    pub visit: Option<crate::visit::Visit>,
+    /// Which other apps are on this Mac.
+    pub here: crate::here::Here,
+    /// When it last looked. Nothing here is looked for in tests and the demo.
+    here_at: Option<i64>,
     pub pay_care: HashMap<i64, String>,
     /// The open messages that were unread when it was opened, and the read ones someone unfolded.
     pub fresh: HashSet<i64>,
@@ -564,6 +570,8 @@ impl App {
     pub fn launch() -> Self {
         let store = folder().and_then(|d| Store::open(&d.join("mail.db")).ok());
         let mut app = Self::with(store.unwrap_or_else(Store::memory), Credentials::system());
+        app.here = crate::here::Here::look();
+        app.here_at = Some(now());
         app.lock_at_start();
         app.read_blanks_again();
         app.called = app.store.all_called().unwrap_or_default();
@@ -697,6 +705,9 @@ impl App {
             guard: crate::guard::Guard::default(),
             wary: None,
             wish: None,
+            visit: None,
+            here: crate::here::Here::ALL,
+            here_at: None,
             pay_care: HashMap::new(),
             fresh: HashSet::new(),
             unrolled: HashSet::new(),
@@ -1628,6 +1639,7 @@ impl App {
             letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &marks)?))).collect()
         };
         self.letters = letters;
+        self.look_for_visit();
         self.draw_pages();
         self.look_at_day();
     }
@@ -1959,7 +1971,15 @@ impl App {
     }
 
     /// Whether something can be done now, so menus only offer what can.
+    /// Whether the app a command needs is on this Mac.
+    pub fn fits(&self, id: &str) -> bool {
+        self.here.fits(id, self.prefs.gist_here)
+    }
+
     pub fn can(&self, id: &str) -> bool {
+        if !self.fits(id) {
+            return false;
+        }
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
@@ -2015,6 +2035,10 @@ impl App {
         }
         // The menus stay usable while setup covers the mail, but they mustn't act on it unseen.
         if self.setting_up() && id != "add-account" {
+            return;
+        }
+        // The key for a board makes words bold while writing.
+        if !self.fits(id) && !(id == "to-board" && self.is_writing()) {
             return;
         }
         match id {
@@ -2450,6 +2474,13 @@ impl App {
                 changed = true;
             }
             self.looked = now;
+            // One of the apps Letters works with may have been put on this Mac, or taken off.
+            if self.here_at.is_some_and(|at| now - at >= 60) {
+                self.here_at = Some(now);
+                let here = crate::here::Here::look();
+                changed |= here != self.here;
+                self.here = here;
+            }
             if self.next_unanswered.is_some_and(|d| d <= now) {
                 self.look_for_unanswered();
                 changed = true;

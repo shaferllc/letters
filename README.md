@@ -20,7 +20,7 @@ If macOS says it can't check the app instead, you have 0.38.1 or older. Get the 
 explains, avoids that.
 
 **What works without anything else:** mail, search, sorting, rules and the calendar. The Claude features need
-[Claude Code](https://claude.com/claude-code) signed in on that Mac, and Proton Mail needs Proton's Bridge app.
+[Claude Code](https://claude.com/claude-code) signed in on that Mac, and don't show without it. Proton Mail needs Proton's Bridge app.
 
 **A second Mac of your own:** do the same there and add your accounts again. Mail comes from your mail service. Passwords, rules, checklists
 and settings stay on the Mac they were made on.
@@ -64,7 +64,7 @@ Pull requests are only open to the people who work on Letters, so an issue is th
 - **Pins:** full stop keeps a conversation on top, above any sorting or grouping, and nothing archives it by itself.
 - **New senders wait** in New Senders and on Today until you let them in or block them. Codes, invitations, answers to you and anyone at a place you know come straight through. Nothing moves at the mail service, so other devices still show them. Settings, Junk and New Senders turns it off.
 - **Before it goes,** Letters brings up a missing attachment, the wrong account, a misspelled name or a question left open. Pressing Send again sends it.
-- **To Manifest** (B): a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
+- **To Manifest** (B), if you have that app: a message becomes an item on the board its subject names, or where that sender's last one went. If neither is known, it asks.
 - **Everything with one person** (I, or click a name): conversations, files, promises and events, with a private note that shows when they write.
 - **Calendar:** a day, week or month of this Mac’s calendars. Type a line to add an event, drag to move it, join a meeting from the menu bar, and offer someone three times you’re free.
 - **Claude, when asked:** a rule from a sentence, categories from a description, follow-up drafts, messages compared as a table, who does what in a long conversation, facts to draft by, and what each kind of use costs.

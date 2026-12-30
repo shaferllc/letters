@@ -148,7 +148,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(col().grow(1.0).min_w(0.0).gap(1.0)
                     .child(text(x.subject.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(format!("{} · since {}", h.name, crate::ui::moment(x.at))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
-                .children((!on).then(|| button(t, &at_board.clone(), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, at_board.clone()))))
+                .children((!on && app.here.manifest).then(|| button(t, &at_board.clone(), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, at_board.clone()))))
                 .child(button(t, &format!("fixed-{i}"), "It’s Fixed", false).on_press(move |s: &mut App| s.is_fixed(&what)));
             opens(t, l, id, x.subject.clone())
         }).collect::<Vec<_>>();
@@ -162,9 +162,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             let about = text(m.subject.clone()).font(font(13.0, 400.0)).color(t.text).truncate().w_full();
             let aside = if *n > 1 { format!("{n} times, last {}", when(m.received)) } else { when(m.received) };
             let (id, on) = (m.id, boards.get(&m.id.to_string()).and_then(|b| b.as_str()));
-            let l = line(app, t, format!("trouble-{i}"), &m.address, &m.name, &aside, about).child(col().h_full().justify_center().child(match on {
-                Some(b) => text(format!("On {b}")).font(font(12.5, 600.0)).color(t.soft),
-                None => button(t, &format!("board-{i}"), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, format!("board-{i}"))),
+            let l = line(app, t, format!("trouble-{i}"), &m.address, &m.name, &aside, about).child(col().h_full().justify_center().children(match on {
+                Some(b) => Some(text(format!("On {b}")).font(font(12.5, 600.0)).color(t.soft)),
+                None => app.here.manifest.then(|| button(t, &format!("board-{i}"), "To Board", false).help("Adds it to its project in Manifest").on_press(move |s: &mut App| s.to_board(id, format!("board-{i}")))),
             }));
             opens(t, l, m.id, m.subject.clone())
         });
@@ -180,10 +180,10 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(col().grow(1.0).min_w(0.0).gap(2.0)
                     .child(text(d.to.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(format!("{} · no answer in {}", d.subject, plural(d.remind as usize, "day"))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
-                .child({
+                .children(app.here.claude.then(|| {
                     let m = m.clone();
                     button(t, &format!("again-{i}-claude"), "Draft With Claude", false).help("Sends Claude what you wrote. The draft waits in Drafts").on_press(move |s: &mut App| s.draft_again(&m))
-                })
+                }))
                 .child(button(t, &format!("again-{i}"), "Write Again", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_again(&again, tx)))
                 .child(button(t, &format!("stop-{i}"), "Stop Waiting", false).on_press(move |s: &mut App| s.stop_waiting(&stop)))
         });
@@ -227,9 +227,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if let Some(e) = &app.brief_trouble {
         body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(14.0));
     }
-    body = body.child(row().w_full().mt(22.0).gap(12.0).items_center()
+    body = body.children(app.here.claude.then(|| row().w_full().mt(22.0).gap(12.0).items_center()
         .child(button(t, "make-brief", if app.is_briefing(of) { "Reading your mail…" } else if brief.is_some() { "New Brief" } else { "Brief Me" }, false).on_press(go("make-brief")))
-        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of this mailbox, or all of them under All, and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac."))));
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of this mailbox, or all of them under All, and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac.")))));
     wide(t, kit, "page", body, 760.0)
 }
 
@@ -344,6 +344,9 @@ pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
 /// The box to ask about mail, and the answer.
 fn asking(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
+    if !app.here.claude {
+        return body;
+    }
     let a = &app.asking;
     body = body.child(
         row().w_full().gap(8.0).mt(4.0)

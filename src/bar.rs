@@ -88,7 +88,8 @@ impl App {
         out.extend(self.contacts.iter().filter(|(n, a)| person(n, a)).take(2).map(|(n, a)| Hit::Person(n.clone(), a.clone())));
         out.extend(self.contacts.iter().filter(|(n, a)| person(n, a)).take(2).map(|(n, a)| Hit::To(n.clone(), a.clone())));
         out.truncate(MOST - 2);
-        out.extend([Hit::Search(raw.into()), Hit::Ask(raw.into())]);
+        out.push(Hit::Search(raw.into()));
+        out.extend(self.here.claude.then(|| Hit::Ask(raw.into())));
         out
     }
 

@@ -737,6 +737,16 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(77);
         s.refresh();
     }),
+    ("visit", |s| {
+        *s = two();
+        let m = Parsed { name: "Desert Dental".into(), address: "no-reply@desertdental.test".into(), subject: "Appointment Scheduled with Desert Dental (No Reply)".into(), body: "Hello Alex,\n\nThis is confirmation that you have scheduled an appointment on 03/22/2027 at 01:00 PM with Dr. Reyes at Desert Dental.\n\nLocation: 12 Main St, Mesa\n\nPlease come ten minutes early.".into(), ..Parsed::default() };
+        let e = Entry { uid: 0, id: 78, key: "78".into(), thread: 78, link: String::new(), seen: true };
+        s.store.add(GMAIL, &e, now() - 3600, &m, true).unwrap();
+        s.tab = crate::tabs::Tab::All;
+        s.refresh();
+        s.open = Some(78);
+        s.refresh();
+    }),
     ("bar", |s| {
         *s = changes();
         s.contacts = s.store.contacts().unwrap();

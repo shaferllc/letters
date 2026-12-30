@@ -48,7 +48,7 @@ impl App {
     pub fn make_gist(&mut self) {
         let Some(thread) = self.open.filter(|_| self.reading.is_none()) else { return };
         let from = self.letters.len().saturating_sub(MOST);
-        let here = self.prefs.gist_here;
+        let here = self.prefs.gist_here || !self.here.claude;
         let longest = if here { (FITS / (self.letters.len() - from).max(1)).max(300) } else { LONGEST };
         let from = if here { from.max(self.letters.len().saturating_sub(FITS / 300)) } else { from };
         let mail: Vec<Value> = self.letters[from..].iter()

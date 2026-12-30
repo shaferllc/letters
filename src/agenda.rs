@@ -14,7 +14,7 @@ use crate::pages::{button, soft};
 use crate::theme::{Theme, font, icons};
 use crate::ui::{BAR_H, SIDE_W, clock, month};
 
-const DAY: i64 = 86_400;
+pub const DAY: i64 = 86_400;
 /// How tall an hour is, and how wide the hours are written.
 const HOUR: f32 = 46.0;
 const SIDE: f32 = 58.0;
@@ -129,7 +129,7 @@ impl View {
 }
 
 /// A time of day in some words: "at 1", "1:30pm", "13:00", "noon". Seconds after midnight.
-fn time_in(words: &[String]) -> Option<(i64, usize, usize)> {
+pub fn time_in(words: &[String]) -> Option<(i64, usize, usize)> {
     for (i, w) in words.iter().enumerate() {
         if w == "noon" {
             return Some((12 * 3600, i, 1));
@@ -250,6 +250,10 @@ pub fn read(typed: &str, slot: Option<i64>, now: i64) -> Option<(String, i64, i6
 
 /// The first thing a message says that has a time to it, from now on.
 pub fn time_said(body: &str, now: i64) -> Option<i64> {
+    // A day and a time said outright come before "Friday at 3".
+    if let Some((at, _)) = crate::visit::when(&crate::claude::own_words(body), true, now) {
+        return Some(at);
+    }
     crate::claude::own_words(body).split(['.', '!', '?', '\n', ';']).filter(|s| s.chars().count() < 300)
         .filter_map(|s| read(&format!("x {s}"), None, now)).find(|(_, at, _, whole)| !whole && *at > now).map(|(_, at, ..)| at)
 }
@@ -399,11 +403,27 @@ impl App {
     }
 
     fn change_agenda(&mut self, c: Change, done: String) {
-        let Some(handle) = self.handle.clone() else { return };
+        self.change_agenda_then(c, done, |_| {});
+    }
+
+    /// Adds something, and does what follows once the calendar has it.
+    pub fn add_to_calendar(&mut self, title: &str, starts: i64, ends: i64, place: &str, notes: String, then: impl FnOnce(&mut Self) + Send + 'static) {
+        let c = Change { what: "add", title: title.into(), starts, ends, place: place.into(), notes, calendar: self.store.setting("calendar into").unwrap_or_default(), ..Change::default() };
+        self.change_agenda_then(c, format!("Added {title}, {}", said(starts, ends, false)), then);
+    }
+
+    fn change_agenda_then(&mut self, c: Change, done: String, then: impl FnOnce(&mut Self) + Send + 'static) {
+        let Some(handle) = self.handle.clone() else {
+            // Only tests and pictures have no window to come back to.
+            return then(self);
+        };
         self.agenda.looking = true;
         std::thread::spawn(move || {
             let said = helper(&["change".into()], serde_json::to_string(&c).ok());
             handle.update(move |s, _| {
+                if said.is_ok() {
+                    then(s);
+                }
                 s.say(&match said {
                     Ok(_) => done,
                     Err(7) => "macOS didn’t let Letters change your calendar. You can allow it in System Settings, under Privacy & Security".into(),
@@ -619,9 +639,10 @@ pub fn once(mut all: Vec<Busy>) -> Vec<Busy> {
 }
 
 /// When an event is, as a sentence says it.
-fn said(starts: i64, ends: i64, whole: bool) -> String {
+pub fn said(starts: i64, ends: i64, whole: bool) -> String {
     let t = LocalTime::at(starts * 1000);
-    let day = format!("{}, {} {}", WEEK[weekday(starts) as usize], month(t.month), t.day);
+    let year = if t.year == LocalTime::at(now() * 1000).year { String::new() } else { format!(", {}", t.year) };
+    let day = format!("{}, {} {}{year}", WEEK[weekday(starts) as usize], month(t.month), t.day);
     if whole { format!("{day}, all day") } else { format!("{day}, {} – {}", clock(&t), clock(&LocalTime::at(ends * 1000))) }
 }
 

@@ -9,6 +9,8 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
 - [x] A picture with a request: mark the part you mean, with everything from your mail covered
 - [x] Requests checked every hour, and pull requests only from Tom and Claude
+- [x] What needs another app, such as Manifest, Raycast or Claude Code, shows only when it’s on this Mac
+- [x] Add to Calendar on mail that confirms an appointment or a reservation
 - [ ] Claude reads those requests and opens a pull request for the ones you approve
 - [x] Letters is public, with instructions for putting it on another Mac
 - [x] An app checked by Apple, so macOS opens it without a warning

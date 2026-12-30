@@ -288,7 +288,7 @@ impl App {
 
     /// Writes drafts for whoever hasn't answered, when that's been turned on. Each one once.
     pub fn follow_up_if_wanted(&mut self) {
-        if !self.prefs.follows || self.handle.is_none() {
+        if !self.prefs.follows || !self.here.claude || self.handle.is_none() {
             return;
         }
         let done: Vec<String> = self.store.setting("followed up").and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
@@ -360,6 +360,9 @@ pub fn spent(uses: &[crate::ai::Use], now: i64) -> Vec<(String, usize, f64)> {
 /// The parts of the AI page.
 pub fn tabs(app: &App, t: &Theme) -> El {
     let mut all = vec![(Tab::Log, "Activity"), (Tab::Facts, "What It Remembers"), (Tab::Groups, "Categories"), (Tab::Cost, "Spending"), (Tab::Tune, "Tune")];
+    if !app.here.claude {
+        all.retain(|(tab, _)| matches!(tab, Tab::Log | Tab::Tune));
+    }
     if app.mind.table.is_some() || app.mind.comparing {
         all.push((Tab::Table, "Comparison"));
     }

@@ -30,6 +30,13 @@ pub struct Tour {
     pub steps: &'static [Step],
 }
 
+impl Tour {
+    /// Its steps, without the last of Today's when there's no Claude to ask.
+    fn steps(&self, app: &App) -> &'static [Step] {
+        if self.id == "today" && !app.here.claude { &self.steps[..self.steps.len() - 1] } else { self.steps }
+    }
+}
+
 /// How things were when a step began.
 #[derive(Clone, Debug, Default)]
 pub struct Before {
@@ -185,17 +192,18 @@ impl App {
         self.read_tours();
         self.tour.offered = false;
         let far = self.tour.far(t);
-        self.go_to_step(i, if far >= t.steps.len() { 0 } else { far });
+        self.go_to_step(i, if far >= t.steps(self).len() { 0 } else { far });
     }
 
     pub fn go_to_step(&mut self, tour: usize, step: usize) {
         let t = &TOURS[tour];
+        let steps = t.steps(self);
         // Going through one again doesn't undo having finished it.
         let far = self.tour.far.entry(t.id.into()).or_default();
-        *far = if *far >= t.steps.len() { *far } else { step };
+        *far = if *far >= steps.len() { *far } else { step };
         self.store.set_setting("tutorials", &serde_json::to_string(&self.tour.far).unwrap_or_default()).ok();
         let before = Before::of(self);
-        let was = t.steps.get(step).is_some_and(|s| (s.done)(self, &before));
+        let was = steps.get(step).is_some_and(|s| (s.done)(self, &before));
         self.tour.going = Some(Going { tour, step, before, was, ticked: None });
     }
 
@@ -212,7 +220,7 @@ impl App {
             return false;
         }
         let Some(g) = &self.tour.going else { return false };
-        let Some(s) = TOURS[g.tour].steps.get(g.step) else { return false };
+        let Some(s) = TOURS[g.tour].steps(self).get(g.step) else { return false };
         if let Some(until) = g.ticked {
             if clock < until {
                 tx.wake_at(until);
@@ -241,7 +249,7 @@ impl App {
 pub fn card(app: &App, t: &Theme) -> Option<El> {
     let g = app.tour.going.as_ref()?;
     let tour = &TOURS[g.tour];
-    let n = tour.steps.len();
+    let n = tour.steps(app).len();
     let mut out = col().key("tour").role("dialog").label(format!("Tutorial: {}", tour.name)).pin(None, None, Some(20.0), Some(20.0)).w(330.0)
         .px(16.0).pt(12.0).pb(14.0).gap(10.0).radius(14.0).fill(t.bg).border(1.0, t.edge).shadow(8.0, 30.0, t.shadow)
         .transition(Transition::offset(0.0, 24.0).combined(Transition::opacity()).springs(SpringPair::new(Spring::new(0.34, 0.14), Spring::new(0.2, 0.0))))
@@ -255,8 +263,8 @@ pub fn card(app: &App, t: &Theme) -> Option<El> {
             el().key(format!("tour-bar-{i}")).grow(1.0).h(4.0).radius(2.0).fill(if past { t.accent } else if i == g.step { t.accent.alpha(0.4) } else { t.field })
         })));
     let said = |s: &str| text(s.to_string()).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full();
-    let Some(s) = tour.steps.get(g.step) else {
-        let next = (g.tour + 1..TOURS.len()).chain(0..g.tour).find(|i| app.tour.far(&TOURS[*i]) < TOURS[*i].steps.len());
+    let Some(s) = tour.steps(app).get(g.step) else {
+        let next = (g.tour + 1..TOURS.len()).chain(0..g.tour).find(|i| app.tour.far(&TOURS[*i]) < TOURS[*i].steps(app).len());
         out = out.child(text("That’s all of it").key("tour-over").font(font(15.0, 700.0)).color(t.text))
             .child(said("Help has the rest, whenever you want it. Press ? to open it."))
             .child(row().w_full().gap(8.0).mt(2.0)
@@ -296,7 +304,7 @@ pub fn offer(app: &App, t: &Theme) -> Option<El> {
 /// Every tutorial, with how far each has got.
 pub fn list(app: &App, t: &Theme, hair: f32) -> El {
     let lines = TOURS.iter().enumerate().map(|(i, x)| {
-        let (far, n) = (app.tour.far(x), x.steps.len());
+        let (far, n) = (app.tour.far(x), x.steps(app).len());
         let on = app.tour.going.as_ref().is_some_and(|g| g.tour == i);
         let (does, said) = if on { ("Open now", String::new()) } else if far >= n { ("Again", "Done".to_string()) } else if far > 0 { ("Go On", format!("{far} of {n}")) } else { ("Start", format!("{n} steps")) };
         let mark = el().size(28.0, 28.0).center().radius(14.0);

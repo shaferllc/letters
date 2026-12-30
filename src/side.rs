@@ -234,12 +234,16 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         all.push(place(t, "files", &icons::CLIP, "Files and Links", 0, app.page == Page::Files));
         all.push(place(t, "money", &icons::MONEY, "Money and Home", 0, matches!(app.page, Page::Subs | Page::Purse)));
         all.push(place(t, "privacy", &icons::SHIELD, "Privacy", 0, app.page == Page::Guard));
-        all.push(place(t, "dev", &icons::BUG, "Developer", 0, app.page == Page::Dev));
+        if app.here.tools {
+            all.push(place(t, "dev", &icons::BUG, "Developer", 0, app.page == Page::Dev));
+        }
         all.push(place(t, "trips", &icons::PLANE, "Trips", 0, app.page == Page::Trips));
         all.push(place(t, "projects", &icons::LIST, "Projects", 0, app.page == Page::Plans));
         all.push(place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk));
         all.push(place(t, "room", &icons::BAG, "Make Room", 0, app.page == Page::Room && !trash));
-        all.push(place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai));
+        if app.here.claude || !app.uses.is_empty() {
+            all.push(place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai));
+        }
     }
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)

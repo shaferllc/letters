@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::store::Mail;
 
-const TOOL: &str = "/Applications/Manifest.app/Contents/MacOS/Manifest";
+pub const TOOL: &str = "/Applications/Manifest.app/Contents/MacOS/Manifest";
 
 /// Asks Manifest for something. It opens if it isn't open.
 fn tool(name: &str, arguments: &Value) -> Result<Value, String> {

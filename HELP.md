@@ -268,7 +268,7 @@ Delete and Block deletes what the sender has in your inbox and blocks them. Z ta
 Right-click a conversation for what’s done most: reply, archive, delete, snooze, mark, pin, junk, unsubscribe and block. The rest is grouped:
 - **Block:** the address, or everyone at its place, and delete their mail with it if you like.
 - **Read:** sum up, reader view, read aloud, translate, headers, or open on the web.
-- **Organize:** its category, checklists, Manifest, a note, your own name for it, or mute.
+- **Organize:** its category, checklists, a note, your own name for it, or mute.
 - **From:** everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me, Show Only Their Mail and Write Them a New Message.
 - **Copy and Find:** the address, name or subject, and mail like it.
 - **Save Attachments to Downloads,** when there are some.
@@ -526,6 +526,9 @@ Calendar, on the left, shows the calendars this Mac has, by day, week or month. 
 Press New Event, or an empty hour, and type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The button beside it says which calendar it goes on.
 Drag an event to move it, or press it to join, move or delete it, or open it in Calendar. Events with other people on them, and ones that repeat, are changed in the Calendar app, which can tell everyone.
 [Show Me](agenda)
+
+### An appointment in a message
+When a message confirms an appointment, a reservation or a booking and says the day and the time, they’re above it with **Add to Calendar.** One press puts it on your calendar, for an hour unless the message says when it ends, with the place if it gives one. **Change First** opens it to edit before it’s added. A time in another zone is changed to yours. Nothing is added until you press.
 
 ### Make an event from a message
 Right-click a conversation and choose Keep, Make an Event. Its subject and the first time it names are filled in. Change what you like, then press Add.
@@ -880,6 +883,8 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 - **Draft follow-ups by itself:** off unless you turn it on.
 - **Make it at:** from 5 to 9 in the morning, or as soon after as Letters is open.
 - **Model:** for everything Letters asks Claude.
+
+Without Claude Code on this Mac, there’s only **Sum up conversations on this Mac,** with the model that comes with Apple Intelligence.
 [Show Me](settings-claude)
 
 ## Every key
@@ -943,7 +948,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌃⌘L:** lock Letters
 - **⌘,:** Settings
 - **Esc:** close, let go or go back
-In the Message and Conversation menus, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete deletes, ⌘U marks as unread, ⌘⇧Z puts back, ⌘L categorizes, ⌘I shows everything with a person, ⌘B adds to Manifest, ⌘Y previews files and ⌘⇧O opens on the web. ⌘⇧N adds an account.
+In the Message and Conversation menus, ⌘⇧R replies, ⌘⇧J forwards, ⌘E archives, ⌘Delete deletes, ⌘U marks as unread, ⌘⇧Z puts back, ⌘L categorizes, ⌘I shows everything with a person, ⌘Y previews files and ⌘⇧O opens on the web. ⌘⇧N adds an account.
 [Show Me](keys)
 
 ### Everything ⌘K can do
@@ -1022,7 +1027,9 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
-- **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
+- **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
+- **With Manifest on this Mac:** Add to Manifest, ⌘B.
+- **With Claude Code on this Mac:** Open in Claude Code.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts, Roadmap and Suggest a Change to This Screen…
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 
@@ -1073,7 +1080,7 @@ Look at Settings, Notifications, and whether it’s set to be quiet at night. Th
 [Show Me](settings-notices)
 
 ### Claude doesn’t answer
-Brief Me, Sum Up, Ask Your Mail and Write With Claude need Claude Code on this Mac, signed in. AI Activity shows what went wrong with each.
+The buttons for Claude show up once Claude Code is on this Mac. Brief Me, Sum Up, Ask Your Mail and Write With Claude need Claude Code on this Mac, signed in. AI Activity shows what went wrong with each.
 [Show Me](ai)
 
 ### Contacts or calendar don’t show

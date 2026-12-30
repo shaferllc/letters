@@ -549,7 +549,7 @@ pub fn strip(app: &App, t: &Theme, m: &Mail, body: &str) -> Option<El> {
     let (_, place) = broke(&m.subject, body);
     Some(row().key(format!("broke-{id:x}")).w_full().mt(12.0).px(14.0).py(10.0).gap(10.0).items_center().radius(10.0).fill(t.field)
         .child(text(if place.is_empty() { name } else { format!("{name} · {place}") }).font(font(13.0, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
-        .child(button(t, "fix", "Open in Claude Code", false).help("Opens the project in your terminal, with this alert to read").on_press(move |s: &mut App, tx: &mut Tx| s.fix_with_claude(id, tx))))
+        .children(app.here.claude.then(|| button(t, "fix", "Open in Claude Code", false).help("Opens the project in your terminal, with this alert to read").on_press(move |s: &mut App, tx: &mut Tx| s.fix_with_claude(id, tx)))))
 }
 
 fn tabs(app: &App, t: &Theme) -> El {
@@ -575,8 +575,8 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                             .child(text(x.what.clone()).font(leaded(13.5, 600.0, 19.0)).color(t.text).wrap().max_lines(2).w_full())
                             .child(text([x.app.clone(), x.place.clone(), times].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())
                             .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(open, tx)))
-                        .child(button(t, &format!("error-{i}-fix"), "Open in Claude Code", false).help("Opens the project in your terminal, with this alert to read").on_press(move |s: &mut App, tx: &mut Tx| s.fix_with_claude(id, tx)))
-                }).collect())).child(soft(t, "The same error in the same place is one line. Claude Code reads the alert, and changes nothing until you say so."))
+                        .children(app.here.claude.then(|| button(t, &format!("error-{i}-fix"), "Open in Claude Code", false).help("Opens the project in your terminal, with this alert to read").on_press(move |s: &mut App, tx: &mut Tx| s.fix_with_claude(id, tx))))
+                }).collect())).child(soft(t, if app.here.claude { "The same error in the same place is one line. Claude Code reads the alert, and changes nothing until you say so." } else { "The same error in the same place is one line." }))
                     .children((!app.repos().is_empty()).then(|| row().child(button(t, "repos-again", "Forget the Folders I Chose", false).on_press(|s: &mut App| {
                         s.store.set_setting("repos", "").ok();
                         s.say("Forgotten. Letters asks again when it can’t tell");
@@ -634,8 +634,8 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(soft(t, "It goes through the app, so your mail stays in one place. It can’t send or delete. Add --json for scripts. A Shortcut can use these with Run Shell Script, and AppleScript with do shell script."))
                 .child(title(t, &icons::OUT, "Links"))
                 .child(soft(t, "letters://today, letters://search?q=fence and letters://write?to=ann@example.com open here from Shortcuts, AppleScript or a note. Copy Link, in a message’s right-click menu, gives you the link to that one."))
-                .child(title(t, &icons::SEARCH, "Raycast"))
-                .child(row().child(button(t, "put-raycast", "Make the Raycast Commands", false).on_press(|s: &mut App| s.put_raycast())))
+                .children(app.here.raycast.then(|| title(t, &icons::SEARCH, "Raycast")))
+                .children(app.here.raycast.then(|| row().child(button(t, "put-raycast", "Make the Raycast Commands", false).on_press(|s: &mut App| s.put_raycast()))))
                 .child(title(t, &icons::WRITE, "Your own scripts"))
                 .child(soft(t, "A script in the scripts folder shows in the right-click menu of a message, under Scripts. It gets the message as JSON, and can answer with something to say, a draft, or that it can be archived. It runs only when you pick it."))
                 .child(row().gap(8.0).items_center().child(button(t, "open-scripts", "Open the Scripts Folder", false).on_press(|s: &mut App| s.open_scripts())).child(text(plural(app.scripts().len(), "script")).font(font(12.5, 400.0)).color(t.soft)));

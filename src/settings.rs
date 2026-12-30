@@ -816,6 +816,12 @@ impl Set<'_> {
         let app = self.app;
         let p = &app.prefs;
         let daily = app.daily_brief();
+        if !app.here.claude {
+            return col().w_full().gap(8.0)
+                .child(self.card(vec![self.flips("gist-mac", "Sum up conversations on this Mac", "With the model that comes with Apple Intelligence, if this Mac has it. It’s free and nothing leaves the Mac", p.gist_here, |p, on| p.gist_here = on)]))
+                .child(text("Letters can also use Claude to sum up your day, answer questions about your mail and draft replies. It needs Claude Code on this Mac, and counts toward your Claude usage. Once it’s here, those show up by themselves.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
+                .child(row().mt(4.0).child(button(self.t, "get-claude", "About Claude Code", false).on_press(|_: &mut App, tx: &mut Tx| { tx.open_url("https://claude.com/claude-code").ok(); })));
+        }
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.line("Make a brief each morning", "What’s waiting, what’s coming up and what could go", self.switch("daily-brief", "Make a brief each morning", daily, move |s, _| {
@@ -836,7 +842,7 @@ impl Set<'_> {
 
     fn keys(&self) -> El {
         let t = self.t;
-        self.card(KEYS.iter().map(|(what, keys)| {
+        self.card(KEYS.iter().filter(|(what, _)| self.app.here.covers(what)).map(|(what, keys)| {
             row().w_full().px(16.0).h(36.0).gap(16.0).items_center()
                 .child(text(*what).font(font(13.0, 450.0)).color(t.text).grow(1.0))
                 .child(text(*keys).font(font(12.5, 600.0)).color(t.soft))
