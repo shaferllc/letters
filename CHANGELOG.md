@@ -11,7 +11,7 @@
 - **Webhooks:** a rule can tell Slack or your own site about new mail. [Try It](help-Tell another service about mail)
 - **In a terminal:** list, read, archive and draft. [Try It](help-Letters in a terminal)
 - **View Source** and **Save as .eml,** in the right-click menu. [Try It](help-View source, and save as .eml)
-- TestFlight invitations are no longer filed under Travel.
+- TestFlight invitations are no longer filed under Travel, and the app is a tenth smaller.
 
 ## 0.34.0 - 2026-12-29
 

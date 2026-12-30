@@ -340,7 +340,8 @@ impl App {
             // A person writing about an error isn't an alert, and neither is an offer.
             // Being up or down is for the other list.
             // A service telling everyone about its own troubles isn't one's own app.
-            if m.subject.to_lowercase().contains("incident") && app_in(&m.subject).is_none() {
+            let low = m.subject.to_lowercase();
+            if low.contains(" incident - ") || low.contains("incident") && app_in(&m.subject).is_none() {
                 continue;
             }
             if !crate::lists::is_trouble(&m.subject) || crate::closes::state(&m.subject).is_some_and(|(_, what)| health.iter().any(|h| h.things.iter().any(|t| t.what == what))) || self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_mine(&m.account, &m.address) || self.sort_of(&m) != Some(crate::sorts::Sort::Systems) {

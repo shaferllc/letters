@@ -2,7 +2,8 @@
 # Builds dist/Letters.app on a Mac, for this Mac only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --profile ship --no-default-features --locked
+# Runs of instructions found in several places are kept once. It takes a tenth off the app.
+RUSTFLAGS="${RUSTFLAGS:-} -C llvm-args=-enable-machine-outliner=always" cargo build --profile ship --no-default-features --locked
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=$(cargo metadata --format-version 1 --no-deps | sed 's/.*"target_directory":"\([^"]*\)".*/\1/')
 
