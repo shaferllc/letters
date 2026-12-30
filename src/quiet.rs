@@ -104,7 +104,7 @@ impl App {
     pub fn bundles(&self, of: Option<&str>) -> Vec<Bundle> {
         let until = self.digest_at(now());
         let mut out: Vec<Bundle> = Vec::new();
-        for m in self.mail.iter().filter(|m| m.received < until && self.is_digested(&m.address) && !self.suspects.contains_key(&m.id) && of.is_none_or(|o| o == m.account)) {
+        for m in self.mail.iter().filter(|m| m.received < until && self.is_digested(&m.address) && !self.suspects.contains_key(&m.id) && self.shows(of, &m.account)) {
             match out.iter_mut().find(|b| b.address == m.address) {
                 Some(b) => b.mail.push(m.clone()),
                 None => out.push(Bundle { address: m.address.clone(), name: m.name.clone(), mail: vec![m.clone()] }),

@@ -159,8 +159,8 @@ impl App {
         let going = self.being_answered();
         let of = self.today_of.clone().filter(|o| self.accounts.iter().any(|a| a.email == *o));
         self.today_of.clone_from(&of);
-        let mine = |m: &Mail| of.as_ref().is_none_or(|o| *o == m.account);
-        let from = |id: i64| of.is_none() || self.store.get(id).ok().flatten().is_some_and(|m| mine(&m));
+        let mine = |m: &Mail| self.shows(of.as_deref(), &m.account);
+        let from = |id: i64| of.is_none() && self.profile().is_none() || self.store.get(id).ok().flatten().is_some_and(|m| mine(&m));
         for m in self.mail.iter().filter(|m| mine(m) && m.received > now - WAITS && !self.is_aside(m, now)) {
             if !seen.insert(m.thread) || self.tab_of(m) != Tab::People || self.is_mine(&m.account, &m.address) {
                 continue;

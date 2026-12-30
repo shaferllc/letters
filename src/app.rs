@@ -360,6 +360,8 @@ pub struct App {
     pub purse: crate::purse::Purse,
     pub dev: crate::dev::Dev,
     pub places: crate::places::Places,
+    pub profiles: crate::profiles::Profiles,
+    pub offline: crate::offline::Offline,
     pub ear: Option<crate::ear::Ear>,
     pub spotlighting: bool,
     #[cfg(test)]
@@ -642,6 +644,8 @@ impl App {
             purse: crate::purse::Purse::default(),
             dev: crate::dev::Dev::default(),
             places: crate::places::Places::default(),
+            profiles: crate::profiles::Profiles::default(),
+            offline: crate::offline::Offline::default(),
             ear: None,
             spotlighting: false,
             #[cfg(test)]
@@ -785,6 +789,7 @@ impl App {
         self.read_people();
         self.read_projects();
         self.read_hours();
+        self.read_profiles();
         self.read_sorts();
         self.read_promises();
     }
@@ -1158,7 +1163,7 @@ impl App {
             let here = self.mail.iter().find(|m| m.id == a.entry.id && (self.held.contains(&m.id) || self.is_after_hours(m, now()) || !self.is_aside(m, now()))).cloned();
             let Some(m) = here else { continue };
             // Some people get through at any hour.
-            let hushed = self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour) && !self.is_important(&m.address) || self.is_after_hours(&m, now());
+            let hushed = (self.prefs.hushed(rune::LocalTime::at(now() * 1000).hour) || self.is_off_hours(&m.account, now())) && !self.is_important(&m.address) || self.is_after_hours(&m, now());
             // Locked, a notice says that something came and nothing about it.
             if self.lock.on {
                 if self.is_news(&m, now()) && !hushed {
@@ -1175,7 +1180,7 @@ impl App {
                 }
             } else if self.is_news(&m, now()) && !hushed {
                 notify(a);
-                if let Some(sound) = self.sound_for(&m.address) {
+                if let Some(sound) = self.sound_for(&m.address).or_else(|| self.profile_sound(&m.account)) {
                     crate::folk::play(sound);
                 }
             }
@@ -1316,7 +1321,7 @@ impl App {
             self.only = None;
         }
 
-        self.senders = self.correspondents(self.only.as_ref());
+        self.senders = self.correspondents(|a| self.shows(self.only.as_deref(), a));
         if self.sender.as_ref().is_some_and(|s| self.senders.iter().all(|x| x.address != *s)) {
             self.sender = None;
         }
@@ -1327,10 +1332,10 @@ impl App {
         }
     }
 
-    fn correspondents(&self, only: Option<&String>) -> Vec<Correspondent> {
+    fn correspondents(&self, of: impl Fn(&str) -> bool) -> Vec<Correspondent> {
         let mut senders: HashMap<&str, (usize, &str)> = HashMap::new();
         let now = now();
-        for m in (self.mail.iter()).filter(|m| only.is_none_or(|o| *o == m.account) && !self.is_aside(m, now)) {
+        for m in (self.mail.iter()).filter(|m| of(&m.account) && !self.is_aside(m, now)) {
             // The newest message gives the name.
             senders.entry(&m.address).or_insert((0, &m.name)).0 += 1;
         }
@@ -1346,7 +1351,7 @@ impl App {
 
     /// Everyone with mail in any inbox.
     pub fn everyone(&self) -> Vec<Correspondent> {
-        self.correspondents(None)
+        self.correspondents(|_| true)
     }
 
     fn is_me(&self, address: &str) -> bool {
@@ -1356,7 +1361,7 @@ impl App {
     /// How many messages are in the inbox and not snoozed, in one account or all.
     pub fn count(&self, account: Option<&str>) -> usize {
         let now = now();
-        (self.mail.iter()).filter(|m| account.is_none_or(|a| m.account == a) && !self.is_aside(m, now)).count()
+        (self.mail.iter()).filter(|m| self.shows(account, &m.account) && !self.is_aside(m, now)).count()
     }
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
@@ -1397,7 +1402,7 @@ impl App {
         let pool = if self.shelf == Shelf::Junk { &self.junk } else if far { &self.results } else { &self.mail };
         let inboxed: HashSet<i64> = if self.shelf == Shelf::Archive { self.mail.iter().map(|m| m.thread).collect() } else { HashSet::new() };
         let wanted: HashSet<i64> = (pool.iter())
-            .filter(|m| self.only.as_ref().is_none_or(|o| *o == m.account))
+            .filter(|m| self.shows(self.only.as_deref(), &m.account))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
             .filter(|m| self.sort.is_none_or(|s| self.sort_of(m) == Some(s)))
             .filter(|m| match &found {
@@ -1523,7 +1528,7 @@ impl App {
             return;
         }
         let mut waiting = 0;
-        for a in self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)) {
+        for a in self.accounts.iter().filter(|a| self.shows(self.only.as_deref(), &a.email)) {
             if a.jobs.is_some() && !matches!(a.status, Status::Offline(_)) {
                 a.tell(Job::Find(words.clone()));
                 waiting += 1;
@@ -2082,6 +2087,7 @@ impl App {
             "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
             "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
             "folders" => self.open_places(None, tx),
+            "next-profile" => self.next_profile(tx),
             "dictate" => self.dictate(),
             "talk" => self.talk(tx),
             "scripts" => self.open_scripts(),
@@ -2396,6 +2402,7 @@ impl App {
                 changed |= self.clear_expired(now) > 0;
                 self.back_up_if_due();
                 self.next_inside();
+                self.offline_if_due(now);
             }
             if now % 60 == 0 || self.looked == 0 {
                 self.spotlight_if_due();

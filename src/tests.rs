@@ -145,7 +145,7 @@ impl Server for Cloud {
                     (here.iter()).filter(|(_, (raw, ..))| raw.to_lowercase().contains(&word)).map(|(u, _)| u.to_string()).collect();
                 out.push(format!("* SEARCH {}", found.join(" ")).into_bytes());
             }
-            ["UID", "SEARCH", "ALL"] => {
+            ["UID", "SEARCH", "SINCE", _] | ["UID", "SEARCH", "ALL"] => {
                 assert!(!folder.is_empty());
                 out.push(format!("* SEARCH {}", here.keys().map(ToString::to_string).collect::<Vec<_>>().join(" ")).into_bytes());
             }
@@ -5054,4 +5054,110 @@ fn a_whole_account_is_copied_out_without_junk() {
     assert!(crate::places::export(&mut imap, &dir, &stop, &|_, _| {}).is_err());
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "the copy from before stays");
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn a_profile_shows_only_its_accounts_and_keeps_its_hours() {
+    let mut w = Window::open(demo::two);
+    let all = w.rt.state.rows.len();
+    w.with(|s, tx| {
+        s.profiles.new = rune::TextEdit::new("Work");
+        s.add_profile();
+        s.add_profile();
+        assert_eq!(s.profiles.all.len(), 1, "no two by one name");
+        s.pick_profile(Some(0), tx);
+        assert!(s.profile().is_none(), "with no accounts it hides nothing");
+        s.profiles.all[0].accounts = vec![demo::ICLOUD.into()];
+        s.pick_profile(Some(0), tx);
+    });
+    let s = &w.rt.state;
+    assert!(!s.rows.is_empty() && s.rows.len() < all);
+    assert!(s.count(None) == s.count(Some(demo::ICLOUD)) && s.senders.len() < s.everyone().len());
+    assert!(w.rt.find(&format!("account-{}", demo::ICLOUD)).is_some() && w.rt.find(&format!("account-{}", demo::GMAIL)).is_none());
+    w.with(|s, tx| {
+        s.command("write", tx);
+        assert_eq!(s.writing.as_ref().unwrap().draft.from, demo::ICLOUD);
+        s.stop_writing(tx);
+        s.profiles.all[0].sound = "Glass".into();
+        assert_eq!((s.profile_sound(demo::ICLOUD), s.profile_sound(demo::GMAIL)), (Some("Glass"), None));
+        s.profiles.all[0].weekdays = true;
+        // Sunday, December 27, 2026, about noon in Arizona.
+        assert!(s.is_off_hours(demo::ICLOUD, 1_798_398_000) && !s.is_off_hours(demo::GMAIL, 1_798_398_000));
+        s.store.set_setting("profiles", &serde_json::to_string(&s.profiles.all).unwrap()).unwrap();
+        s.read_profiles();
+        assert_eq!(s.profile().unwrap().name, "Work", "it's there after a restart");
+        s.command("next-profile", tx);
+        assert!(s.profile().is_none());
+        s.drop_profile(0, tx);
+    });
+    assert_eq!(w.rt.state.rows.len(), all);
+}
+
+#[test]
+fn old_mail_is_kept_newest_first_and_picks_up_where_it_stopped() {
+    let c = cloud();
+    for n in 0..20 {
+        c.lock().unwrap().put("Archive", (format!("Message-ID: <old{n}@x.test>\r\nFrom: a@old.test\r\nSubject: Old {n}\r\n\r\nx\r\n"), true, false));
+    }
+    let mut w = with_cloud(&c);
+    let mut imap = Imap::new(serve(c.clone()), Kind::Apple, demo::ICLOUD).unwrap();
+    imap.login("tom.s", "aaaa-bbbb").unwrap();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let mut place = crate::offline::Place::default();
+    let mut known: HashSet<i64> = w.rt.state.store.known(demo::ICLOUD).unwrap().into_keys().collect();
+    let mut came = Vec::new();
+    // Stopped after one batch, it knows where it was.
+    let whole = crate::offline::go_through(&mut imap, demo::ICLOUD, "Archive", 0, &mut place, &mut known, &stop, &mut |a, _| { came.push(a); false }).unwrap();
+    assert!(!whole && came[0].len() == 15 && place.low > 0);
+    assert!(crate::offline::go_through(&mut imap, demo::ICLOUD, "Archive", 0, &mut place, &mut known, &stop, &mut |a, _| { came.push(a); true }).unwrap());
+    assert_eq!(came.iter().map(Vec::len).collect::<Vec<_>>(), [15, 5]);
+    assert!(came[0].iter().any(|a| a.parsed.subject == "Old 19") && came[1].iter().any(|a| a.parsed.subject == "Old 0"));
+    let inbox = w.rt.state.mail.len();
+    w.with(|s, _| {
+        for a in came {
+            s.got_old(demo::ICLOUD, "Archive", a, place.clone(), &stop);
+        }
+        assert_eq!((s.mail.len(), s.offline.came), (inbox, 20), "none of it is new mail");
+        assert!(s.store.how_many().unwrap() >= inbox + 20 && !s.offline.full);
+        s.prefs.offline_most = 0;
+        assert!(s.store.size() > 0);
+    });
+    assert!(c.lock().unwrap().log.is_empty(), "it only reads");
+}
+
+#[test]
+fn too_much_kept_loses_its_pages_and_not_its_words() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let m = s.mail[0].clone();
+        let page = crate::message::read(b"Subject: x\r\nContent-Type: text/html\r\n\r\n<p>Hello <b>there</b></p>\r\n").unwrap();
+        s.store.reread(m.id, &page).unwrap();
+        assert!(s.store.has_html(m.id));
+        assert_eq!(s.store.drop_pages(100).unwrap(), 0, "what's in the inbox stays whole");
+        s.store.set_inbox(m.id, false).unwrap();
+        assert_eq!(s.store.drop_pages(100).unwrap(), 1);
+        assert!(!s.store.has_html(m.id) && s.store.is_lean(m.id) && !s.store.body(m.id).unwrap().unwrap().0.is_empty());
+    });
+}
+
+#[test]
+fn mail_goes_to_another_account_before_it_leaves_this_one() {
+    let (from, to) = (cloud(), Arc::new(Mutex::new(Cloud::default())));
+    to.lock().unwrap().folders.insert("INBOX".into(), BTreeMap::new());
+    let w = with_cloud(&from);
+    let mail: Vec<(i64, String, bool)> = w.rt.state.mail.iter().filter(|m| m.account == demo::ICLOUD && m.subject == "Statement").map(|m| (m.id, w.rt.state.store.place(m.id).unwrap().unwrap().1, true)).collect();
+    let open = |c: &Arc<Mutex<Cloud>>| {
+        let mut i = Imap::new(serve(c.clone()), Kind::Apple, demo::ICLOUD).unwrap();
+        i.login("tom.s", "aaaa-bbbb").unwrap();
+        i
+    };
+    let mut moved = Vec::new();
+    crate::offline::hand(&mut open(&from), &mut open(&to), &mail, &mut moved).unwrap();
+    assert_eq!(moved, [mail[0].0]);
+    // The pretend server files whatever it's given in one place.
+    assert_eq!(to.lock().unwrap().subjects("Sent Messages"), ["Statement"]);
+    assert!(from.lock().unwrap().subjects("INBOX").contains(&"Statement"), "it leaves only once Letters says so");
+    let mut w = w;
+    w.with(|s, _| s.handed_over(demo::GMAIL, moved, None));
+    assert!(!w.subjects().contains(&"Statement"));
 }

@@ -117,7 +117,7 @@ pub fn answer(said: &str) -> Result<Value, String> {
 impl App {
     /// What Claude is shown: recent mail from people with some of its text, and the rest by sender.
     pub fn brief_mail(&self, account: Option<&str>, now: i64) -> String {
-        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now) && account.is_none_or(|a| a == m.account));
+        let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now) && self.shows(account, &m.account));
         let people: Vec<Value> = new()
             .filter(|m| !m.bulk && !self.is_mine(&m.account, &m.address))
             .take(MOST)
@@ -141,17 +141,23 @@ impl App {
         self.brief_for(self.today_of.clone());
     }
 
+    /// What a brief is kept under: a mailbox, or everything that shows.
+    fn brief_key(&self, account: Option<&str>) -> String {
+        account.map_or_else(|| self.profile().map_or_else(String::new, |p| format!("profile {}", p.name)), Into::into)
+    }
+
     /// The brief of a mailbox, or of all of them, while it's fresh.
     pub fn brief_of(&self, account: Option<&str>) -> Option<&Brief> {
-        self.briefs.get(account.unwrap_or_default()).filter(|b| now() - b.at < 86_400)
+        self.briefs.get(&self.brief_key(account)).filter(|b| now() - b.at < 86_400)
     }
 
     pub fn is_briefing(&self, account: Option<&str>) -> bool {
-        self.briefing.iter().any(|b| b == account.unwrap_or_default())
+        let key = self.brief_key(account);
+        self.briefing.contains(&key)
     }
 
     pub fn brief_for(&mut self, account: Option<String>) {
-        let key = account.clone().unwrap_or_default();
+        let key = self.brief_key(account.as_deref());
         if self.briefing.contains(&key) {
             return;
         }
@@ -214,7 +220,9 @@ impl App {
             return;
         }
         // One at a time, so three mailboxes don't mean three Claudes at once.
-        let due = self.morning_briefs().into_iter().find(|k| self.briefs.get(k).is_none_or(|b| day(b.at) != day(now)));
+        // One of whatever was showing is enough, so going to another profile doesn't make another.
+        let made = |k: &String| self.briefs.iter().any(|(x, b)| (x == k || k.is_empty() && x.starts_with("profile ")) && day(b.at) == day(now));
+        let due = self.morning_briefs().into_iter().find(|k| !made(k));
         if let Some(k) = due {
             self.brief_for((!k.is_empty()).then_some(k));
         }

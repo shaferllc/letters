@@ -161,7 +161,7 @@ impl App {
     pub fn read_again(&mut self, letters: &[crate::app::Letter]) {
         for l in letters.iter().filter(|l| !l.has_html) {
             let id = l.mail.id;
-            if self.again.contains(&id) || self.store.is_read_whole(id) {
+            if self.again.contains(&id) || self.store.is_read_whole(id) && !self.store.is_lean(id) {
                 continue;
             }
             if let Ok(Some((account, key))) = self.store.place(id)

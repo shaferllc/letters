@@ -85,7 +85,7 @@ impl App {
     /// Moves everything listed in Junk to the trash, where the mail service keeps it a while.
     /// How many messages are in junk in the accounts on screen, listed or not.
     pub fn all_junk(&self) -> usize {
-        self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)).map(|a| {
+        self.accounts.iter().filter(|a| self.shows(self.only.as_deref(), &a.email)).map(|a| {
             let here = self.junk.iter().filter(|m| m.account == a.email).count();
             here.max(self.junk_all.get(&a.email).copied().unwrap_or(0))
         }).sum()
@@ -124,7 +124,8 @@ impl App {
     pub fn empty_all_junk(&mut self, tx: &mut Tx) {
         let n = self.all_junk();
         self.empty_junk(tx);
-        for a in self.accounts.iter().filter(|a| self.only.as_ref().is_none_or(|o| *o == a.email)) {
+        let which: Vec<String> = self.accounts.iter().filter(|a| self.shows(self.only.as_deref(), &a.email)).map(|a| a.email.clone()).collect();
+        for a in self.accounts.iter().filter(|a| which.contains(&a.email)) {
             a.tell(Job::EmptyJunk);
             self.junk_all.remove(&a.email);
         }

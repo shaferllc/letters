@@ -384,6 +384,21 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
         s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
     }),
+    ("profiles", |s| {
+        *s = two();
+        s.profiles.all = vec![
+            crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true },
+            crate::profiles::Profile { name: "Home".into(), accounts: vec![ICLOUD.into()], ..Default::default() },
+        ];
+        s.profiles.on = Some(1);
+        s.refresh();
+    }),
+    ("profiles-settings", |s| {
+        *s = two();
+        s.peek = true;
+        s.profiles.all = vec![crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true }];
+        s.pane = crate::settings::Pane::Accounts;
+    }),
     ("folders", |s| {
         *s = two();
         let f = |n: &str, own: bool| crate::places::Folder { name: n.into(), shown: n.into(), own };

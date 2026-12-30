@@ -165,7 +165,7 @@ pub fn append(to: &mut impl Write, raw: &[u8], at: i64) -> std::io::Result<()> {
 }
 
 /// The day a number of days after 1970 is.
-fn date(days: i64) -> (i64, i64, i64) {
+pub fn date(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

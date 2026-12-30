@@ -119,17 +119,18 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     let gap = || el().w_full().h(12.0);
 
     let whole = app.sender.is_none() && app.only.is_none() && app.sort.is_none() && on(Shelf::Inbox);
-    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.len() > 1 { "All Inboxes" } else { "Inbox" }, app.count(None), whole)
+    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, app.count(None), whole)
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
         });
-    let mut all = vec![
+    let mut all: Vec<El> = crate::profiles::switch(app, t).into_iter().collect();
+    all.extend([
         place(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)),
         row().w_full().child(arrow(t, "inbox", "Accounts", open("inbox"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(inbox)),
-    ];
+    ]);
     if open("inbox") {
-        all.extend(app.accounts.iter().map(|a| {
+        all.extend(app.accounts.iter().filter(|a| app.shows(None, &a.email)).map(|a| {
             let about = match &a.status {
                 Status::Denied => format!("{} needs signing in again", a.email),
                 Status::Offline(why) => format!("{}: {why}", a.email),

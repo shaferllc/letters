@@ -514,6 +514,40 @@ impl<S: Read + Write> Imap<S> {
         find(self.every_folder()?).ok_or_else(|| Error::Refused("The mail service didn’t make the folder.".into()))
     }
 
+    /// The folders old mail is kept from: all but junk, the trash and drafts. At Gmail one has everything.
+    pub fn worth_keeping(&mut self) -> Result<Vec<String>> {
+        if self.kind == Kind::Google {
+            return Ok(vec![self.archive()?]);
+        }
+        let out: Vec<String> = [self.trash().ok(), self.junk().ok(), self.folder("\\Drafts", &["Drafts", "Draft"])?].into_iter().flatten().collect();
+        Ok(self.every_folder()?.into_iter().map(|f| f.name).filter(|f| !out.contains(f)).collect())
+    }
+
+    /// What's in the selected folder from a day on.
+    pub fn since(&mut self, at: i64) -> Result<Vec<u32>> {
+        let d = rune::LocalTime::at(at * 1000);
+        self.search(&format!("SINCE {}-{}-{}", d.day, MONTHS[(d.month as usize).clamp(1, 12) - 1], d.year))
+    }
+
+    pub fn about(&mut self, uids: &[u32]) -> Result<Vec<Entry>> {
+        self.entries_of(uids)
+    }
+
+    /// Puts a message in a folder with the day it came.
+    pub fn put_dated(&mut self, folder: &str, raw: &[u8], at: i64, seen: bool) -> Result<()> {
+        let (y, m, d) = crate::places::date(at.div_euclid(86_400));
+        let s = at.rem_euclid(86_400);
+        let when = format!("{d:2}-{}-{y} {:02}:{:02}:{:02} +0000", MONTHS[m as usize - 1], s / 3600, s / 60 % 60, s % 60);
+        self.tell_parts(&[Piece::Plain(format!("APPEND {} ({}) \"{when}\" ", quote(folder), if seen { "\\Seen" } else { "" })), Piece::Bytes(raw)])?;
+        Ok(())
+    }
+
+    /// One whole message and when it came.
+    pub fn whole_at(&mut self, key: &str, id: i64) -> Result<Option<(Vec<u8>, i64)>> {
+        let Some(replies) = self.part_of(key, id, "INTERNALDATE BODY.PEEK[]")? else { return Ok(None) };
+        Ok(fetches(&replies).find_map(|f| Some((body(f)?.to_vec(), when(f.get("INTERNALDATE")?.str())?))))
+    }
+
     pub fn put_in(&mut self, folder: &str, raw: &[u8]) -> Result<()> {
         self.tell_parts(&[Piece::Plain(format!("APPEND {} (\\Seen) ", quote(folder))), Piece::Bytes(raw)])?;
         Ok(())
@@ -919,6 +953,10 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn part(&mut self, key: &str, id: i64, what: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.part_of(key, id, what)?.and_then(|replies| fetches(&replies).find_map(|f| Some(body(f)?.to_vec()))))
+    }
+
+    fn part_of(&mut self, key: &str, id: i64, what: &str) -> Result<Option<Vec<Vec<Value>>>> {
         let inbox = self.select("INBOX")?;
         let mut at = self.entries(inbox)?.into_iter().find(|e| e.id == id).map(|e| e.uid);
         if at.is_none() {
@@ -942,8 +980,7 @@ impl<S: Read + Write> Imap<S> {
             }
         }
         let Some(at) = at else { return Ok(None) };
-        let replies = self.run(&format!("UID FETCH {at} (UID {what})"))?;
-        Ok(fetches(&replies).find_map(|f| Some(body(f)?.to_vec())))
+        self.run(&format!("UID FETCH {at} (UID {what})")).map(Some)
     }
 
     /// Files a message that was just sent.

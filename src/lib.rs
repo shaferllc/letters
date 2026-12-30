@@ -71,6 +71,8 @@ mod pick;
 mod piles;
 mod places;
 mod plan;
+mod profiles;
+mod offline;
 mod prefs;
 mod promise;
 mod purse;
@@ -252,6 +254,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Subscriptions", "subs", ""),
         item!("Go", "Calendar", "agenda", ""),
         item!("Go", "Money and Home", "money", ""),
+        item!("Go", "Next Profile", "next-profile", "cmd+shift+u"),
         item!("Go", "Folders and Labels", "folders", ""),
         item!("Go", "Developer", "dev", ""),
         item!("Go", "Trips", "trips", ""),

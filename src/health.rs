@@ -46,7 +46,7 @@ impl App {
         const SAYS: [&str; 12] = ["down", " up", "reach", "recover", "resolved", "offline", "online", "respond", "normal", "firing", "triggered", "[up]"];
         // Alerts that are archived or thrown away were still true.
         let all: Vec<_> = self.store.about(&SAYS, since).unwrap_or_default().into_iter()
-            .filter(|m| of.is_none_or(|o| o == m.account) && !self.suspects.contains_key(&m.id))
+            .filter(|m| self.shows(of, &m.account) && !self.suspects.contains_key(&m.id))
             .filter_map(|m| state(&m.subject).map(|(up, what)| (m, up, what))).collect();
         // Only a sender who has said something came back is a monitor. "Prices are down" is a sale.
         let monitors: std::collections::HashSet<&str> = all.iter().filter(|(m, up, what)| *up && all.iter().any(|(d, u, w)| !u && w == what && d.address == m.address)).map(|(m, ..)| m.address.as_str()).collect();

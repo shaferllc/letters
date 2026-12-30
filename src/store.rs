@@ -151,6 +151,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS parted (id INTEGER PRIMARY KEY, thread INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS lean (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -399,6 +400,34 @@ impl Store {
                 Ok((r.get(0)?, names.lines().map(Into::into).collect()))
             })
             .optional()
+    }
+
+    /// How many bytes of the file are in use.
+    pub fn size(&self) -> i64 {
+        self.db.query_row("SELECT (SELECT page_count FROM pragma_page_count) - (SELECT freelist_count FROM pragma_freelist_count)", [], |r| r.get::<_, i64>(0)).unwrap_or(0)
+            * self.db.query_row("SELECT page_size FROM pragma_page_size", [], |r| r.get::<_, i64>(0)).unwrap_or(4096)
+    }
+
+    pub fn how_many(&self) -> Result<usize> {
+        self.db.query_row("SELECT count(*) FROM mail", [], |r| r.get::<_, i64>(0)).map(|n| n as usize)
+    }
+
+    /// Lets go of how the oldest archived messages were laid out. What they say stays, and they're marked
+    /// so the rest is fetched again when one is opened.
+    pub fn drop_pages(&mut self, most: usize) -> Result<usize> {
+        let ids: Vec<i64> = self.db.prepare("SELECT mail.id FROM html JOIN mail ON mail.id = html.id WHERE NOT inbox ORDER BY received LIMIT ?")?.query_map([most as i64], |r| r.get(0))?.collect::<Result<_>>()?;
+        self.together(|s| {
+            for id in &ids {
+                s.db.prepare_cached("DELETE FROM html WHERE id = ?")?.execute([id])?;
+                s.db.prepare_cached("INSERT OR IGNORE INTO lean VALUES (?)")?.execute([id])?;
+            }
+            Ok(())
+        })?;
+        Ok(ids.len())
+    }
+
+    pub fn is_lean(&self, id: i64) -> bool {
+        self.db.prepare_cached("SELECT 1 FROM lean WHERE id = ?").and_then(|mut q| q.exists([id])).unwrap_or(false)
     }
 
     /// Every message kept here from an address, wherever it is but the trash.
@@ -959,6 +988,7 @@ impl Store {
     /// Keeps what a message says after reading it once more. Where it is and whether it's read stay as they are.
     pub fn reread(&self, id: i64, m: &Parsed) -> Result<()> {
         self.db.execute("UPDATE mail SET body = ?, snippet = ?, bulk = ?, attachments = ?, extra = ? WHERE id = ?", params![m.body, snippet(&m.body), m.bulk, m.attachments.join("\n"), json(&m.extra), id])?;
+        self.db.execute("DELETE FROM lean WHERE id = ?", [id])?;
         if !m.html.is_empty() {
             self.db.execute("INSERT OR REPLACE INTO html VALUES (?, ?)", params![id, packed(&m.html)])?;
         }
@@ -1409,6 +1439,7 @@ impl Store {
                 "DELETE FROM head WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM inside WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM lean WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM junk WHERE id IN (SELECT id FROM mail WHERE account = ?)",

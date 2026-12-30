@@ -265,8 +265,9 @@ impl App {
     }
 
     pub fn write_new(&mut self, tx: &mut Tx) {
-        let chosen = self.accounts.iter().find(|a| a.email == self.prefs.from).map(|a| a.email.clone());
-        let from = self.only.clone().or(chosen).or_else(|| self.accounts.first().map(|a| a.email.clone()));
+        let mut here = self.accounts.iter().filter(|a| self.shows(None, &a.email));
+        let chosen = here.clone().find(|a| a.email == self.prefs.from).map(|a| a.email.clone());
+        let from = self.only.clone().or(chosen).or_else(|| here.next().map(|a| a.email.clone()));
         if let Some(from) = from {
             self.start_writing(Draft { from, remind: self.prefs.remind, ..Draft::default() }, "to", tx);
         }

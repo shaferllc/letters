@@ -130,7 +130,7 @@ impl App {
     /// Who's at the door, newest first.
     pub fn callers(&self, of: Option<&str>) -> Vec<Caller> {
         let mut out: Vec<Caller> = Vec::new();
-        for m in self.mail.iter().filter(|m| self.held.contains(&m.id) && of.is_none_or(|o| o == m.account)) {
+        for m in self.mail.iter().filter(|m| self.held.contains(&m.id) && self.shows(of, &m.account)) {
             match out.iter_mut().find(|c| c.address == m.address) {
                 Some(c) => c.messages += 1,
                 None => out.push(Caller { address: m.address.clone(), name: m.name.clone(), newest: m.clone(), messages: 1 }),

@@ -145,6 +145,9 @@ pub struct Prefs {
     pub gist_here: bool,
     /// Whether mail is found by Spotlight.
     pub spotlight: bool,
+    /// How many years of mail are kept here, or 0 for only what comes through. And how much, in megabytes.
+    pub offline: i64,
+    pub offline_most: i64,
 }
 
 impl Default for Prefs {
@@ -213,6 +216,8 @@ impl Default for Prefs {
             strip: false,
             gist_here: false,
             spotlight: false,
+            offline: 0,
+            offline_most: 2000,
         }
     }
 }

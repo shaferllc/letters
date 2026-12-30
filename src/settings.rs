@@ -50,8 +50,11 @@ const PANES: [(Pane, &str, &str, &Icon); 14] = [
 /// The groups they're listed in, and where each begins.
 const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6), ("Letters Itself", 10)];
 
-pub const KEYS: [(&str, &str); 51] = [
-    ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
+/// How many years of mail to keep here.
+const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
+
+pub const KEYS: [(&str, &str); 52] = [
+    ("Next profile", "⌘⇧U"),     ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
     ("Letters Help", "?"),
     ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("Open the wheel, or pick what it’s toward", "W"), ("This week’s reading", "⌃⌘R"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"), ("Set aside, or put back", "D"), ("Reply later, or not", "Q"),
@@ -344,6 +347,11 @@ impl Set<'_> {
     fn accounts(&self) -> El {
         let (app, t) = (self.app, self.t);
         let mut out = col().w_full().gap(8.0);
+        if app.accounts.len() > 1 {
+            out = out.child(self.head("Profiles")).child(self.card(crate::profiles::lines(app, t)))
+                .child(text("Accounts that belong together, such as work and home. Pick one on top of the sidebar to see only its mail. Outside its hours it doesn’t notify, except for people you marked as important.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0))
+                .child(self.head("Accounts"));
+        }
         for a in &app.accounts {
             let (again, gone) = (a.email.clone(), a.email.clone());
             let how = match &a.status {
@@ -664,7 +672,20 @@ impl Set<'_> {
                         std::process::Command::new("/usr/bin/open").arg(f).status().ok();
                     }
                 }),
-            ), self.line(
+            ), self.line("Old mail to keep here", &app.offline_told(), {
+                let now = p.offline;
+                let name = OFFLINE.iter().find(|(n, _)| *n == now).map_or("Only New Mail", |(_, l)| l);
+                button(self.t, "offline", name, false).on_press(move |_: &mut App, tx: &mut Tx| {
+                    let menu = OFFLINE.iter().fold(PopupMenu::new(), |m, (n, l)| m.item(PopupItem::new(n.to_string(), *l).checked(*n == now)));
+                    tx.popup_menu(menu, "offline", |s: &mut App, picked, tx| {
+                        if let Some(n) = picked.and_then(|p| p.parse().ok()) {
+                            s.choose_offline(n, tx);
+                        }
+                    });
+                })
+            }),
+            self.choose("offline-most", "Use at most", "Past this, how the oldest archived mail was laid out goes. Its text stays, and the rest comes back when you open it", &p.offline_most.to_string(), &[("500", "500 MB"), ("1000", "1 GB"), ("2000", "2 GB"), ("5000", "5 GB"), ("20000", "20 GB")], |p, v| p.offline_most = v.parse().unwrap_or(2000)),
+            self.line(
                 "Backups",
                 &copies.first().map_or_else(|| "One is made each day of your settings, rules, checklists and what the junk filter learned".to_string(), |p| format!("Settings, rules, checklists and what the junk filter learned. The last is from {}, and two weeks are kept", crate::backup::day(p))),
                 if copies.is_empty() { el() } else {

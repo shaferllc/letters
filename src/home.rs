@@ -250,7 +250,7 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
         if on { e.fill(t.accent) } else { e.fill(t.field).hover(t.hover) }
     };
     // With many, the ones with something in them are enough. The rest are behind a button.
-    let (mut shown, mut rest): (Vec<_>, Vec<_>) = app.accounts.iter().partition(|a| app.accounts.len() <= SHOWN || app.today_of.as_ref() == Some(&a.email) || app.count(Some(&a.email)) > 0);
+    let (mut shown, mut rest): (Vec<_>, Vec<_>) = app.accounts.iter().filter(|a| app.shows(None, &a.email)).partition(|a| app.accounts.len() <= SHOWN || app.today_of.as_ref() == Some(&a.email) || app.count(Some(&a.email)) > 0);
     if shown.len() > SHOWN {
         let (keep, over): (Vec<_>, Vec<_>) = shown.into_iter().enumerate().partition(|(i, a)| *i < SHOWN || app.today_of.as_ref() == Some(&a.email));
         shown = keep.into_iter().map(|(_, a)| a).collect();
@@ -258,7 +258,7 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
     }
     let rest: Vec<(String, String)> = rest.into_iter().map(|a| (a.email.clone(), app.short(&a.email))).collect();
     Some(row().key("today-mailboxes").role("tablist").w_full().gap(6.0).mb(6.0).flex_wrap()
-        .child(one("All".into(), None))
+        .child(one(app.profile().map_or("All".into(), |p| p.name.clone()), None))
         .children(shown.into_iter().map(|a| one(app.short(&a.email), Some(a.email.clone()))))
         .children((!rest.is_empty()).then(|| button(t, "today-more", &format!("{} More", rest.len()), false).h(28.0).on_press(move |_: &mut App, tx: &mut Tx| {
             let menu = rest.iter().fold(rune::PopupMenu::new(), |m, (email, name)| m.item(rune::PopupItem::new(email.clone(), name.clone())));

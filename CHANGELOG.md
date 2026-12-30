@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.36.1 - 2026-12-29
+
+- **Profiles:** work, home and the like, each with its own accounts, sound and hours. [Try It](help-Work, home and other profiles)
+- **Keep old mail on this Mac,** as far back as you choose, within a size you set. [Try It](settings-privacy)
+- **Move mail to another account** from the right-click menu. [Try It](help-Move mail to another account)
+
 ## 0.36.0 - 2026-12-29
 
 - **Any mail service:** Fastmail, Yahoo, Zoho, your own domain. Letters finds the servers. [Try It](help-Any other mail service)

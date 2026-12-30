@@ -58,7 +58,7 @@ impl App {
     pub fn pass_through(&mut self, of: Option<String>, tx: &mut Tx) {
         let (skip, now) = (settled(self), now());
         let mut who: Vec<(String, usize, bool)> = Vec::new();
-        for m in self.mail.iter().filter(|m| of.as_ref().is_none_or(|o| *o == m.account) && !self.is_aside(m, now) && !skip.contains(&m.address) && !self.is_mine(&m.account, &m.address)) {
+        for m in self.mail.iter().filter(|m| self.shows(of.as_deref(), &m.account) && !self.is_aside(m, now) && !skip.contains(&m.address) && !self.is_mine(&m.account, &m.address)) {
             let person = self.tab_of(m) != Tab::Rest;
             match who.iter_mut().find(|(a, ..)| *a == m.address) {
                 Some(w) => {
@@ -78,7 +78,7 @@ impl App {
     pub fn pass_mail(&self) -> Vec<&Mail> {
         let Some(who) = self.pass.who.get(self.pass.at) else { return Vec::new() };
         let now = now();
-        self.mail.iter().filter(|m| m.address == *who && self.pass.of.as_ref().is_none_or(|o| *o == m.account) && !self.is_aside(m, now)).collect()
+        self.mail.iter().filter(|m| m.address == *who && self.shows(self.pass.of.as_deref(), &m.account) && !self.is_aside(m, now)).collect()
     }
 
     pub fn pass_can_leave(&self) -> bool {

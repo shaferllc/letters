@@ -517,7 +517,7 @@ pub fn on_its_own(who: &Login) -> imap::Result<Imap<crate::tls::Tls>> {
 }
 
 /// Messages in the selected folder, whole.
-fn fetch<S: Read + Write>(imap: &mut Imap<S>, account: &str, batch: &[Entry]) -> imap::Result<Vec<Arrived>> {
+pub fn fetch<S: Read + Write>(imap: &mut Imap<S>, account: &str, batch: &[Entry]) -> imap::Result<Vec<Arrived>> {
     let uids: Vec<u32> = batch.iter().map(|e| e.uid).collect();
     let fetched = imap.fetch(&uids, MOST)?;
     Ok((fetched.into_iter())

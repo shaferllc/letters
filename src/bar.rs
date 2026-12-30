@@ -6,8 +6,8 @@ use crate::app::App;
 
 const MOST: usize = 8;
 
-pub const COMMANDS: [(&str, &str); 110] = [
-    ("Folders and Labels", "folders"),     ("Dictate, or Stop", "dictate"), ("Talk to Letters", "talk"), ("Open the Scripts Folder", "scripts"), ("Make Letters the App for Email Links", "be-default"),
+pub const COMMANDS: [(&str, &str); 111] = [
+    ("Next Profile", "next-profile"),     ("Folders and Labels", "folders"),     ("Dictate, or Stop", "dictate"), ("Talk to Letters", "talk"), ("Open the Scripts Folder", "scripts"), ("Make Letters the App for Email Links", "be-default"),
     ("New Message", "write"), ("Reply", "reply"), ("Reply All", "reply-all"), ("Forward", "forward"), ("Archive", "archive"),
     ("Delete", "delete"), ("Delete and Block Sender", "block-gone"), ("Mark as Read", "read"), ("Mark as Unread", "unread"), ("Mark as Junk", "spam"), ("Unsubscribe", "unsubscribe"),
     ("Undo", "undo-archive"), ("Check for Mail", "check"), ("All Mail", "inbox"), ("Snoozed", "snoozed"), ("Maybe Junk", "suspects"), ("Junk", "junk"),

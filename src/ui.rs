@@ -292,7 +292,7 @@ pub fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mu
         Some("pass") => s.pass_through(account, tx),
         Some("read") => {
             let now = crate::app::now();
-            let mut threads: Vec<i64> = s.mail.iter().filter(|m| !m.seen && of.is_none_or(|o| o == m.account) && !s.is_aside(m, now)).map(|m| m.thread).collect();
+            let mut threads: Vec<i64> = s.mail.iter().filter(|m| !m.seen && s.shows(of, &m.account) && !s.is_aside(m, now)).map(|m| m.thread).collect();
             threads.sort_unstable();
             threads.dedup();
             s.mark(&threads, true);
@@ -682,7 +682,7 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
     }
     let one = |name: String, email: Option<String>| {
         let on = app.only == email;
-        let n = app.junk.iter().filter(|m| email.as_ref().is_none_or(|e| *e == m.account)).count();
+        let n = app.junk.iter().filter(|m| app.shows(email.as_deref(), &m.account)).count();
         let e = row().key(format!("junk-of-{}", email.as_deref().unwrap_or("all"))).role("tab").label(format!("{name}, {n}")).focusable(true)
             .h(26.0).px(9.0).gap(5.0).items_center().radius(7.0)
             .child(text(name).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }).truncate())
@@ -1130,6 +1130,9 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     keep = keep.submenu("Add to Project", app.project_menu());
     if here {
         keep = keep.submenu("Move to Folder", app.folder_menu(account));
+        if app.accounts.len() > 1 {
+            keep = keep.submenu("Move to Another Account", app.account_menu_to(account));
+        }
     }
     keep = if app.boards.is_empty() { keep.item(PopupItem::new("to-board", "Add to Manifest")) } else { keep.submenu("Add to Manifest", crate::board::board_menu(app)) };
     keep = keep.separator().item(PopupItem::new("to-event", "Make an Event…"))
@@ -1292,6 +1295,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
                 s.add_to_list(n, threads);
             }
         }
+        p if p.starts_with("hand ") => s.hand_over(threads, &p[5..]),
         p if p.starts_with("folder ") => s.move_to_folder(threads, &p[7..]),
         "folders" => s.open_places(first.and_then(|t| s.mail.iter().find(|m| m.thread == t)).map(|m| m.account.clone()), tx),
         "copy-link" => {

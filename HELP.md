@@ -71,6 +71,20 @@ All Folders, in the sidebar under Folders, shows each account’s folders, or Gm
 To move a conversation, right-click it, then Organize, Move to Folder. It leaves the inbox. Undo brings it back.
 [Show Me](folders)
 
+### Work, home and other profiles
+In Settings, Accounts, type a name such as Work and press Add, then pick its accounts. The profiles show on top of the sidebar. Pick one and the inbox, Today, search and the counts are only about its accounts, and new messages go from one of them. ⌘⇧U goes to the next.
+Each can have its own sound and hours. Outside its hours it doesn’t notify, except for people you marked as important and sign-in codes. Mail still comes, and rules still work, whichever profile you’re in.
+[Show Me](settings-accounts)
+
+### Move mail to another account
+Right-click a conversation, then Organize, Move to Another Account. Letters puts each message in the other inbox first, and only then moves the one here to the trash. Undo brings back the one here and leaves the copy there.
+[Show Me](folders)
+
+### Keep old mail on this Mac
+Letters keeps mail as it comes. In Settings, Privacy, Old mail to keep here can go back a year, three, five, or all the way, so you can search and read it without a connection. It’s read a little at a time, newest first, and picks up where it stopped. Nothing on the server changes.
+Use at most sets the room it may take. Past that, how the oldest archived messages were laid out goes. Their text stays, and the rest comes back when you open one.
+[Show Me](settings-privacy)
+
 ### Send from another address
 In Settings, Accounts, list other addresses you send from. They show beside From when you write, and answers go from the one the message came to. With Gmail, add the address in Gmail’s own settings first, or Gmail puts your main one in its place.
 [Show Me](settings-accounts)
@@ -738,6 +752,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 [Show Me](settings-general)
 
 ### Accounts
+- **Profiles:** accounts that belong together, each with its sound and hours.
 - **Your name on messages** and **Signature,** for each account.
 - **Other addresses:** the ones you can also write from.
 - **Take a copy, or add one:** Export and Import, as MBOX files.
@@ -804,6 +819,7 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 - **Lock Letters**
 - **Load pictures in email**
 - **Company logos**
+- **Old mail to keep here** and **Use at most:** how far back, and how much room it may take.
 - **Search inside attachments**
 - **Your calendar:** shown in Calendar and beside invitations.
 - **Photos from Contacts:** macOS asks you first. They stay on this Mac.
@@ -871,6 +887,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **⌘⇧C:** copy a sign-in code
 - **⌘⇧I:** dictate a message, or stop
 - **⌘⇧K:** talk to Letters
+- **⌘⇧U:** the next profile
 - **⌘⇧D:** drafts
 - **⌘R:** check for mail
 - **⌘⇧L:** live server activity
@@ -906,6 +923,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Calendar**
 - **Trips**
 - **What Claude Remembers**
+- **Next Profile:** work, home and the like, one after another.
 - **Folders and Labels:** what’s in each on the server, and new ones.
 - **Dictate, or Stop** and **Talk to Letters:** say it instead of typing it.
 - **Open the Scripts Folder:** for scripts of your own.
@@ -949,7 +967,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
