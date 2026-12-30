@@ -11,9 +11,8 @@ What you do in Letters happens at the service too: archive something here and it
 ### Put Letters on another Mac
 
 1. On the other Mac, download the newest Letters from github.com/shaferllc/letters/releases/latest, unpack it and drag it to Applications. It needs Apple silicon and macOS 13 or later.
-2. Open it. macOS says it can’t check the app, because Apple hasn’t notarized Letters yet. Close the message without moving Letters to the Trash.
-3. In System Settings, open Privacy & Security, scroll down to the line about Letters and press **Open Anyway**. Then press **Open**.
-4. Add your accounts. Passwords, rules, checklists and settings stay on the Mac they were made on.
+2. Open it, and press **Open** when macOS asks whether you’re sure about an app from the internet.
+3. Add your accounts. Passwords, rules, checklists and settings stay on the Mac they were made on.
 
 ### Around the window
 - **On the left:** Today, and your inbox with each account under it. Then Pins, Drafts, Sent and Trash. Folders has the archive, junk and categories you made. Your checklists and tools come last. A number is how many are there. The small arrows shut a part or open it. Some lines only show when they have something in them, such as Snoozed and Maybe Junk.

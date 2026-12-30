@@ -11,13 +11,10 @@ It takes a Mac with Apple silicon (M1 or later) and macOS 13 or later. There's n
 
 1. Download `Letters-….zip` from the [newest release](https://github.com/shaferllc/letters/releases/latest), and double-click it to unpack it.
 2. Drag **Letters** to your **Applications** folder.
-3. Open it. macOS says it can't check the app, because Apple hasn't notarized Letters yet. Close that message, and don't move the app to the Trash.
-4. Open **System Settings**, then **Privacy & Security**. Scroll down to the line about Letters and press **Open Anyway**.
-5. macOS asks once more. Press **Open**, with your Mac's password if it wants it. After this, Letters opens like any other app.
-6. Add an account. Setup walks through each kind.
+3. Open it, and press **Open** when macOS asks whether you're sure about an app from the internet.
+4. Add an account. Setup walks through each kind.
 
-Only do this with a copy from the releases page above. If there's no Open Anyway button, try opening Letters once more and look
-again. On a Mac that a company or school looks after, its administrator may have turned the button off, and that's theirs to change.
+If macOS says it can't check the app instead, you have 0.38.1 or older. Get the newest release.
 
 **Signing in to Google:** Google says it hasn't verified the app when you sign in through the browser. An app password, which setup
 explains, avoids that.
@@ -30,9 +27,7 @@ and settings stay on the Mac they were made on.
 
 **Updates:** Letters looks for a new version every six hours and puts it in when you say so.
 
-**Building it yourself:** see [Build it](#build-it). A copy you build doesn't get the warning.
-
-A version that opens without the warning is on the [roadmap](ROADMAP.md).
+**Building it yourself:** see [Build it](#build-it).
 
 ## Ask for a change
 
@@ -172,7 +167,8 @@ cargo test                  # runs against a pretend Gmail and iCloud
 
 ## Releases
 
-Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/release.sh`. It tests, builds, signs and puts
+Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `LETTERS_SIGN=developer-id scripts/release.sh`, which also has Apple
+notarize it. It tests, builds, signs and puts
 the app on GitHub. Letters looks there every six hours, checks the size, the checksum and the signature, and waits for you to
 press Update and Reopen.
 

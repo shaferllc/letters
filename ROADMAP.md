@@ -9,7 +9,8 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
 - [ ] Claude reads those requests and opens a pull request for the ones you approve
 - [x] Letters is public, with instructions for putting it on another Mac
-- [ ] Ready for other people: an app macOS opens without a warning, and Google’s check of the sign-in
+- [x] An app checked by Apple, so macOS opens it without a warning
+- [ ] Google’s check of the sign-in, so other people don’t see its warning
 - [ ] Deliveries tracked by themselves: where each package is and when it comes, without opening the carrier’s site
 - [ ] A REST API, so other apps and scripts can use Letters
 - [ ] A fuller MCP server for agents, on top of the one Letters has
@@ -248,7 +249,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 ## 0.40: Other people
 
-- [ ] Signed with your Developer ID and notarized, so any Mac opens it
+- [x] Signed with your Developer ID and notarized, so any Mac opens it
 - [ ] A download page and updates that don’t need your GitHub sign-in
 - [ ] Google’s verification for public apps
 - [ ] A yearly security review, if Google asks for one

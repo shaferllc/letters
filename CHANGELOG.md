@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.38.2 - 2026-12-30
+
+- **Checked by Apple,** so any Mac with Apple silicon opens Letters without a warning. macOS may ask once more to let Letters use its passwords. Press Always Allow.
+- **Another Mac:** how to put Letters on it. [Try It](help-Put Letters on another Mac)
+
 ## 0.38.1 - 2026-12-30
 
 - **Suggest a change** to any screen, from the speech bubble at the bottom left. It goes to GitHub, with nothing from your mail. [Try It](help-Ask for a change)
