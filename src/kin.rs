@@ -130,7 +130,7 @@ impl App {
         // Near words are guesses made without the rest of the request, so they give way to the model's.
         let guess = k.more.len() < 3;
         for g in &k.near {
-            group(&g.iter().enumerate().filter(|(i, _)| *i == 0 || guess).map(|(i, w)| (w.clone(), if i == 0 { 1.6 } else { 0.6 })).collect::<Vec<_>>());
+            group(&g.iter().enumerate().filter(|(i, _)| *i == 0 || guess).map(|(i, w)| (w.clone(), match i { 0 if w.chars().count() < 5 => 0.6, 0 => 1.2, _ => 0.6 })).collect::<Vec<_>>());
         }
         for w in &k.more {
             group(&[(w.clone(), 0.7)]);

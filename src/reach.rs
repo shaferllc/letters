@@ -27,7 +27,7 @@ pub enum Link {
     Write { to: String, cc: String, subject: String, body: String },
 }
 
-fn unescaped(s: &str) -> String {
+pub fn unescaped(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

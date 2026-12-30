@@ -611,7 +611,7 @@ impl Store {
 
     /// Mail that isn't from a list and has a link in it, newest first.
     pub fn with_links(&self) -> Result<Vec<(Mail, String)>> {
-        let sql = format!("SELECT {COLUMNS}, body FROM mail WHERE NOT bulk AND {LEFT} AND {OTHERS} AND body LIKE '%http%://%' ORDER BY received DESC LIMIT 4000");
+        let sql = format!("SELECT {COLUMNS}, body FROM mail WHERE NOT bulk AND {LEFT} AND {OTHERS} AND body LIKE '%http%://%' AND NOT ({INVITES}) ORDER BY received DESC LIMIT 4000");
         self.db.prepare_cached(&sql)?.query_map([], |r| Ok((mail(r)?, r.get(12)?)))?.collect()
     }
 
