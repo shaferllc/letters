@@ -456,6 +456,8 @@ pub struct App {
     pub pins: Vec<i64>,
     /// Messages at the door that were looked through for a sign-in code and have none.
     pub no_code: HashSet<i64>,
+    /// First messages that answer nothing.
+    pub alone_mail: HashSet<i64>,
     /// The pass phrase they were looked through for.
     pub phrase_was: String,
     /// Colors picked for accounts, by their place among the ones there are.
@@ -705,6 +707,7 @@ impl App {
             pins: Vec::new(),
             colors: HashMap::new(),
             no_code: HashSet::new(),
+            alone_mail: HashSet::new(),
             phrase_was: String::new(),
             updates: Default::default(),
             held: HashSet::new(),

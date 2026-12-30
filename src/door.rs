@@ -46,8 +46,10 @@ impl App {
         let met = self.store.met().unwrap_or_default();
         let sites: HashSet<&str> = met.iter().map(|a| crate::spam::domain(a)).filter(|d| !d.is_empty() && !crate::spam::is_free(&format!("x@{d}"))).collect();
         let (mut held, mut known, mut taught) = (HashSet::new(), HashSet::new(), Vec::new());
-        let mine: HashSet<String> = self.accounts.iter().flat_map(|a| [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).map(|x| format!("{} {}", a.email, x.to_lowercase()))).collect();
-        let is_mine = |m: &crate::store::Mail| mine.contains(&format!("{} {}", m.account, m.address.to_lowercase()));
+        let mine: std::collections::HashMap<String, HashSet<String>> = self.accounts.iter()
+            .map(|a| (a.email.clone(), [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).map(|x| x.to_lowercase()).collect())).collect();
+        let is_mine = |m: &crate::store::Mail| mine.get(&m.account).is_some_and(|own| if m.address.chars().any(char::is_uppercase) { own.contains(&m.address.to_lowercase()) } else { own.contains(&m.address) });
+        let trusted = self.store.all_trusted().unwrap_or_default();
         let answered: HashSet<i64> = self.mail.iter().filter(|m| is_mine(m)).map(|m| m.thread).collect();
         let phrase = plainly(&self.store.setting("pass phrase").unwrap_or_default());
         let phrase = if phrase.chars().count() < 6 { String::new() } else { phrase };
@@ -57,6 +59,7 @@ impl App {
             self.phrase_was.clone_from(&phrase);
         }
         let mut checked = std::mem::take(&mut self.no_code);
+        let mut alone = std::mem::take(&mut self.alone_mail);
         for m in &self.mail {
             let Some(from) = since.get(&m.account) else { continue };
             let strict = learned.contains(&m.account);
@@ -66,7 +69,7 @@ impl App {
             match crate::gate::says(&self.lists_say, &m.address) {
                 Some(true) => continue,
                 Some(false) => {}
-                None if self.store.is_trusted(&m.address) => {
+                None if trusted.contains(&m.address) => {
                     taught.push((m.address.clone(), "You wrote to them, or brought their mail back"));
                     known.insert(m.address.clone());
                     continue;
@@ -87,9 +90,15 @@ impl App {
             if self.invites.contains_key(&m.id) || answered.contains(&m.thread) {
                 continue;
             }
-            let extra = self.store.extra(m.id);
-            if extra.references.iter().any(|r| self.store.by_message(r).is_some()) {
-                continue;
+            // Most first messages answer nothing, and that doesn't change, so it's read once.
+            if !alone.contains(&m.id) {
+                let extra = self.store.extra(m.id);
+                if extra.references.iter().any(|r| self.store.by_message(r).is_some()) {
+                    continue;
+                }
+                if extra.references.is_empty() {
+                    alone.insert(m.id);
+                }
             }
             // Whoever says the pass phrase is let in, and stays on the list.
             if !phrase.is_empty() && !checked.contains(&m.id) && crate::gate::says(&self.lists_say, &m.address).is_none() {
@@ -111,6 +120,7 @@ impl App {
             held.insert(m.id);
         }
         self.no_code = checked;
+        self.alone_mail = alone;
         for (a, why) in taught {
             self.set_gate(&a, true, why);
         }
