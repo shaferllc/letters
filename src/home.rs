@@ -327,7 +327,10 @@ pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(button(t, &format!("filed-mail-{i}"), "Message", false).on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx)))
             .on_press(move |s: &mut App| s.fetch_files(id, if runs { crate::files::Want::Save(open.clone()) } else { crate::files::Want::Open(open.clone()) }))
     }).collect();
-    let mut body = col().gap(12.0).child(text("Files").font(font(21.0, 700.0)).color(t.text)).child(find).child(kinds);
+    if app.trove.on {
+        return wide(t, kit, "page", col().gap(12.0).child(crate::trove::switch(app, t)).child(crate::trove::body(app, t, hair)), 820.0);
+    }
+    let mut body = col().gap(12.0).child(crate::trove::switch(app, t)).child(find).child(kinds);
     body = if lines.is_empty() {
         body.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::ui::picture(t, &icons::CLIP)).child(text("Nothing matches here").key("no-files").font(font(14.0, 400.0)).color(t.soft)))
     } else {

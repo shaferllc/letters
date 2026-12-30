@@ -23,8 +23,27 @@ pub fn readable(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(_, e)| KINDS.contains(&e.to_lowercase().as_str()))
 }
 
-fn cut(s: &str) -> String {
-    let s: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+/// Begins a file, with its name up to the next mark, and begins a page.
+const FILE: char = '\u{1c}';
+const NAMED: char = '\u{1f}';
+const PAGE: char = '\u{c}';
+
+/// Where words were found in a file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub file: Option<String>,
+    pub page: Option<usize>,
+    pub said: String,
+}
+
+/// Single spaces, with the pages kept apart.
+fn tidy(s: &str) -> String {
+    s.split(PAGE).map(|p| p.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(&PAGE.to_string())
+}
+
+/// All the files of a message as they're kept.
+fn whole(files: &[(String, String)]) -> String {
+    let s: String = files.iter().map(|(n, w)| format!("{FILE}{n}{NAMED}{}", tidy(w).trim_end_matches(PAGE))).collect();
     s[..s.floor_char_boundary(LONGEST)].to_string()
 }
 
@@ -72,16 +91,28 @@ fn words(name: &str, bytes: &[u8]) -> String {
     read().unwrap_or_default()
 }
 
-/// The words around the first one looked for, to show where a search found something.
-pub fn around(all: &str, query: &str) -> Option<String> {
-    let first = query.split_whitespace().next()?.to_lowercase();
-    // Lowercase can be longer than what it came from, so places are counted in characters.
-    let low: Vec<char> = all.chars().flat_map(|c| c.to_lowercase().next()).collect();
-    let want: Vec<char> = first.chars().collect();
-    let at = low.windows(want.len()).position(|w| w == want.as_slice())?;
-    let from = at.saturating_sub(40);
-    let said: String = all.chars().skip(from).take(130).collect();
-    Some(format!("{}{}{}", if from > 0 { "…" } else { "" }, said.trim(), if low.len() > from + 130 { "…" } else { "" }))
+/// Where a search found something: all its words together if they are, or else the first of them.
+pub fn around(all: &str, query: &str) -> Option<Spot> {
+    let find = |want: &str| -> Option<Spot> {
+        let want: Vec<char> = want.to_lowercase().chars().collect();
+        for part in all.split(FILE).filter(|p| !p.is_empty()) {
+            let (name, words) = part.split_once(NAMED).map_or((None, part), |(n, w)| (Some(n), w));
+            let paged = words.contains(PAGE) || name.is_some_and(|n| n.to_lowercase().ends_with(".pdf"));
+            for (i, page) in words.split(PAGE).enumerate() {
+                // Lowercase can be longer than what it came from, so places are counted in characters.
+                let low: Vec<char> = page.chars().flat_map(|c| c.to_lowercase().next()).collect();
+                let Some(at) = low.windows(want.len().max(1)).position(|w| w == want.as_slice()) else { continue };
+                let from = at.saturating_sub(40);
+                let said: String = page.chars().skip(from).take(130).collect();
+                let said = format!("{}{}{}", if from > 0 { "…" } else { "" }, said.trim(), if low.len() > from + 130 { "…" } else { "" });
+                return Some(Spot { file: name.map(Into::into), page: (paged && name.is_some()).then_some(i + 1), said });
+            }
+        }
+        None
+    };
+    let query = query.trim();
+    let first = query.split_whitespace().next()?;
+    find(query).or_else(|| find(first))
 }
 
 impl App {
@@ -124,8 +155,8 @@ impl App {
         let Some(handle) = self.handle.clone() else { return };
         self.reading_inside = true;
         std::thread::spawn(move || {
-            let all: Vec<String> = files.iter().filter(|(n, _)| readable(n)).take(10).map(|(n, b)| words(&plain(n), b)).filter(|s| !s.trim().is_empty()).collect();
-            let all = cut(&all.join(" "));
+            let all: Vec<(String, String)> = files.iter().filter(|(n, _)| readable(n)).take(10).map(|(n, b)| (crate::message::tidy(n), words(&plain(n), b))).filter(|(_, s)| !s.trim().is_empty()).collect();
+            let all = whole(&all);
             std::thread::sleep(Duration::from_secs(1));
             handle.update(move |app, _| {
                 app.reading_inside = false;
@@ -143,11 +174,14 @@ mod tests {
     #[test]
     fn where_a_word_was_found_is_shown() {
         assert!(readable("Invoice.PDF") && !readable("invite.ics") && !readable("pdf"));
-        assert_eq!(around("Total due 40", "DUE now").as_deref(), Some("Total due 40"));
+        assert_eq!(around("Total due 40", "DUE now").unwrap(), Spot { file: None, page: None, said: "Total due 40".into() });
         let long = format!("{} İnvoice 77 {}", "é ".repeat(60), "x ".repeat(100));
-        let s = around(&long, "77").unwrap();
+        let s = around(&long, "77").unwrap().said;
         assert!(s.starts_with('…') && s.ends_with('…') && s.contains("77"));
+        let kept = whole(&[("a.jpg".into(), "Shows: a dog".into()), ("Quote.pdf".into(), "Page  one\n\u{c}Tear off\n old shingles\u{c}".into())]);
+        assert_eq!(around(&kept, "old shingles").unwrap(), Spot { file: Some("Quote.pdf".into()), page: Some(2), said: "Tear off old shingles".into() });
+        assert_eq!(around(&kept, "dog").unwrap().page, None);
         assert_eq!(around("abc", "zz"), None);
-        assert_eq!(cut(" a\n\n b "), "a b");
+        assert_eq!(tidy(" a\n\n b "), "a b");
     }
 }

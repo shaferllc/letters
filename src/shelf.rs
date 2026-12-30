@@ -48,6 +48,7 @@ pub fn is_worth(name: &str, bulk: bool) -> bool {
 impl App {
     pub fn open_files_page(&mut self, tx: &mut Tx) {
         self.turn_to(Page::Files, tx);
+        self.trove.on = false;
         self.stop_pointing();
         self.read_shelf();
         tx.focus("files-find", false);

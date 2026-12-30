@@ -65,7 +65,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         long(s);
         s.fresh = [904, 905].into();
-        s.within.insert(905, "…Subtotal 1,180.00 Tax 94.40 Total due $1,274.40 by January 12. Please pay by transfer…".into());
+        s.within.insert(905, crate::inside::Spot { file: s.letters.iter().find(|l| l.mail.id == 905).and_then(|l| l.attachments.first().cloned()), page: Some(2), said: "…Subtotal 1,180.00 Tax 94.40 Total due $1,274.40 by January 12. Please pay by transfer…".into() });
     }),
     ("day", |s| {
         *s = two();
@@ -388,6 +388,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         s.searches = vec!["receipts over $100".into(), "PDF from Priya last month".into()];
         s.search = rune::TextEdit::new("the from priya this year");
+        s.list();
+    }),
+    ("links", |s| {
+        *s = two();
+        let links = [("Priya Raman", "priya@example.test", "Two ideas for the directory", "Two layouts I like", "designs.test", 1), ("Dana Whitlock", "dana@example.test", "Cabin in June", "a cabin by the lake with a dock", "stays.test", 3), ("Marcus Hale", "marcus@example.test", "Deck", "The deck boards are on sale here", "lumber.test", 9)];
+        s.trove.all = links.iter().map(|(who, a, subject, name, site, days)| crate::trove::Sent { url: format!("https://{site}/x"), site: (*site).into(), name: (*name).into(), id: 1, who: (*who).into(), address: (*a).into(), subject: (*subject).into(), at: now() - days * 86_400 }).collect();
+        s.trove.on = true;
+        s.page = Page::Files;
+    }),
+    ("related", |s| {
+        *s = two();
+        s.search = rune::TextEdit::new("web design work");
+        s.kin = Some(crate::kin::Kin { query: "web design work".into(), near: vec![vec!["web".into(), "site".into()], vec!["design".into(), "template".into()], vec!["work".into(), "project".into()]], more: vec!["listing".into(), "pages".into(), "launch".into()], thinking: false });
         s.list();
     }),
     ("profiles", |s| {

@@ -5256,3 +5256,90 @@ fn searching_years_of_mail() {
         println!("{q}: {found} in {new:?}, before {old} in {:?}", t.elapsed());
     }
 }
+
+#[test]
+fn a_search_by_meaning_goes_by_related_words_and_puts_the_best_first() {
+    let mut w = Window::open(demo::two);
+    let lone: Vec<(i64, i64)> = w.rt.state.mail.iter().filter(|m| w.rt.state.mail.iter().filter(|x| x.thread == m.thread).count() == 1).take(3).map(|m| (m.id, m.thread)).collect();
+    let ids: Vec<i64> = lone.iter().map(|m| m.0).collect();
+    let set = |s: &App, id: i64, subject: &str, body: &str| {
+        let raw = format!("Subject: {subject}\r\nFrom: Pat <pat@a.test>\r\n\r\n{body}\r\n");
+        s.store.reread(id, &crate::message::read(raw.as_bytes()).unwrap()).unwrap();
+    };
+    w.with(|s, _| {
+        set(s, ids[0], "Hello", "you may ask for a refundable ticket");
+        set(s, ids[1], "Your refund and credit", "We sent the refund as a credit");
+        set(s, ids[2], "Hello", "nothing of the kind");
+        s.refresh();
+        s.search = rune::TextEdit::new("money back");
+        s.list();
+        assert!(!s.rows.iter().any(|r| r.subject.contains("refund")), "it isn't said that way");
+        s.look_related();
+        s.got_near("money back", vec![vec!["cash".into()], vec![]]);
+        s.kin.as_mut().unwrap().more = vec!["refund".into(), "credit".into()];
+        s.list();
+        assert_eq!(s.rows[0].thread, lone[1].1);
+        assert!(s.rows.iter().all(|r| r.thread != lone[2].1));
+    });
+    assert!(w.rt.find("kin").is_some());
+    w.click("kin-back");
+    assert!(w.rt.state.kin.is_none() && w.rt.find("related").is_some());
+    w.with(|s, _| {
+        s.look_related();
+        s.search = rune::TextEdit::new("money");
+        s.list();
+        assert!(s.kin.is_none(), "it's for what was typed then");
+    });
+}
+
+#[test]
+fn files_read_before_pages_were_kept_are_read_again() {
+    let path = std::env::temp_dir().join(format!("letters-inside-{}.db", std::process::id()));
+    std::fs::remove_file(&path).ok();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL); INSERT INTO inside VALUES (7, 'old words');").unwrap();
+    drop(db);
+    let s = Store::open(&path).unwrap();
+    let m = crate::message::read(b"Subject: x\r\nFrom: Pat <pat@a.test>\r\n\r\nx\r\n").unwrap();
+    s.add("a@a.test", &crate::imap::Entry { uid: 0, id: 7, key: String::new(), thread: 7, link: String::new(), seen: false }, 10, &m, true).unwrap();
+    s.set_files(7, "a.pdf");
+    assert!(s.search("old words", true).unwrap() == [7], "what was read stays until then");
+    assert_eq!(s.unread_inside(0).unwrap().len(), 1);
+    s.set_inside(7, "new words").unwrap();
+    assert!(s.unread_inside(0).unwrap().is_empty() && s.search("old words", true).unwrap().is_empty());
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn links_share_a_page_with_files() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("links", tx));
+    assert!(w.rt.state.trove.on && w.rt.find("links-find").is_some());
+    w.click("show-files");
+    assert!(w.rt.find("files-find").is_some());
+    w.with(|s, tx| s.command("files", tx));
+    assert!(!w.rt.state.trove.on);
+}
+
+/// What a search by meaning finds in real mail: LETTERS_DB=<a copy> LETTERS_KIN=<a file of {query, near, more} a line>
+#[test]
+#[ignore = "needs a database"]
+fn meaning_in_real_mail() {
+    let s = App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory());
+    for line in std::fs::read_to_string(std::env::var("LETTERS_KIN").unwrap()).unwrap().lines() {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let list = |v: &serde_json::Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|w| w.as_str().map(Into::into)).collect() };
+        let query = v["query"].as_str().unwrap().to_string();
+        let near: Vec<Vec<String>> = query.split(' ').zip(v["near"].as_array().unwrap()).map(|(q, n)| [vec![q.to_string()], list(n)].concat()).collect();
+        let typed: Vec<String> = query.split(' ').map(Into::into).collect();
+        let k = crate::kin::Kin { near, more: crate::kin::useful(&serde_json::json!({"words": v["more"]}), &typed), query, thinking: false };
+        let t = std::time::Instant::now();
+        let found = s.related(&k);
+        println!("{} ({}) {:?}", k.query, k.told(), t.elapsed());
+        s.store.some(&found.iter().take(4).copied().collect::<Vec<_>>()).unwrap().iter().for_each(|m| println!("    {} | {}", m.name, m.subject.chars().take(70).collect::<String>()));
+    }
+    let all: Vec<_> = s.store.with_links().unwrap().into_iter().filter(|(m, _)| !s.is_me(&m.address) && s.tab_of(m) == crate::tabs::Tab::People).collect();
+    let links = crate::trove::gather(&all);
+    println!("{} links in {} messages", links.len(), all.len());
+    links.iter().take(12).for_each(|l| println!("    {} | {} | {}", l.site, l.name, l.who));
+}

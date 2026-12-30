@@ -140,7 +140,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS receipt (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, vendor TEXT NOT NULL, amount TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL, files TEXT NOT NULL, state INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS miss (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ai (n INTEGER PRIMARY KEY, at INTEGER NOT NULL, what TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS inside (id INTEGER PRIMARY KEY, words TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS gate (who TEXT PRIMARY KEY, allowed INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS was (n INTEGER PRIMARY KEY, draft INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS note (thread INTEGER PRIMARY KEY, body TEXT NOT NULL);
@@ -308,8 +308,16 @@ impl Store {
              CREATE INDEX IF NOT EXISTS mail_leave ON mail (id) WHERE inbox AND {LEAVES};
              CREATE INDEX IF NOT EXISTS mail_event ON mail (id) WHERE inbox AND {INVITES};"
         ))?;
+        // Before 0.37.1 files were read without their pages, and pictures without what's in them.
+        if !db.prepare("SELECT 1 FROM pragma_table_info('inside') WHERE name = 'read'")?.exists([])? {
+            db.execute_batch("ALTER TABLE inside ADD COLUMN read INTEGER NOT NULL DEFAULT 0")?;
+        }
         let s = Self { db };
         s.index()?;
+        if s.setting("index packed").is_none() {
+            s.db.execute_batch("INSERT INTO find(find) VALUES('optimize')")?;
+            s.set_setting("index packed", "yes")?;
+        }
         // Mail read by an older Letters is fetched and read again, once.
         if s.setting("reader").as_deref() != Some(READER) {
             s.db.execute("UPDATE mail SET extra = ''", [])?;
@@ -463,13 +471,13 @@ impl Store {
 
     /// The messages with files whose words haven't been read, newest first. Junk isn't opened.
     pub fn unread_inside(&self, since: i64) -> Result<Vec<(i64, String)>> {
-        self.db.prepare("SELECT id, attachments FROM mail WHERE attachments != '' AND received > ? AND id NOT IN (SELECT id FROM inside) \
+        self.db.prepare("SELECT id, attachments FROM mail WHERE attachments != '' AND received > ? AND id NOT IN (SELECT id FROM inside WHERE read >= 1) \
             AND id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk) AND id NOT IN (SELECT id FROM verdict) ORDER BY received DESC")?
             .query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
     pub fn set_inside(&self, id: i64, words: &str) -> Result<()> {
-        self.db.execute("INSERT OR REPLACE INTO inside VALUES (?, ?)", params![id, words])?;
+        self.db.execute("INSERT OR REPLACE INTO inside (id, words, read) VALUES (?, ?, 1)", params![id, words])?;
         Ok(())
     }
 
@@ -585,6 +593,26 @@ impl Store {
             found.truncate(most);
         }
         Ok(found)
+    }
+
+    /// The messages with a word that begins like this, narrowed the way the request is, and which of them
+    /// have it in the subject or the sender.
+    pub fn having(&self, word: &str, l: &crate::look::Look) -> Result<(Vec<i64>, std::collections::HashSet<i64>)> {
+        let l = crate::look::Look { words: vec![word.into()], ..l.clone() };
+        let term = format!("{{who subject}} : \"{}\"*", word.replace('"', " "));
+        let top = self.db.prepare_cached("SELECT rowid FROM find WHERE find MATCH ?")?.query_map([term], |r| r.get(0))?.collect::<Result<_>>()?;
+        Ok((self.look(&l, true, 3000, false)?, top))
+    }
+
+    /// Which of these came from a list or a machine.
+    pub fn bulk_of(&self, ids: &[i64]) -> Result<std::collections::HashSet<i64>> {
+        self.db.prepare_cached("SELECT id FROM mail WHERE bulk AND id IN (SELECT value FROM json_each(?))")?.query_map([json(&ids)], |r| r.get(0))?.collect()
+    }
+
+    /// Mail that isn't from a list and has a link in it, newest first.
+    pub fn with_links(&self) -> Result<Vec<(Mail, String)>> {
+        let sql = format!("SELECT {COLUMNS}, body FROM mail WHERE NOT bulk AND {LEFT} AND {OTHERS} AND body LIKE '%http%://%' ORDER BY received DESC LIMIT 4000");
+        self.db.prepare_cached(&sql)?.query_map([], |r| Ok((mail(r)?, r.get(12)?)))?.collect()
     }
 
     /// The way it was before 0.37, to measure against.

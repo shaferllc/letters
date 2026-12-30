@@ -494,6 +494,10 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .h_full()
                 .on_edit(|s: &mut App| &mut s.search)
                 .on_submit(|s: &mut App, tx: &mut Tx| {
+                    // Nothing says it that way, so other ways to say it are tried.
+                    if s.rows.is_empty() && s.kin.is_none() && !s.search.text.trim().is_empty() && s.shelf != Shelf::Junk {
+                        return s.look_related();
+                    }
                     tx.blur();
                     s.step(0, tx);
                 }),
@@ -804,6 +808,13 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
         return None;
     }
     let said = |s: &str| text(s.to_string()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0);
+    if let Some(k) = &app.kin {
+        let words = k.told();
+        let about = if !words.is_empty() { format!("Also: {words}") } else if k.thinking { "Thinking of words that go with it…".into() } else { "No other words for that".into() };
+        return Some(row().key("kin").w_full().px(9.0).py(4.0).gap(6.0).items_center()
+            .child(text(about).font(font(12.5, 400.0)).color(t.soft).wrap().max_lines(2).grow(1.0).min_w(0.0).pl(9.0))
+            .child(pages::button(t, "kin-back", "Back", false).h(26.0).on_press(|s: &mut App| s.stop_related())));
+    }
     let way = match &app.everywhere {
         None => el()
             .key("everywhere")
@@ -816,13 +827,16 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
             .center()
             .radius(7.0)
             .hover(t.hover)
-            .child(text("Ask your mail services too").font(font(12.5, 600.0)).color(t.accent))
+            .child(text("Ask Services Too").font(font(12.5, 600.0)).color(t.accent))
             .on_press(command("everywhere")),
         Some(e) if e.waiting > 0 => said("Asking your mail services…").pl(9.0),
         Some(e) if !e.whole => said("Only some of your accounts could be asked").pl(9.0),
         Some(_) => said("With what your mail services found").pl(9.0),
     };
-    Some(row().w_full().h(36.0).px(9.0).gap(6.0).items_center().child(way).children(app.everywhere.is_none().then(|| el().grow(1.0))).child(crate::seek::keep(app, t)))
+    Some(row().w_full().h(36.0).px(9.0).gap(6.0).items_center().child(way)
+        .child(el().key("related").role("button").label("Search by meaning").help("Finds mail that says it in other words. It’s worked out on this Mac").focusable(true).h(26.0).px(9.0).center().radius(7.0).hover(t.hover)
+            .child(text("By Meaning").font(font(12.5, 600.0)).color(t.accent)).on_press(command("related")))
+        .children(app.everywhere.is_none().then(|| el().grow(1.0))).child(crate::seek::keep(app, t)))
 }
 
 /// The heading of a group. A press opens or shuts it, and the keys act on everything in it.
@@ -1865,8 +1879,20 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     }
     if let Some(found) = app.within.get(&m.id) {
         out = out.child(col().key(format!("within-{:x}", m.id)).w_full().mt(12.0).px(12.0).py(9.0).gap(2.0).radius(9.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.08 }))
-            .child(text("In an attachment").font(font(12.0, 700.0)).color(t.accent))
-            .child(text(found.clone()).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap_anywhere().selectable(true).w_full()));
+            .child(row().w_full().gap(8.0).items_center()
+                .child(text(match (&found.file, found.page) {
+                    (Some(f), Some(p)) => format!("In {f}, page {p}"),
+                    (Some(f), None) => format!("In {f}"),
+                    _ => "In an attachment".into(),
+                }).font(font(12.0, 700.0)).color(t.accent).truncate().grow(1.0).min_w(0.0))
+                .children(found.file.clone().zip(found.page).map(|(f, p)| {
+                    let id = m.id;
+                    pages::button(t, &format!("to-page-{id:x}"), "Go There", false).h(26.0).on_press(move |s: &mut App| {
+                        let words = crate::look::read(&s.listed, now()).marks();
+                        s.fetch_files(id, crate::files::Want::Page(f.clone(), p, words));
+                    })
+                })))
+            .child(text(found.said.clone()).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap_anywhere().selectable(true).w_full()));
     }
     if !l.attachments.is_empty() {
         out = out.child(row().w_full().gap(8.0).pt(10.0).wrap().children(l.attachments.iter().enumerate().map(|(i, a)| {

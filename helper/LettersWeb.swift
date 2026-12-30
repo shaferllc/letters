@@ -222,6 +222,85 @@ func see(_ image: CGImage) -> String {
     return read(.fast)
 }
 
+/// What's in a picture, in a few words, most sure first. Small ones are logos and the like.
+func shows(_ image: CGImage) -> [String] {
+    guard min(image.width, image.height) >= 300 else { return [] }
+    let look = VNClassifyImageRequest()
+    let done = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+        try? VNImageRequestHandler(cgImage: image).perform([look])
+        done.signal()
+    }
+    // Its words are worth keeping even if this doesn't answer.
+    if done.wait(timeout: .now() + 15) == .timedOut { return [] }
+    return (look.results ?? []).filter { $0.hasMinimumPrecision(0.8, forRecall: 0.1) && $0.confidence > 0.2 }.prefix(12).map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+}
+
+/// LettersWeb near: takes a JSON list of words, and prints the ones that mean nearly the same as each.
+func near() -> Int32 {
+    guard let all = try? JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile()), let e = NLEmbedding.wordEmbedding(for: .english) else { return 9 }
+    return tell(all.map { w in e.neighbors(for: w, maximumCount: 6).filter { $0.1 < 0.96 }.map { $0.0 } })
+}
+
+/// LettersWeb show <file.pdf> <page> <words>: a PDF in a window of its own, at a page, with words marked.
+final class Shown: NSObject, NSWindowDelegate {
+    let window: NSWindow
+    let view = PDFView()
+    let url: URL
+
+    init?(_ path: String, _ page: Int, _ words: String) {
+        url = URL(fileURLWithPath: path)
+        guard let pdf = PDFDocument(url: url) else { return nil }
+        let room = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 900)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: min(900, room.width * 0.8), height: room.height * 0.88), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        super.init()
+        window.title = url.lastPathComponent
+        window.delegate = self
+        window.isReleasedWhenClosed = false
+        view.document = pdf
+        view.autoScales = true
+        window.contentView = view
+        let button = NSButton(title: "Open in Preview", target: self, action: #selector(preview))
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.sizeToFit()
+        let side = NSTitlebarAccessoryViewController()
+        side.view = button
+        side.layoutAttribute = .right
+        window.addTitlebarAccessoryViewController(side)
+        window.center()
+        // All of it together if it's there that way, or else each word.
+        var marks = words.isEmpty ? [] : pdf.findString(words, withOptions: .caseInsensitive)
+        if marks.isEmpty { marks = words.split(separator: " ").filter { $0.count > 1 }.flatMap { pdf.findString(String($0), withOptions: .caseInsensitive) } }
+        marks.forEach { $0.color = NSColor.systemYellow.withAlphaComponent(0.55) }
+        view.highlightedSelections = marks
+        let there = pdf.page(at: max(0, min(page - 1, pdf.pageCount - 1)))
+        DispatchQueue.main.async { [self] in
+            if let there { view.go(to: there) }
+            if let mark = marks.first(where: { s in s.pages.contains { $0 === there } }) { view.go(to: mark) }
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [self] e in
+            let key = e.charactersIgnoringModifiers ?? ""
+            if e.keyCode == 53 || e.modifierFlags.contains(.command) && (key == "w" || key == "q") { window.close(); return nil }
+            if e.modifierFlags.contains(.command) && key == "c" { view.copy(nil); return nil }
+            return e
+        }
+    }
+
+    @objc func preview() { NSWorkspace.shared.open(url); window.close() }
+    func windowWillClose(_ n: Notification) { exit(0) }
+}
+
+func show(_ path: String, _ page: Int, _ words: String) -> Never {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    guard let shown = Shown(path, page, words) else { exit(5) }
+    shown.window.makeKeyAndOrderFront(nil)
+    app.activate(ignoringOtherApps: true)
+    withExtendedLifetime(shown) { app.run() }
+    exit(0)
+}
+
 /// LettersWeb words <file> <out>: the text in a PDF, a document or a picture.
 func words(_ from: String, _ to: String) -> Int32 {
     let url = URL(fileURLWithPath: from)
@@ -229,15 +308,17 @@ func words(_ from: String, _ to: String) -> Int32 {
     switch url.pathExtension.lowercased() {
     case "pdf":
         guard let pdf = PDFDocument(url: url), !pdf.isLocked else { return 5 }
-        for i in 0..<min(pdf.pageCount, 200) where out.count < 200_000 { out += (pdf.page(at: i)?.string ?? "") + "\n" }
+        for i in 0..<min(pdf.pageCount, 200) where out.count < 200_000 { out += (pdf.page(at: i)?.string ?? "").replacingOccurrences(of: "\u{0C}", with: " ") + "\u{0C}" }
         // A scan has pictures of words, and none of its own.
         if out.filter({ !$0.isWhitespace }).count < 40 {
+            out = ""
             for i in 0..<min(pdf.pageCount, 8) {
                 guard let page = pdf.page(at: i) else { continue }
                 let box = page.bounds(for: .mediaBox)
                 let k = 2000 / max(box.width, box.height, 1)
                 let shot = page.thumbnail(of: NSSize(width: box.width * k, height: box.height * k), for: .mediaBox)
-                if let image = shot.cgImage(forProposedRect: nil, context: nil, hints: nil) { out += see(image) + "\n" }
+                if let image = shot.cgImage(forProposedRect: nil, context: nil, hints: nil) { out += see(image) }
+                out += "\u{0C}"
             }
         }
     case "docx", "doc", "rtf":
@@ -249,6 +330,8 @@ func words(_ from: String, _ to: String) -> Int32 {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3000, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return 5 }
         out = see(image)
+        let things = shows(image)
+        if !things.isEmpty { out += "\nShows: " + things.joined(separator: ", ") }
     }
     return (try? String(out.prefix(200_000)).write(toFile: to, atomically: false, encoding: .utf8)) == nil ? 6 : 0
 }
@@ -423,6 +506,8 @@ let args = CommandLine.arguments
 if args.count == 2 && args[1] == "think" { think() }
 if args.count == 3 && args[1] == "listen" { listen(Double(args[2]) ?? 0) }
 if args.count == 2 && args[1] == "translate" { translate() }
+if args.count == 2 && args[1] == "near" { exit(near()) }
+if args.count == 5 && args[1] == "show" { show(args[2], Int(args[3]) ?? 1, args[4]) }
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "calendars" { exit(places()) }

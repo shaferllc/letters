@@ -18,6 +18,8 @@ pub enum Want {
     Open(String),
     /// Show it without opening an app for it. With no name, all of them.
     Look(Option<String>),
+    /// Show a PDF at a page, with some words marked.
+    Page(String, usize, String),
     Save(String),
     SaveAll,
     /// Add them to the draft that forwards the message.
@@ -206,6 +208,18 @@ impl App {
                 let path = named(&name).zip(dir).and_then(|((n, b), d)| put(&d, n, b).ok());
                 match path.map(|p| Command::new("/usr/bin/open").arg(p).spawn()) {
                     Some(Ok(_)) => None,
+                    _ => Some(format!("{name} didn’t open")),
+                }
+            }
+            Want::Page(name, page, words) => {
+                let path = named(&name).zip(folder().map(|d| d.join("opened"))).and_then(|((n, b), d)| put(&d, n, b).ok());
+                let shown = path.zip(crate::web::helper()).map(|(p, h)| Command::new(h).arg("show").arg(p).args([page.to_string(), words]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn());
+                match shown {
+                    Some(Ok(mut c)) => {
+                        // It's waited for, so it doesn't stay behind once its window is shut.
+                        std::thread::spawn(move || c.wait());
+                        None
+                    }
                     _ => Some(format!("{name} didn’t open")),
                 }
             }

@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.37.1 - 2026-12-30
+
+- **Search by meaning:** “money back” finds the refund. This Mac thinks of the words, and nothing is sent. [Try It](help-Search by meaning)
+- **Photos are found by what’s in them,** such as dog, beach or receipt. [Try It](help-Search inside files)
+- **Go There** opens a PDF at the page a search found, with your words marked. [Try It](help-Search inside files)
+- **Links people sent you,** all on one page. [Try It](links)
+
 ## 0.37.0 - 2026-12-30
 
 - **Search finds everything as you type,** not only what’s in your inbox, and stays quick with many years of mail. [Try It](help-Search)

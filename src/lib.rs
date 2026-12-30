@@ -51,8 +51,10 @@ mod jot;
 mod junk;
 mod reach;
 mod lists;
+mod kin;
 mod look;
 mod seek;
+mod trove;
 mod lock;
 mod mcp;
 mod md;
@@ -257,6 +259,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Calendar", "agenda", ""),
         item!("Go", "Money and Home", "money", ""),
         item!("Go", "Next Profile", "next-profile", "cmd+shift+u"),
+        item!("Go", "Links People Sent", "links", ""),
         item!("Go", "Folders and Labels", "folders", ""),
         item!("Go", "Developer", "dev", ""),
         item!("Go", "Trips", "trips", ""),

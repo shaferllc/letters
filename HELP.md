@@ -171,7 +171,7 @@ Press a file for Quick Look, Open, Save to Downloads, or Save All to Downloads w
 Files that could run a program aren’t opened or previewed. You can only save them.
 
 ### All your files in one place
-Files, on the left, lists what’s attached to the mail kept on this Mac. Search by name, sender or subject, or show only PDFs, pictures or documents. Look Through All My Mail searches your mail services for older ones.
+Files and Links, on the left, lists what’s attached to the mail kept on this Mac. Search by name, sender or subject, or show only PDFs, pictures or documents. Look Through All My Mail searches your mail services for older ones.
 [Show Me](files)
 
 ### Everything with one person
@@ -321,11 +321,18 @@ If nothing is from a roofer by name, it looks for mail about roofing. If it took
 ### Filters
 While you search, Person, Date, File and Amount are under the box. Press one to pick, and again to change it or take it off. A filter writes itself in the box, so you can type them too: from:priya, to:dana, after:2026-03-01, before:2026-06-01, newer:7d, older:1y, file:pdf, over:100, under:20, is:unread.
 
+### Search by meaning
+By Meaning, under the search box, finds mail that says it another way: money back finds refunds and credits, dog shots finds the vet. Pressing Return does the same when nothing matches. This Mac thinks of words that go with yours, which takes a few seconds, and what fits best comes first. The line at the top says which words it used, and Back goes to the ordinary search. Nothing is sent anywhere. It works best in English, and better with Apple Intelligence turned on.
+
+### Links people sent you
+Links, at the top of Files and Links in the sidebar, lists every link that people have sent you in the mail kept here, each one once, by whoever sent it first. Find one by its site, its name, who sent it or the subject. Links from companies are left out, and so are ones someone signs every message with.
+[Show Me](links)
+
 ### Keep a search
 Keep, under the box, puts the search in the sidebar, under Searches. It looks again each time you open it, so last month is always last month. Right-click one to remove it.
 
 ### Search inside files
-Letters reads the words in PDFs, documents, scans and photos from the last two years of mail, on this Mac. When a search finds something in a file, the message shows the part it found. Only the words are kept. Settings, Privacy turns it off and forgets them.
+Letters reads the words in PDFs, documents, scans and photos from the last two years of mail, on this Mac. Photos are found by what’s in them too, such as dog, beach or receipt. When a search finds something in a file, the message shows the part it found and the page it’s on. In a PDF, Go There opens it at that page with your words marked. Only the words are kept. Settings, Privacy turns it off and forgets them.
 [Show Me](settings-privacy)
 
 ### Categories
@@ -935,6 +942,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **What Claude Remembers**
 - **Next Profile:** work, home and the like, one after another.
 - **Folders and Labels:** what’s in each on the server, and new ones.
+- **Links People Sent:** every link from people, on one page.
+- **Search by Meaning:** mail that says what you typed in other words.
 - **Dictate, or Stop** and **Talk to Letters:** say it instead of typing it.
 - **Open the Scripts Folder:** for scripts of your own.
 - **Make Letters the App for Email Links:** addresses on web pages start a message here.
@@ -977,7 +986,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

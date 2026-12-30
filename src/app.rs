@@ -410,7 +410,10 @@ pub struct App {
     /// What's on the calendar around open invitations, by the midnight they start from.
     pub days: HashMap<i64, crate::cal::Day>,
     /// Where the search was found inside the files of the open messages.
-    pub within: HashMap<i64, String>,
+    pub within: HashMap<i64, crate::inside::Spot>,
+    /// A search by meaning.
+    pub kin: Option<crate::kin::Kin>,
+    pub trove: crate::trove::Trove,
     /// The open messages that were unread when it was opened, and the read ones someone unfolded.
     pub fresh: HashSet<i64>,
     pub unrolled: HashSet<i64>,
@@ -681,6 +684,8 @@ impl App {
             names: HashMap::new(),
             days: HashMap::new(),
             within: HashMap::new(),
+            kin: None,
+            trove: crate::trove::Trove::default(),
             fresh: HashSet::new(),
             unrolled: HashSet::new(),
             unquoted: HashSet::new(),
@@ -1395,8 +1400,12 @@ impl App {
         }
         // All that's kept here is looked through at each key. The servers are asked only when someone says so.
         let far = !query.is_empty() && self.shelf != Shelf::Junk;
+        if self.kin.as_ref().is_some_and(|k| k.query != query) {
+            self.kin = None;
+        }
+        let best: Option<Vec<i64>> = self.kin.as_ref().filter(|_| far).map(|k| self.related(k));
         let most = if self.everywhere.is_some() { 5000 } else { AS_TYPED };
-        let found: Option<HashSet<i64>> = (!query.is_empty()).then(|| if far { self.store.search_at(&query, true, most, now()).unwrap_or_default().into_iter().collect() } else { HashSet::new() });
+        let found: Option<HashSet<i64>> = (!query.is_empty()).then(|| if let Some(b) = &best { b.iter().copied().collect() } else if far { self.store.search_at(&query, true, most, now()).unwrap_or_default().into_iter().collect() } else { HashSet::new() });
         self.results = match &found {
             Some(_) if self.shelf == Shelf::Junk => Vec::new(),
             // Whole conversations, so one that's opened isn't missing what didn't match.
@@ -1491,6 +1500,11 @@ impl App {
         }
         // One that was snoozed comes back to the top, as if it had just come in.
         rows.sort_by_key(|r| std::cmp::Reverse(if r.back { self.asleep[&r.thread].max(r.received) } else { r.received }));
+        // By meaning, what fits best comes first.
+        if let Some(b) = &best {
+            let place: HashMap<i64, usize> = b.iter().enumerate().rev().filter_map(|(i, id)| Some((pool.iter().find(|m| m.id == *id)?.thread, i))).collect();
+            rows.sort_by_key(|r| place.get(&r.thread).copied().unwrap_or(usize::MAX));
+        }
         // What's pinned stays on top, in whatever order the rest is.
         for r in &mut rows {
             r.pinned = self.pins.contains(&r.thread);
@@ -2103,6 +2117,8 @@ impl App {
             "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
             "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
             "folders" => self.open_places(None, tx),
+            "links" => self.open_links(tx),
+            "related" => self.look_related(),
             "next-profile" => self.next_profile(tx),
             "dictate" => self.dictate(),
             "talk" => self.talk(tx),

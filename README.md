@@ -52,6 +52,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
 - **Promises:** after you send something like "I'll send it Friday", Letters offers to remind you that morning.
 - **Receipts** are saved as PDFs in `~/Receipts` by year and month, with a CSV of vendor, date and amount for each year.
+- **Links:** every link people have sent you, on one page.
 - **Files:** every attachment in the mail kept here, searchable by name, sender and subject.
 - **Clear the inbox** (P) goes through it a sender at a time: keep, archive, delete, unsubscribe, always archive, junk, or never ask again. Z goes back a step.
 - **Tabs** for people, invites and everything else, which groups itself by category. Invitations that are over clear out a day later. Right-click a sender and choose Show In to move them.
@@ -63,7 +64,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Snooze** a conversation until a time. It stays in the inbox on your other devices.
 - **Unsubscribe** from lists that offer it, and archive what they sent.
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
-- **Search** every year of mail kept here as you type, in plain words (“PDF from the roofer last spring”), with filters to click and searches to keep. ⌘⇧F asks your mail services too.
+- **Search** every year of mail kept here as you type, in plain words (“PDF from the roofer last spring”), with filters to click, searches to keep, and a search by meaning that runs on your Mac. ⌘⇧F asks your mail services too.
 - New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.
 - **Swipes:** two fingers right to archive or mark, left to delete or snooze. A long swipe does the outer one.
 - **Pictures of senders:** a company's logo, fetched once from its own website and kept, a photo from Contacts, or initials.

@@ -205,13 +205,13 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 ## 0.37: Search
 
 - [x] Results as you type, for every year of mail
-- [ ] Search by meaning, worked out on this Mac
+- [x] Search by meaning, worked out on this Mac
 - [x] Plain requests: “PDF from the roofer last spring”
 - [x] Filters you click: person, date, file, amount
 - [x] Saved searches in the sidebar
-- [ ] Pictures found by what’s in them
-- [ ] Jump to the place in a PDF
-- [ ] Links you’ve been sent, on one page
+- [x] Pictures found by what’s in them
+- [x] Jump to the place in a PDF
+- [x] Links you’ve been sent, on one page
 
 ## 0.38: Privacy and safety
 
