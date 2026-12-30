@@ -310,9 +310,19 @@ Effort puts what takes seconds first, then minutes, then what needs a sit-down. 
 ## Find mail
 
 ### Search
-/ or ⌘F goes to the search box. What you type is looked for in senders, subjects, the text of messages and the names and words of files. Every word has to be there. The box is over the list, so from a page without one, such as Today, go to your inbox first.
-Search all your mail, under the box, or ⌘⇧F, asks your mail services too, so it finds what’s been archived. It brings back up to 40 messages from each folder it looks in, the newest first.
+/ or ⌘F goes to the search box. All the mail kept on this Mac is searched as you type: senders, subjects, the text of messages, and the names and words of files. Every word has to be there, and a word finds others that begin with it. Put words in quotes to find them side by side. The box is over the list, so from a page without one, such as Today, go to your inbox first.
+Ask your mail services too, under the box, or ⌘⇧F, looks for mail that isn’t kept here. It brings back up to 40 messages from each folder it looks in, the newest first.
 [Show Me](search)
+
+### Search the way you’d say it
+Type what you remember: PDF from the roofer last spring, photos of the driveway from Priya in October, receipts over $100 since May, unread mail from last week. Letters works out who, when, what kind of file and how much, on this Mac and without AI. The buttons under the box show what it understood.
+If nothing is from a roofer by name, it looks for mail about roofing. If it took your words the wrong way, put them in quotes.
+
+### Filters
+While you search, Person, Date, File and Amount are under the box. Press one to pick, and again to change it or take it off. A filter writes itself in the box, so you can type them too: from:priya, to:dana, after:2026-03-01, before:2026-06-01, newer:7d, older:1y, file:pdf, over:100, under:20, is:unread.
+
+### Keep a search
+Keep, under the box, puts the search in the sidebar, under Searches. It looks again each time you open it, so last month is always last month. Right-click one to remove it.
 
 ### Search inside files
 Letters reads the words in PDFs, documents, scans and photos from the last two years of mail, on this Mac. When a search finds something in a file, the message shows the part it found. Only the words are kept. Settings, Privacy turns it off and forgets them.
@@ -843,7 +853,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **T or ⌘T:** Today
 - **J and K, or the arrows:** next and previous conversation
 - **/ or ⌘F:** search
-- **⌘⇧F:** search all your mail
+- **⌘⇧F:** ask your mail services too
 - **⌘K:** find anything
 - **⌘1 to ⌘4:** the tabs
 - **C or ⌘N:** new message

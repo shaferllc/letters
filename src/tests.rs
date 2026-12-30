@@ -4092,6 +4092,14 @@ fn measure() {
         s.bills.iter().for_each(|b| println!("Bill | {} | {:?}", b.name, b.amount));
     }
     clock("search", 5, &mut || drop(s.store.search("invoice december", true)));
+    clock("search, the old way", 5, &mut || drop(s.store.search_by_reading("invoice december")));
+    for q in ["i", "in", "inv", "invoice", "invoice over $50 last month", "pdf this year"] {
+        clock(&format!("typing {q:?}"), 5, &mut || {
+            s.search = rune::TextEdit::new(q);
+            s.list();
+        });
+        println!("{:<28}{:>9}", "  conversations", s.rows.len());
+    }
 }
 
 #[test]
@@ -5160,4 +5168,91 @@ fn mail_goes_to_another_account_before_it_leaves_this_one() {
     let mut w = w;
     w.with(|s, _| s.handed_over(demo::GMAIL, moved, None));
     assert!(!w.subjects().contains(&"Statement"));
+}
+
+#[test]
+fn a_search_goes_through_all_that_is_kept_as_it_is_typed() {
+    let mut w = Window::open(demo::two);
+    let m = w.rt.state.mail[0].clone();
+    let far = |w: &Window, q: &str| w.rt.state.store.search(q, true).unwrap().contains(&m.id);
+    let word = m.subject.split_whitespace().find(|w| w.len() > 4 && w.chars().all(char::is_alphabetic)).unwrap().to_string();
+    let start = word[..4].to_lowercase();
+    w.with(|s, _| {
+        s.store.set_inbox(m.id, false).unwrap();
+        s.refresh();
+        s.search = rune::TextEdit::new(start.clone());
+        s.list();
+    });
+    assert!(w.rt.state.rows.iter().any(|r| r.thread == m.thread), "it's archived and still found");
+    assert!(!w.rt.state.listed_in_inbox().contains(&m.thread) || w.rt.state.mail.iter().any(|x| x.thread == m.thread));
+    // Every part of a request counts.
+    let day = rune::LocalTime::at(m.received * 1000);
+    let on = format!("{}-{}-{}", day.year, day.month, day.day);
+    assert!(far(&w, &format!("{start} from:{} after:{on}", m.address)) && !far(&w, &format!("{start} before:{on}")) && !far(&w, &format!("{start} from:nobody@z.test")));
+    w.with(|s, _| {
+        s.store.set_files(m.id, "Quote.PDF\nroof.jpg");
+        s.store.set_inside(m.id, "Tear off the old shingles, roofing felt").unwrap();
+    });
+    assert!(far(&w, "file:pdf shingl") && far(&w, "pictures from the roofer") && !far(&w, "file:spreadsheet"));
+    // The index follows what changes, and what goes.
+    w.with(|s, _| {
+        let page = crate::message::read("Subject: Zanzibar café\r\nFrom: Pat <pat@a.test>\r\n\r\nDue $1,274.40 now\r\n".as_bytes()).unwrap();
+        s.store.reread(m.id, &page).unwrap();
+    });
+    assert!(far(&w, "1,274.40") && far(&w, "over:1000 due") && !far(&w, "under:1000 due"));
+    w.with(|s, _| {
+        s.store.set_gone(m.id, true).unwrap();
+    });
+    assert!(!far(&w, "zanzibar"), "what's in the trash isn't found");
+}
+
+#[test]
+fn filters_write_in_the_box_and_a_search_can_be_kept() {
+    let mut w = Window::open(demo::two);
+    assert!(w.rt.find("seek").is_none());
+    w.with(|s, _| {
+        s.search = rune::TextEdit::new("the from last year");
+        s.list();
+    });
+    assert!(w.rt.find("seek-who").is_some());
+    w.click("seek-keep");
+    assert_eq!(w.rt.state.searches, ["the from last year"]);
+    w.with(|s, tx| {
+        s.read_searches();
+        s.search.clear();
+        s.list();
+        assert_eq!(s.searches.len(), 1, "it's there after a restart");
+        s.open_search("the from last year", tx);
+    });
+    assert!(w.rt.find("search-0").is_some() && w.rt.state.is_kept_search());
+    w.click("seek-keep");
+    assert!(w.rt.state.searches.is_empty() && w.rt.find("search-0").is_none());
+}
+
+/// How long a key takes in years of mail, the old way and with the index.
+#[test]
+#[ignore = "a measurement"]
+fn searching_years_of_mail() {
+    let s = Store::memory();
+    let words: Vec<String> = (0..4000).map(|i| format!("w{:x}rd{i}", i * 7919 % 4001)).collect();
+    let mut m = crate::message::read(b"Subject: x\r\nFrom: Pat <pat@a.test>\r\n\r\nx\r\n").unwrap();
+    let mut n = 1_usize;
+    let mut next = || { n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407); (n >> 33) % words.len() };
+    s.set_setting("x", "y").unwrap();
+    let t = std::time::Instant::now();
+    for i in 0..50_000_i64 {
+        m.subject = format!("{} {}", words[next()], words[next()]);
+        m.body = (0..180).map(|_| words[next()].as_str()).collect::<Vec<_>>().join(" ");
+        let e = crate::imap::Entry { uid: 0, id: i, key: String::new(), thread: i, link: String::new(), seen: false };
+        s.add("a@a.test", &e, i, &m, false).unwrap();
+    }
+    println!("filled in {:?}", t.elapsed());
+    for q in ["w", "w1", "w1f", &words[77], &format!("{} {}", words[5], words[6]), "from:pat w1f after:2020-01-01"] {
+        let t = std::time::Instant::now();
+        let found = s.search_at(q, true, 400, 0).unwrap().len();
+        let new = t.elapsed();
+        let t = std::time::Instant::now();
+        let old = s.search_by_reading(q).unwrap();
+        println!("{q}: {found} in {new:?}, before {old} in {:?}", t.elapsed());
+    }
 }

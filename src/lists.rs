@@ -413,7 +413,7 @@ impl App {
             self.show(m.thread, tx);
         } else {
             // It's archived, so it's shown the way a wider search shows what it finds.
-            self.search = TextEdit::new(m.subject.replace(['"', '%'], " "));
+            self.search = TextEdit::new(crate::look::quoted(&m.subject));
             self.search_everywhere();
             self.show(m.thread, tx);
         }

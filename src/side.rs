@@ -191,6 +191,13 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
         }));
     }
 
+    if !app.searches.is_empty() {
+        all.push(heading(app, t, "searches", "Searches", None));
+        if open("searches") {
+            all.extend(crate::seek::side(app, t));
+        }
+    }
+
     if !app.people.circles.is_empty() {
         all.push(heading(app, t, "people", "People", Some(icon_button(t, "folk-add", "Groups and People", &icons::ADD).size(28.0, 26.0).on_press(command("folk")))));
         if open("people") {

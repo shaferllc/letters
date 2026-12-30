@@ -63,7 +63,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Snooze** a conversation until a time. It stays in the inbox on your other devices.
 - **Unsubscribe** from lists that offer it, and archive what they sent.
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
-- **Search** your inbox at once, or all your mail on Gmail and iCloud.
+- **Search** every year of mail kept here as you type, in plain words (“PDF from the roofer last spring”), with filters to click and searches to keep. ⌘⇧F asks your mail services too.
 - New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.
 - **Swipes:** two fingers right to archive or mark, left to delete or snooze. A long swipe does the outer one.
 - **Pictures of senders:** a company's logo, fetched once from its own website and kept, a photo from Contacts, or initials.

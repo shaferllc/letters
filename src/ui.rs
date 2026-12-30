@@ -483,8 +483,8 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(
             text_input(&app.search, font(13.0, 400.0))
                 .key("search")
-                .label("Search the inbox")
-                .placeholder("Search", t.soft)
+                .label("Search all your mail")
+                .placeholder("Search all your mail", t.soft)
                 .single_line()
                 .color(t.text)
                 .caret(t.accent, t.accent.alpha(0.25))
@@ -518,7 +518,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if app.shelf == Shelf::Group { app.people.circles.get(app.people.open).map_or("Group", |c| c.name.as_str()) } else if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if !app.search.text.trim().is_empty() && app.shelf != Shelf::Junk { "Found" } else if app.shelf == Shelf::Group { app.people.circles.get(app.people.open).map_or("Group", |c| c.name.as_str()) } else if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -534,7 +534,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(text(plural(app.rows.len(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
     // Archiving a whole inbox is a menu command. Here it's for a list someone has narrowed.
     let narrowed = app.sender.is_some() || app.sort.is_some() || !app.search.text.trim().is_empty();
-    if narrowed && app.shelf == Shelf::Inbox && app.everywhere.is_none() && !app.rows.is_empty() {
+    if narrowed && app.shelf == Shelf::Inbox && !app.listed_in_inbox().is_empty() {
         head = head.child(
             row().key("archive-all")
                 .role("button")
@@ -545,7 +545,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .items_center()
                 .radius(7.0)
                 .fill(t.accent)
-                .child(text("Archive All").font(font(12.0, 600.0)).color(t.on_accent))
+                .child(text(if app.listed_in_inbox().len() == app.rows.len() { "Archive All".to_string() } else { format!("Archive {} in Inbox", app.listed_in_inbox().len()) }).font(font(12.0, 600.0)).color(t.on_accent))
                 .on_press(command("archive-all")),
         );
     }
@@ -657,6 +657,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(head)
         .child(el().w_full().h(hair).fill(t.edge))
         .children(junk_accounts(app, t))
+        .children(crate::seek::filters(app, t))
         .children(wider(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
         .children(crate::hours::banner(app, t))
@@ -802,21 +803,26 @@ fn wider(app: &App, t: &Theme) -> Option<El> {
     if words.is_empty() || app.shelf == Shelf::Junk {
         return None;
     }
-    let line = row().w_full().h(36.0).px(18.0).items_center();
-    let said = |s: &str| text(s.to_string()).font(font(12.5, 400.0)).color(t.soft).truncate();
-    Some(match &app.everywhere {
-        None => line
+    let said = |s: &str| text(s.to_string()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0);
+    let way = match &app.everywhere {
+        None => el()
             .key("everywhere")
             .role("button")
-            .label("Search all your mail")
+            .label("Ask your mail services too")
+            .help("For older mail that isn’t kept on this Mac (⌘⇧F)")
             .focusable(true)
+            .h(26.0)
+            .px(9.0)
+            .center()
+            .radius(7.0)
             .hover(t.hover)
-            .child(text("Search all your mail").font(font(13.0, 600.0)).color(t.accent))
+            .child(text("Ask your mail services too").font(font(12.5, 600.0)).color(t.accent))
             .on_press(command("everywhere")),
-        Some(e) if e.waiting > 0 => line.child(said("Searching all your mail…")),
-        Some(e) if !e.whole => line.child(said("Only some of your accounts could be searched")),
-        Some(_) => line.child(said("Newest matches from all your mail")),
-    })
+        Some(e) if e.waiting > 0 => said("Asking your mail services…").pl(9.0),
+        Some(e) if !e.whole => said("Only some of your accounts could be asked").pl(9.0),
+        Some(_) => said("With what your mail services found").pl(9.0),
+    };
+    Some(row().w_full().h(36.0).px(9.0).gap(6.0).items_center().child(way).children(app.everywhere.is_none().then(|| el().grow(1.0))).child(crate::seek::keep(app, t)))
 }
 
 /// The heading of a group. A press opens or shuts it, and the keys act on everything in it.
@@ -1317,7 +1323,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
                 "copy-subject" => tx.copy(&subject),
                 _ => {
                     let words = match what {
-                        "find-subject" => bare(&subject).replace(['"', '%'], " "),
+                        "find-subject" => crate::look::quoted(bare(&subject)),
                         "find-them" => address.to_string(),
                         _ => crate::provider::domain(address).to_string(),
                     };

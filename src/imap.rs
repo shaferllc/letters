@@ -744,14 +744,13 @@ impl<S: Read + Write> Imap<S> {
             if !query.is_ascii() {
                 parts.push(Piece::Plain("CHARSET UTF-8 ".into()));
             }
+            let look = crate::look::read(query, crate::app::now());
             if self.kind == Kind::Google {
-                parts.extend([Piece::Plain("X-GM-RAW ".into()), Piece::Text(query.into())]);
+                parts.extend([Piece::Plain("X-GM-RAW ".into()), Piece::Text(look.for_gmail())]);
             } else {
-                for (i, word) in query.split_whitespace().enumerate() {
-                    for (n, what) in ["OR OR FROM ", " SUBJECT ", " BODY "].into_iter().enumerate() {
-                        let gap = if n == 0 && i > 0 { " " } else { "" };
-                        parts.extend([Piece::Plain(format!("{gap}{what}")), Piece::Text(word.into())]);
-                    }
+                for (i, (what, word)) in look.for_imap().into_iter().enumerate() {
+                    parts.push(Piece::Plain(format!("{}{what}", if i > 0 { " " } else { "" })));
+                    parts.extend(word.map(Piece::Text));
                 }
             }
             let (replies, _) = self.tell_parts(&parts)?;

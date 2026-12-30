@@ -384,6 +384,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
         s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
     }),
+    ("seek", |s| {
+        *s = two();
+        s.searches = vec!["receipts over $100".into(), "PDF from Priya last month".into()];
+        s.search = rune::TextEdit::new("the from priya this year");
+        s.list();
+    }),
     ("profiles", |s| {
         *s = two();
         s.profiles.all = vec![

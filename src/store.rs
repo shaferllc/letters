@@ -257,6 +257,26 @@ impl Store {
         Self::with(Connection::open(path)?)
     }
 
+    /// The words of every message, to search years of mail as someone types. It has where the words are and
+    /// not the words again, and the database keeps it in step by itself.
+    fn index(&self) -> Result<()> {
+        const ROW: &str = "SELECT id, name || ' ' || address, subject, body, attachments || ' ' || coalesce((SELECT words FROM inside WHERE inside.id = mail.id), '') FROM mail";
+        let new: bool = self.db.query_row("SELECT NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'find')", [], |r| r.get(0))?;
+        if !new {
+            return Ok(());
+        }
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute_batch(&format!(
+            "CREATE VIRTUAL TABLE find USING fts5(who, subject, body, files, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+             CREATE TRIGGER find_add AFTER INSERT ON mail BEGIN DELETE FROM find WHERE rowid = new.id; INSERT INTO find(rowid, who, subject, body, files) {ROW} WHERE id = new.id; END;
+             CREATE TRIGGER find_change AFTER UPDATE OF name, address, subject, body, attachments ON mail BEGIN DELETE FROM find WHERE rowid = new.id; INSERT INTO find(rowid, who, subject, body, files) {ROW} WHERE id = new.id; END;
+             CREATE TRIGGER find_drop AFTER DELETE ON mail BEGIN DELETE FROM find WHERE rowid = old.id; END;
+             CREATE TRIGGER find_inside AFTER INSERT ON inside WHEN new.words != '' BEGIN DELETE FROM find WHERE rowid = new.id; INSERT INTO find(rowid, who, subject, body, files) {ROW} WHERE id = new.id; END;
+             INSERT INTO find(rowid, who, subject, body, files) {ROW};"
+        ))?;
+        tx.commit()
+    }
+
     pub fn memory() -> Self {
         Connection::open_in_memory().and_then(Self::with).expect("SQLite opens in memory")
     }
@@ -289,6 +309,7 @@ impl Store {
              CREATE INDEX IF NOT EXISTS mail_event ON mail (id) WHERE inbox AND {INVITES};"
         ))?;
         let s = Self { db };
+        s.index()?;
         // Mail read by an older Letters is fetched and read again, once.
         if s.setting("reader").as_deref() != Some(READER) {
             s.db.execute("UPDATE mail SET extra = ''", [])?;
@@ -492,24 +513,95 @@ impl Store {
         Ok(())
     }
 
-    /// The messages whose sender, subject, text or files have every word in `query`.
+    /// The newest messages that are what `query` asks for: its words in the sender, subject, text or
+    /// files, and whatever else it says about who, when and what. In the inbox, or all that's kept here.
     pub fn search(&self, query: &str, everywhere: bool) -> Result<Vec<i64>> {
+        self.search_at(query, everywhere, 5000, crate::app::now())
+    }
+
+    pub fn search_at(&self, query: &str, everywhere: bool, most: usize, now: i64) -> Result<Vec<i64>> {
+        let look = crate::look::read(query, now);
+        let mut found = self.look(&look, everywhere, most, true)?;
+        if found.is_empty() && look.words.iter().any(|w| w.chars().count() < 3) {
+            found = self.look(&look, everywhere, most, false)?;
+        }
+        if found.is_empty() && let Some(l) = look.loosened() {
+            found = self.look(&l, everywhere, most, false)?;
+        }
+        if found.is_empty() && look.is_guess() {
+            found = self.look(&crate::look::plainly(query), everywhere, most, false)?;
+        }
+        Ok(found)
+    }
+
+    fn look(&self, l: &crate::look::Look, everywhere: bool, most: usize, short: bool) -> Result<Vec<i64>> {
+        let like = |w: &str| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
         let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
-        let mut n = 0;
-        let words: Vec<String> = (query.split_whitespace())
-            .map(|w| {
-                n += 1;
-                sql += &format!(" AND ((name || ' ' || address || ' ' || subject || ' ' || body) LIKE ?{n} ESCAPE '\\' \
-                    OR (attachments != '' AND (attachments LIKE ?{n} ESCAPE '\\' OR EXISTS (SELECT 1 FROM inside WHERE inside.id = mail.id AND words LIKE ?{n} ESCAPE '\\'))))");
-                let w = w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-                format!("%{w}%")
-            })
-            .collect();
+        let mut with: Vec<rusqlite::types::Value> = Vec::new();
+        // The index has words by how they begin. Writing that has no spaces is looked through as it is.
+        let whole = |w: &&String| w.chars().any(|c| ('\u{2E80}'..'\u{D7FF}').contains(&c) || ('\u{F900}'..'\u{FAFF}').contains(&c));
+        let terms: Vec<String> = l.words.iter().filter(|w| !whole(w) && w.chars().any(char::is_alphanumeric)).map(|w| {
+            // A letter or two begins a word in nearly every message, so those are looked for where they'd be told apart.
+            let few = if short && w.chars().count() < 3 { "{who subject} : " } else { "" };
+            format!("{few}\"{}\"*", w.replace('"', " "))
+        }).collect();
+        if !terms.is_empty() {
+            sql += " AND id IN (SELECT rowid FROM find WHERE find MATCH ?)";
+            with.push(terms.join(" AND ").into());
+        }
+        for w in l.words.iter().filter(whole) {
+            sql += " AND (name || ' ' || subject || ' ' || body || ' ' || attachments) LIKE ? ESCAPE '\\'";
+            with.push(like(w).into());
+        }
+        for (column, who) in [("name || ' ' || address", &l.from), ("sent_to", &l.to)] {
+            for w in who.iter().flat_map(|w| w.is.split_whitespace()) {
+                sql += &format!(" AND ({column}) LIKE ? ESCAPE '\\'");
+                with.push(like(w).into());
+            }
+        }
+        if let Some(w) = &l.when {
+            sql += " AND received >= ? AND received < ?";
+            with.extend([w.is.0.into(), w.is.1.into()]);
+        }
+        if let Some(f) = &l.file {
+            sql += " AND attachments != ''";
+            if !f.is.endings().is_empty() {
+                sql += &format!(" AND ({})", vec!["attachments || char(10) LIKE ?"; f.is.endings().len()].join(" OR "));
+                with.extend(f.is.endings().iter().map(|e| format!("%.{e}\n%").into()));
+            }
+        }
+        if l.unread.is_some() {
+            sql += " AND NOT seen";
+        }
+        if l.money.is_some() {
+            sql += " AND (body LIKE '%$%' OR subject LIKE '%$%')";
+        }
+        sql += " ORDER BY received DESC, id DESC LIMIT ?";
+        with.push((if l.money.is_some() { 5000 } else { most } as i64).into());
+        let mut found: Vec<i64> = self.db.prepare_cached(&sql)?.query_map(rusqlite::params_from_iter(with), |r| r.get(0))?.collect::<Result<_>>()?;
+        if let Some(m) = &l.money {
+            let mut read = self.db.prepare_cached("SELECT subject || ' ' || body FROM mail WHERE id = ?")?;
+            found.retain(|id| read.query_row([id], |r| r.get::<_, String>(0)).is_ok_and(|s| crate::look::amounts(&s).any(|c| c >= m.is.0 && c <= m.is.1)));
+            found.truncate(most);
+        }
+        Ok(found)
+    }
+
+    /// The way it was before 0.37, to measure against.
+    #[cfg(test)]
+    pub fn search_by_reading(&self, query: &str) -> Result<usize> {
+        let mut sql = String::from("SELECT id FROM mail WHERE id NOT IN (SELECT id FROM gone)");
+        let words: Vec<String> = query.split_whitespace().map(|w| format!("%{w}%")).collect();
+        for n in 1..=words.len() {
+            sql += &format!(" AND ((name || ' ' || address || ' ' || subject || ' ' || body) LIKE ?{n} OR (attachments != '' AND attachments LIKE ?{n}))");
+        }
         sql += " ORDER BY received DESC, id DESC LIMIT 5000";
-        self.db
-            .prepare(&sql)?
-            .query_map(rusqlite::params_from_iter(words), |r| r.get(0))?
-            .collect()
+        self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words), |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>>>().map(|v| v.len())
+    }
+
+    /// The conversations of some messages.
+    pub fn threads_of(&self, ids: &[i64]) -> Result<Vec<i64>> {
+        self.db.prepare_cached("SELECT DISTINCT thread FROM mail WHERE id IN (SELECT value FROM json_each(?))")?.query_map([json(&ids)], |r| r.get(0))?.collect()
     }
 
     pub fn heads(&self, id: i64) -> Option<String> {

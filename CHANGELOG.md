@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.37.0 - 2026-12-30
+
+- **Search finds everything as you type,** not only what’s in your inbox, and stays quick with many years of mail. [Try It](help-Search)
+- **Say it plainly:** “PDF from the roofer last spring”, “receipts over $100 since May”. [Try It](help-Search the way you’d say it)
+- **Filters to click** for person, date, file and amount. [Try It](help-Filters)
+- **Keep a search** in the sidebar. [Try It](help-Keep a search)
+
 ## 0.36.1 - 2026-12-29
 
 - **Profiles:** work, home and the like, each with its own accounts, sound and hours. [Try It](help-Work, home and other profiles)

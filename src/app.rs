@@ -152,7 +152,10 @@ pub struct Notice {
     until: Option<f64>,
 }
 
-/// A search through everything, not just the inbox.
+/// How many messages a search finds at each key. More are found once someone asks for them all.
+const AS_TYPED: usize = 400;
+
+/// A search the servers were asked to help with.
 pub struct Everywhere {
     pub words: String,
     /// Accounts still looking.
@@ -446,6 +449,8 @@ pub struct App {
     /// Copies of one message to several people, for calling them all back.
     pub batch: Option<crate::pen::Batch>,
     pub everywhere: Option<Everywhere>,
+    /// Searches worth keeping, by what was typed.
+    pub searches: Vec<String>,
     /// Claude's briefs, by mailbox. The one with no name is of them all.
     pub briefs: HashMap<String, Brief>,
     pub briefing: Vec<String>,
@@ -703,6 +708,7 @@ impl App {
             ink: None,
             shots: HashMap::new(),
             everywhere: None,
+            searches: Vec::new(),
             briefs: Self::kept_briefs(&store),
             briefing: Vec::new(),
             today_of: None,
@@ -789,6 +795,7 @@ impl App {
         self.read_people();
         self.read_projects();
         self.read_hours();
+        self.read_searches();
         self.read_profiles();
         self.read_sorts();
         self.read_promises();
@@ -1354,7 +1361,7 @@ impl App {
         self.correspondents(|_| true)
     }
 
-    fn is_me(&self, address: &str) -> bool {
+    pub fn is_me(&self, address: &str) -> bool {
         self.accounts.iter().any(|a| [&a.email, &a.login].iter().any(|m| m.eq_ignore_ascii_case(address)))
     }
 
@@ -1386,12 +1393,14 @@ impl App {
         if self.everywhere.as_ref().is_some_and(|e| e.words != query) {
             self.everywhere = None;
         }
-        let far = self.everywhere.is_some();
-        let found: Option<HashSet<i64>> =
-            (!query.is_empty()).then(|| self.store.search(&query, far).unwrap_or_default().into_iter().collect());
+        // All that's kept here is looked through at each key. The servers are asked only when someone says so.
+        let far = !query.is_empty() && self.shelf != Shelf::Junk;
+        let most = if self.everywhere.is_some() { 5000 } else { AS_TYPED };
+        let found: Option<HashSet<i64>> = (!query.is_empty()).then(|| if far { self.store.search_at(&query, true, most, now()).unwrap_or_default().into_iter().collect() } else { HashSet::new() });
         self.results = match &found {
             Some(_) if self.shelf == Shelf::Junk => Vec::new(),
-            Some(ids) if far => self.store.some(&ids.iter().copied().collect::<Vec<_>>()).unwrap_or_default(),
+            // Whole conversations, so one that's opened isn't missing what didn't match.
+            Some(ids) if far => self.store.threads_of(&ids.iter().copied().collect::<Vec<_>>()).and_then(|t| self.store.threads(&t)).unwrap_or_default(),
             // One's own category is for keeping things, so it shows what's archived too.
             None if self.shelf.is_wide() => self.on_shelf(),
             None if self.is_kept_sort() => self.sort.map(|s| self.all_in(s)).unwrap_or_default(),
@@ -1513,7 +1522,7 @@ impl App {
 
     /// The mail being looked through: the inbox, or what a wider search found.
     pub fn pool(&self) -> &[Mail] {
-        if self.shelf == Shelf::Junk { &self.junk } else if self.everywhere.is_some() || ((self.is_kept_sort() || self.shelf.is_wide()) && self.listed.trim().is_empty()) { &self.results } else { &self.mail }
+        if self.shelf == Shelf::Junk { &self.junk } else if !self.listed.trim().is_empty() || self.is_kept_sort() || self.shelf.is_wide() { &self.results } else { &self.mail }
     }
 
     /// Whether the list is one of someone's own categories.
@@ -1585,7 +1594,8 @@ impl App {
         self.strange = letters.iter().filter_map(|l| Some((l.mail.id, self.looks_like(&l.mail)?))).collect();
         let looking = self.listed.trim().to_string();
         self.within = if looking.is_empty() { HashMap::new() } else {
-            letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &looking)?))).collect()
+            let marks = crate::look::read(&looking, now()).marks();
+            letters.iter().filter(|l| !l.attachments.is_empty()).filter_map(|l| Some((l.mail.id, crate::inside::around(&self.store.inside(l.mail.id)?, &marks)?))).collect()
         };
         self.letters = letters;
         self.draw_pages();
@@ -1775,8 +1785,14 @@ impl App {
     }
 
     /// Archives everything listed.
+    /// The conversations listed that are still in the inbox. A search lists others too.
+    pub fn listed_in_inbox(&self) -> Vec<i64> {
+        let here: HashSet<i64> = self.mail.iter().map(|m| m.thread).collect();
+        self.rows.iter().map(|r| r.thread).filter(|t| here.contains(t)).collect()
+    }
+
     pub fn archive_listed(&mut self, tx: &mut Tx) {
-        let all: Vec<i64> = self.rows.iter().map(|r| r.thread).collect();
+        let all = self.listed_in_inbox();
         self.archive(&all, tx);
     }
 
@@ -1928,7 +1944,7 @@ impl App {
             "look" => reading && self.letters.iter().any(|l| !l.attachments.is_empty()),
             "copy-code" => self.code.is_some() || (reading && self.letters.iter().any(|l| l.code.is_some())),
             "attach" | "dictate" | "send" | "send-later" => self.writing.is_some(),
-            "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.rows.is_empty(),
+            "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.listed_in_inbox().is_empty(),
             "undo-archive" => !self.undo.is_empty(),
             "together" => self.picked.len() > 1,
             "copy-table" => reading && self.has_table,
