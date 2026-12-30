@@ -37,6 +37,11 @@ pub struct Trove {
 fn is_noise(url: &str) -> bool {
     let low = url.to_lowercase();
     let path = low.split(['?', '#']).next().unwrap_or_default();
+    let host = path.split("://").nth(1).unwrap_or_default().split('/').next().unwrap_or_default();
+    // These count presses for a company and lead who knows where. People paste the real one.
+    if path.contains("/ls/click") || path.contains("/track/") || host.contains("sendgrid.net") || host.contains("mailchi") || ["click.", "links.", "link.", "email.", "trk.", "track.", "t.", "e.", "go.", "url"].iter().any(|h| host.starts_with(h)) && host.matches('.').count() > 1 {
+        return true;
+    }
     ["unsubscribe", "optout", "opt-out", "/preferences", "email-settings", "list-manage"].iter().any(|w| low.contains(w)) || [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"].iter().any(|e| path.ends_with(e))
 }
 
@@ -74,7 +79,7 @@ pub fn gather(all: &[(Mail, String)]) -> Vec<Sent> {
             let bare = url.split_once("://").map_or(url.as_str(), |u| u.1);
             let (site, path) = bare.split_once('/').unwrap_or((bare, ""));
             let site = site.trim_start_matches("www.").to_string();
-            let name = if name.is_empty() { if path.is_empty() { site.clone() } else { path.split(['?', '#']).next().unwrap_or_default().trim_matches('/').replace(['-', '_'], " ").chars().take(90).collect() } } else { name };
+            let name = if name.is_empty() { if path.is_empty() { site.clone() } else { path.split(['?', '#']).next().unwrap_or_default().trim_matches('/').replace(['-', '_', '+'], " ").replace("%20", " ").chars().take(90).collect() } } else { name };
             // An older one takes the place of a newer, so it's whoever sent it first.
             found.insert(url.clone(), Sent { site: site.clone(), name: if name.is_empty() { site } else { name }, url, id: m.id, who: if m.name.is_empty() { m.address.clone() } else { m.name.clone() }, address: m.address.clone(), subject: m.subject.clone(), at: m.received });
         }

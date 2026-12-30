@@ -604,9 +604,9 @@ impl Store {
         Ok((self.look(&l, true, 3000, false)?, top))
     }
 
-    /// Which of these came from a list or a machine.
-    pub fn bulk_of(&self, ids: &[i64]) -> Result<std::collections::HashSet<i64>> {
-        self.db.prepare_cached("SELECT id FROM mail WHERE bulk AND id IN (SELECT value FROM json_each(?))")?.query_map([json(&ids)], |r| r.get(0))?.collect()
+    /// How long some messages are, and whether each came from a list or a machine.
+    pub fn lengths(&self, ids: &[i64]) -> Result<std::collections::HashMap<i64, (i64, bool)>> {
+        self.db.prepare_cached("SELECT id, length(body), bulk FROM mail WHERE id IN (SELECT value FROM json_each(?))")?.query_map([json(&ids)], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.collect()
     }
 
     /// Mail that isn't from a list and has a link in it, newest first.

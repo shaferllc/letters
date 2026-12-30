@@ -5336,7 +5336,7 @@ fn meaning_in_real_mail() {
         let t = std::time::Instant::now();
         let found = s.related(&k);
         println!("{} ({}) {:?}", k.query, k.told(), t.elapsed());
-        s.store.some(&found.iter().take(4).copied().collect::<Vec<_>>()).unwrap().iter().for_each(|m| println!("    {} | {}", m.name, m.subject.chars().take(70).collect::<String>()));
+        found.iter().take(5).filter_map(|id| s.store.get(*id).unwrap()).for_each(|m| println!("    {} | {}", m.name, m.subject.chars().take(70).collect::<String>()));
     }
     let all: Vec<_> = s.store.with_links().unwrap().into_iter().filter(|(m, _)| !s.is_me(&m.address) && s.tab_of(m) == crate::tabs::Tab::People).collect();
     let links = crate::trove::gather(&all);

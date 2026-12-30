@@ -27,7 +27,8 @@ impl Kin {
     /// The words it went by, but for the ones typed.
     pub fn told(&self) -> String {
         let mut out: Vec<&str> = Vec::new();
-        for w in self.more.iter().chain(self.near.iter().flat_map(|n| n.iter().skip(1))) {
+        let near = self.near.iter().flat_map(|n| n.iter().skip(1)).filter(|_| self.more.len() < 3);
+        for w in self.more.iter().chain(near) {
             if !out.contains(&w.as_str()) {
                 out.push(w);
             }
@@ -114,7 +115,7 @@ impl App {
             // Several ways to say one thing count once, by the best of them.
             let mut best: HashMap<i64, f64> = HashMap::new();
             for (w, weight) in words {
-                let (whole, top) = self.store.having(w, &l).unwrap_or_default();
+                let Ok((whole, top)) = self.store.having(w, &l) else { continue };
                 let rare = (all / (1.0 + whole.len() as f64)).ln().max(0.0) * weight;
                 for id in &whole {
                     let s = rare * if top.contains(id) { 1.0 } else { 0.5 };
@@ -126,16 +127,21 @@ impl App {
                 *score.entry(id).or_default() += s;
             }
         };
+        // Near words are guesses made without the rest of the request, so they give way to the model's.
+        let guess = k.more.len() < 3;
         for g in &k.near {
-            group(&g.iter().enumerate().map(|(i, w)| (w.clone(), if i == 0 { 1.2 } else { 0.7 })).collect::<Vec<_>>());
+            group(&g.iter().enumerate().filter(|(i, _)| *i == 0 || guess).map(|(i, w)| (w.clone(), if i == 0 { 1.6 } else { 0.6 })).collect::<Vec<_>>());
         }
         for w in &k.more {
             group(&[(w.clone(), 0.7)]);
         }
         let mut found: Vec<(i64, f64)> = score.into_iter().collect();
-        // Adverts have a word for everything.
-        let loud = self.store.bulk_of(&found.iter().map(|f| f.0).collect::<Vec<_>>()).unwrap_or_default();
-        found.iter_mut().filter(|f| loud.contains(&f.0)).for_each(|f| f.1 *= 0.7);
+        // Long mail has a word for everything, and adverts more so.
+        let sizes = self.store.lengths(&found.iter().map(|f| f.0).collect::<Vec<_>>()).unwrap_or_default();
+        for f in &mut found {
+            let (long, bulk) = sizes.get(&f.0).copied().unwrap_or((0, false));
+            f.1 *= (1.0 / (1.0 + (long as f64 / 1500.0))).max(0.12).sqrt() * if bulk { 0.85 } else { 1.0 };
+        }
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
         let least = found.first().map_or(0.0, |f| f.1 * FAIR);
         found.retain(|f| f.1 > 0.0 && f.1 >= least);
