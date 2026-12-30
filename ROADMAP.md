@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 Everything Tom has asked for lands here first, and is checked off when it ships.
 
+- [ ] Deliveries tracked by themselves: where each package is and when it comes, without opening the carrier’s site
 - [ ] A REST API, so other apps and scripts can use Letters
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters

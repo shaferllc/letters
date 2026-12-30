@@ -156,7 +156,7 @@ fn without_beacons(html: &str) -> String {
 
 /// The page without its trackers, and how many there were.
 fn sorted_out(html: &str) -> (String, usize) {
-    let mut n = 0;
+    let mut found: std::collections::HashSet<String> = std::collections::HashSet::new();
     let low = html.to_ascii_lowercase();
     let (mut out, mut at) = (String::with_capacity(html.len()), 0);
     while let Some(i) = low[at..].find("<img").map(|i| i + at) {
@@ -168,14 +168,19 @@ fn sorted_out(html: &str) -> (String, usize) {
         });
         out.push_str(&html[at..i]);
         // One that came with the message tells nobody anything.
-        n += usize::from(beacon && tag.to_ascii_lowercase().contains("src=http"));
+        let small = |side: &str| ["=1", "=0", ":1px", ":0"].iter().any(|v| tag.match_indices(&format!("{side}{v}")).any(|(n, m)| !tag[n + m.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '.' || c == '%')));
+        // Pages are held apart with tiny pictures too, one of them used over and over, and lines are drawn with thin ones.
+        let dot = tag.contains("display:none") || small("width") && small("height");
+        if beacon && dot && let Some(src) = tag.split("src=http").nth(1).filter(|s| !["spacer", "blank.", "clear.gif", "transparent", "shim"].iter().any(|w| s.contains(w))) {
+            found.insert(src.into());
+        }
         if !beacon {
             out.push_str(&html[i..end]);
         }
         at = end;
     }
     out.push_str(&html[at..]);
-    (out, n)
+    (out, found.len())
 }
 
 /// White comes out as the window's own dark grey instead of black.

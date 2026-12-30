@@ -5458,7 +5458,7 @@ fn trackers_are_counted_by_sender() {
     let mut w = Window::open(demo::two);
     let m = w.rt.state.mail[0].clone();
     w.with(|s, tx| {
-        let raw = b"Subject: x\r\nContent-Type: text/html\r\n\r\n<p>Hi</p><img src=\"https://t.test/o.gif\" width=\"1\" height=\"1\"><img src=\"https://t.test/b.png\" width=\"100\"><img width=0 src='http://u.test/x'>\r\n";
+        let raw = b"Subject: x\r\nContent-Type: text/html\r\n\r\n<p>Hi</p><img src=\"https://t.test/o.gif\" width=\"1\" height=\"1\"><img src=\"https://t.test/b.png\" width=\"100\"><img width=0 height=0 src='http://u.test/x'><img width=1 height=1 src='https://t.test/spacer.gif'><img width=600 height=1 src='https://t.test/line.png'><img width=1 height=1 src='https://t.test/o.gif'>\r\n";
         s.store.reread(m.id, &crate::message::read(raw).unwrap()).unwrap();
         s.command("privacy", tx);
         assert!(s.guard.trackers.iter().any(|t| t.0 == s.store.get(m.id).unwrap().unwrap().address && t.2 == 2), "{:?}", s.guard.trackers);
