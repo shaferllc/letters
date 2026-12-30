@@ -1,6 +1,31 @@
 # Letters
 
-A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal project, version 0.21.
+A small, native mail app for the Mac. It works with Gmail, iCloud, Proton and nearly any IMAP service, and your mail
+stays on your Mac.
+
+**[See every screen](https://claude.ai/artifact/X8gbcjtWr9KWxV66zVHV78)** · **[Download](https://github.com/shaferllc/letters/releases/latest)** · **[Ask for something](https://github.com/shaferllc/letters/issues/new)**
+
+## Try it
+
+1. Download `Letters-….zip` from the [newest release](https://github.com/shaferllc/letters/releases/latest) and open it. It's for Macs with Apple silicon.
+2. Drag Letters to Applications and open it.
+3. Add an account. Setup walks through each kind.
+
+Two things aren't finished yet:
+
+- **macOS warns that it can't check the app.** Letters isn't notarized by Apple yet, so macOS stops it the first time. A version that opens
+  without this is on the [roadmap](ROADMAP.md). Until then, building it yourself avoids it.
+- **Google says it hasn't verified the app** when you sign in through the browser. An app password, which setup explains, avoids that.
+
+Letters looks for a new version every six hours and puts it in when you say so.
+
+## Ask for a change
+
+Press the speech bubble at the bottom of the sidebar, on whichever screen you mean. It opens a GitHub issue for you to read and
+send, with the screen's name and your versions of Letters and macOS. Nothing from your mail goes with it. Issues are public, so leave out
+anything private.
+
+## What it does
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
   or iCloud runs their mail.
@@ -132,9 +157,9 @@ cargo test                  # runs against a pretend Gmail and iCloud
 
 ## Releases
 
-Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/release.sh`. It tests, builds, signs and
-puts the app on the private GitHub repository. Letters looks there every six hours with the `gh` that's signed in on the
-Mac, checks the size, the checksum and the signature, and waits for you to press Update and Reopen.
+Add the version to `Cargo.toml` and `CHANGELOG.md`, commit, and run `scripts/release.sh`. It tests, builds, signs and puts
+the app on GitHub. Letters looks there every six hours, checks the size, the checksum and the signature, and waits for you to
+press Update and Reopen.
 
 ## Formatting, and what stays on this Mac
 

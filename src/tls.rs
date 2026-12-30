@@ -249,7 +249,7 @@ pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
         let mut s = secure(tcp, &host)?;
         write!(
             s,
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: text/html,image/png,image/*;q=0.8\r\n\
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: text/html,image/png,image/*;q=0.8,*/*;q=0.1\r\n\
              Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
         )?;
         s.flush()?;
