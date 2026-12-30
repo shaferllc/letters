@@ -31,6 +31,8 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Calendar:** a day, week or month of this Mac’s calendars. Type a line to add an event, drag to move it, join a meeting from the menu bar, and offer someone three times you’re free.
 - **Claude, when asked:** a rule from a sentence, categories from a description, follow-up drafts, messages compared as a table, who does what in a long conversation, facts to draft by, and what each kind of use costs.
 - **Developer:** errors gathered by where they broke, each app’s last 30 days, an alert opened in Claude Code in its project, pull requests with their changes and checks, a domain’s mail setup, webhooks on rules, message source, and a `letters` command for the terminal.
+- **Voice:** dictate a message or say what you want, turned into words on this Mac. Nothing said sends or deletes.
+- **Reachable:** `letters://` links, email links from web pages, Spotlight, Raycast, Shortcuts, AppleScript and your own scripts.
 - **Tune:** what your corrections add up to, changed only on a press.
 - **Money and Home:** bills with what’s unusual, refunds owed, return windows, trials before they charge, packages, points, warranties, and papers for the house, the car and taxes.
 - **Time:** events and invitations made from a message, your week beside your mail, trips put in order, reminders in Apple’s Reminders, focus hours, and three things picked for tomorrow.

@@ -13,6 +13,34 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$target/ship/letters" "$app/Contents/MacOS/Letters"
 swiftc -O -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
 
+# What macOS hands links and Spotlight results to.
+link="$app/Contents/Library/LettersLink.app"
+mkdir -p "$link/Contents/MacOS" "$link/Contents/Resources"
+swiftc -O -swift-version 5 helper/LettersLink.swift -o "$link/Contents/MacOS/LettersLink"
+cat > "$link/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Letters</string>
+  <key>CFBundleDisplayName</key><string>Letters</string>
+  <key>CFBundleIdentifier</key><string>app.letters.link</string>
+  <key>CFBundleExecutable</key><string>LettersLink</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSUserActivityTypes</key><array><string>com.apple.corespotlightitem</string></array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict><key>CFBundleURLName</key><string>Letters</string><key>CFBundleTypeRole</key><string>Viewer</string><key>CFBundleURLSchemes</key><array><string>letters</string><string>mailto</string></array></dict>
+  </array>
+</dict>
+</plist>
+PLIST
+
 # How Google knows Letters. It ships in the app, and stays out of the repository.
 if [ -f google-client.json ]; then cp google-client.json "$app/Contents/Resources/"; else echo "No google-client.json, so people will be asked for their own."; fi
 
@@ -23,6 +51,7 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) assets/icon.png --out "$set/icon_${size}x$size@2x.png" >/dev/null
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/icon.icns"
+cp "$app/Contents/Resources/icon.icns" "$link/Contents/Resources/"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -42,6 +71,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSCalendarsUsageDescription</key><string>Shows your calendar in Letters and beside invitations, and adds, moves or deletes an event when you do that there. It stays on this Mac.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
   <key>NSRemindersUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Writes down what you say when you press Dictate or Talk to Letters. Your voice stays on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Turns what you say into words, on this Mac.</string>
   <key>NSContactsUsageDescription</key><string>Shows your contacts’ photos beside their mail. They stay on this Mac.</string>
 </dict>
 </plist>
@@ -49,6 +80,6 @@ PLIST
 # Signed with a certificate, updates keep their access to the Keychain. Without one, macOS takes each
 # build for a new app and asks again. LETTERS_SIGN picks another certificate, and - means none.
 found=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -1)
-for part in "$app/Contents/MacOS/LettersWeb" "$app"; do codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$part"; done
+for part in "$app/Contents/MacOS/LettersWeb" "$link" "$app"; do codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$part"; done
 codesign --verify --strict "$app"
 du -sh "$app"

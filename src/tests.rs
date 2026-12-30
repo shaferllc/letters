@@ -4834,3 +4834,123 @@ fn a_rule_can_tell_a_web_address_and_leave_the_mail() {
         assert!(v.get("body").is_none() && v["text"].as_str().unwrap().contains(&s.mail[0].subject));
     });
 }
+
+#[test]
+fn what_is_said_goes_into_the_message_and_typing_takes_over() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        s.dictate();
+        assert!(s.ear.is_none(), "there's no message to say it into");
+        s.command("write", tx);
+        let b = &mut s.writing.as_mut().unwrap().body;
+        *b = rune::TextEdit::new("Hi Ann,\nBye");
+        b.set_selection(8, 8);
+        s.dictate();
+        // Another ear's words aren't this one's.
+        s.heard(0, "no");
+        assert_eq!(&*s.writing.as_ref().unwrap().body.text, "Hi Ann,\nBye");
+    });
+    let n = w.with(|s, _| s.ear.as_ref().unwrap().number());
+    w.with(|s, tx| {
+        s.heard(n, "see you");
+        s.heard(n, "See you Friday.");
+        assert_eq!(&*s.writing.as_ref().unwrap().body.text, "Hi Ann,\nSee you Friday. Bye");
+        s.writing.as_mut().unwrap().body.insert("x");
+        s.heard(n, "See you Friday. And");
+        assert!(s.ear.is_none(), "someone is typing");
+        assert!(s.writing.as_ref().unwrap().body.text.contains("Friday.x"));
+        s.dictate();
+        s.done_listening(Some(7), tx);
+        assert!(s.ear.is_none() && s.notice.as_ref().unwrap().text.contains("System Settings"));
+    });
+}
+
+#[test]
+fn talking_opens_finds_and_never_sends() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        s.talk(tx);
+        assert!(s.bar.is_some());
+        let n = s.ear.as_ref().unwrap().number();
+        s.heard(n, "Go to my calendar.");
+        s.done_listening(Some(0), tx);
+        assert!(s.bar.is_none() && s.page == crate::app::Page::Agenda);
+        let (mail, out) = (s.mail.len(), s.outbox.len());
+        for no in ["Send it.", "Delete everything.", "Delete this."] {
+            s.talk(tx);
+            let n = s.ear.as_ref().unwrap().number();
+            s.heard(n, no);
+            s.done_listening(Some(0), tx);
+            assert!(s.bar.is_some(), "{no} is left to be picked");
+            s.close_bar(tx);
+        }
+        assert_eq!((s.mail.len(), s.outbox.len()), (mail, out));
+        s.talk(tx);
+        let n = s.ear.as_ref().unwrap().number();
+        s.heard(n, "Search for listing pages");
+        s.done_listening(Some(0), tx);
+        assert_eq!(&*s.search.text, "listing pages");
+        s.talk(tx);
+        s.close_bar(tx);
+        assert!(s.ear.is_none(), "closing the box stops listening");
+    });
+}
+
+#[test]
+fn links_open_messages_and_drafts_and_every_page_is_real() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        let m = s.mail[0].clone();
+        s.follow_link(&format!("letters://message/{}", m.id), tx).unwrap();
+        assert_eq!(s.open, Some(m.thread));
+        assert!(s.follow_link("letters://message/999999", tx).is_err());
+        s.follow_link("mailto:ann@example.test?subject=Lunch&body=Friday%3F", tx).unwrap();
+        let d = s.writing.as_ref().unwrap();
+        assert_eq!((&*d.to.text, &*d.subject.text, &*d.body.text, s.outbox.len()), ("ann@example.test", "Lunch", "Friday?", 0));
+        for (p, _) in crate::reach::PAGES {
+            s.follow_link("letters://write", tx).unwrap();
+            s.follow_link(&format!("letters://{p}"), tx).unwrap();
+            // The inbox stands beside what's being written.
+            assert!(p == "inbox" || s.page != crate::app::Page::Write, "{p} opens nothing");
+        }
+        s.lock.on = true;
+        assert!(s.follow_link("letters://today", tx).is_err(), "it's locked");
+    });
+}
+
+#[test]
+fn spotlight_is_never_told_codes_or_junk() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        let said: Vec<_> = s.mail.iter().map(|m| (m.id, s.spotlight_line(m))).collect();
+        assert!(said.iter().any(|(_, l)| l.is_some()));
+        for (id, l) in &said {
+            if s.suspects.contains_key(id) {
+                assert!(l.is_none());
+            }
+        }
+        let mut m = s.mail[0].clone();
+        m.subject = "Your verification code is 482913".into();
+        assert!(s.spotlight_line(&m).is_none());
+    });
+}
+
+#[test]
+fn a_script_leaves_a_draft_and_archives_but_cannot_send() {
+    let dir = std::env::temp_dir().join(format!("letters-scripts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("File It.sh"), "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(dir.join("File It.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    std::fs::write(dir.join("notes.txt"), "not one").unwrap();
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        s.test_scripts = Some(dir.clone());
+        assert_eq!(s.scripts().iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["File It"]);
+        let (id, n) = (s.mail[0].id, s.mail.len());
+        assert!(s.script_input(id).unwrap().contains("\"subject\""));
+        s.got_script("File It", id, Ok(r#"{"say":"Filed","reply":"On it","archive":true,"send":true}"#.into()));
+        assert_eq!((s.mail.len(), s.drafts.len(), s.outbox.len()), (n - 1, 1, 0));
+        assert_eq!(s.notice.as_ref().unwrap().text, "Filed");
+    });
+    std::fs::remove_dir_all(dir).ok();
+}

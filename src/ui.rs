@@ -1113,7 +1113,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     }
     // Everything else, by what it's for.
     let mut read = PopupMenu::new()
-        .item(PopupItem::new("gist", "Sum Up With Claude"))
+        .item(PopupItem::new("gist", "Sum Up"))
         .item(PopupItem::new("clean", "Reader View"))
         .item(PopupItem::new("aloud", "Read Aloud, or Stop"))
         .item(PopupItem::new("translate", "Translate, or Go Back"));
@@ -1142,7 +1142,8 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     let mut copy = PopupMenu::new()
         .item(PopupItem::new("copy", "Copy Email Address"))
         .item(PopupItem::new("copy-named", "Copy Name and Address"))
-        .item(PopupItem::new("copy-subject", "Copy Subject"));
+        .item(PopupItem::new("copy-subject", "Copy Subject"))
+        .item(PopupItem::new("copy-link", "Copy Link to This"));
     if app.open == Some(thread) && app.has_table {
         copy = copy.item(PopupItem::new("copy-table", "Copy Table for a Spreadsheet"));
     }
@@ -1150,6 +1151,10 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         .item(PopupItem::new("find-subject", "Find Mail With This Subject"))
         .item(PopupItem::new("find-them", "Find Everything From Them"))
         .item(PopupItem::new("find-place", format!("Find Everything From {}", crate::provider::domain(address)))));
+    let scripts = app.scripts();
+    if !scripts.is_empty() {
+        menu = menu.submenu("Scripts", scripts.into_iter().fold(PopupMenu::new(), |m, s| m.item(PopupItem::new(format!("script {}", s.name), s.name))));
+    }
     if app.mail.iter().chain(&app.results).any(|m| m.thread == thread && app.store.has_files(m.id)) {
         menu = menu.item(PopupItem::new("save-files", "Save Attachments to Downloads"));
     }
@@ -1281,6 +1286,17 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         l if l.starts_with("to-list ") => {
             if let Ok(n) = l[8..].parse() {
                 s.add_to_list(n, threads);
+            }
+        }
+        "copy-link" => {
+            if let Some(m) = first.and_then(|t| s.mail.iter().chain(&s.results).chain(&s.junk).find(|m| m.thread == t)) {
+                tx.copy(&format!("letters://message/{}", m.id));
+                s.say("Copied a link that opens this in Letters");
+            }
+        }
+        p if p.starts_with("script ") => {
+            if let Some(id) = first.and_then(|t| s.mail.iter().chain(&s.results).chain(&s.junk).find(|m| m.thread == t)).map(|m| m.id) {
+                s.run_script(&p[7..], id);
             }
         }
         what @ ("copy-named" | "copy-subject" | "find-subject" | "find-them" | "find-place") => {

@@ -111,7 +111,7 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Tables and checklists while writing
 - [x] Emoji as you type
 - [ ] A GIF picker
-- [ ] Dictate, on this Mac
+- [x] Dictate, on this Mac
 - [x] Tone check: too long, too sharp, missing the ask
 - [x] Signature per account and per person
 - [ ] Away message where the mail service supports it
@@ -166,11 +166,11 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] Follow-up drafts waiting when nobody answers
 - [x] Ask about files as well as mail
 - [x] “Remember that…” facts it uses when drafting, on a page you can edit
-- [ ] Talk to it
+- [x] Talk to it
 - [x] Turn a long conversation into a decision, owners and dates
 - [x] Compare quotes from several senders as a table
 - [x] Morning brief read aloud
-- [ ] A local model for small jobs, so less leaves the Mac
+- [x] A local model for small jobs, so less leaves the Mac
 - [x] A spending view of what each kind of use costs
 - [x] Tune Letters from your corrections, shown first and changed only on your yes
 
@@ -181,12 +181,12 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] Status board for your apps, with history
 - [x] Pull request mail with the diff and the checks inside
 - [x] Deliverability tester for your own domains
-- [ ] DMARC reports read and charted
+- [x] DMARC reports read and charted
 - [x] Webhook on a rule
-- [ ] Shortcuts and AppleScript
+- [x] Shortcuts and AppleScript
 - [x] A command line tool
-- [ ] Raycast and Spotlight search
-- [ ] Small plugins in a scripts folder
+- [x] Raycast and Spotlight search
+- [x] Small plugins in a scripts folder
 - [x] View source, and save as .eml
 
 ## 0.36: Every account

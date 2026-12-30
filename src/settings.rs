@@ -50,7 +50,8 @@ const PANES: [(Pane, &str, &str, &Icon); 14] = [
 /// The groups they're listed in, and where each begins.
 const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6), ("Letters Itself", 10)];
 
-pub const KEYS: [(&str, &str); 49] = [
+pub const KEYS: [(&str, &str); 51] = [
+    ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
     ("Letters Help", "?"),
     ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("Open the wheel, or pick what it’s toward", "W"), ("This week’s reading", "⌃⌘R"),
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"), ("Set aside, or put back", "D"), ("Reply later, or not", "Q"),
@@ -288,6 +289,8 @@ impl Set<'_> {
                 self.choose("counts", "Count", "Unread conversations", &p.counts, &[("people", "People"), ("all", "Everything"), ("none", "Nothing")], |p, v| p.counts = v.into()),
                 self.flips("badge", "Show the count on the Dock icon", "", p.badge, |p, on| p.badge = on),
             ]))
+            .child(self.head("Email links"))
+            .child(self.card(vec![self.line("Open email links here", "Pressing an address on a web page starts a message in Letters. macOS asks you to confirm", button(self.t, "be-default", "Use Letters", false).on_press(|s: &mut App| s.be_default()))]))
             .child(self.head("Updates"))
             .child(self.card(vec![
                 self.flips("updates", "Look for new versions", "A few times a day, with this Mac’s GitHub sign-in. Nothing is put in until you say so", p.updates, |p, on| p.updates = on),
@@ -629,6 +632,10 @@ impl Set<'_> {
                         s.store.drop_inside().ok();
                     }
                 })),
+                self.line("Find mail in Spotlight", "Senders, subjects and how each begins, for your newest 5,000 messages. Sign-in codes and suspected junk stay out. It shows there even while Letters is locked", self.switch("spotlight", "Find mail in Spotlight", p.spotlight, |s, tx| {
+                    let on = !s.prefs.spotlight;
+                    s.use_spotlight(on, tx);
+                })),
                 self.line("Your calendar", "Shown in Calendar and beside invitations. macOS asks you first, and it stays on this Mac", self.switch("calendar", "Your calendar", app.uses_calendar(), |s, _| {
                     let on = !s.uses_calendar();
                     s.use_calendar(on);
@@ -776,6 +783,7 @@ impl Set<'_> {
                 })),
                 self.flips("each-brief", "One for each mailbox", "Instead of one for all of them. Each counts toward your Claude usage", p.each_brief, |p, on| p.each_brief = on),
                 self.choose("hour", "Make it at", "", &p.hour.to_string(), &[("5", "5 AM"), ("6", "6 AM"), ("7", "7 AM"), ("8", "8 AM"), ("9", "9 AM")], |p, v| p.hour = v.parse().unwrap_or(6)),
+                self.choose("gist-here", "Sum up conversations with", "This Mac uses the model that comes with Apple Intelligence. It’s free and nothing leaves the Mac, but it’s simpler than Claude", if p.gist_here { "mac" } else { "claude" }, &[("claude", "Claude"), ("mac", "This Mac")], |p, v| p.gist_here = v == "mac"),
                 self.flips("follows", "Draft follow-ups by itself", "When nobody has answered by the day you chose. They wait in Drafts, and each counts toward your Claude usage", p.follows, |p, on| p.follows = on),
                 self.choose("model", "Model", "For briefs, summaries, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
             ]))

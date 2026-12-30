@@ -141,6 +141,10 @@ pub struct Prefs {
     pub follows: bool,
     /// Whether the week stands beside the mail.
     pub strip: bool,
+    /// Whether conversations are summed up by this Mac's own model instead of Claude.
+    pub gist_here: bool,
+    /// Whether mail is found by Spotlight.
+    pub spotlight: bool,
 }
 
 impl Default for Prefs {
@@ -207,6 +211,8 @@ impl Default for Prefs {
             each_brief: false,
             follows: false,
             strip: false,
+            gist_here: false,
+            spotlight: false,
         }
     }
 }

@@ -1,5 +1,17 @@
 # What's new in Letters
 
+## 0.35.1 - 2026-12-29
+
+- **Talk to Letters** with ⌘⇧K: go somewhere, search, write to someone or ask about your mail. [Try It](help-Talk to Letters)
+- **Dictate** a message with ⌘⇧I. Your voice stays on this Mac. [Try It](help-Dictate a message)
+- **Sum up on this Mac,** free and without Claude, if you choose it in Settings. [Try It](settings-claude)
+- **Spotlight** can find your mail, once you turn it on. [Try It](settings-privacy)
+- **Email links** on web pages can open here. [Try It](settings-general)
+- **Links to messages,** for notes, Shortcuts and AppleScript. [Try It](help-Shortcuts, AppleScript and links)
+- **Raycast** commands, ready made. [Try It](dev-terminal)
+- **Your own scripts** in the right-click menu. [Try It](help-Your own scripts)
+- **DMARC reports** are read and charted. [Try It](dev-mail)
+
 ## 0.35.0 - 2026-12-29
 
 - **Developer,** under Tools, gathers error alerts by where they broke. [Try It](dev)

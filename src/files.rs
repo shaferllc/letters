@@ -29,6 +29,8 @@ pub enum Want {
     /// Show the whole message as it came, or save that as a file.
     Source,
     Eml,
+    /// Read the DMARC reports in it.
+    Report,
     /// Read it again, since what's kept of it came from an early version.
     Again,
 }
@@ -134,6 +136,10 @@ impl App {
         if !inside.is_empty() {
             self.got_inside(id, raw.as_deref());
         }
+        let (reports, wants): (Vec<Want>, Vec<Want>) = wants.into_iter().partition(|w| *w == Want::Report);
+        if !reports.is_empty() && let Some(raw) = &raw {
+            self.got_report(raw);
+        }
         if wants.is_empty() {
             return;
         }
@@ -232,7 +238,7 @@ impl App {
                 let n = downloads().map_or(0, |d| files.iter().filter(|(n, b)| put(&d, n, b).is_ok()).count());
                 Some(format!("Saved {} to Downloads", plural(n, "file")))
             }
-            Want::Receipt | Want::Inside | Want::Again | Want::Source | Want::Eml => None,
+            Want::Receipt | Want::Inside | Want::Again | Want::Source | Want::Eml | Want::Report => None,
             Want::Forward => {
                 let dir = self.outgoing();
                 let paths: Vec<PathBuf> = dir.map(|d| files.iter().filter_map(|(n, b)| put(&d, n, b).ok()).collect()).unwrap_or_default();

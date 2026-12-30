@@ -81,6 +81,24 @@ fn short(n: i64) -> String {
     if n < 1000 { n.to_string() } else if n < 1_000_000 { format!("{:.1}k", n as f64 / 1000.0).replace(".0k", "k") } else { format!("{:.1}M", n as f64 / 1e6) }
 }
 
+/// Asks the model that comes with macOS, through the helper. What it says is put the way Claude Code
+/// puts it, so it's read by the same code.
+fn think(words: &str, shape: &Value) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let helper = crate::web::helper().ok_or("The part of Letters that asks this Mac is missing.")?;
+    let mut c = Command::new(helper).arg("think").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let given = json!({"words": words, "shape": shape}).to_string();
+    c.stdin.take().ok_or("It didn’t listen.")?.write_all(given.as_bytes()).map_err(|e| e.to_string())?;
+    let out = c.wait_with_output().map_err(|e| e.to_string())?;
+    match out.status.code() {
+        Some(0) => Ok(json!({"result": String::from_utf8_lossy(&out.stdout)}).to_string()),
+        Some(8) => Err("That’s too much for this Mac’s own model. Claude can sum it up: choose it in Settings, Claude.".into()),
+        Some(7) => Err("This Mac’s own model wouldn’t answer that.".into()),
+        _ => Err("This Mac’s own model isn’t there. It needs macOS 26 and Apple Intelligence turned on.".into()),
+    }
+}
+
 fn cut(s: &str) -> String {
     if s.len() <= LONGEST { s.into() } else { format!("{}\n…", &s[..s.floor_char_boundary(LONGEST)]) }
 }
@@ -119,6 +137,21 @@ fn asked(app: &App, name: &str, args: &Value) -> (String, String) {
 }
 
 impl App {
+    /// Has macOS's own model answer, on this Mac. Written down like the rest, with no cost.
+    pub fn have_mac(&mut self, what: &str, about: &str, words: String, shape: Value, then: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
+        let Some(handle) = self.handle.clone() else { return };
+        let n = self.began(Use { what: what.into(), about: about.into(), model: "this Mac’s own".into(), sent: words.clone(), ..Use::default() });
+        std::thread::spawn(move || {
+            let clock = std::time::Instant::now();
+            let said = think(&words, &shape);
+            let took = clock.elapsed().as_millis() as i64;
+            handle.update(move |app, _| {
+                let done = app.ended(n, took, said);
+                then(app, done);
+            });
+        });
+    }
+
     /// Puts something to Claude on a thread of its own, writes that down, and hands on the answer.
     pub fn have_claude(&mut self, what: &str, about: &str, words: String, shape: Value, then: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
         let Some(handle) = self.handle.clone() else { return };
@@ -166,6 +199,14 @@ impl App {
 
     /// Does what an agent asked for, and writes it down.
     pub fn agent_asks(&mut self, agent: &str, name: &str, args: &Value, tx: &mut Tx) -> Result<Value, String> {
+        // A link someone opened isn't an agent's doing.
+        if name == "open" {
+            let done = self.follow_link(args["link"].as_str().unwrap_or_default(), tx);
+            if let Err(why) = &done {
+                self.say(why);
+            }
+            return done.map(|()| json!({"opened": true}));
+        }
         // Worded first, since what it does may move the message.
         let (what, about) = asked(self, name, args);
         let done = crate::agent::call(self, name, args, tx);

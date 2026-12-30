@@ -161,6 +161,17 @@ fn forward(name: &str, args: &Value, who: &str) -> Result<Value, String> {
         .unwrap_or_else(|_| Err("Letters closed before it answered.".into()))
 }
 
+/// Passes on a link macOS was asked to open.
+pub fn link(link: &str) -> bool {
+    match forward("open", &json!({"link": link}), "Link") {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("{e}");
+            false
+        }
+    }
+}
+
 /// Does what someone typed in a terminal, and prints what came of it.
 pub fn terminal(args: &[String]) -> bool {
     let piped = || {

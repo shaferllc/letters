@@ -7,6 +7,8 @@ use crate::app::{App, plural};
 
 const LONGEST: usize = 4000;
 const MOST: usize = 30;
+/// How much this Mac's own model can take in, in characters, for the whole conversation.
+const FITS: usize = 7000;
 
 /// A conversation in short. It's kept while the app is open, and only fits as long as nothing is added.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,8 +48,11 @@ impl App {
     pub fn make_gist(&mut self) {
         let Some(thread) = self.open.filter(|_| self.reading.is_none()) else { return };
         let from = self.letters.len().saturating_sub(MOST);
+        let here = self.prefs.gist_here;
+        let longest = if here { (FITS / (self.letters.len() - from).max(1)).max(300) } else { LONGEST };
+        let from = if here { from.max(self.letters.len().saturating_sub(FITS / 300)) } else { from };
         let mail: Vec<Value> = self.letters[from..].iter()
-            .map(|l| json!({"from": l.mail.name, "date": crate::ui::moment(l.mail.received), "text": l.body.chars().take(LONGEST).collect::<String>()}))
+            .map(|l| json!({"from": l.mail.name, "date": crate::ui::moment(l.mail.received), "text": crate::claude::own_words(&l.body).chars().take(longest).collect::<String>()}))
             .collect();
         let words = format!("{ASK}\n\n{}", json!({"subject": self.letters.first().map(|l| l.mail.subject.clone()), "messages": mail}));
         let messages = self.letters.len();
@@ -57,9 +62,8 @@ impl App {
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["said", "decided", "open", "todo"],
             "properties": {"said": {"type": "string"}, "decided": list, "open": list, "todo": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["who", "what", "by"],
                 "properties": {"who": {"type": "string"}, "what": {"type": "string"}, "by": {"type": "string"}}}}}});
-        self.have_claude("Conversation summary", &about, words, shape, move |app, said| {
-            app.got_gist(thread, messages, said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
-        });
+        let then = move |app: &mut Self, said: Result<Value, String>| app.got_gist(thread, messages, said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
+        if here { self.have_mac("Conversation summary", &about, words, shape, then) } else { self.have_claude("Conversation summary", &about, words, shape, then) }
     }
 
     pub fn got_gist(&mut self, thread: i64, messages: usize, said: Result<Gist, String>) {

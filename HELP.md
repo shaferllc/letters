@@ -360,9 +360,17 @@ The box at the top of a message holds your templates. Save This as a Template ke
 Put two or more people in To, and Send to Each Alone appears under them. Each gets a message of their own, sees no one else’s address, and {name} becomes their first name. Copies go a few seconds apart, for up to 30 people. Undo calls back every one that hasn’t gone, and leaves one message to whoever is left.
 [Try It](write)
 
+### Dictate a message
+Press Dictate above the message, or ⌘⇧I, and speak. The words go in where the caret is, with punctuation. Press it again to stop, or start typing and it stops by itself. Your voice is turned into words on this Mac and isn’t kept. macOS asks for the microphone and for speech recognition the first time.
+[Try It](write)
+
 ### Saved replies
 Type / while writing to put one in. The arrows and Return choose. To make one, write it, type / and choose Save this as a reply, or add it in Settings, Writing. {name} becomes the first name of whoever it’s to.
 [Show Me](settings-writing)
+
+### Open email links here
+In Settings, General, Use Letters makes an address pressed on a web page start a message here. macOS asks you to confirm. It fills in what the link says, and nothing goes until you send it.
+[Show Me](settings)
 
 ### Write from any app
 ⌃⌥M opens a small window for a new message, wherever you are. New Message in the menu bar does too. Open in Letters moves it to the big window, for files and formatting. Settings, Writing changes the keys or turns them off.
@@ -472,6 +480,14 @@ Pick two or more conversations in the list, such as quotes for the same job, rig
 ### Follow-ups for people who haven’t answered
 When nobody has answered by the day you chose, Today lists it. Draft With Claude writes a short follow-up that waits in Drafts. To have that done by itself, turn on Draft follow-ups by itself in Settings, Claude.
 [Show Me](settings-claude)
+
+### Sum up on this Mac
+In Settings, Claude, Sum up conversations with This Mac uses the model that comes with Apple Intelligence. It’s free and nothing leaves the Mac. It’s simpler than Claude and reads less of a long conversation, so check anything that matters. It needs macOS 26 and Apple Intelligence turned on.
+[Show Me](ai)
+
+### Talk to Letters
+Press ⌘⇧K and say what you want: go to my calendar, search for the fence quote, email Dana, archive this, or a question about your mail. It acts when you stop talking. What it doesn’t know is left in the box for you to pick from. Nothing said out loud sends or deletes anything. Your voice is turned into words on this Mac. A question goes to Claude, as Ask Your Mail does.
+[Show Me](keys)
 
 ### Tune Letters from your corrections
 When you mark junk Letters missed, bring something back or take mail out of Junk, it’s noted on this Mac. Tune, on the AI Activity page, says what those add up to, such as blocking a sender you’ve marked twice. Do it or say No Thanks. Nothing changes by itself. Claude isn’t asked.
@@ -589,8 +605,24 @@ A message about a GitHub pull request has Show Changes and Checks. It uses GitHu
 Mail Setup looks up who may send as a domain and whether fakes are stopped: MX, SPF, DKIM and DMARC. Red should be fixed, and gray is worth a look. Nothing’s sent.
 [Show Me](dev-mail)
 
+### DMARC reports
+Mail services send a report each day to the address in a domain’s DMARC record. When those come to mail Letters reads, Mail Setup charts the last 30 days of them: how much passed, how much failed, and which servers the failures came from.
+[Show Me](dev-mail)
+
 ### Letters in a terminal
-Add the letters Command, on the Terminal page, puts a link in ~/.local/bin. Then letters list, read, archive, back, senders and draft work in any terminal, or in a Raycast Script Command or a Shortcut that runs a shell script. It can’t send or delete.
+Add the letters Command, on the Automation page, puts a link in ~/.local/bin. Then letters list, read, archive, back, senders, draft and open work in any terminal. It can’t send or delete.
+[Show Me](dev-terminal)
+
+### Shortcuts, AppleScript and links
+Links that begin letters:// open things here from anywhere on this Mac: letters://today, letters://search?q=fence, letters://write?to=ann@example.com. Copy Link, under Copy and Find in the right-click menu, gives you the link to one message, for a note or a task. In Shortcuts use Open URLs, or Run Shell Script with the letters command. In AppleScript use open location, or do shell script. A link can show things and begin a message. It can’t send, archive or delete.
+[Show Me](dev-terminal)
+
+### Raycast
+Make the Raycast Commands, on the Automation page, makes a folder of five: Search Letters, Write an Email, Today, Calendar and Unread Mail. In Raycast, choose Extensions, Script Commands, Add Directories, and pick that folder.
+[Show Me](dev-terminal)
+
+### Your own scripts
+Any script in the scripts folder shows under Scripts in a message’s right-click menu. It gets the message as JSON, and can answer with a line to show, a draft reply, or that the message can be archived. The one that comes with it shows how. A script runs only when you pick it, and it can do anything you can on this Mac, so add only ones you trust.
 [Show Me](dev-terminal)
 
 ### View source, and save as .eml
@@ -817,6 +849,8 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **G or ⌘G:** group by sender, or don’t
 - **P or ⌘⇧P:** clear the inbox, sender by sender
 - **⌘⇧C:** copy a sign-in code
+- **⌘⇧I:** dictate a message, or stop
+- **⌘⇧K:** talk to Letters
 - **⌘⇧D:** drafts
 - **⌘R:** check for mail
 - **⌘⇧L:** live server activity
@@ -852,6 +886,9 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Calendar**
 - **Trips**
 - **What Claude Remembers**
+- **Dictate, or Stop** and **Talk to Letters:** say it instead of typing it.
+- **Open the Scripts Folder:** for scripts of your own.
+- **Make Letters the App for Email Links:** addresses on web pages start a message here.
 - **Developer: What Broke**, **Your Apps, 30 Days**, **Check a Domain’s Mail Setup** and **Letters in a Terminal:** the parts of the Developer page.
 - **Open in Claude Code:** the project an alert is about.
 - **View Source** and **Save as .eml:** the message as it came.
@@ -865,7 +902,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Cover What I’ve Seen, or Lift:** hides what you’ve read in the inbox.
 - **This Week’s Reading** and **Clips:** the week’s newsletters, and what you’ve kept from mail.
 - **Add to Manifest:** puts it on a board.
-- **Sum Up With Claude:** sums the open conversation up.
+- **Sum Up:** sums the open conversation up.
 - **Send Later:** picks a time for the message you’re writing.
 - **Check for Mail:** looks now.
 - **Copy Sign-In Code:** copies the newest.
@@ -888,12 +925,12 @@ It only offers what can be done now. The ones about a message need one open or p
 ### What’s in the menus
 A menu leaves out what can’t be done now. With no message open, the items about one aren’t there.
 - **Letters:** Settings…, What’s New and Check for Updates…
-- **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Send and Send Later…
-- **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…
+- **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
+- **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
-- **Conversation:** Sum Up With Claude, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
+- **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 

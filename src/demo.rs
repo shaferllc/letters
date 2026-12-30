@@ -414,6 +414,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(5806);
         s.list();
     }),
+    ("dmarc", |s| {
+        *s = dev();
+        let all: Vec<crate::dmarc::Report> = (0..24).map(|i: i64| crate::dmarc::Report { id: i.to_string(), org: "google.com".into(), domain: "northfork.test".into(), at: now() - i * 86_400 - 60, rows: vec![
+            crate::dmarc::Row { ip: "192.0.2.10".into(), n: 20 + (i as u64 * 7) % 13, ok: true, done: "none".into() },
+            crate::dmarc::Row { ip: "203.0.113.9".into(), n: if i % 6 == 2 { 9 } else { 0 }, ok: false, done: "quarantine".into() }] }).collect();
+        s.store.set_setting("dmarc", &serde_json::to_string(&all).unwrap()).ok();
+        s.dev.tab = crate::dev::Tab::Domains;
+        s.page = Page::Dev;
+    }),
     ("tune", |s| {
         *s = dev();
         for (i, a) in ["a@one.test", "b@two.test", "c@three.test", "d@four.test", "homes@listings.test", "homes@listings.test"].iter().enumerate() {

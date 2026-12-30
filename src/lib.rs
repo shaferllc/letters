@@ -49,7 +49,7 @@ mod inside;
 mod invites;
 mod jot;
 mod junk;
-mod links;
+mod reach;
 mod lists;
 mod lock;
 mod mcp;
@@ -58,6 +58,9 @@ mod message;
 mod mind;
 mod misses;
 mod dev;
+mod dmarc;
+mod ear;
+mod links;
 mod money;
 mod tune;
 mod menubar;
@@ -197,6 +200,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("File", "Add Account…", "add-account", "cmd+shift+n"),
         gap("File"),
         item!("File", "Attach Files…", "attach", "cmd+shift+a"),
+        item!("File", "Dictate, or Stop", "dictate", "cmd+shift+i"),
         item!("File", "Send", "send", "cmd+enter"),
         item!("File", "Send Later…", "send-later", "cmd+shift+enter"),
         item!("Edit", "Copy Sign-In Code", "copy-code", "cmd+shift+c"),
@@ -205,6 +209,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Edit", "Search All Your Mail", "everywhere", "cmd+shift+f"),
         gap("Edit"),
         item!("Edit", "Find Anything…", "bar", "cmd+k"),
+        item!("Edit", "Talk to Letters", "talk", "cmd+shift+k"),
         item!("View", "People", "tab-people", "cmd+1"),
         item!("View", "Invites", "tab-invites", "cmd+2"),
         item!("View", "Everything Else", "tab-rest", "cmd+3"),
@@ -274,7 +279,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         gap("Message"),
         item!("Message", "Archive Everything Listed", "archive-all", "cmd+shift+e"),
         item!("Message", "Open the Wheel", "wheel", ""),
-        item!("Conversation", "Sum Up With Claude", "gist", ""),
+        item!("Conversation", "Sum Up", "gist", ""),
         item!("Conversation", "Reader View, On or Off", "clean", ""),
         item!("Conversation", "Read Aloud, or Stop", "aloud", ""),
         item!("Conversation", "Translate, or Go Back", "translate", ""),
@@ -329,6 +334,7 @@ pub fn start() {
             });
             clicked.activate("");
         });
+        std::thread::spawn(reach::register);
         let me = handle.clone();
         handle.update(move |app, _| app.ready(me));
     });
@@ -342,6 +348,11 @@ pub fn start() {
 /// Does what the rules say while the app is closed.
 pub fn tend() {
     background::tend();
+}
+
+/// Hands a link to the Letters that's open.
+pub fn link(link: &str) -> bool {
+    mcp::link(link)
 }
 
 /// Does one thing asked for in a terminal. False when it couldn't.

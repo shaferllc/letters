@@ -70,6 +70,8 @@ pub struct Dev {
     pub domain: TextEdit,
     pub asking: bool,
     pub domains: Vec<Domain>,
+    /// How many messages here hold DMARC reports.
+    pub reports: usize,
     /// Pull requests looked at, by message, and the one on its way.
     pub pulls: HashMap<i64, Pull>,
     pub pulling: Option<i64>,
@@ -330,6 +332,7 @@ impl App {
     }
 
     pub fn read_dev(&mut self) {
+        self.dev.reports = self.report_mail().len();
         let now = now();
         let health = self.health_since(None, now - BACK);
         let mut out: Vec<Trouble> = Vec::new();
@@ -550,7 +553,7 @@ pub fn strip(app: &App, t: &Theme, m: &Mail, body: &str) -> Option<El> {
 }
 
 fn tabs(app: &App, t: &Theme) -> El {
-    let all = [(Tab::Errors, "Errors"), (Tab::Apps, "Your Apps"), (Tab::Domains, "Mail Setup"), (Tab::Terminal, "Terminal")];
+    let all = [(Tab::Errors, "Errors"), (Tab::Apps, "Your Apps"), (Tab::Domains, "Mail Setup"), (Tab::Terminal, "Automation")];
     row().w_full().gap(6.0).flex_wrap().mb(6.0).children(all.into_iter().enumerate().map(|(i, (tab, name))| button(t, &format!("dev-{i}"), name, app.dev.tab == tab).on_press(move |s: &mut App, tx: &mut Tx| s.open_dev(tab, tx))))
 }
 
@@ -618,29 +621,37 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                         .child(text(said.clone()).font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap_anywhere().grow(1.0).flex_basis(0.0).selectable(true))
                 }).collect()));
             }
-            body = body.child(soft(t, "Asks this Mac’s DNS for each domain’s MX, SPF, DKIM and DMARC records. Red should be fixed, gray is worth a look."));
+            body = body.child(crate::dmarc::part(app, t, hair)).child(soft(t, "Asks this Mac’s DNS for each domain’s MX, SPF, DKIM and DMARC records. Red should be fixed, gray is worth a look."));
         }
         Tab::Terminal => {
-            body = body.child(words(t, "Letters in a terminal", 21.0, 700.0)).child(tabs(app, t))
+            body = body.child(words(t, "Letters from elsewhere", 21.0, 700.0)).child(tabs(app, t))
                 .child(row().child(button(t, "put-in-terminal", "Add the letters Command", true).on_press(|s: &mut App| s.put_in_terminal())))
                 .child(group(t, hair, COMMANDS.iter().enumerate().map(|(i, (cmd, about))| {
                     row().key(format!("cli-{i}")).w_full().px(14.0).py(9.0).gap(14.0).items_center()
                         .child(text(*cmd).font(font(12.5, 500.0).mono()).color(t.text).selectable(true).w(300.0))
                         .child(text(*about).font(font(13.0, 400.0)).color(t.soft).wrap().grow(1.0).flex_basis(0.0))
                 }).collect()))
-                .child(soft(t, "It goes through the app, so your mail stays in one place. It can’t send or delete. Add --json for scripts. In Raycast, make a Script Command that runs one of these."));
+                .child(soft(t, "It goes through the app, so your mail stays in one place. It can’t send or delete. Add --json for scripts. A Shortcut can use these with Run Shell Script, and AppleScript with do shell script."))
+                .child(title(t, &icons::OUT, "Links"))
+                .child(soft(t, "letters://today, letters://search?q=fence and letters://write?to=ann@example.com open here from Shortcuts, AppleScript or a note. Copy Link, in a message’s right-click menu, gives you the link to that one."))
+                .child(title(t, &icons::SEARCH, "Raycast"))
+                .child(row().child(button(t, "put-raycast", "Make the Raycast Commands", false).on_press(|s: &mut App| s.put_raycast())))
+                .child(title(t, &icons::WRITE, "Your own scripts"))
+                .child(soft(t, "A script in the scripts folder shows in the right-click menu of a message, under Scripts. It gets the message as JSON, and can answer with something to say, a draft, or that it can be archived. It runs only when you pick it."))
+                .child(row().gap(8.0).items_center().child(button(t, "open-scripts", "Open the Scripts Folder", false).on_press(|s: &mut App| s.open_scripts())).child(text(plural(app.scripts().len(), "script")).font(font(12.5, 400.0)).color(t.soft)));
         }
     }
     wide(t, kit, "page", body, 760.0)
 }
 
-pub const COMMANDS: [(&str, &str); 7] = [
+pub const COMMANDS: [(&str, &str); 8] = [
     ("letters list", "What’s in the inbox. Add --unread, or words to look for"),
     ("letters senders", "Who has mail waiting, and how much"),
     ("letters read <id>", "A message’s text"),
     ("letters archive <id> <id>…", "Archives them"),
     ("letters back <id>…", "Puts archived messages back"),
     ("letters draft <to> <subject>", "Leaves a draft, with its words from what’s piped in"),
+    ("letters open <id>", "Shows a message. Or a page, such as today or calendar"),
     ("letters help", "This list"),
 ];
 
@@ -655,6 +666,7 @@ pub fn typed(args: &[String], piped: impl FnOnce() -> String) -> Result<(&'stati
             let query = rest.iter().filter(|a| !a.starts_with("--")).copied().collect::<Vec<_>>().join(" ");
             Ok(("list_messages", if query.is_empty() { json!({"unread": unread}) } else { json!({"unread": unread, "query": query}) }))
         }
+        Some("open") => rest.first().map(|w| ("open", json!({"link": if w.contains(':') { (*w).to_string() } else if w.parse::<i64>().is_ok() { format!("letters://message/{w}") } else { format!("letters://{w}") }}))).ok_or_else(|| "Say what to open: an id that letters list shows, or a page such as today.".into()),
         Some("senders") => Ok(("list_senders", json!({}))),
         Some("read") => rest.first().map(|id| ("read_message", json!({"id": id}))).ok_or_else(|| "Say which message, by the id that letters list shows.".into()),
         Some("archive") => ids().map(|v| ("archive", v)),
@@ -681,6 +693,7 @@ pub fn printed(name: &str, v: &Value) -> String {
         }
         "list_senders" => v["senders"].as_array().into_iter().flatten().map(|m| format!("{:>5}  {:<28} {}", m["messages"], s(m, "name").chars().take(28).collect::<String>(), s(m, "address"))).collect::<Vec<_>>().join("\n"),
         "read_message" => format!("From: {} <{}>\nSubject: {}\n\n{}", s(v, "from"), s(v, "address"), s(v, "subject"), s(v, "text")),
+        "open" => "Opened in Letters".into(),
         "archive" => format!("Archived {}", v["archived"]),
         "unarchive" => format!("Put back {}", v["put_back"]),
         "draft" => format!("Left in Drafts for {}. It goes when you send it", s(v, "to")),

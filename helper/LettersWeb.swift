@@ -1,12 +1,15 @@
 // Draws a message's page and says where its links are. Started by Letters, once for each page:
 // LettersWeb <page.html> <folder> <width> <scale>. Prints JSON.
 import AppKit
+import AVFoundation
 import Contacts
 import EventKit
+import FoundationModels
 import ImageIO
 import LocalAuthentication
 import NaturalLanguage
 import PDFKit
+import Speech
 import Translation
 import Vision
 import WebKit
@@ -301,7 +304,124 @@ func translate() {
     dispatchMain()
 }
 
+/// The parts of a JSON schema that Letters asks with, as macOS's own model wants them.
+@available(macOS 26.0, *)
+func shape(_ v: [String: Any], _ name: String) -> DynamicGenerationSchema {
+    switch v["type"] as? String {
+    case "object":
+        let must = Set(v["required"] as? [String] ?? [])
+        let all = (v["properties"] as? [String: [String: Any]] ?? [:]).sorted { $0.key < $1.key }
+        return DynamicGenerationSchema(name: name, properties: all.map { key, of in
+            DynamicGenerationSchema.Property(name: key, description: of["description"] as? String, schema: shape(of, name + "_" + key), isOptional: !must.contains(key))
+        })
+    case "array": return DynamicGenerationSchema(arrayOf: shape(v["items"] as? [String: Any] ?? ["type": "string"], name + "_item"), maximumElements: v["maxItems"] as? Int)
+    case "integer": return DynamicGenerationSchema(type: Int.self)
+    case "number": return DynamicGenerationSchema(type: Double.self)
+    case "boolean": return DynamicGenerationSchema(type: Bool.self)
+    default:
+        if let some = v["enum"] as? [String] { return DynamicGenerationSchema(name: name, anyOf: some) }
+        return DynamicGenerationSchema(type: String.self)
+    }
+}
+
+/// LettersWeb think: answers {"words", "shape"} on its input with macOS's own model, as JSON of that
+/// shape. Nothing leaves this Mac. With no input it only says whether it can. Ends with 9 when it can't,
+/// 8 when there's too much to read, and 7 when it won't.
+func think() -> Never {
+    guard #available(macOS 26.0, *) else { exit(9) }
+    guard case .available = SystemLanguageModel.default.availability else { exit(9) }
+    let given = FileHandle.standardInput.readDataToEndOfFile()
+    if given.isEmpty { exit(0) }
+    guard let v = (try? JSONSerialization.jsonObject(with: given)) as? [String: Any], let words = v["words"] as? String, let form = v["shape"] as? [String: Any] else { exit(2) }
+    Task.detached {
+        do {
+            let schema = try GenerationSchema(root: shape(form, "Answer"), dependencies: [])
+            let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations))
+            let said = try await session.respond(to: words, schema: schema, options: GenerationOptions(temperature: 0.2))
+            FileHandle.standardOutput.write(Data(said.content.jsonString.utf8))
+            exit(0)
+        } catch let error as LanguageModelSession.GenerationError {
+            if case .exceededContextWindowSize = error { exit(8) }
+            exit(7)
+        } catch { exit(9) }
+    }
+    dispatchMain()
+}
+
+/// LettersWeb listen <pause>: writes down what's said, on this Mac. Prints everything heard so far as a
+/// JSON string on a line, each time it changes. Ends when its input does, or after a pause of that many
+/// seconds, if that's above 0. Ends with 7 when it may not listen, and 9 when this Mac can't.
+final class Ear {
+    let engine = AVAudioEngine()
+    var ask: SFSpeechAudioBufferRecognitionRequest?
+    var task: SFSpeechRecognitionTask?
+    var before = "", now = "", heard = Date()
+
+    func tell() {
+        let all = (before + " " + now).trimmingCharacters(in: .whitespaces)
+        if let data = try? JSONSerialization.data(withJSONObject: all, options: .fragmentsAllowed) { FileHandle.standardOutput.write(data + Data("\n".utf8)) }
+    }
+
+    /// Recognition ends by itself after a while, so what's been said is kept and it's begun again.
+    func begin(_ ear: SFSpeechRecognizer) {
+        let ask = SFSpeechAudioBufferRecognitionRequest()
+        ask.requiresOnDeviceRecognition = true
+        ask.shouldReportPartialResults = true
+        ask.addsPunctuation = true
+        self.ask = ask
+        task = ear.recognitionTask(with: ask) { said, error in
+            DispatchQueue.main.async {
+                guard self.ask === ask else { return }
+                if let said {
+                    let text = said.bestTranscription.formattedString
+                    if text != self.now { (self.now, self.heard) = (text, Date()); self.tell() }
+                }
+                if error != nil || said?.isFinal == true {
+                    self.before = (self.before + " " + self.now).trimmingCharacters(in: .whitespaces)
+                    self.now = ""
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.begin(ear) }
+                }
+            }
+        }
+    }
+}
+
+func listen(_ pause: Double) -> Never {
+    let wait = DispatchSemaphore(value: 0)
+    var may = false
+    SFSpeechRecognizer.requestAuthorization { may = $0 == .authorized; wait.signal() }
+    wait.wait()
+    guard may else { exit(7) }
+    AVCaptureDevice.requestAccess(for: .audio) { may = $0; wait.signal() }
+    wait.wait()
+    guard may else { exit(7) }
+    guard let ear = SFSpeechRecognizer(), ear.supportsOnDeviceRecognition else { exit(9) }
+    let me = Ear()
+    let input = me.engine.inputNode
+    let form = input.outputFormat(forBus: 0)
+    guard form.sampleRate > 0 else { exit(9) }
+    input.installTap(onBus: 0, bufferSize: 2048, format: form) { buffer, _ in me.ask?.append(buffer) }
+    me.begin(ear)
+    do { try me.engine.start() } catch { exit(9) }
+    me.tell()
+    DispatchQueue.global().async {
+        _ = FileHandle.standardInput.readDataToEndOfFile()
+        // The last word may still be on its way.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { exit(0) }
+    }
+    Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        let quiet = Date().timeIntervalSince(me.heard)
+        if pause > 0 && quiet > (me.now.isEmpty && me.before.isEmpty ? 8 : pause) { exit(0) }
+        // Nobody leaves a microphone on for this long on purpose.
+        if quiet > 120 { exit(0) }
+    }
+    RunLoop.main.run()
+    exit(0)
+}
+
 let args = CommandLine.arguments
+if args.count == 2 && args[1] == "think" { think() }
+if args.count == 3 && args[1] == "listen" { listen(Double(args[2]) ?? 0) }
 if args.count == 2 && args[1] == "translate" { translate() }
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }

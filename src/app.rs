@@ -355,6 +355,10 @@ pub struct App {
     pub hours: crate::hours::Hours,
     pub purse: crate::purse::Purse,
     pub dev: crate::dev::Dev,
+    pub ear: Option<crate::ear::Ear>,
+    pub spotlighting: bool,
+    #[cfg(test)]
+    pub test_scripts: Option<PathBuf>,
     pub mind: crate::mind::Mind,
     pub trips: Vec<Vec<crate::trip::Part>>,
     /// Travel mail that no trip could be read from.
@@ -629,6 +633,10 @@ impl App {
             hours: crate::hours::Hours::default(),
             purse: crate::purse::Purse::default(),
             dev: crate::dev::Dev::default(),
+            ear: None,
+            spotlighting: false,
+            #[cfg(test)]
+            test_scripts: None,
             mind: crate::mind::Mind::default(),
             trips: Vec::new(),
             travel: Vec::new(),
@@ -1893,7 +1901,7 @@ impl App {
             "unsubscribe" => reading && self.open.is_some_and(|t| self.can_leave(t)),
             "look" => reading && self.letters.iter().any(|l| !l.attachments.is_empty()),
             "copy-code" => self.code.is_some() || (reading && self.letters.iter().any(|l| l.code.is_some())),
-            "attach" | "send" | "send-later" => self.writing.is_some(),
+            "attach" | "dictate" | "send" | "send-later" => self.writing.is_some(),
             "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.rows.is_empty(),
             "undo-archive" => !self.undo.is_empty(),
             "together" => self.picked.len() > 1,
@@ -1911,7 +1919,7 @@ impl App {
 
     /// Brings the menu bar up to date with what can be done.
     fn set_menus(&mut self) {
-        const DEPENDS: [&str; 44] = ["fix", "source", "eml", "to-event", "hours-end",
+        const DEPENDS: [&str; 45] = ["dictate", "fix", "source", "eml", "to-event", "hours-end",
             "reply", "reply-all", "forward", "gist", "person", "to-board", "sort", "headers", "web", "archive", "delete", "snooze", "read", "unread", "mute",
             "pin", "spam", "not-spam", "unsubscribe", "look", "copy-code", "attach", "send", "send-later", "archive-all", "undo-archive", "focus", "clean", "aloud", "note", "call", "block-gone", "together", "copy-table", "translate", "aside", "later", "show-aside", "show-later",
         ];
@@ -2052,6 +2060,10 @@ impl App {
             "dev-apps" => self.open_dev(crate::dev::Tab::Apps, tx),
             "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
             "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
+            "dictate" => self.dictate(),
+            "talk" => self.talk(tx),
+            "scripts" => self.open_scripts(),
+            "be-default" => self.be_default(),
             "tune" => {
                 self.command("ai", tx);
                 self.mind.tab = crate::mind::Tab::Tune;
@@ -2362,6 +2374,9 @@ impl App {
                 changed |= self.clear_expired(now) > 0;
                 self.back_up_if_due();
                 self.next_inside();
+            }
+            if now % 60 == 0 || self.looked == 0 {
+                self.spotlight_if_due();
             }
             if self.handle.is_some() {
                 self.tell_bills();

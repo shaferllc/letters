@@ -224,7 +224,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         }))
         .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
         .children(crate::pen::blanks(app, t))
-        .children(app.prefs.rich.then(|| tools(t, w.looks)))
+        .children(app.prefs.rich.then(|| tools(t, w.looks, app.is_heard(crate::ear::To::Message))))
         .child(if w.looks { looks(app, t, &w.body.text).min_h(if w.draft.quoted.is_empty() { 320.0 } else { 160.0 }).pt(16.0) } else {
             text_input(&w.body, leaded(14.0, 400.0, 22.0))
                 .key("body")
@@ -327,7 +327,7 @@ fn picture_chip(app: &App, t: &Theme, w: &crate::compose::Writing, i: usize, f: 
 }
 
 /// The buttons that format what's picked.
-pub fn tools(t: &Theme, looks: bool) -> El {
+pub fn tools(t: &Theme, looks: bool, heard: bool) -> El {
     use crate::md::Mark;
     let one = |key: &'static str, name: &'static str, help: &'static str, m: Mark, style: rune::TextStyle| {
         el().key(key).role("button").label(help).help(help).focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
@@ -343,6 +343,9 @@ pub fn tools(t: &Theme, looks: bool) -> El {
         .child(one("md-todo", "To-Do", "A box to tick on each line", Mark::Todo, font(12.5, 500.0)))
         .child(one("md-table", "Table", "Table", Mark::Table, font(12.5, 500.0)))
         .child(el().grow(1.0))
+        .children(heard.then(|| crate::ear::sign(t)))
+        .child(el().key("dictate").role("button").label(if heard { "Stop Dictating" } else { "Dictate" }).help("Dictate, on this Mac (⌘⇧I)").focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
+            .child(text(if heard { "Stop" } else { "Dictate" }).font(font(12.5, 500.0)).color(t.soft)).on_press(go("dictate")))
         .child(el().key("looks").role("button").label(if looks { "Keep Writing" } else { "Preview" }).focusable(true).h(26.0).px(9.0).center().radius(6.0).hover(t.hover).press(t.press)
             .child(text(if looks { "Keep Writing" } else { "Preview" }).font(font(12.5, 600.0)).color(t.accent)).on_press(go("looks")))
 }
@@ -905,7 +908,7 @@ pub fn bar(app: &App, t: &Theme) -> El {
                 .grow(1.0)
                 .h_full()
                 .on_submit(|s: &mut App, tx: &mut Tx| s.take_hit(s.bar_at, tx)),
-        ));
+        ).children(app.is_heard(crate::ear::To::Bar).then(|| crate::ear::sign(t))));
     // It hangs from the search box, where the page has one.
     out = if app.shows_list() { out.anchored("search-box", rune::Side::Bottom, Align::Start, 10.0) } else { out.absolute_frac(0.32, 0.09) };
     let hits = app.hits();
