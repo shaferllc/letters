@@ -1,6 +1,6 @@
 [package]
 name = "letters"
-version = "0.35.1"
+version = "0.36.0"
 edition = "2024"
 publish = false
 
@@ -35,7 +35,7 @@ opt-level = 1
 
 # The app that ships: slower to build, and smaller and quicker for it.
 [profile.ship]
-opt-level = "z"
+opt-level = "s"
 inherits = "release"
 lto = "fat"
 codegen-units = 1

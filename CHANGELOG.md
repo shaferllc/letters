@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.36.0 - 2026-12-29
+
+- **Any mail service:** Fastmail, Yahoo, Zoho, your own domain. Letters finds the servers. [Try It](help-Any other mail service)
+- **Folders and labels:** see what’s in them, make new ones, and move mail there from the right-click menu. [Try It](folders)
+- **Export** a whole account as MBOX files, or **Import** one. [Try It](settings-accounts)
+- **Send from other addresses,** for every account. [Try It](settings-accounts)
+
 ## 0.35.1 - 2026-12-29
 
 - **Talk to Letters** with ⌘⇧K: go somewhere, search, write to someone or ask about your mail. [Try It](help-Talk to Letters)

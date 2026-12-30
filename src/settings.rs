@@ -365,7 +365,7 @@ impl Set<'_> {
                 self.kept(format!("name {}", a.email), "Your name on messages", "Tom Shafer", false),
                 self.kept(format!("signature {}", a.email), "Signature", "Your name, a title, a phone number", true),
             ];
-            lines.push(self.kept(format!("aliases {}", a.email), if a.kind == crate::provider::Kind::Google { "Other addresses you send from, with spaces between. Add them in Gmail’s own settings first" } else { "Other addresses you send from, with spaces between" }, "info@example.com", false));
+            lines.push(self.kept(format!("aliases {}", a.email), if a.kind == crate::provider::Kind::Google { "Other addresses you send from (set up in Gmail first)" } else { "Other addresses you send from, with spaces between" }, "info@example.com", false));
             let (taken, into) = (a.email.clone(), a.email.clone());
             match &app.places.copying {
                 Some(c) if c.account == a.email => {

@@ -29,7 +29,7 @@ Press ? when you aren’t typing, or use the Help menu. The box at the top looks
 
 ### Add an account
 Choose Add Account in the File menu (⌘⇧N), or the + beside Accounts. Type your address and press Continue. Letters works out who runs the mail, including for your own domain and work addresses.
-It works with Gmail and Google Workspace, iCloud, and Proton. It can’t read Outlook, Yahoo or other services. If it can’t tell who runs an address, it asks you to choose.
+It works with Gmail and Google Workspace, iCloud, Proton, Fastmail, Yahoo, AOL, Zoho and nearly any other service that speaks IMAP. It can’t read Outlook or Microsoft 365 yet, since Microsoft takes only its own sign-in. If it can’t tell who runs an address, it asks you to choose.
 If the Spark app is on this Mac, Use my addresses from Spark lists the addresses it has. It never gives Letters a password.
 [Try It](add-account)
 
@@ -60,6 +60,25 @@ Proton keeps mail encrypted, so other apps read it through Proton Mail Bridge, P
 - In Bridge, choose your account, then Mailbox Details, and copy the password there. It isn’t your Proton password.
 - Paste it into Letters yourself.
 If Bridge joins your addresses, add the main one and mail to the others comes with it. The others are listed in Settings, Accounts, and you can write from any of them.
+
+### Any other mail service
+Letters finds the servers from your address. It knows the common services, and for others it looks at what the domain publishes, then at Mozilla’s public list, then for a server by the usual names. Only the domain is looked up, never your whole address. If nothing turns up, type the servers in: your service’s help pages have them, usually under IMAP. Change the Servers shows them any time.
+Some services want a password made for apps, and Letters says so when it knows. Your password only goes over an encrypted connection to a server that proves its name, and it’s kept in your Mac’s Keychain.
+[Try It](add-account)
+
+### Folders and labels
+All Folders, in the sidebar under Folders, shows each account’s folders, or Gmail’s labels, as they are on the server. Press one to see its newest 200 messages. Type a name and press Make It for a new one.
+To move a conversation, right-click it, then Organize, Move to Folder. It leaves the inbox. Undo brings it back.
+[Show Me](folders)
+
+### Send from another address
+In Settings, Accounts, list other addresses you send from. They show beside From when you write, and answers go from the one the message came to. With Gmail, add the address in Gmail’s own settings first, or Gmail puts your main one in its place.
+[Show Me](settings-accounts)
+
+### Take a copy, or add old mail
+In Settings, Accounts, Export copies everything in an account to MBOX files, one for each folder, which most mail apps can read. Junk and the trash are left out. New mail keeps coming while it works. It only reads, and a large account can take a while.
+Import puts an MBOX file into the account, in a folder named Imported, after saying how many messages it holds. In Apple Mail, choose Mailbox, then Export Mailbox, to make one.
+[Show Me](settings-accounts)
 
 ### More than one account
 All Inboxes shows them together. Press an account on the left to see only that one. Each has a color, beside its name and on its mail. Right-click it and choose Color to change it. Today has a button for each along the top.
@@ -720,7 +739,8 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 
 ### Accounts
 - **Your name on messages** and **Signature,** for each account.
-- **Other addresses,** for Proton: the ones you can also write from.
+- **Other addresses:** the ones you can also write from.
+- **Take a copy, or add one:** Export and Import, as MBOX files.
 - **Sign In Again** and **Remove this account**
 [Show Me](settings-accounts)
 

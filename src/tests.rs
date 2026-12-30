@@ -4055,6 +4055,12 @@ fn measure() {
         s.store.put_all_back();
     }
     clock("refresh", 9, &mut || s.refresh());
+    clock("  the inbox", 9, &mut || drop(s.store.inbox()));
+    clock("  who can be left", 9, &mut || drop(s.store.leavable()));
+    clock("  junk", 9, &mut || drop(s.store.junk()));
+    clock("  invitations", 9, &mut || s.read_invites());
+    clock("  the door", 9, &mut || s.answer_door());
+    clock("  a code", 9, &mut || s.look_for_code());
     println!("{:<28}{:>9}", "messages in the inbox", s.mail.len());
     clock("list", 9, &mut || s.list());
     clock("today", 9, &mut || s.look_at_today());

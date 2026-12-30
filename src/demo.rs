@@ -384,6 +384,26 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
         s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
     }),
+    ("folders", |s| {
+        *s = two();
+        let f = |n: &str, own: bool| crate::places::Folder { name: n.into(), shown: n.into(), own };
+        s.places.account = GMAIL.into();
+        s.places.folders.insert(GMAIL.into(), vec![f("Clients", false), f("House", false), f("Receipts", false), f("All Mail", true), f("Sent Mail", true)]);
+        s.page = Page::Places;
+    }),
+    ("other", |s| {
+        *s = two();
+        s.adding = true;
+        s.setup.email = TextEdit::new("tom@northfork.test");
+        s.setup.step = Step::Password(Kind::Other);
+    }),
+    ("other-found", |s| {
+        *s = two();
+        s.adding = true;
+        s.setup.email = TextEdit::new("tom@fastmail.com");
+        s.setup.servers = crate::servers::Form::of(crate::servers::known("fastmail.com").unwrap());
+        s.setup.step = Step::Password(Kind::Other);
+    }),
     ("dev", |s| {
         *s = dev();
         s.read_dev();

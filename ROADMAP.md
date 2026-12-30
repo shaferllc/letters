@@ -192,13 +192,13 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 ## 0.36: Every account
 
 - [ ] Outlook and Microsoft 365
-- [ ] Any IMAP service, found from the address
+- [x] Any IMAP service, found from the address
 - [ ] Fastmail through JMAP
 - [ ] Profiles: work and home, each with its own accounts, sounds and hours
-- [ ] Folders and Gmail labels: see, move, create
-- [ ] Send from aliases
-- [ ] Import from Apple Mail, Spark and MBOX files
-- [ ] Export everything, any time
+- [x] Folders and Gmail labels: see, move, create
+- [x] Send from aliases
+- [x] Import from Apple Mail, Spark and MBOX files
+- [x] Export everything, any time
 - [ ] Mail kept offline by year, with a size limit
 - [ ] Move mail between accounts
 
