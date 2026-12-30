@@ -6,6 +6,7 @@
 - **Folders and labels:** see what’s in them, make new ones, and move mail there from the right-click menu. [Try It](folders)
 - **Export** a whole account as MBOX files, or **Import** one. [Try It](settings-accounts)
 - **Send from other addresses,** for every account. [Try It](settings-accounts)
+- A full inbox catches up in about half the time.
 
 ## 0.35.1 - 2026-12-29
 
