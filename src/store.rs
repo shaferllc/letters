@@ -861,10 +861,6 @@ impl Store {
         self.db.prepare_cached("SELECT 1 FROM trusted WHERE address = ?").and_then(|mut q| q.exists([address])).unwrap_or(false)
     }
 
-    pub fn all_trusted(&self) -> Result<std::collections::HashSet<String>> {
-        self.db.prepare_cached("SELECT address FROM trusted")?.query_map([], |r| r.get(0))?.collect()
-    }
-
     pub fn trust(&self, address: &str, on: bool) -> Result<()> {
         let sql = if on { "INSERT OR IGNORE INTO trusted VALUES (?)" } else { "DELETE FROM trusted WHERE address = ?" };
         self.db.execute(sql, [address])?;

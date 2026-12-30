@@ -49,7 +49,7 @@ impl App {
         let mine: std::collections::HashMap<String, HashSet<String>> = self.accounts.iter()
             .map(|a| (a.email.clone(), [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).map(|x| x.to_lowercase()).collect())).collect();
         let is_mine = |m: &crate::store::Mail| mine.get(&m.account).is_some_and(|own| if m.address.chars().any(char::is_uppercase) { own.contains(&m.address.to_lowercase()) } else { own.contains(&m.address) });
-        let trusted = self.store.all_trusted().unwrap_or_default();
+        let trusted: HashSet<String> = self.store.all_trusted().unwrap_or_default().into_iter().collect();
         let answered: HashSet<i64> = self.mail.iter().filter(|m| is_mine(m)).map(|m| m.thread).collect();
         let phrase = plainly(&self.store.setting("pass phrase").unwrap_or_default());
         let phrase = if phrase.chars().count() < 6 { String::new() } else { phrase };
