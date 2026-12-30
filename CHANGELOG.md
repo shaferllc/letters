@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.38.6 - 2026-12-30
+
+- **REST API:** other apps and scripts on this Mac can read your mail as JSON, with a key. Off until you turn it on, and it can’t send or delete. [Try It](dev-terminal)
+- **Agents can do more:** search all your mail, read whole conversations, see packages and bills, mark and pin. They still can’t send or delete. [Try It](help-Connect Claude or another agent)
+- **Agents** can’t open a message in a hidden account, even by its number.
+
 ## 0.38.5 - 2026-12-30
 
 - **Packages** say when they arrive, or that they’re late, and each step so far, from the mail about them. The next to come is first. [Try It](help-Money and Home)

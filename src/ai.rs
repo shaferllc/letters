@@ -127,6 +127,12 @@ fn asked(app: &App, name: &str, args: &Value) -> (String, String) {
             ("Listed messages".into(), parts.join(", "))
         }
         "read_message" => ("Read a message".into(), subject(&args["id"]).unwrap_or_default()),
+        "search_mail" => ("Searched all your mail".into(), format!("“{}”", s("query"))),
+        "read_conversation" => ("Read a conversation".into(), subject(&args["id"]).unwrap_or_default()),
+        "list_packages" => ("Looked at your packages".into(), String::new()),
+        "list_bills" => ("Looked at your bills".into(), String::new()),
+        "mark_read" => (if args["read"] == false { "Marked as unread" } else { "Marked as read" }.into(), which()),
+        "pin" => (if args["on"] == false { "Unpinned" } else { "Pinned" }.into(), subject(&args["id"]).unwrap_or_default()),
         "archive" => ("Archived".into(), which()),
         "unarchive" => ("Put back in the inbox".into(), which()),
         "draft" => ("Wrote a draft".into(), subject(&args["reply_to"]).map_or_else(|| format!("to {}", s("to")), |r| format!("answering {r}"))),
@@ -213,8 +219,9 @@ impl App {
         let agent: String = agent.chars().filter(|c| !c.is_control()).take(40).collect();
         let got = match &done {
             Ok(v) => match name {
-                "list_messages" => format!("{} of {}", v["messages"].as_array().map_or(0, Vec::len), plural(v["total"].as_u64().unwrap_or(0) as usize, "message")),
+                "list_messages" | "search_mail" => format!("{} of {}", v["messages"].as_array().map_or(0, Vec::len), plural(v["total"].as_u64().unwrap_or(0) as usize, "message")),
                 "read_message" => "Given the message’s text".into(),
+                "read_conversation" => format!("Given {}", plural(v["messages"].as_array().map_or(0, Vec::len), "message")),
                 "archive" => format!("Archived {}", v["archived"]),
                 _ => String::new(),
             },

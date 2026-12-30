@@ -116,7 +116,7 @@ Pull requests are only open to the people who work on Letters, so an issue is th
 - **Ask Your Mail:** Claude answers a question from the mail kept here, with the messages it came from.
 - **Write With Claude:** a draft in your style from what you've typed, for you to change and send.
 - **No Answer Yet:** says when nobody has answered something you sent.
-- An MCP server, so Claude can read, archive, snooze and leave drafts.
+- An MCP server for Claude and other agents, and a REST API for scripts: read, search, archive, snooze and leave drafts. Neither can send or delete.
 - **Delete** moves mail to the trash on Gmail or iCloud, which empty it after about 30 days.
 - **Headers** (H): who really sent a message, whether SPF, DKIM and DMARC passed, each server it came through and how long that took, and every header as it came.
 - **Live server activity** (Command-Shift-L): what Letters is saying to each mail server, how long it took and what the server answered. It is kept in memory only, without passwords.

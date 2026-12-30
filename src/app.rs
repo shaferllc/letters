@@ -420,6 +420,7 @@ pub struct App {
     /// An odd link that was pressed, and mail that asks for money somewhere new.
     pub wary: Option<crate::wary::Wary>,
     pub wish: Option<crate::wish::Wish>,
+    pub api: crate::api::Api,
     /// The appointment the open message confirms.
     pub visit: Option<crate::visit::Visit>,
     /// Which other apps are on this Mac.
@@ -705,6 +706,7 @@ impl App {
             guard: crate::guard::Guard::default(),
             wary: None,
             wish: None,
+            api: crate::api::Api::default(),
             visit: None,
             here: crate::here::Here::ALL,
             here_at: None,
@@ -857,6 +859,7 @@ impl App {
             }
         });
         self.handle = Some(handle);
+        self.wake_api();
         if self.tells() {
             // macOS asks once, the first time.
             rune_notify::request_permission(|_| {});

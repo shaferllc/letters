@@ -1,5 +1,5 @@
-//! What Claude and other local agents can do: look through the inbox, read, archive, put back,
-//! snooze and draft. They can't send or delete anything. Drafts wait for a person to send them.
+//! What Claude and other local agents can do: look through the inbox and all kept mail, read, archive, put
+//! back, mark, pin, snooze and draft. They can't send or delete anything. Drafts wait for a person to send them.
 
 use rune::Tx;
 use serde_json::{Value, json};
@@ -50,6 +50,54 @@ pub fn tools() -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
                 "required": ["id"], "additionalProperties": false},
             "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
+            "name": "search_mail",
+            "title": "Search all mail",
+            "description": "Messages kept on this Mac that match, archived ones too, best first. Takes plain requests such as \"pdf from priya last month\", and from:, to:, subject:, has:, before: and after:. At most 100 at a time.",
+            "inputSchema": {"type": "object", "properties": {
+                "query": {"type": "string"},
+                "offset": {"type": "integer", "minimum": 0, "description": "How many to skip"},
+            }, "required": ["query"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
+            "name": "read_conversation",
+            "title": "Read a conversation",
+            "description": "Every message in the conversation one belongs to, oldest first. Doesn't mark them read.",
+            "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Any message in it"}},
+                "required": ["id"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
+            "name": "list_packages",
+            "title": "List packages",
+            "description": "Packages found in mail: where each is, the day it should come, and its tracking number.",
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
+            "name": "list_bills",
+            "title": "List bills",
+            "description": "Bills found in mail, with the amount and the day each is due when the mail says.",
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false},
+        }),
+        json!({
+            "name": "mark_read",
+            "title": "Mark as read or unread",
+            "description": "Marks the conversations of some messages in the inbox as read, or as unread.",
+            "inputSchema": {"type": "object", "properties": {"ids": ids, "read": {"type": "boolean", "description": "False for unread. True if left out"}},
+                "required": ["ids"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true},
+        }),
+        json!({
+            "name": "pin",
+            "title": "Pin a conversation",
+            "description": "Keeps a message's conversation at the top of the list, or stops keeping it there.",
+            "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "on": {"type": "boolean", "description": "False to stop. True if left out"}},
+                "required": ["id"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true},
         }),
         json!({
             "name": "archive",
@@ -109,6 +157,20 @@ fn id(v: &Value) -> Result<i64, String> {
     (v.as_str().and_then(|s| s.parse().ok())).ok_or_else(|| format!("{v} isn’t a message id."))
 }
 
+/// A message in a list.
+fn short(m: &crate::store::Mail) -> Value {
+    json!({
+        "id": m.id.to_string(), "account": m.account, "from": m.name, "address": m.address, "subject": m.subject,
+        "preview": m.snippet, "received": m.received, "unread": !m.seen, "mailing_list": m.bulk,
+    })
+}
+
+/// A message by its id, unless it's in an account that's hidden until Touch ID.
+fn known(app: &App, id: i64) -> Result<Option<crate::store::Mail>, String> {
+    let m = app.store.get(id).map_err(|e| format!("Letters couldn’t read its mail: {e}"))?;
+    Ok(m.filter(|m| app.in_sight().any(|a| a.email == m.account)))
+}
+
 pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Value, String> {
     if app.accounts.is_empty() {
         return Err("Letters isn’t signed in. Ask the person to open it and sign in.".into());
@@ -145,16 +207,13 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             let skip = args["offset"].as_u64().unwrap_or(0) as usize;
             Ok(json!({
                 "total": all.len(),
-                "messages": all.iter().skip(skip).take(PAGE).map(|m| json!({
-                    "id": m.id.to_string(), "account": m.account, "from": m.name, "address": m.address, "subject": m.subject,
-                    "preview": m.snippet, "received": m.received, "unread": !m.seen, "mailing_list": m.bulk,
-                })).collect::<Vec<_>>(),
+                "messages": all.iter().skip(skip).take(PAGE).map(|m| short(m)).collect::<Vec<_>>(),
             }))
         }
         "read_message" => {
             let id = id(&args["id"])?;
             let none = "There’s no message with that id.";
-            let m = app.store.get(id).map_err(failed)?.ok_or(none)?;
+            let m = known(app, id)?.ok_or(none)?;
             let (body, attachments) = app.store.body(id).map_err(failed)?.ok_or(none)?;
             let text: String = body.chars().take(LONGEST).collect();
             Ok(json!({
@@ -162,6 +221,65 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
                 "received": m.received, "cut_short": text.len() < body.len(), "text": text,
                 "attachments": attachments,
             }))
+        }
+        "search_mail" => {
+            let q = args["query"].as_str().map(str::trim).filter(|q| !q.is_empty()).ok_or("Say what to look for in `query`.")?;
+            let all = app.store.search(q, true).map_err(failed)?;
+            let skip = args["offset"].as_u64().unwrap_or(0) as usize;
+            let found: Vec<_> = all.iter().skip(skip).take(PAGE).map(|i| known(app, *i)).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
+            let here: std::collections::HashSet<i64> = app.mail.iter().map(|m| m.id).collect();
+            Ok(json!({"total": all.len(), "messages": found.iter().map(|m| { let mut v = short(m); v["in_inbox"] = json!(here.contains(&m.id)); v }).collect::<Vec<_>>()}))
+        }
+        "read_conversation" => {
+            let none = "There’s no message with that id.";
+            let m = known(app, id(&args["id"])?)?.ok_or(none)?;
+            let all: Vec<_> = app.store.threads(&[m.thread]).map_err(failed)?.into_iter().filter(|x| x.account == m.account).collect();
+            // A long one gives less of each, so that all of them fit.
+            let each = (LONGEST * 3 / all.len().max(1)).clamp(400, LONGEST);
+            let mut out = Vec::new();
+            for m in &all {
+                let (body, attachments) = app.store.body(m.id).map_err(failed)?.unwrap_or_default();
+                let text: String = body.chars().take(each).collect();
+                let mut v = short(m);
+                v["to"] = json!(m.to);
+                v["cut_short"] = json!(text.len() < body.len());
+                v["text"] = json!(text);
+                v["attachments"] = json!(attachments);
+                out.push(v);
+            }
+            out.sort_by_key(|v| v["received"].as_i64());
+            Ok(json!({"subject": m.subject, "messages": out}))
+        }
+        "list_packages" => {
+            let day = |at: i64| { let t = rune::LocalTime::at(at * 1000); format!("{:04}-{:02}-{:02}", t.year, t.month, t.day) };
+            Ok(json!({"packages": app.boxes.iter().map(|b| json!({
+                "id": b.id.to_string(), "from": b.name, "subject": b.subject, "state": b.state, "arrives": b.arrives.map(day), "tracking_number": b.tracking.as_ref().map(|t| &t.0),
+                "tracking_page": b.tracking.as_ref().map(|t| &t.1), "steps": b.steps.iter().map(|(at, s)| json!({"at": at, "state": s})).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>()}))
+        }
+        "list_bills" => {
+            // A bill's day is kept as Greenwich has it.
+            let day = |at: i64| { let t = rune::LocalTime::at_offset(at * 1000, 0); format!("{:04}-{:02}-{:02}", t.year, t.month, t.day) };
+            Ok(json!({"bills": app.bills.iter().map(|b| json!({"id": b.id.to_string(), "from": b.name, "amount": b.amount, "due": b.due.map(day)})).collect::<Vec<_>>()}))
+        }
+        "mark_read" => {
+            let ids = ids(args)?;
+            let read = args["read"].as_bool().unwrap_or(true);
+            let threads: Vec<i64> = app.mail.iter().filter(|m| ids.contains(&m.id)).map(|m| m.thread).collect();
+            if threads.is_empty() {
+                return Err("None of those messages is in the inbox.".into());
+            }
+            app.mark(&threads, read);
+            Ok(json!({"marked": threads.len(), "read": read}))
+        }
+        "pin" => {
+            let id = id(&args["id"])?;
+            let thread = app.mail.iter().find(|m| m.id == id).ok_or("That message isn’t in the inbox.")?.thread;
+            let on = args["on"].as_bool().unwrap_or(true);
+            if app.pins.contains(&thread) != on {
+                app.pin(thread);
+            }
+            Ok(json!({"pinned": on}))
         }
         "archive" => {
             let ids = ids(args)?;
@@ -171,7 +289,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
         "unarchive" => {
             let ids = ids(args)?;
             for id in &ids {
-                app.store.get(*id).map_err(failed)?.ok_or("There’s no message with one of those ids.")?;
+                known(app, *id)?.ok_or("There’s no message with one of those ids.")?;
             }
             app.unarchive(&ids);
             Ok(json!({"put_back": ids.len()}))
@@ -181,7 +299,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             let mut draft = if let Some(id) = args.get("reply_to") {
                 let id = self::id(id)?;
                 let none = "There’s no message with that id.";
-                let mail = app.store.get(id).map_err(failed)?.ok_or(none)?;
+                let mail = known(app, id)?.ok_or(none)?;
                 let (text, attachments) = app.store.body(id).map_err(failed)?.ok_or(none)?;
                 let letter = Letter { mail, body: text, attachments, extra: app.store.extra(id), has_html: false, code: None };
                 app.answer(&letter, args["reply_all"].as_bool().unwrap_or(false), &body)

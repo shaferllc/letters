@@ -6,6 +6,7 @@ mod agenda;
 mod agent;
 mod ai;
 mod aim;
+mod api;
 mod app;
 mod background;
 mod backup;

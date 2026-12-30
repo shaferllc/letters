@@ -636,12 +636,41 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(soft(t, "letters://today, letters://search?q=fence and letters://write?to=ann@example.com open here from Shortcuts, AppleScript or a note. Copy Link, in a message’s right-click menu, gives you the link to that one."))
                 .children(app.here.raycast.then(|| title(t, &icons::SEARCH, "Raycast")))
                 .children(app.here.raycast.then(|| row().child(button(t, "put-raycast", "Make the Raycast Commands", false).on_press(|s: &mut App| s.put_raycast()))))
+                .child(title(t, &icons::BRANCH, "REST API"))
+                .child(api(app, t, hair))
                 .child(title(t, &icons::WRITE, "Your own scripts"))
                 .child(soft(t, "A script in the scripts folder shows in the right-click menu of a message, under Scripts. It gets the message as JSON, and can answer with something to say, a draft, or that it can be archived. It runs only when you pick it."))
                 .child(row().gap(8.0).items_center().child(button(t, "open-scripts", "Open the Scripts Folder", false).on_press(|s: &mut App| s.open_scripts())).child(text(plural(app.scripts().len(), "script")).font(font(12.5, 400.0)).color(t.soft)));
         }
     }
     wide(t, kit, "page", body, 760.0)
+}
+
+/// Turning the API on, its key, and what it answers.
+fn api(app: &App, t: &Theme, hair: f32) -> El {
+    let a = &app.api;
+    let mut out = col().w_full().gap(8.0)
+        .child(soft(t, "Lets other apps on this Mac read your mail through Letters, with a key. It answers only on this Mac, never to a web page, and can’t send or delete. Off until you turn it on."))
+        .child(row().w_full().gap(8.0).flex_wrap()
+            .child(button(t, "api-on", if a.on { "Turn Off the API" } else { "Turn On the API" }, !a.on).on_press(|s: &mut App| s.turn_api(!s.api.on)))
+            .children(a.on.then(|| button(t, "api-key", "Copy the Key", false).on_press(|s: &mut App, tx: &mut Tx| s.copy_api_key(tx))))
+            .children(a.on.then(|| button(t, "api-renew", "Make a New Key", false).help("The old one stops working").on_press(|s: &mut App| s.renew_api_key())))
+            .children(a.on.then(|| button(t, "api-acts", if a.acts { "Only Let It Read" } else { "Let It Make Changes" }, false).help("Archive, put back, snooze and leave drafts").on_press(|s: &mut App| s.let_api_act(!s.api.acts)))));
+    if let Some(why) = &a.trouble {
+        out = out.child(text(why.clone()).key("api-trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full());
+    }
+    if !a.on {
+        return out;
+    }
+    let first = format!("curl -H \"Authorization: Bearer $LETTERS_KEY\" \"http://127.0.0.1:{}/v1/messages?unread=true\"", crate::api::PORT);
+    out.child(row().w_full().px(14.0).py(10.0).radius(8.0).fill(t.field).child(text(first).font(font(12.5, 500.0).mono()).color(t.text).selectable(true).wrap().w_full()))
+        .child(group(t, hair, crate::api::PLACES.iter().enumerate().map(|(i, (how, place, about))| {
+            let off = *how == "POST" && !a.acts;
+            row().key(format!("api-{i}")).w_full().px(14.0).py(9.0).gap(14.0).items_center()
+                .child(text(format!("{how} {place}")).font(font(12.5, 500.0).mono()).color(if off { t.faint } else { t.text }).selectable(true).w(300.0))
+                .child(text(if off { format!("{about}. Off while it can only read") } else { (*about).into() }).font(font(13.0, 400.0)).color(t.soft).wrap().grow(1.0).flex_basis(0.0))
+        }).collect()))
+        .child(soft(t, "Answers are JSON. Each call shows in AI Activity. While Letters is locked it answers nothing."))
 }
 
 pub const COMMANDS: [(&str, &str); 8] = [

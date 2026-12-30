@@ -16,9 +16,8 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] An app checked by Apple, so macOS opens it without a warning
 - [ ] Google’s check of the sign-in, so other people don’t see its warning
 - [x] When each package comes, whether it’s late and how it got there, from the mail about it
-- [ ] Deliveries tracked live, by asking the carriers themselves
-- [ ] A REST API, so other apps and scripts can use Letters
-- [ ] A fuller MCP server for agents, on top of the one Letters has
+- [x] A REST API, so other apps and scripts can use Letters
+- [x] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [x] An online tour of Letters, with a picture of everything in it

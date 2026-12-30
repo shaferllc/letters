@@ -507,6 +507,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.dev.tab = crate::dev::Tab::Terminal;
         s.page = Page::Dev;
     }),
+    ("dev-api", |s| {
+        *s = dev();
+        s.dev.tab = crate::dev::Tab::Terminal;
+        s.page = Page::Dev;
+        s.api.on = true;
+    }),
     ("dev-pull", |s| {
         *s = dev();
         let v = serde_json::json!({"title": "Take the date from the form", "state": "OPEN", "reviewDecision": "APPROVED", "additions": 3, "deletions": 1, "changedFiles": 1, "statusCheckRollup": [{"name": "Tests", "conclusion": "SUCCESS"}, {"name": "Style", "conclusion": "FAILURE"}]});

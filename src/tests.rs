@@ -706,7 +706,7 @@ fn an_agent_can_look_and_archive_but_not_delete_or_send() {
     assert!(ask("read_message", json!({"id": "99"})).is_err());
     assert!(ask("archive", json!({"ids": [1]})).is_err());
     let names: Vec<String> = crate::agent::tools().iter().map(|t| t["name"].as_str().unwrap().into()).collect();
-    assert_eq!(names, ["list_senders", "list_messages", "read_message", "archive", "unarchive", "draft", "list_checklists", "snooze"]);
+    assert_eq!(names, ["list_senders", "list_messages", "read_message", "search_mail", "read_conversation", "list_packages", "list_bills", "mark_read", "pin", "archive", "unarchive", "draft", "list_checklists", "snooze"]);
 }
 
 #[test]
@@ -5680,4 +5680,56 @@ fn a_package_is_followed_through_the_mail_about_it() {
     assert_eq!((b.id, b.name.as_str(), b.state), (9002, "Boot Shop", "Out for delivery"));
     assert_eq!(b.steps.iter().map(|s| s.1).collect::<Vec<_>>(), ["On its way", "Out for delivery"]);
     assert!(b.arrives.is_some() && b.going(crate::app::now()) == "Out for delivery");
+}
+
+#[test]
+fn the_api_reads_only_until_it_is_let_and_not_what_is_hidden_or_locked() {
+    let mut w = Window::open(demo::two);
+    let call = |how: &str, path: &str, body: &str| crate::api::read(&mut format!("{how} {path} HTTP/1.1\r\nUser-Agent: curl/8\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).unwrap();
+    w.with(|s, tx| {
+        s.turn_api(true);
+        assert!(s.api.on && s.store.setting("api").as_deref() == Some("on"));
+        let (code, v) = s.api_asks(&call("GET", "/v1/messages?unread=1", ""), tx);
+        assert!(code == 200 && v["total"].as_u64().unwrap() > 0);
+        let id = v["messages"][0]["id"].as_str().unwrap().to_string();
+        assert_eq!(s.api_asks(&call("GET", &format!("/v1/messages/{id}"), ""), tx).0, 200);
+        assert_eq!(s.api_asks(&call("GET", "/v1/messages/987654321", ""), tx).0, 404);
+        let had = s.mail.len();
+        let go = call("POST", "/v1/messages/archive", &format!("{{\"ids\": [\"{id}\"]}}"));
+        assert_eq!((s.api_asks(&go, tx).0, s.mail.len()), (403, had), "it only reads until it's let do more");
+        s.let_api_act(true);
+        assert_eq!((s.api_asks(&go, tx).0, s.mail.len()), (200, had - 1));
+        assert_eq!(s.api_asks(&call("POST", "/v1/drafts", "{\"to\": \"ann@example.test\", \"subject\": \"Hi\", \"body\": \"Hello\"}"), tx).0, 201);
+        assert!(s.outbox.is_empty() && s.drafts.iter().any(|d| d.subject == "Hi"));
+        for p in ["/v1", "/v1/packages", "/v1/bills", "/v1/checklists", "/v1/accounts", "/v1/search?query=listing"] {
+            assert_eq!(s.api_asks(&call("GET", p, ""), tx).0, 200, "{p}");
+        }
+        let found = s.api_asks(&call("GET", "/v1/search?query=listing", ""), tx).1;
+        assert!(found["total"].as_u64().unwrap() > 0 && found["messages"][0]["in_inbox"].is_boolean(), "{found}");
+        let one = s.mail.iter().find(|m| m.thread == 1001).unwrap().id;
+        let talk = s.api_asks(&call("GET", &format!("/v1/messages/{one}/conversation"), ""), tx).1;
+        assert!(talk["messages"].as_array().unwrap().len() > 1 && talk["messages"][0]["received"].as_i64() <= talk["messages"][1]["received"].as_i64());
+        let m = s.mail[0].clone();
+        assert_eq!(s.api_asks(&call("POST", &format!("/v1/messages/{}/pin", m.id), "{}"), tx).0, 200);
+        assert_eq!(s.api_asks(&call("POST", &format!("/v1/messages/{}/pin", m.id), "{}"), tx).0, 200);
+        assert!(s.pins.contains(&m.thread), "asking twice doesn't undo it");
+        assert_eq!(s.api_asks(&call("POST", "/v1/messages/read", &format!("{{\"ids\": [\"{}\"], \"read\": false}}", m.id)), tx).0, 200);
+        assert!(s.mail.iter().any(|x| x.thread == m.thread && !x.seen));
+        // The same question again isn't written down again.
+        let n = s.store.uses().unwrap().len();
+        s.api_asks(&call("GET", "/v1/messages?unread=1", ""), tx);
+        assert_eq!(s.store.uses().unwrap().len(), n);
+        s.lock.on = true;
+        assert_eq!(s.api_asks(&call("GET", "/v1/messages", ""), tx).0, 423);
+        s.lock.on = false;
+    });
+    w.with(|s, tx| {
+        s.turn_api(false);
+        assert_eq!(s.store.setting("api").as_deref(), Some("off"));
+        let m = s.mail.iter().find(|m| m.account == demo::ICLOUD).unwrap().clone();
+        assert!(crate::agent::call(s, "read_message", &serde_json::json!({"id": m.id.to_string()}), tx).is_ok());
+        s.shut.hidden.insert(demo::ICLOUD.into());
+        s.tell_shut();
+        assert!(crate::agent::call(s, "read_message", &serde_json::json!({"id": m.id.to_string()}), tx).is_err(), "nor by its number");
+    });
 }

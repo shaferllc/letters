@@ -695,6 +695,13 @@ Mail services send a report each day to the address in a domain’s DMARC record
 Add the letters Command, on the Automation page, puts a link in ~/.local/bin. Then letters list, read, archive, back, senders, draft and open work in any terminal. It can’t send or delete.
 [Show Me](dev-terminal)
 
+### The REST API
+Other apps and scripts on this Mac can read your mail as JSON at http://127.0.0.1:47810/v1. Turn On the API, on the Automation page, makes a key and shows every address. Send the key with each call:
+    curl -H "Authorization: Bearer $LETTERS_KEY" http://127.0.0.1:47810/v1/messages
+It gives accounts, messages, whole conversations, a search of all your mail, checklists, packages and bills. **Let It Make Changes** also lets it archive, put back, mark, pin, snooze and leave drafts. It can’t send or delete.
+Anything with the key can read your mail, so give it only to what you trust. Make a New Key ends the old one. It answers only on this Mac, never to a web page, and not while Letters is locked. What it’s asked shows in AI Activity.
+[Show Me](dev-terminal)
+
 ### Shortcuts, AppleScript and links
 Links that begin letters:// open things here from anywhere on this Mac: letters://today, letters://search?q=fence, letters://write?to=ann@example.com. Copy Link, under Copy and Find in the right-click menu, gives you the link to one message, for a note or a task. In Shortcuts use Open URLs, or Run Shell Script with the letters command. In AppleScript use open location, or do shell script. A link can show things and begin a message. It can’t send, archive or delete.
 [Show Me](dev-terminal)
@@ -729,7 +736,7 @@ Every question Letters put to Claude is here with exactly what was sent and what
 ### Connect Claude or another agent
 Letters can be used by Claude Code and other agents on this Mac. In Terminal:
     claude mcp add --scope user letters -- /Applications/Letters.app/Contents/MacOS/Letters mcp
-An agent can list and read mail, archive it, put it back, snooze it, read your checklists and leave drafts. It can’t send or delete, and it never sees a password. What it archives can be undone.
+An agent can list and read the inbox, search all your mail, read whole conversations, see your packages, bills and checklists, archive, put back, mark, pin and snooze, and leave drafts. It can’t send or delete, and it never sees a password. What it archives can be undone.
 
 ## Privacy
 
