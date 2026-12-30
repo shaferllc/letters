@@ -193,14 +193,14 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         let of = |id: i64| app.store.get(id).ok().flatten().map(|m| m.address).unwrap_or_default();
         let lines = d.boxes.iter().map(|b| {
             let about = text(b.subject.clone()).font(font(13.0, 400.0)).color(t.soft).truncate().w_full();
-            let mut l = line(app, t, format!("box-{}", b.id), &of(b.id), &b.name, b.state, about).items_center();
+            let mut l = line(app, t, format!("box-{}", b.id), &of(b.id), &b.name, &b.going(now()), about).items_center();
             if let Some((number, url)) = &b.tracking {
                 let url = url.clone();
                 l = l.child(button(t, &format!("track-{}", b.id), "Track", false).help(number.clone()).on_press(move |_: &mut App, tx: &mut Tx| {
                     tx.open_url(&url).ok();
                 }));
             }
-            opens(t, l, b.id, format!("{}, {}, {}", b.name, b.state, b.subject))
+            opens(t, l, b.id, format!("{}, {}, {}", b.name, b.going(now()), b.subject))
         });
         body = body.child(title(t, &icons::BOX, "On its way")).child(group(t, hair, lines.collect()));
     }

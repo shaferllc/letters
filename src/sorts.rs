@@ -89,6 +89,12 @@ const SOCIAL: [&str; 14] = [
     "facebookmail.com", "facebook.com", "linkedin.com", "instagram.com", "x.com", "twitter.com", "reddit.com", "redditmail.com",
     "nextdoor.com", "pinterest.com", "tiktok.com", "youtube.com", "discord.com", "meetup.com",
 ];
+/// Whether a name is a carrier's, not a shop's.
+pub fn is_carrier(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["ups", "fedex", "usps", "dhl", "ontrac", "lasership"].iter().any(|c| n.split(|c: char| !c.is_alphanumeric()).any(|w| w == *c))
+}
+
 const SHIPPERS: [&str; 6] = ["ups.com", "fedex.com", "usps.com", "dhl.com", "ontrac.com", "lasership.com"];
 const TRAVEL: [&str; 14] = [
     "airbnb.com", "vrbo.com", "booking.com", "expedia.com", "aa.com", "southwest.com", "delta.com", "united.com", "alaskaair.com",

@@ -5664,3 +5664,20 @@ fn appointments_in_kept_mail() {
     }
     println!("{n} read in {:?}: {offered} offered, {kinds:?}, {far} over 200 days ahead, hours {hours:?}", started.elapsed());
 }
+
+#[test]
+fn a_package_is_followed_through_the_mail_about_it() {
+    let mut s = demo::two();
+    let day = 86_400;
+    let add = |id: i64, ago: i64, name: &str, subject: &str, body: &str| {
+        let m = crate::message::Parsed { name: name.into(), address: format!("no-reply@{}.test", name.to_lowercase().replace(' ', "")), subject: subject.into(), body: body.into(), bulk: true, ..Default::default() };
+        s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true }, crate::app::now() - ago, &m, true).unwrap();
+    };
+    add(9001, 3 * day, "Boot Shop", "Your order has shipped", "It is on its way with UPS. Tracking 1Z999AA10123456784. Estimated delivery: tomorrow");
+    add(9002, 60, "UPS", "UPS Update: Out for Delivery", "Package 1Z999AA10123456784 is out for delivery.");
+    s.find_money();
+    let b = s.boxes.iter().find(|b| b.tracking.as_ref().is_some_and(|t| t.0.starts_with("1Z999AA1"))).unwrap();
+    assert_eq!((b.id, b.name.as_str(), b.state), (9002, "Boot Shop", "Out for delivery"));
+    assert_eq!(b.steps.iter().map(|s| s.1).collect::<Vec<_>>(), ["On its way", "Out for delivery"]);
+    assert!(b.arrives.is_some() && b.going(crate::app::now()) == "Out for delivery");
+}

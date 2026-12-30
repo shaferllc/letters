@@ -15,7 +15,8 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Letters is public, with instructions for putting it on another Mac
 - [x] An app checked by Apple, so macOS opens it without a warning
 - [ ] Google’s check of the sign-in, so other people don’t see its warning
-- [ ] Deliveries tracked by themselves: where each package is and when it comes, without opening the carrier’s site
+- [x] When each package comes, whether it’s late and how it got there, from the mail about it
+- [ ] Deliveries tracked live, by asking the carriers themselves
 - [ ] A REST API, so other apps and scripts can use Letters
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
@@ -254,7 +255,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 ## 0.40: Other people
 
 - [x] Signed with your Developer ID and notarized, so any Mac opens it
-- [ ] A download page and updates that don’t need your GitHub sign-in
+- [x] A download page and updates that don’t need your GitHub sign-in
 - [ ] Google’s verification for public apps
 - [ ] A yearly security review, if Google asks for one
 - [ ] A privacy policy and terms

@@ -22,6 +22,45 @@ pub struct Delivery {
     pub subject: String,
     pub state: &'static str,
     pub tracking: Option<(String, String)>,
+    /// The day it's said to come, at its start.
+    pub arrives: Option<i64>,
+    /// What mail has said about it and when, oldest first.
+    pub steps: Vec<(i64, &'static str)>,
+}
+
+impl Delivery {
+    pub fn is_here(&self) -> bool {
+        self.state == "Delivered"
+    }
+
+    /// How it's going, for a line about it: "Arrives Fri, Jan 2", or that it's late.
+    pub fn going(&self, now: i64) -> String {
+        let today = crate::cal::midnight(now);
+        match self.arrives.filter(|_| !self.is_here() && self.state != "Out for delivery") {
+            Some(at) if at < today => format!("Late, was due {}", crate::ui::when(at)),
+            Some(at) if at == today => "Arrives today".into(),
+            Some(at) if at == crate::agenda::plus(today, 1) => "Arrives tomorrow".into(),
+            Some(at) => format!("Arrives {}", crate::agenda::said(at, at, true).trim_end_matches(", all day")),
+            None => self.state.into(),
+        }
+    }
+}
+
+/// The day a message says a package will come. A range gives its last day.
+pub fn arrives(low: &str, received: i64) -> Option<i64> {
+    const SAYS: [&str; 13] = ["estimated delivery", "expected delivery", "scheduled delivery", "delivery date", "arriving", "arrives", "expected by", "get it by", "delivery by", "delivered by", "will be delivered", "expected on", "estimated arrival"];
+    const WEEK: [&str; 7] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    let came = crate::cal::midnight(received);
+    SAYS.iter().filter_map(|s| low.find(s).map(|i| i + s.len())).find_map(|from| {
+        let near: String = low[from..].chars().take(90).collect();
+        let words: Vec<String> = near.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string()).filter(|w| !w.is_empty()).take(9).collect();
+        let day = (0..words.len()).rev().find_map(|i| crate::visit::day_in(&words[i..], true, received)).map(|(y, m, d, _)| crate::visit::at(y, m, d));
+        day.or_else(|| words.iter().take(3).find_map(|w| match w.as_str() {
+            "today" => Some(came),
+            "tomorrow" => Some(crate::agenda::plus(came, 1)),
+            w => WEEK.iter().position(|d| *d == w).map(|d| crate::agenda::plus(came, (d as i64 - crate::agenda::weekday(came)).rem_euclid(7))),
+        }))
+    }).filter(|at| (0..60 * 86_400).contains(&(at - came)))
 }
 
 /// The first dollar amount after some words that announce one, or the first at all.
@@ -70,10 +109,12 @@ pub fn tracking(text: &str) -> Option<(String, String)> {
         let digits = w.chars().all(|c| c.is_ascii_digit());
         let page = if w.len() == 18 && w.starts_with("1Z") {
             "https://www.ups.com/track?tracknum="
-        } else if digits && w.len() == 22 && w.starts_with('9') {
+        } else if digits && (20..=22).contains(&w.len()) && w.starts_with('9') {
             "https://tools.usps.com/go/TrackConfirmAction?tLabels="
         } else if digits && (w.len() == 12 || w.len() == 15) && low.contains("fedex") {
             "https://www.fedex.com/fedextrack/?trknbr="
+        } else if digits && w.len() == 10 && low.contains("dhl") {
+            "https://www.dhl.com/us-en/home/tracking.html?tracking-id="
         } else {
             return None;
         };
@@ -137,13 +178,28 @@ impl App {
             let ships = ["ship", "deliver", "package", "on its way", "arriv"].iter().any(|w| subject.contains(w));
             if (number.is_some() || (ships && m.bulk))
                 && let Some(state) = state(&low)
-                && boxes.iter().all(|b| b.tracking != number || (number.is_none() && b.name != m.name))
             {
-                boxes.push(Delivery { id: m.id, name: m.name.clone(), subject: m.subject.clone(), state, tracking: number });
+                let day = arrives(&low, m.received);
+                // Newest first, so what's there already is the latest word, and this is how it got there.
+                match boxes.iter_mut().find(|b| b.tracking == number && (number.is_some() || b.name == m.name)) {
+                    Some(b) => {
+                        b.arrives = b.arrives.or(day);
+                        if b.steps.first().is_none_or(|(_, s)| *s != state) {
+                            b.steps.insert(0, (m.received, state));
+                        } else if let Some(s) = b.steps.first_mut() {
+                            s.0 = m.received;
+                        }
+                        // The shop's name says more than the carrier's.
+                        if crate::sorts::is_carrier(&b.name) && !crate::sorts::is_carrier(&m.name) {
+                            b.name.clone_from(&m.name);
+                        }
+                    }
+                    None => boxes.push(Delivery { id: m.id, name: m.name.clone(), subject: m.subject.clone(), state, tracking: number, arrives: day, steps: vec![(m.received, state)] }),
+                }
             }
         }
         bills.sort_by_key(|b| b.due.unwrap_or(i64::MAX));
-        boxes.sort_by_key(|b| b.state == "Delivered");
+        boxes.sort_by_key(|b| (b.is_here(), if b.is_here() { 0 } else { b.arrives.unwrap_or(i64::MAX) }));
         boxes.truncate(20);
         (self.bills, self.boxes) = (bills, boxes);
     }
@@ -164,6 +220,16 @@ mod tests {
         assert_eq!(due("due on Jan 5, 2027", at), Some(days(2027, 1, 5) * 86_400));
         assert_eq!(due("due to weather we maybe closed", at), None);
         assert!(tracking("UPS 1Z999AA10123456784 now").unwrap().1.contains("ups.com"));
+        let on = |y, m, d| Some(crate::visit::at(y, m, d));
+        let came = crate::visit::at(2026, 12, 30) + 9 * 3600;
+        for (s, day) in [("estimated delivery: friday, january 2", on(2027, 1, 2)), ("arriving tomorrow by 8 pm", on(2026, 12, 31)), ("arriving friday", on(2027, 1, 1)), ("expected delivery jan 3 - jan 6", on(2027, 1, 6)), ("scheduled delivery 01/04/2027", on(2027, 1, 4)), ("your package was delivered by the door", None), ("arriving soon", None)] {
+            assert_eq!(arrives(s, came), day, "{s}");
+        }
+        let mut b = Delivery { id: 1, name: "Shop".into(), subject: String::new(), state: "On its way", tracking: None, arrives: on(2027, 1, 2), steps: Vec::new() };
+        assert_eq!((b.going(came), b.going(crate::visit::at(2027, 1, 2) + 60), b.going(crate::visit::at(2027, 1, 1) + 60)), ("Arrives Sat, Jan 2, 2027".into(), "Arrives today".to_string(), "Arrives tomorrow".to_string()));
+        assert!(b.going(crate::visit::at(2027, 1, 4)).starts_with("Late"));
+        b.state = "Delivered";
+        assert_eq!(b.going(came), "Delivered");
         assert!(tracking("order 123456789012").is_none() && tracking("FedEx 123456789012").is_some());
     }
 }

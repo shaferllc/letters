@@ -42,7 +42,7 @@ fn month_first() -> bool {
 }
 
 /// A day as it's written: 3/22/2027, 2027-03-22, March 22, 2027 or 22 March. Gives how many words it took.
-fn day_in(words: &[String], first: bool, since: i64) -> Option<(i64, i64, i64, usize)> {
+pub fn day_in(words: &[String], first: bool, since: i64) -> Option<(i64, i64, i64, usize)> {
     const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
     let w = words.first()?.as_str();
     let good = |y: i64, m: i64, d: i64, n: usize| ((1..=12).contains(&m) && (1..=31).contains(&d) && (2000..2100).contains(&y)).then_some((y, m, d, n));
@@ -72,7 +72,7 @@ fn day_in(words: &[String], first: bool, since: i64) -> Option<(i64, i64, i64, u
     good(y, m, d, 2)
 }
 
-fn at(y: i64, m: i64, d: i64) -> i64 {
+pub fn at(y: i64, m: i64, d: i64) -> i64 {
     midnight(crate::imap::days(y, m, d) * DAY + DAY / 2 - i64::from(LocalTime::at(now() * 1000).offset))
 }
 

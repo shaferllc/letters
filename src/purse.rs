@@ -556,9 +556,9 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 let l = row().key(format!("package-{i}")).w_full().px(14.0).py(11.0).gap(14.0).items_center()
                     .child(crate::ui::avatar(app, &m.address, &m.name, true, 32.0))
                     .child(col().grow(1.0).min_w(0.0).gap(1.0)
-                        .child(text(m.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
-                        .child(text(format!("{} · {}", b.subject, crate::ui::when(m.received))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
-                    .child(text(b.state).font(font(13.0, 600.0)).color(if b.state == "Delivered" { t.soft } else { t.accent }))
+                        .child(text(b.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                        .child(text(if b.steps.len() > 1 { b.steps.iter().map(|(at, s)| format!("{s} {}", crate::ui::when(*at))).collect::<Vec<_>>().join("  →  ") } else { format!("{} · {}", b.subject, crate::ui::when(m.received)) }).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+                    .child(text(b.going(now())).font(font(13.0, 600.0)).color(if b.is_here() { t.soft } else { t.accent }))
                     .children(b.tracking.clone().map(|(number, url)| button(t, &format!("package-{i}-track"), "Track", false).help(number).on_press(move |_: &mut App, tx: &mut Tx| {
                         tx.open_url(&url).ok();
                     })));

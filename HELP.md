@@ -585,7 +585,7 @@ Money and Home, under Tools, gathers what mail says about these. Adverts don’t
 - **Owed Back:** refunds a shop promised, in red after two weeks, and how long you have to send things back. Letters can’t see your bank, so press Got It once the money’s there.
 - **Trials:** when each one ends and what it costs then. You’re told two days before.
 - **Subscriptions,** which have a page of their own.
-- **Packages:** what shops and carriers last wrote about each. Track opens the carrier’s page.
+- **Packages:** when each should arrive, or that it’s late, and each step so far, from what shops and carriers write. Track opens the carrier’s page.
 - **Points and Cards:** points, miles and gift cards, as the newest message gives them.
 - **Warranties:** receipts that say how long something’s covered.
 - **House** and **Vehicle:** contractors, permits, insurance, service and registration.

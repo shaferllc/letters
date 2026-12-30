@@ -96,7 +96,7 @@ pub fn plus(day: i64, n: i64) -> i64 {
     midnight(day + n * DAY + DAY / 2)
 }
 
-fn weekday(at: i64) -> i64 {
+pub fn weekday(at: i64) -> i64 {
     // 1970 began on a Thursday.
     ((at + i64::from(LocalTime::at(at * 1000).offset)).div_euclid(DAY) + 4).rem_euclid(7)
 }

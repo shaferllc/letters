@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.38.5 - 2026-12-30
+
+- **Packages** say when they arrive, or that they’re late, and each step so far, from the mail about them. The next to come is first. [Try It](help-Money and Home)
+
 ## 0.38.4 - 2026-12-30
 
 - **Appointments:** mail that confirms one has Add to Calendar above it, with the day, the time and the place read from it. [Try It](help-An appointment in a message)
