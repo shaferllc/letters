@@ -139,6 +139,8 @@ pub struct Prefs {
     pub each_brief: bool,
     /// Whether Claude drafts a follow-up by itself once an answer is late.
     pub follows: bool,
+    /// Whether odd links are looked at before they open.
+    pub wary: bool,
     /// Whether the week stands beside the mail.
     pub strip: bool,
     /// Whether conversations are summed up by this Mac's own model instead of Claude.
@@ -197,6 +199,7 @@ impl Default for Prefs {
             model: "sonnet".into(),
             door: true,
             strict: true,
+            wary: true,
             checks: true,
             tone: true,
             anywhere: "ctrl+alt+m".into(),

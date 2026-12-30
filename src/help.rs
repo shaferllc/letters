@@ -272,7 +272,8 @@ mod tests {
     #[test]
     fn buttons_open_things_and_never_act() {
         // Anything that archives, sends, asks Claude or changes a setting has no place on a button here.
-        const OPENS: [&str; 43] = [
+        const OPENS: [&str; 45] = [
+            "privacy", "company-addresses",
             "links",
             "folders", "settings-accounts",            "dev", "dev-mail", "dev-terminal", "tune",
             "inbox", "tutorials", "add-account", "tab-people", "tab-invites", "files", "activity", "pass", "snoozed", "search", "write", "drafts", "jot", "today", "subs", "gate", "junk",

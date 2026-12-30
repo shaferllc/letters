@@ -120,6 +120,7 @@ pub enum Page {
     Dev,
     /// Folders on the server.
     Places,
+    Guard,
     /// One message at a time.
     Sweep,
 }
@@ -414,6 +415,11 @@ pub struct App {
     /// A search by meaning.
     pub kin: Option<crate::kin::Kin>,
     pub trove: crate::trove::Trove,
+    pub shut: crate::shut::Shut,
+    pub guard: crate::guard::Guard,
+    /// An odd link that was pressed, and mail that asks for money somewhere new.
+    pub wary: Option<crate::wary::Wary>,
+    pub pay_care: HashMap<i64, String>,
     /// The open messages that were unread when it was opened, and the read ones someone unfolded.
     pub fresh: HashSet<i64>,
     pub unrolled: HashSet<i64>,
@@ -686,6 +692,10 @@ impl App {
             within: HashMap::new(),
             kin: None,
             trove: crate::trove::Trove::default(),
+            shut: crate::shut::Shut::default(),
+            guard: crate::guard::Guard::default(),
+            wary: None,
+            pay_care: HashMap::new(),
             fresh: HashSet::new(),
             unrolled: HashSet::new(),
             unquoted: HashSet::new(),
@@ -799,6 +809,8 @@ impl App {
         self.read_quiet();
         self.read_people();
         self.read_projects();
+        self.read_shut();
+        self.read_made();
         self.read_hours();
         self.read_searches();
         self.read_profiles();
@@ -1159,6 +1171,7 @@ impl App {
         if self.prefs.junk != "never" {
             self.auto_junk(&sure);
         }
+        self.junk_the_turned_off(&ids);
         // Before the rules, which may archive it.
         self.feed_lists();
         if !ids.is_empty() {
@@ -1605,6 +1618,7 @@ impl App {
         }
         self.naming = None;
         self.read_again(&letters);
+        self.pay_care = letters.iter().filter_map(|l| Some((l.mail.id, self.paying(l)?))).collect();
         self.strange = letters.iter().filter_map(|l| Some((l.mail.id, self.looks_like(&l.mail)?))).collect();
         let looking = self.listed.trim().to_string();
         self.within = if looking.is_empty() { HashMap::new() } else {
@@ -2113,6 +2127,9 @@ impl App {
             "trips" => self.open_trips(tx),
             "money" => self.open_purse(self.purse.tab, tx),
             "dev" => self.open_dev(self.dev.tab, tx),
+            "privacy" => self.open_guard(self.guard.tab, tx),
+            "company-addresses" => self.open_guard(crate::guard::Tab::Addresses, tx),
+            "hidden" => self.turn_shut(tx),
             "dev-apps" => self.open_dev(crate::dev::Tab::Apps, tx),
             "dev-mail" => self.open_dev(crate::dev::Tab::Domains, tx),
             "dev-terminal" => self.open_dev(crate::dev::Tab::Terminal, tx),
@@ -2285,6 +2302,13 @@ impl App {
         if self.setting_up() {
             return false;
         }
+        if self.wary.is_some() {
+            match e.key {
+                Key::Escape | Key::Enter => self.wary = None,
+                _ => {}
+            }
+            return true;
+        }
         if self.bar.is_some() {
             return self.bar_key(&e.key, tx);
         }
@@ -2318,7 +2342,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places | Page::Guard) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }

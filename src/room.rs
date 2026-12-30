@@ -389,7 +389,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             let set = |name: &str, all: Vec<El>| row().w_full().gap(6.0).flex_wrap().items_center().child(text(name.to_string()).font(font(13.0, 500.0)).color(t.soft).w(66.0)).children(all);
             let mine = app.room_account();
             if app.accounts.len() > 1 {
-                body = body.child(set("From", app.accounts.iter().enumerate().map(|(i, a)| {
+                body = body.child(set("From", app.in_sight().enumerate().map(|(i, a)| {
                     let who = a.email.clone();
                     chip(t, format!("room-from-{i}"), &a.email, a.email == mine, move |s: &mut App, _: &mut Tx| {
                         s.forget_room();

@@ -10,6 +10,7 @@ Everything Tom has asked for lands here first, and is checked off when it ships.
 - [ ] A fuller MCP server for agents, on top of the one Letters has
 - [ ] A web app written in Laravel Rust, embedded in Letters
 - [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
+- [x] An online tour of Letters, with a picture of everything in it
 - [x] One accent color per account
 - [x] A sidebar organized the way Spark’s is
 - [x] Pins, as a place of their own
@@ -215,16 +216,16 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 ## 0.38: Privacy and safety
 
-- [ ] Alias maker: one address per company, turned off when it leaks
-- [ ] Who leaked it: which company an alias’s spam came from
+- [x] Alias maker: one address per company, turned off when it leaks
+- [x] Who leaked it: which company an alias’s spam came from
 - [ ] Breach alerts for your addresses
-- [ ] A count of trackers blocked, by sender
+- [x] A count of trackers blocked, by sender
 - [ ] Pictures fetched without showing your address
-- [ ] Link check: where it really goes, before you click
-- [ ] Payment change warning: new bank details from someone you know
+- [x] Link check: where it really goes, before you click
+- [x] Payment change warning: new bank details from someone you know
 - [ ] Encrypted mail with S/MIME and PGP
 - [ ] Local mail encrypted on disk
-- [ ] Hide an account until Touch ID
+- [x] Hide an account until Touch ID
 - [ ] Pass the full Email Privacy Tester
 
 ## 0.39: Speed and trust

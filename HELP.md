@@ -194,6 +194,24 @@ Codes come straight in, even from someone new.
 ### Open a message on the web
 O opens it at Gmail. For iCloud and Proton it opens your mail there, since they can’t be sent to one message.
 
+### Links that aren’t what they say
+When a link goes somewhere other than it says, to a site easily taken for one you know, to a bare number, or through a shortener, Letters says so before anything opens. Open Anyway goes there, and Always Open stops asking about that site. For a shortened link, Where Does It Go? asks only the shortener. Most newsletters send links through a company that counts presses, and Letters doesn’t warn about those. It’s worked out on this Mac. Settings, Privacy turns it off.
+[Show Me](settings-privacy)
+
+### When someone’s bank details change
+If someone you’ve dealt with says to pay a new account, or gives a different one than before, Letters says to call them first. Use a number you already had, not one in the message. I Called, It’s Right takes the warning off. It reads account numbers only on this Mac, and it can miss some, so call about any change you notice yourself.
+
+### Trackers
+Privacy, on the left, counts the trackers Letters has taken out, by sender. A tracker is a picture too small to see that tells the sender when you opened their message. They’re taken out even when you load pictures.
+[Show Me](privacy)
+
+### An address for each company
+In Privacy, Company Addresses, type who it’s for and press Make and Copy. Mail to that address comes to your own inbox. If someone else writes to it, Letters says who passed it on. Turn Off sends its mail to Junk from then on. Addresses with a plus that you made before are listed too. Gmail, iCloud, Proton and Fastmail deliver them. A few websites won’t take the plus.
+[Show Me](company-addresses)
+
+### Hide an account
+Right-click an account and choose Hide Until Touch ID. It leaves the sidebar, Today, search, notifications, the menu bar, Spotlight, and whatever Claude and agents can see. Its mail still comes and its rules still run. Show Hidden Accounts, or Hide Them, in the View menu, brings it back after Touch ID or your Mac’s password. It’s hidden again when Letters locks or quits, or has been in the background for five minutes. To stop, show it, right-click it and choose Stop Hiding This Account. Its mail is still in Letters’ own folder on this Mac, so this keeps it from someone looking over your shoulder, not from someone who can open your files.
+
 ## Clear the inbox
 
 ### Archive, delete and undo
@@ -837,6 +855,7 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 - **Load pictures in email**
 - **Company logos**
 - **Old mail to keep here** and **Use at most:** how far back, and how much room it may take.
+- **Check links before they open:** says when one isn’t what it seems.
 - **Search inside attachments**
 - **Your calendar:** shown in Calendar and beside invitations.
 - **Photos from Contacts:** macOS asks you first. They stay on this Mac.
@@ -942,6 +961,9 @@ It only offers what can be done now. The ones about a message need one open or p
 - **What Claude Remembers**
 - **Next Profile:** work, home and the like, one after another.
 - **Folders and Labels:** what’s in each on the server, and new ones.
+- **Privacy: Trackers Stopped:** how many, by sender.
+- **An Address for a Company:** makes one that shows who passed it on.
+- **Show Hidden Accounts, or Hide Them:** with Touch ID or your password.
 - **Links People Sent:** every link from people, on one page.
 - **Search by Meaning:** mail that says what you typed in other words.
 - **Dictate, or Stop** and **Talk to Letters:** say it instead of typing it.
@@ -985,8 +1007,8 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
-- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
 - **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.

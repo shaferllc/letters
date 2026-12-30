@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.38.0 - 2026-12-30
+
+- **Odd links are explained before they open:** when one goes somewhere other than it says, or to a look-alike. [Try It](help-Links that aren’t what they say)
+- **Call before you pay:** a warning when someone’s bank details aren’t the ones they gave you before. [Try It](help-When someone’s bank details change)
+- **Trackers stopped,** counted by sender. [Try It](privacy)
+- **An address for each company,** which shows who passed it on and can be turned off. [Try It](company-addresses)
+- **Hide an account** until Touch ID. [Try It](help-Hide an account)
+- Buttons no longer run off the edge when several messages are picked, or beside Send Anyway.
+
 ## 0.37.1 - 2026-12-30
 
 - **Search by meaning:** “money back” finds the refund. This Mac thinks of the words, and nothing is sent. [Try It](help-Search by meaning)

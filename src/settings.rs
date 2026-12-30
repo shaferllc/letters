@@ -352,7 +352,7 @@ impl Set<'_> {
                 .child(text("Accounts that belong together, such as work and home. Pick one on top of the sidebar to see only its mail. Outside its hours it doesn’t notify, except for people you marked as important.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0))
                 .child(self.head("Accounts"));
         }
-        for a in &app.accounts {
+        for a in app.in_sight() {
             let (again, gone) = (a.email.clone(), a.email.clone());
             let how = match &a.status {
                 Status::Denied => "Needs signing in again".to_string(),
@@ -438,7 +438,7 @@ impl Set<'_> {
     fn writing(&self) -> El {
         let p = &self.app.prefs;
         let mut from: Vec<(&str, &str)> = vec![("", "First account")];
-        from.extend(self.app.accounts.iter().map(|a| (a.email.as_str(), a.email.as_str())));
+        from.extend(self.app.in_sight().map(|a| (a.email.as_str(), a.email.as_str())));
         let days = p.remind.to_string();
         let mut lines = vec![
             self.choose("wait", "Time to call a message back", "After you press Send", &p.wait.to_string(), &[("5", "5 seconds"), ("10", "10"), ("20", "20"), ("30", "30")], |p, v| p.wait = v.parse().unwrap_or(10)),
@@ -644,6 +644,7 @@ impl Set<'_> {
                     })
                 }),
                 self.flips("pictures", "Load pictures in email", "Senders can tell when you open a message with pictures in it. Tracking pixels are always taken out, and suspected spam never loads any", p.pictures, |p, on| p.pictures = on),
+                self.flips("wary", "Check links before they open", "Says so when a link goes somewhere other than it says, or to a site easily taken for one you know. Worked out on this Mac", p.wary, |p, on| p.wary = on),
                 self.line("Company logos", "Fetched once from each company’s own website when its mail first comes, then kept here. Opening mail fetches nothing", self.switch("logos", "Company logos", app.has_logos(), |s, tx| s.command("logos", tx))),
                 self.line("Search inside attachments", "PDFs, documents and pictures are read on this Mac, for the last two years of mail. The words stay here and the files aren’t kept", self.switch("inside", "Search inside attachments", p.inside, |s, tx| {
                     s.prefer(|p| p.inside = !p.inside, tx);
@@ -760,7 +761,7 @@ impl Set<'_> {
             1000..60_000 => format!("{:.1} s", ms as f64 / 1000.0),
             _ => format!("{} min", ms / 60_000),
         };
-        let accounts = app.accounts.iter().map(|a| {
+        let accounts = app.in_sight().map(|a| {
             let going = crate::wire::now(&a.email);
             let (said, bad) = match (&a.status, &going) {
                 (Status::Denied, _) => ("Needs signing in again".into(), true),

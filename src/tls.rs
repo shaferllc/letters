@@ -273,6 +273,22 @@ pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
     Err(io::Error::other("Sent on too many times."))
 }
 
+/// Where one step of a link leads, asked for without the page itself.
+pub fn leads(url: &str) -> Option<String> {
+    use std::io::{Read, Write};
+    let (host, path) = parts(url)?;
+    let tcp = dial_public(&host, 443).ok()?;
+    tcp.set_read_timeout(Some(CONNECT)).ok()?;
+    let mut s = secure(tcp, &host).ok()?;
+    write!(s, "HEAD {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nConnection: close\r\n\r\n").ok()?;
+    s.flush().ok()?;
+    let mut all = Vec::new();
+    s.take(64 << 10).read_to_end(&mut all).ok();
+    let (code, heads, _) = split_answer(&all)?;
+    let to = heads.into_iter().find(|(n, _)| n == "location").map(|(_, v)| v)?;
+    ((300..400).contains(&code) && to.contains("://")).then_some(to)
+}
+
 type Answer<'a> = (u16, Vec<(String, String)>, &'a [u8]);
 
 fn split_answer(all: &[u8]) -> Option<Answer<'_>> {

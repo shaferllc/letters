@@ -46,7 +46,7 @@ fn is_noise(url: &str) -> bool {
 }
 
 /// The links in one message, each with what it was called there.
-fn inside(body: &str) -> Vec<(String, String)> {
+pub fn inside(body: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for line in body.lines().map(str::trim) {
         // What was quoted was sent by someone else, or before.

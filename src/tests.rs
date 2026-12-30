@@ -1726,7 +1726,7 @@ fn claude_writes_only_into_a_draft_nobody_changed() {
 fn errors_from_several_places_are_one_list_that_counts_repeats() {
     let mut w = Window::open(demo::changes);
     w.with(|s, tx| {
-        for (n, from, subject) in [(41, "a@look.test", "[Bilge] Exception: Timeout 12"), (42, "a@look.test", "[Bilge] Exception: Timeout 98"), (43, "cron@w.test", "Cron failed on web1")] {
+        for (n, from, subject) in [(41, "a@look.test", "[Ferry] Exception: Timeout 12"), (42, "a@look.test", "[Ferry] Exception: Timeout 98"), (43, "cron@w.test", "Cron failed on web1")] {
             let m = crate::message::Parsed { name: from.into(), address: from.into(), subject: subject.into(), bulk: true, ..Default::default() };
             let e = crate::imap::Entry { uid: 0, id: n, key: n.to_string(), thread: n, link: String::new(), seen: false };
             s.store.add(demo::GMAIL, &e, crate::app::now() - n, &m, true).unwrap();
@@ -2643,8 +2643,8 @@ fn alerts_that_fixed_themselves_are_put_away() {
     let mut w = Window::open(demo::inbox);
     w.with(|s, _| {
         s.handle = None;
-        put(s, 701, "status@site.test", "Bilge queue is down", 3600, true);
-        put(s, 702, "status@site.test", "Bilge queue is back up", 60, true);
+        put(s, 701, "status@site.test", "Ferry queue is down", 3600, true);
+        put(s, 702, "status@site.test", "Ferry queue is back up", 60, true);
         put(s, 703, "status@site.test", "Web is down", 30, true);
         put(s, 704, "status@site.test", "Web is back up", 900, true);
         put(s, 705, "other@site.test", "Mail is back up", 60, true);
@@ -2902,14 +2902,14 @@ fn subscriptions_are_found_in_receipts() {
 #[test]
 fn an_alert_knows_its_board() {
     let mut w = Window::open(demo::two);
-    w.with(|s, _| s.boards = vec!["Bilge".into(), "Dply Edge".into()]);
+    w.with(|s, _| s.boards = vec!["Ferry".into(), "Relay Edge".into()]);
     let m = |subject: &str, name: &str| crate::store::Mail { subject: subject.into(), name: name.into(), address: "a@alerts.test".into(), ..w.rt.state.mail[0].clone() };
     let s = &w.rt.state;
-    assert_eq!(s.board_for(&m("Bilge queue is down", "Dply Edge")).as_deref(), Some("Bilge"));
-    assert_eq!(s.board_for(&m("Something is down", "Dply Edge")).as_deref(), Some("Dply Edge"));
+    assert_eq!(s.board_for(&m("Ferry queue is down", "Relay Edge")).as_deref(), Some("Ferry"));
+    assert_eq!(s.board_for(&m("Something is down", "Relay Edge")).as_deref(), Some("Relay Edge"));
     assert_eq!(s.board_for(&m("Something is down", "Alerts")), None);
-    s.store.set_setting("boards by sender", r#"{"a@alerts.test":"Bilge"}"#).unwrap();
-    assert_eq!(s.board_for(&m("Something is down", "Alerts")).as_deref(), Some("Bilge"), "where the last one went");
+    s.store.set_setting("boards by sender", r#"{"a@alerts.test":"Ferry"}"#).unwrap();
+    assert_eq!(s.board_for(&m("Something is down", "Alerts")).as_deref(), Some("Ferry"), "where the last one went");
 }
 
 #[test]
@@ -2959,14 +2959,14 @@ fn today_says_which_apps_are_down() {
     let mut w = Window::open(demo::apps);
     w.with(|s, tx| s.command("today", tx));
     let h = w.rt.state.today.health.clone();
-    assert_eq!(h.iter().map(|h| (h.name.as_str(), h.is_up())).collect::<Vec<_>>(), [("Dply Edge", false), ("Bilge", true)], "a sale isn't an outage");
+    assert_eq!(h.iter().map(|h| (h.name.as_str(), h.is_up())).collect::<Vec<_>>(), [("Relay Edge", false), ("Ferry", true)], "a sale isn't an outage");
     assert!(w.rt.state.today.told().contains("1 thing down"));
     assert!(w.rt.state.today.trouble.iter().all(|(m, _)| !m.subject.contains("scheduler")), "said once");
     w.click("fixed-0");
     assert!(w.rt.state.today.health.iter().all(crate::health::Health::is_up));
     // It breaks again.
     w.with(|s, _| {
-        put(s, 990, "support@alerts.test", "Dply Edge scheduler is down", -5, true);
+        put(s, 990, "support@alerts.test", "Relay Edge scheduler is down", -5, true);
         s.refresh();
         s.look_at_today();
     });
@@ -4812,7 +4812,7 @@ fn errors_gather_and_corrections_only_change_things_on_a_press() {
         s.missed("junk not caught", &m, "inbox", "junk");
         assert!(s.ideas().is_empty(), "once is no pattern");
         s.missed("junk not caught", &m, "inbox", "junk");
-        let trusted = crate::store::Mail { address: "support@lookout.test".into(), ..m };
+        let trusted = crate::store::Mail { address: "support@flagpole.test".into(), ..m };
         s.missed("not junk", &trusted, "The mail service", "inbox");
         s.missed("not junk", &trusted, "The mail service", "inbox");
         assert_eq!(s.ideas().len(), 2);
@@ -4827,7 +4827,7 @@ fn errors_gather_and_corrections_only_change_things_on_a_press() {
         assert_eq!(s.ideas().len(), 1);
     });
     w.click("idea-0-no");
-    w.with(|s, _| assert!(s.ideas().is_empty() && s.lists_say.get("support@lookout.test") != Some(&true), "turned down for good"));
+    w.with(|s, _| assert!(s.ideas().is_empty() && s.lists_say.get("support@flagpole.test") != Some(&true), "turned down for good"));
 }
 
 #[test]
@@ -5342,4 +5342,163 @@ fn meaning_in_real_mail() {
     let links = crate::trove::gather(&all);
     println!("{} links in {} messages", links.len(), all.len());
     links.iter().take(12).for_each(|l| println!("    {} | {} | {}", l.site, l.name, l.who));
+}
+
+#[test]
+fn a_hidden_account_is_nowhere_until_someone_shows_who_they_are() {
+    let mut w = Window::open(demo::two);
+    let theirs = w.rt.state.mail.iter().find(|m| m.account == demo::ICLOUD).unwrap().clone();
+    let word = theirs.subject.split_whitespace().find(|x| x.len() > 3).unwrap().to_string();
+    let finds = |w: &Window| w.rt.state.store.search(&word, true).unwrap().contains(&theirs.id);
+    let all = w.rt.state.count(None);
+    assert!(finds(&w));
+    w.with(|s, tx| {
+        s.only = Some(demo::ICLOUD.into());
+        s.hide_account(demo::ICLOUD, tx);
+    });
+    let s = &w.rt.state;
+    assert!(s.only.is_none() && s.mail.iter().all(|m| m.account != demo::ICLOUD) && s.count(None) < all && !finds(&w));
+    assert!(w.rt.find(&format!("account-{}", demo::ICLOUD)).is_none());
+    assert!(s.store.lately(500).unwrap().iter().all(|m| m.account != demo::ICLOUD), "Spotlight doesn't get it");
+    assert!(s.store.whole_inbox().unwrap().iter().any(|m| m.account == demo::ICLOUD), "its rules still run");
+    let v = w.with(|s, tx| crate::agent::call(s, "accounts", &serde_json::json!({}), tx).unwrap_or_default().to_string());
+    assert!(!v.contains(demo::ICLOUD), "agents don't see it");
+    w.with(|s, tx| {
+        s.hide_account(demo::GMAIL, tx);
+        assert!(!s.is_shut(demo::GMAIL), "one stays in sight");
+        s.show_shut(tx);
+        assert_eq!(s.count(None), all);
+        s.shut_after(false, 100, tx);
+        s.shut_after(true, 200, tx);
+        assert!(s.shut.open, "a short while is fine");
+        s.shut_after(false, 300, tx);
+        s.shut_after(true, 900, tx);
+        assert!(s.is_shut(demo::ICLOUD));
+        s.show_shut(tx);
+        s.lock_now();
+        assert!(s.is_shut(demo::ICLOUD));
+        s.show_shut(tx);
+        s.stop_hiding(demo::ICLOUD);
+        s.read_shut();
+        assert!(!s.is_shut(demo::ICLOUD) && s.shut.hidden.is_empty());
+    });
+}
+
+#[test]
+fn odd_links_wait_and_ordinary_ones_dont() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.follow("https://a.test/x", "Read more", tx));
+    assert!(w.rt.state.wary.is_none());
+    w.with(|s, tx| s.follow("https://evil.test/x", "https://bank.test/x", tx));
+    assert!(w.rt.find("wary").is_some() && w.rt.find("wary-ask").is_none());
+    w.click("wary-always");
+    assert!(w.rt.state.wary.is_none());
+    w.with(|s, tx| s.follow("https://evil.test/y", "bank.test", tx));
+    assert!(w.rt.state.wary.is_none(), "it was told to leave that site be");
+    w.with(|s, tx| s.follow("https://bit.ly/abc", "", tx));
+    assert!(w.rt.find("wary-ask").is_some());
+    w.with(|s, _| s.unshortened("https://bit.ly/abc", "https://93.184.216.34/pay".into()));
+    assert!(w.rt.state.wary.as_ref().unwrap().why.len() == 2 && w.rt.find("leads").is_some());
+    w.click("wary-back");
+    w.with(|s, tx| {
+        s.prefs.wary = false;
+        s.follow("https://bit.ly/abc", "", tx);
+    });
+    assert!(w.rt.state.wary.is_none());
+}
+
+#[test]
+fn a_new_place_to_pay_is_pointed_out() {
+    let mut w = Window::open(demo::two);
+    let put = |s: &App, id: i64, body: &str, at: i64| {
+        let raw = format!("Message-ID: <p{id}@x.test>\r\nFrom: Hal Osborne <hal@tile.test>\r\nTo: {}\r\nSubject: Invoice {id}\r\n\r\n{body}\r\n", demo::GMAIL);
+        s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: format!("p{id}"), thread: id, link: String::new(), seen: true }, at, &crate::message::read(raw.as_bytes()).unwrap(), true).unwrap();
+    };
+    w.with(|s, tx| {
+        put(s, 71, "Pay to account number 1234567890, routing 122100024.", 1000);
+        put(s, 72, "Pay to account number 1234567890 as before.", 2000);
+        put(s, 73, "Pay to account number 9988776655.", 3000);
+        put(s, 74, "We have changed our bank. Details to follow.", 4000);
+        s.refresh();
+        for (id, odd) in [(71, false), (72, false), (73, true), (74, true)] {
+            s.show(id, tx);
+            assert_eq!(s.pay_care.contains_key(&id), odd, "{id}");
+        }
+        s.checked_payment(74);
+        s.reload();
+        assert!(s.pay_care.is_empty());
+    });
+}
+
+#[test]
+fn a_companys_address_shows_who_passed_it_on_and_can_be_turned_off() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        s.open_guard(crate::guard::Tab::Addresses, tx);
+        s.guard.company = rune::TextEdit::new("Boat Show");
+        s.make_address(tx);
+    });
+    let made = w.rt.state.guard.made[0].address.clone();
+    assert!(made.starts_with(&format!("{}+boatshow-", demo::GMAIL.split('@').next().unwrap())), "{made}");
+    w.with(|s, _| {
+        for (id, from) in [(81, "hi@boatshow.test"), (82, "win@loans.test")] {
+            let raw = format!("Message-ID: <a{id}@x.test>\r\nFrom: X <{from}>\r\nTo: {made}\r\nSubject: S\r\n\r\nhi\r\n");
+            s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: format!("a{id}"), thread: id, link: String::new(), seen: true }, 1000 + id, &crate::message::read(raw.as_bytes()).unwrap(), true).unwrap();
+        }
+        s.refresh();
+        s.read_guard();
+        assert_eq!(s.guard.used[0].leaks().iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["loans.test"]);
+    });
+    w.click("company-turn-0");
+    assert!(w.rt.state.mail.iter().all(|m| m.id != 81 && m.id != 82) && w.rt.state.guard.used[0].made.off);
+}
+
+#[test]
+fn trackers_are_counted_by_sender() {
+    let mut w = Window::open(demo::two);
+    let m = w.rt.state.mail[0].clone();
+    w.with(|s, tx| {
+        let raw = b"Subject: x\r\nContent-Type: text/html\r\n\r\n<p>Hi</p><img src=\"https://t.test/o.gif\" width=\"1\" height=\"1\"><img src=\"https://t.test/b.png\" width=\"100\"><img width=0 src='http://u.test/x'>\r\n";
+        s.store.reread(m.id, &crate::message::read(raw).unwrap()).unwrap();
+        s.command("privacy", tx);
+        assert!(s.guard.trackers.iter().any(|t| t.0 == s.store.get(m.id).unwrap().unwrap().address && t.2 == 2), "{:?}", s.guard.trackers);
+    });
+    assert!(w.rt.find("tracker-0").is_some());
+}
+
+/// What the privacy checks say about real mail: LETTERS_DB=<a copy>
+#[test]
+#[ignore = "needs a database"]
+fn care_in_real_mail() {
+    let path = std::env::var("LETTERS_DB").unwrap();
+    let t = std::time::Instant::now();
+    let s = App::with(Store::open(std::path::Path::new(&path)).unwrap(), Credentials::memory());
+    println!("opened in {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    let mut steps = 1;
+    while s.store.count_trackers(120).unwrap() { steps += 1; }
+    println!("counted in {:?}, {steps} steps", t.elapsed());
+    s.store.trackers().unwrap().iter().take(8).for_each(|x| println!("  {} | {} in {}", x.1, x.2, x.3));
+    let known = s.known_sites();
+    let all = s.store.lately(5000).unwrap();
+    let (mut links, mut odd, mut seen) = (0, 0, HashSet::new());
+    for m in &all {
+        let Ok(Some((body, _))) = s.store.body(m.id) else { continue };
+        for (url, label) in crate::trove::inside(&body) {
+            links += 1;
+            let why = crate::wary::odd(&url, &label, &known);
+            if let Some(w) = why.first() {
+                odd += 1;
+                if seen.insert((m.address.clone(), w.clone())) && seen.len() < 40 {
+                    println!("  {} | {w}", m.name);
+                }
+            }
+        }
+    }
+    println!("{odd} odd of {links} links in {} messages", all.len());
+    for m in &all {
+        if let Some(l) = s.letter_of(m.clone()) && let Some(why) = s.paying(&l) {
+            println!("  pay: {} | {} | {why}", m.name, m.subject);
+        }
+    }
 }

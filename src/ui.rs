@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places | Page::Guard)
     }
 }
 
@@ -121,6 +121,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Purse => crate::purse::page(app, &t, &kit, hair),
             Page::Dev => crate::dev::page(app, &t, &kit, hair),
             Page::Places => crate::places::page(app, &t, &kit, hair),
+            Page::Guard => crate::guard::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -138,6 +139,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
     }
     root = root.children(crate::wheel::view(app, &t));
+    root = root.children(crate::wary::view(app, &t));
     if app.bar.is_some() {
         root = root.child(pages::bar(app, &t));
     }
@@ -314,9 +316,13 @@ pub fn account_menu(app: &App, email: &str) -> PopupMenu {
         .item(PopupItem::new("copy", "Copy Address"))
         .item(PopupItem::new("web", format!("Open {web}")))
         .submenu("Color", crate::side::color_menu(app, email))
-        .item(PopupItem::new("settings", "Account Settings…"))
-        .separator()
-        .item(PopupItem::new("again", "Sign In Again…"));
+        .item(PopupItem::new("settings", "Account Settings…"));
+    let menu = match (app.shut.hidden.contains(email), app.accounts.len() > 1) {
+        (true, _) => menu.item(PopupItem::new("stop-hiding", "Stop Hiding This Account")),
+        (_, true) => menu.item(PopupItem::new("hide", "Hide Until Touch ID")),
+        _ => menu,
+    };
+    let menu = menu.separator().item(PopupItem::new("again", "Sign In Again…"));
     let lost = match app.unsent(email) {
         0 => "Remove Account".to_string(),
         n => format!("Remove Account and Lose {}", plural(n, "Unsent Change")),
@@ -328,6 +334,8 @@ pub fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut
     match picked {
         Some("again") => s.sign_in_again(email, tx),
         Some("remove") => s.remove_account(email, tx),
+        Some("hide") => s.hide_account(email, tx),
+        Some("stop-hiding") => s.stop_hiding(email),
         Some("write") => s.write_new_from(email, tx),
         Some("copy") => {
             tx.copy(email);
@@ -434,7 +442,7 @@ pub fn status(app: &App, t: &Theme) -> El {
     };
     let mut words =
         text(what.clone()).key("status").font(font(12.0, 400.0)).color(color).truncate().grow(1.0).help(what);
-    if let Some(a) = app.accounts.iter().find(|a| a.status == Status::Denied) {
+    if let Some(a) = app.in_sight().find(|a| a.status == Status::Denied) {
         let email = a.email.clone();
         words = words
             .role("button")
@@ -698,7 +706,7 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
     Some(
         row().key("junk-accounts").role("tablist").w_full().px(10.0).py(8.0).gap(2.0).flex_wrap()
             .child(one("All".into(), None))
-            .children(app.accounts.iter().map(|a| one(app.short(&a.email), Some(a.email.clone())))),
+            .children(app.in_sight().map(|a| one(app.short(&a.email), Some(a.email.clone())))),
     )
 }
 
@@ -1223,7 +1231,8 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
     let menu = thread_menu(s, m.thread, &m.account, &m.address, &m.name, menu);
     tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match (picked, &link) {
         (Some("open-link"), Some(url)) => {
-            tx.open_url(url).ok();
+            let shown = s.said_there(url);
+            s.follow(url, &shown, tx);
         }
         (Some("copy-link"), Some(url)) => tx.copy(url),
         (Some("copy-text"), _) => {
@@ -1416,7 +1425,7 @@ fn several(app: &App, t: &Theme) -> El {
         .child(stack)
         .child(text(format!("{} selected", plural(n, "conversation"))).key("several").font(font(18.0, 600.0)).color(t.text))
         .child(
-            row().gap(8.0)
+            row().w_full().px(24.0).gap(8.0).flex_wrap().justify_center()
                 .child(does("archive-picked", "Archive", true, "archive"))
                 .child(does("delete-picked", "Delete", false, "delete"))
                 .child(pages::button(t, "snooze", "Snooze", false).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx)))
@@ -1980,6 +1989,17 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     .child(pages::button(t, "not-them", "Mark as Junk", false).on_press(move |s: &mut App, tx: &mut Tx| s.report_spam(&[away], tx)))),
         );
     }
+    if let Some(why) = app.pay_care.get(&m.id) {
+        let (id, them) = (m.id, m.address.clone());
+        out = out.child(
+            col().key(format!("pay-{:x}", m.id)).role("alert").w_full().mt(14.0).px(16.0).py(14.0).gap(10.0).radius(10.0).fill(t.danger.alpha(0.1))
+                .child(text("Call before you pay").font(font(14.0, 600.0)).color(t.text))
+                .child(text(format!("{why} This is how invoices get stolen, even from a real person’s mailbox. Call them on a number you already had, not one in this message.")).font(leaded(13.0, 400.0, 19.0)).color(t.text).wrap().w_full())
+                .child(row().gap(8.0)
+                    .child(pages::button(t, "pay-checked", "I Called, It’s Right", false).on_press(move |s: &mut App| s.checked_payment(id)))
+                    .child(pages::button(t, "pay-who", "Everything From Them", false).on_press(move |s: &mut App, tx: &mut Tx| s.open_person(&them, tx)))),
+        );
+    }
     if app.held.contains(&m.id) {
         let (who, away) = (m.address.clone(), m.address.clone());
         out = out.child(
@@ -2072,9 +2092,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         // Pointing at one shows all of where it goes.
         let words = links.into_iter().fold(rune::rich(shown, spans), |e, (at, url)| e.link(rune::Link::new(at, url.clone()).help(url)));
         words.font(crate::theme::read_in(&app.prefs.face, size)).color(t.text).wrap_anywhere().selectable(true).w_full()
-            .on_link(|_: &mut App, url: &str, tx: &mut Tx| {
-                tx.open_url(url).ok();
-            })
+            .on_link(|s: &mut App, url: &str, tx: &mut Tx| s.follow(url, "", tx))
     }));
     if long {
         words = words.child(line(&format!("The rest is too long to show here. Open it in {web} to read it all.")).color(t.soft));

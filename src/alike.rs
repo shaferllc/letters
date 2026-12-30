@@ -10,7 +10,7 @@ fn plain(site: &str) -> String {
 }
 
 /// Whether one site's name could be taken for another's.
-fn passes_for(site: &str, known: &str) -> bool {
+pub fn passes_for(site: &str, known: &str) -> bool {
     let (Some((a, _)), Some((b, _))) = (site.rsplit_once('.'), known.rsplit_once('.')) else { return false };
     if site == known || b.len() < 5 || site.ends_with(&format!(".{known}")) || known.ends_with(&format!(".{site}")) {
         return false;

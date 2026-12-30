@@ -51,10 +51,13 @@ mod jot;
 mod junk;
 mod reach;
 mod lists;
+mod guard;
 mod kin;
 mod look;
 mod seek;
+mod shut;
 mod trove;
+mod wary;
 mod lock;
 mod mcp;
 mod md;
@@ -150,7 +153,10 @@ fn build(init: fn() -> App) -> rune::App<App> {
             }
         })
         .turn_scope_with_key(|s: &mut App, key| s.enter_window(key), |s: &mut App, key| s.leave_window(key))
-        .on_focus(|s: &mut App, front, _| s.watch_focus(front))
+        .on_focus(|s: &mut App, front, tx| {
+            s.watch_focus(front);
+            s.shut_after(front, app::now(), tx);
+        })
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
     menus(|_| true).into_iter().fold(app, rune::App::menu_item)
 }
@@ -234,6 +240,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("View", "End Focus Hours", "hours-end", ""),
         item!("View", "Your Week Beside the Mail, or Not", "week-beside", ""),
         gap("View"),
+        item!("View", "Show Hidden Accounts, or Hide Them", "hidden", ""),
         item!("View", "Lock Letters", "lock", "cmd+ctrl+l"),
         item!("Go", "Today", "today", "cmd+t"),
         item!("Go", "Clear the Inbox", "pass", "cmd+shift+p"),
@@ -262,6 +269,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Links People Sent", "links", ""),
         item!("Go", "Folders and Labels", "folders", ""),
         item!("Go", "Developer", "dev", ""),
+        item!("Go", "Privacy", "privacy", ""),
         item!("Go", "Trips", "trips", ""),
         item!("Go", "Projects", "projects", ""),
         item!("Go", "People", "folk", ""),

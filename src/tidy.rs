@@ -105,7 +105,7 @@ impl App {
             return 0;
         }
         let spared = self.store.spared().unwrap_or_default();
-        let inbox = self.store.inbox().unwrap_or_default();
+        let inbox = self.store.whole_inbox().unwrap_or_default();
         self.tell_hooks(&rules, &inbox, came);
         let mut out = Vec::new();
         for m in inbox.iter().filter(|m| m.account == account && !self.pins.contains(&m.thread) && !spared.contains(&m.id) && !self.suspects.contains_key(&m.id)) {

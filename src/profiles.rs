@@ -79,6 +79,9 @@ impl App {
 
     /// Whether an account's mail shows, with one account picked or none.
     pub fn shows(&self, only: Option<&str>, account: &str) -> bool {
+        if self.is_shut(account) {
+            return false;
+        }
         match only {
             Some(o) => o == account,
             None => self.profile().is_none_or(|p| p.accounts.iter().any(|a| a == account)),
@@ -178,7 +181,7 @@ pub fn lines(app: &App, t: &Theme) -> Vec<El> {
             [] => "No accounts yet".to_string(),
             some => some.join(", "),
         };
-        let all: Vec<(String, bool)> = app.accounts.iter().map(|a| (a.email.clone(), p.accounts.contains(&a.email))).collect();
+        let all: Vec<(String, bool)> = app.in_sight().map(|a| (a.email.clone(), p.accounts.contains(&a.email))).collect();
         let (hours, sound) = (p.clone(), p.sound.clone());
         let at = |what: &str| format!("profile-{what}-{i}");
         let (a, b, c) = (at("accounts"), at("hours"), at("sound"));

@@ -144,8 +144,19 @@ fn without(html: &str, name: &str, whole: bool) -> String {
     out
 }
 
+/// How many trackers a page has.
+pub fn beacons(html: &str) -> usize {
+    sorted_out(html).1
+}
+
 /// Drops pictures too small to see, which are there to tell the sender they were looked at.
 fn without_beacons(html: &str) -> String {
+    sorted_out(html).0
+}
+
+/// The page without its trackers, and how many there were.
+fn sorted_out(html: &str) -> (String, usize) {
+    let mut n = 0;
     let low = html.to_ascii_lowercase();
     let (mut out, mut at) = (String::with_capacity(html.len()), 0);
     while let Some(i) = low[at..].find("<img").map(|i| i + at) {
@@ -156,13 +167,15 @@ fn without_beacons(html: &str) -> String {
             tag.match_indices(t).any(|(n, _)| !tag[n + t.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '.' || c == '%'))
         });
         out.push_str(&html[at..i]);
+        // One that came with the message tells nobody anything.
+        n += usize::from(beacon && tag.to_ascii_lowercase().contains("src=http"));
         if !beacon {
             out.push_str(&html[i..end]);
         }
         at = end;
     }
     out.push_str(&html[at..]);
-    out
+    (out, n)
 }
 
 /// White comes out as the window's own dark grey instead of black.
@@ -307,11 +320,20 @@ impl App {
             }
             rune::Phase::Up if !far && d.clicks == 1 && !d.cancelled() => {
                 if let Some((_, url)) = self.over.clone().filter(|(o, _)| *o == id) {
-                    tx.open_url(&url).ok();
+                    let shown = self.said_there(&url);
+                    self.follow(&url, &shown, tx);
                 }
             }
             _ => {}
         }
+    }
+
+    /// The words of the link that's pointed at.
+    pub fn said_there(&self, url: &str) -> String {
+        let Some(p) = self.over.as_ref().and_then(|(id, _)| self.page_of(*id)) else { return String::new() };
+        let Some(l) = p.links.iter().find(|l| l.url == url) else { return String::new() };
+        let words: Vec<Word> = p.words.iter().filter(|w| w.0 + w.2 / 2.0 >= l.x && w.0 + w.2 / 2.0 <= l.x + l.w && w.1 + w.3 / 2.0 >= l.y && w.1 + w.3 / 2.0 <= l.y + l.h).cloned().collect();
+        text_of(&words)
     }
 
     pub fn marked(&self) -> Option<&[Word]> {

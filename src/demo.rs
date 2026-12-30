@@ -65,7 +65,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         long(s);
         s.fresh = [904, 905].into();
-        s.within.insert(905, crate::inside::Spot { file: s.letters.iter().find(|l| l.mail.id == 905).and_then(|l| l.attachments.first().cloned()), page: Some(2), said: "…Subtotal 1,180.00 Tax 94.40 Total due $1,274.40 by January 12. Please pay by transfer…".into() });
+        s.within.insert(905, crate::inside::Spot { file: Some("Invoice 1147.pdf".into()), page: Some(2), said: "…Subtotal 1,180.00 Tax 94.40 Total due $1,274.40 by January 12. Please pay by transfer…".into() });
     }),
     ("day", |s| {
         *s = two();
@@ -387,8 +387,38 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("seek", |s| {
         *s = two();
         s.searches = vec!["receipts over $100".into(), "PDF from Priya last month".into()];
-        s.search = rune::TextEdit::new("the from priya this year");
+        s.search = rune::TextEdit::new("templates from Priya this year");
         s.list();
+    }),
+    ("trackers", |s| {
+        *s = two();
+        s.page = Page::Guard;
+        s.guard.trackers = [("deals@stackyard.test", "Stackyard Deals", 214, 96), ("alerts@homefinder.test", "Homefinder", 131, 88), ("hello@trailhead.test", "Trailhead Outfitters", 57, 41), ("news@desertdispatch.test", "The Desert Dispatch", 22, 22), ("care@saguarovet.test", "Saguaro Vet Clinic", 4, 4)].map(|(a, n, x, y)| (a.into(), n.into(), x, y)).into();
+    }),
+    ("company-addresses", |s| {
+        *s = two();
+        s.page = Page::Guard;
+        s.guard.tab = crate::guard::Tab::Addresses;
+        let one = |company: &str, end: &str, off: bool, by: &[(&str, usize)]| crate::guard::Used {
+            made: crate::guard::Made { address: format!("tom+{}-{end}@example.test", company.to_lowercase().replace(' ', "")), account: GMAIL.into(), company: company.into(), at: now(), off },
+            by: by.iter().map(|(s, n)| ((*s).into(), *n)).collect(),
+        };
+        s.guard.used = vec![one("Boat Show", "k7m", false, &[("boatshow.test", 3), ("quickloans.test", 12)]), one("Trailhead", "p4x", false, &[("trailhead.test", 9)]), one("Hotel Larimer", "w2c", true, &[("larimer.test", 2)]), one("City Library", "h9t", false, &[])];
+    }),
+    ("odd-link", |s| {
+        *s = two();
+        s.open = Some(1001);
+        s.list();
+        s.load();
+        s.wary = Some(crate::wary::Wary { url: "https://northfork.test.signin-check.test/listing?id=2291".into(), why: vec!["The message says northfork.test, and the link goes to signin-check.test.".into()], ..Default::default() });
+    }),
+    ("pay-care", |s| {
+        *s = two();
+        s.open = Some(1001);
+        s.list();
+        s.load();
+        let id = s.letters[0].mail.id;
+        s.pay_care.insert(id, "The account here isn’t the one Priya Raman gave you Sep 14.".into());
     }),
     ("links", |s| {
         *s = two();
@@ -483,7 +513,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
             let m = crate::store::Mail { address: a.to_string(), subject: "Last chance: 20% off".into(), ..s.mail[i].clone() };
             s.missed("junk not caught", &m, "inbox", "junk");
         }
-        let m = crate::store::Mail { address: "support@lookout.test".into(), subject: "Job failed".into(), ..s.mail[0].clone() };
+        let m = crate::store::Mail { address: "support@flagpole.test".into(), subject: "Job failed".into(), ..s.mail[0].clone() };
         s.missed("not junk", &m, "The mail service", "inbox");
         s.missed("not junk", &m, "The mail service", "inbox");
         s.mind.tab = crate::mind::Tab::Tune;
@@ -520,7 +550,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("mind-groups", |s| {
         *s = two();
         s.new_sort("House");
-        s.new_sort("Phoenix Mag");
+        s.new_sort("City Guide");
         s.open_ai_now();
         s.mind.tab = crate::mind::Tab::Groups;
         s.describe_group("House");
@@ -946,7 +976,7 @@ const MAIL: &[Line] = &[
     (1, 1001, "Priya Raman", "priya@northfork.test", "Listing pages for January", "Hi Tom,\n\nThe directory templates look great. Two things before we go live:\n\n• The map on the dining page overlaps the filters on small screens.\n• Can the doctors list sort by specialty first?\n\nIf both are quick, let’s ship Thursday. Otherwise next week is fine.\n\nPriya", 26, false, false),
     (2, 1001, "Tom Shafer", "tom@example.test", "Re: Listing pages for January", "Both are quick. I’ll have them on staging tonight and send a link.\n\nTom", 12, true, false),
     (3, 1003, "Stackyard Deals", "deals@stackyard.test", "Last chance: 70% off lifetime storage", "Final hours for our biggest sale of the year. Prices go back up at midnight.", 48, false, true),
-    (4, 1004, "Observe", "hello@observe.test", "Daily report: all clear", "Nothing needs a look today. 2,733 checks ran and none failed.", 95, false, true),
+    (4, 1004, "Watchtower", "hello@watchtower.test", "Daily report: all clear", "Nothing needs a look today. 2,733 checks ran and none failed.", 95, false, true),
     (5, 1005, "Dana Whitlock", "dana@whitlock.test", "Dinner on the 5th?", "We have a table for six at 7. Bring the good salsa.", 190, true, false),
     (6, 1006, "Stackyard Deals", "deals@stackyard.test", "Your cart misses you", "Come back and take another 10% off.", 420, false, true),
     (7, 1007, "Saguaro Vet Clinic", "care@saguarovet.test", "Your order is ready for pickup", "Hi Tom, the prescription is ready at the front desk. We close at 6 today.", 610, false, false),
@@ -1138,9 +1168,9 @@ pub fn dev() -> App {
     let mail = |id: i64, name: &str, address: &str, subject: &str, body: &str, ago: i64| add(&app, id, GMAIL, name, address, subject, body, now() - ago, true);
     let sql = "Critical alert\nSQLSTATE[08006] [7] connection to server at 10.0.0.4 failed (Connection: pgsql, SQL: select 1)\n/app/vendor/laravel/framework/src/Connection.php:825\n/app/app/Jobs/DispatchDueDrips.php:42";
     for i in 0..4 {
-        mail(800 + i, "Lookout", "support@lookout.test", "[Almanac] Job failed: DispatchDueDrips", sql, 3600 + i * day);
+        mail(800 + i, "Flagpole", "support@flagpole.test", "[Almanac] Job failed: DispatchDueDrips", sql, 3600 + i * day);
     }
-    mail(804, "Lookout", "support@lookout.test", "[Almanac] ErrorException in POST /subscribe", "ErrorException: Undefined array key \"plan\"\n/app/app/Http/Controllers/Subscribe.php:18", 2 * day);
+    mail(804, "Flagpole", "support@flagpole.test", "[Almanac] ErrorException in POST /subscribe", "ErrorException: Undefined array key \"plan\"\n/app/app/Http/Controllers/Subscribe.php:18", 2 * day);
     mail(805, "GitHub", "notifications@github.com", "[northfork/ferry] Run failed: Tests - main", "Repository: northfork/ferry\nView results: https://github.com/northfork/ferry/actions/runs/1", 5 * day);
     mail(806, "Priya Nair", "notifications@github.com", "[northfork/almanac] Take the date from the form (PR #12)", "View it on GitHub: https://github.com/northfork/almanac/pull/12", 7200);
     for (i, (what, ago)) in [("almanac.test is down", 9 * day + 7200), ("almanac.test is back up", 9 * day), ("ferry.test is down", 20 * day), ("ferry.test is back up", 18 * day + 9000)].iter().enumerate() {
@@ -1217,10 +1247,10 @@ pub fn subs() -> App {
 /// Alerts about two apps, one of them with something down, and a day's worth of noise.
 pub fn apps() -> App {
     let mut app = two();
-    app.boards = vec!["Bilge".into(), "Dply Edge".into()];
+    app.boards = vec!["Ferry".into(), "Relay Edge".into()];
     let day = 86_400;
     for (id, subject, ago) in [
-        (501, "Bilge queue is down", 7200), (502, "Bilge queue is back up", 3600), (503, "Dply Edge scheduler is down", 5400), (504, "Dply Edge web is down", 90_000), (505, "Dply Edge web is back up", 80_000),
+        (501, "Ferry queue is down", 7200), (502, "Ferry queue is back up", 3600), (503, "Relay Edge scheduler is down", 5400), (504, "Relay Edge web is down", 90_000), (505, "Relay Edge web is back up", 80_000),
     ] {
         add(&app, id, GMAIL, "Alerts", "support@alerts.test", subject, "", now() - ago, true);
     }

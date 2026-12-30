@@ -19,7 +19,7 @@ pub struct Lock {
 }
 
 /// Has macOS ask. True once it's satisfied.
-fn ask() -> bool {
+pub fn ask() -> bool {
     let Some(helper) = crate::web::helper() else { return false };
     Command::new(helper).arg("unlock").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -34,6 +34,9 @@ impl App {
 
     /// Locks now. The menu bar stops showing who wrote, too.
     pub fn lock_now(&mut self) {
+        self.shut.open = false;
+        self.tell_shut();
+        self.refresh();
         self.save_writing();
         self.lock.on = true;
         self.set_menu_bar();

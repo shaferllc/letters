@@ -116,7 +116,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
     let failed = |e: rusqlite::Error| format!("Letters couldn’t read its mail: {e}");
     match name {
         "list_senders" => Ok(json!({
-            "accounts": app.accounts.iter().map(|a| json!({
+            "accounts": app.in_sight().map(|a| json!({
                 "address": a.email, "service": a.kind.name(),
                 "messages": app.mail.iter().filter(|m| m.account == a.email).count(),
                 "needs_sign_in": a.status == Status::Denied,
@@ -124,7 +124,7 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             "messages": app.mail.len(),
             "senders": app.everyone().iter().map(|s| json!({
                 "address": s.address, "name": s.name, "messages": s.count,
-                "always_archived_in": app.accounts.iter().map(|a| &a.email)
+                "always_archived_in": app.in_sight().map(|a| &a.email)
                     .filter(|a| app.is_ruled(a, &s.address)).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })),
@@ -189,8 +189,8 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
                 let to = args["to"].as_str().unwrap_or_default();
                 people(to)?;
                 let from = match args["account"].as_str().map(str::to_lowercase) {
-                    Some(a) => app.accounts.iter().find(|x| x.email == a).ok_or("That isn’t one of the accounts.")?.email.clone(),
-                    None => app.accounts[0].email.clone(),
+                    Some(a) => app.in_sight().find(|x| x.email == a).ok_or("That isn’t one of the accounts.")?.email.clone(),
+                    None => app.in_sight().next().ok_or("No account is in sight.")?.email.clone(),
                 };
                 Draft { from, to: to.into(), subject: args["subject"].as_str().unwrap_or_default().into(), body, ..Draft::default() }
             };

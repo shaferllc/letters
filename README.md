@@ -52,6 +52,7 @@ A small, native mail app for Gmail, iCloud and Proton on the Mac. Personal proje
 - **Saved replies:** type / while writing. `{name}` becomes the first name of who it's to.
 - **Promises:** after you send something like "I'll send it Friday", Letters offers to remind you that morning.
 - **Receipts** are saved as PDFs in `~/Receipts` by year and month, with a CSV of vendor, date and amount for each year.
+- **Privacy:** odd links explained before they open, a warning when someone’s bank details change, trackers counted by sender, an address for each company that shows who passed it on, and accounts hidden until Touch ID.
 - **Links:** every link people have sent you, on one page.
 - **Files:** every attachment in the mail kept here, searchable by name, sender and subject.
 - **Clear the inbox** (P) goes through it a sender at a time: keep, archive, delete, unsubscribe, always archive, junk, or never ask again. Z goes back a step.

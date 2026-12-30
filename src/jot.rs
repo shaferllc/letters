@@ -210,7 +210,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 tx.focus("jot-subject", false);
             }));
     }
-    let accounts: Vec<String> = app.accounts.iter().flat_map(|a| std::iter::once(a.email.clone()).chain(app.aliases(&a.email))).collect();
+    let accounts: Vec<String> = app.in_sight().flat_map(|a| std::iter::once(a.email.clone()).chain(app.aliases(&a.email))).collect();
     if accounts.len() > 1 {
         body = body.child(line("From", row().key("jot-from").role("button").label(format!("From {}. Change address", w.draft.sender())).focusable(true).h(24.0).px(8.0).items_center().radius(6.0).fill(t.field)
             .child(text(w.draft.sender().to_string()).font(font(13.0, 400.0)).color(t.text))

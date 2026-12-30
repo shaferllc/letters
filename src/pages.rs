@@ -125,14 +125,15 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let bar = row()
         // The buttons that close a window are on the left.
         .children(app.at_desk().then(|| el().w(66.0)))
-        .child(heading(t, if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
+        .child(heading(t, if !w.notes.is_empty() { "" } else if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
         // Claude's draft comes back to the main window, so it's asked for there.
         .children((!app.at_desk()).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
                 .on_press(go("write-for-me"))))
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
-        .child(crate::ui::icon_button(t, "offer-times", "Offer Times You’re Free", &icons::CALENDAR))
-        .child(crate::ui::icon_button(t, "templates", "Templates", &icons::BOX))
+        // The longer button takes the room of two that matter less by then.
+        .children(w.notes.is_empty().then(|| crate::ui::icon_button(t, "offer-times", "Offer Times You’re Free", &icons::CALENDAR)))
+        .children(w.notes.is_empty().then(|| crate::ui::icon_button(t, "templates", "Templates", &icons::BOX)))
         .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
         .children((!app.at_desk()).then(|| crate::ui::icon_button(t, "own-window", "Open in Its Own Window (⌃⌘O)", &icons::OUT)))
         .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
@@ -153,7 +154,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             )
             .child(el().w_full().h(hair).fill(t.edge))
     };
-    let accounts: Vec<String> = app.accounts.iter().flat_map(|a| std::iter::once(a.email.clone()).chain(app.aliases(&a.email))).collect();
+    let accounts: Vec<String> = app.in_sight().flat_map(|a| std::iter::once(a.email.clone()).chain(app.aliases(&a.email))).collect();
     let mut from = row()
         .key("from")
         .h(26.0)
@@ -453,9 +454,10 @@ pub fn drafts(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if app.drafts.is_empty() && app.scheduled.is_empty() {
         body = body.child(soft(t, "Nothing here. What you’ve started and not sent waits here, and so does anything Claude drafts for you."));
     }
-    if !app.scheduled.is_empty() {
+    let scheduled: Vec<_> = app.scheduled.iter().filter(|(d, _)| !app.is_shut(&d.from)).collect();
+    if !scheduled.is_empty() {
         body = body.child(text("Going later").font(font(13.0, 700.0)).color(t.text));
-        for (d, due) in &app.scheduled {
+        for (d, due) in scheduled {
             let id = d.id;
             body = body.child(
                 row().w_full().px(14.0).py(10.0).gap(12.0).radius(8.0).items_center().fill(t.field)
@@ -595,7 +597,7 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(12.0);
     let mut body = col().gap(6.0);
     if app.accounts.len() > 1 {
-        body = body.child(label("In")).child(row().w_full().gap(8.0).wrap().children(app.accounts.iter().map(|a| {
+        body = body.child(label("In")).child(row().w_full().gap(8.0).wrap().children(app.in_sight().map(|a| {
             let email = a.email.clone();
             chip(t, format!("rule-in-{email}"), &a.email, a.email == f.account)
                 .on_press(move |s: &mut App| s.rule.account.clone_from(&email))
@@ -838,6 +840,9 @@ pub fn activity(app: &App, t: &Theme) -> El {
     for l in &app.activity {
         let n = l.n;
         let some = app.store.some(&l.ids[..l.ids.len().min(40)]).unwrap_or_default();
+        if some.iter().any(|m| app.is_shut(&m.account)) {
+            continue;
+        }
         let mut names: Vec<&str> = Vec::new();
         for m in &some {
             if !names.contains(&m.name.as_str()) {

@@ -152,6 +152,7 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS clip (n INTEGER PRIMARY KEY, mail INTEGER NOT NULL, thread INTEGER NOT NULL, words TEXT NOT NULL, who TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS met (address TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS lean (id INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS beacon (id INTEGER PRIMARY KEY, n INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
@@ -241,7 +242,9 @@ const COLUMNS: &str = "id, thread, name, address, sent_to, subject, snippet, rec
 const CALLED: &str = "CASE WHEN json_valid(extra) THEN json_extract(extra, '$.message_id') END";
 
 /// Mail that isn't in the trash or junk, and mail from other people.
-const LEFT: &str = "id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk)";
+const LEFT: &str = "id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk) AND account NOT IN (SELECT email FROM shut)";
+/// Accounts that are hidden for now are left out of whatever is shown.
+const SEEN: &str = "account NOT IN (SELECT email FROM shut)";
 const OTHERS: &str = "address NOT IN (SELECT email FROM accounts)";
 
 /// What's kept about a message that came from a list, or with an invitation. Also as the indexes have it.
@@ -301,6 +304,7 @@ impl Store {
             tx.commit()?;
         }
         db.execute_batch(SCHEMA)?;
+        db.execute_batch("CREATE TEMP TABLE shut (email TEXT PRIMARY KEY)")?;
         db.execute_batch(&format!(
             "CREATE INDEX IF NOT EXISTS mail_address ON mail (address, received);
              CREATE INDEX IF NOT EXISTS mail_thread ON mail (thread);
@@ -314,6 +318,15 @@ impl Store {
         }
         let s = Self { db };
         s.index()?;
+        if s.setting("faces packed").is_none() {
+            let all: Vec<(String, Vec<u8>)> = s.db.prepare("SELECT who, rgba FROM face WHERE rgba IS NOT NULL")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+            let tx = s.db.unchecked_transaction()?;
+            for (who, b) in &all {
+                tx.execute("UPDATE face SET rgba = ? WHERE who = ?", params![miniz_oxide::deflate::compress_to_vec(b, 6), who])?;
+            }
+            tx.commit()?;
+            s.set_setting("faces packed", "yes")?;
+        }
         if s.setting("index packed").is_none() {
             s.db.execute_batch("INSERT INTO find(find) VALUES('optimize')")?;
             s.set_setting("index packed", "yes")?;
@@ -358,13 +371,13 @@ impl Store {
 
     /// The inbox, newest first.
     pub fn inbox(&self) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE inbox ORDER BY received DESC, id DESC");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE inbox AND {SEEN} ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map([], mail)?.collect()
     }
 
     /// What's in the junk folders, newest first.
     pub fn junk(&self) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id IN (SELECT id FROM junk) AND NOT inbox ORDER BY received DESC, id DESC");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id IN (SELECT id FROM junk) AND NOT inbox AND {SEEN} ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map([], mail)?.collect()
     }
 
@@ -544,7 +557,7 @@ impl Store {
 
     fn look(&self, l: &crate::look::Look, everywhere: bool, most: usize, short: bool) -> Result<Vec<i64>> {
         let like = |w: &str| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        let mut sql = format!("SELECT id FROM mail WHERE {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
+        let mut sql = format!("SELECT id FROM mail WHERE {SEEN} AND {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
         let mut with: Vec<rusqlite::types::Value> = Vec::new();
         // The index has words by how they begin. Writing that has no spaces is looked through as it is.
         let whole = |w: &&String| w.chars().any(|c| ('\u{2E80}'..'\u{D7FF}').contains(&c) || ('\u{F900}'..'\u{FAFF}').contains(&c));
@@ -602,6 +615,53 @@ impl Store {
         let term = format!("{{who subject}} : \"{}\"*", word.replace('"', " "));
         let top = self.db.prepare_cached("SELECT rowid FROM find WHERE find MATCH ?")?.query_map([term], |r| r.get(0))?.collect::<Result<_>>()?;
         Ok((self.look(&l, true, 3000, false)?, top))
+    }
+
+    /// Leaves these accounts out of whatever's shown, until it's told again.
+    pub fn shut(&self, accounts: &[&String]) -> Result<()> {
+        self.db.execute("DELETE FROM shut", [])?;
+        for a in accounts {
+            self.db.execute("INSERT OR IGNORE INTO shut VALUES (?)", [a])?;
+        }
+        Ok(())
+    }
+
+    /// The inbox of every account, hidden ones too, for rules.
+    pub fn whole_inbox(&self) -> Result<Vec<Mail>> {
+        self.db.prepare_cached(&format!("SELECT {COLUMNS} FROM mail WHERE inbox ORDER BY received DESC, id DESC"))?.query_map([], mail)?.collect()
+    }
+
+    /// Counts the trackers in some messages that haven't been looked through. False once there are no more.
+    pub fn count_trackers(&self, most: usize) -> Result<bool> {
+        let ids: Vec<i64> = self.db.prepare_cached("SELECT id FROM html WHERE id NOT IN (SELECT id FROM beacon) LIMIT ?")?.query_map([most as i64], |r| r.get(0))?.collect::<Result<_>>()?;
+        let tx = self.db.unchecked_transaction()?;
+        for id in &ids {
+            let n = self.html(*id).map_or(0, |h| crate::web::beacons(&h));
+            tx.execute("INSERT OR REPLACE INTO beacon VALUES (?, ?)", params![id, n as i64])?;
+        }
+        tx.commit()?;
+        Ok(ids.len() == most)
+    }
+
+    /// Who sends trackers, the most first: their address and name, how many, and in how many messages.
+    pub fn trackers(&self) -> Result<Vec<(String, String, usize, usize)>> {
+        let sql = format!("SELECT address, name, n FROM beacon JOIN mail ON mail.id = beacon.id WHERE n > 0 AND {SEEN} ORDER BY received DESC");
+        Ok(crate::guard::per_sender(self.db.prepare_cached(&sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as usize)))?.collect::<Result<_>>()?))
+    }
+
+    /// Mail that came to an address with something added after its name.
+    pub fn sent_to_named(&self, name: &str) -> Result<Vec<(Mail, crate::message::Extra)>> {
+        let sql = format!("SELECT {COLUMNS}, extra FROM mail WHERE {SEEN} AND instr(lower(extra), ?) > 0 ORDER BY received DESC LIMIT 2000");
+        let all: Vec<(Mail, String)> = self.db.prepare_cached(&sql)?.query_map([format!("{}+", name.to_lowercase())], |r| Ok((mail(r)?, r.get(12)?)))?.collect::<Result<_>>()?;
+        Ok(all.into_iter().filter_map(|(m, e)| Some((m, serde_json::from_str(&e).ok()?))).collect())
+    }
+
+    /// Earlier mail from someone, or from where they work, that may say where to pay. Newest first.
+    pub fn paid_into(&self, address: &str, place: &str, before: i64) -> Result<Vec<(i64, String)>> {
+        let at = if place.is_empty() { address.to_string() } else { format!("%@{place}") };
+        self.db.prepare_cached("SELECT received, body FROM mail WHERE (address = ?1 OR address LIKE ?2) AND received < ?3 AND id NOT IN (SELECT id FROM junk) \
+            AND (body LIKE '%account%' OR body LIKE '%iban%' OR body LIKE '%routing%' OR body LIKE '%sort code%') ORDER BY received DESC LIMIT 40")?
+            .query_map(params![address, at, before], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
     /// How long some messages are, and whether each came from a list or a machine.
@@ -686,7 +746,7 @@ impl Store {
     }
 
     pub fn receipts(&self) -> Result<Vec<crate::receipts::Receipt>> {
-        let mut q = self.db.prepare("SELECT id, at, vendor, amount, subject, account, files, state FROM receipt ORDER BY at DESC")?;
+        let mut q = self.db.prepare("SELECT id, at, vendor, amount, subject, account, files, state FROM receipt WHERE account NOT IN (SELECT email FROM shut) ORDER BY at DESC")?;
         q.query_map([], |r| {
             let files: String = r.get(6)?;
             Ok(crate::receipts::Receipt { id: r.get(0)?, at: r.get(1)?, vendor: r.get(2)?, amount: r.get(3)?, subject: r.get(4)?, account: r.get(5)?, files: files.lines().map(Into::into).collect(), state: r.get(7)? })
@@ -706,7 +766,7 @@ impl Store {
 
     /// Mail with files, newest first, with their names.
     pub fn with_files(&self) -> Result<Vec<(Mail, Vec<String>)>> {
-        let sql = format!("SELECT {COLUMNS}, attachments FROM mail WHERE attachments != '' AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC");
+        let sql = format!("SELECT {COLUMNS}, attachments FROM mail WHERE attachments != '' AND {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC");
         self.db.prepare(&sql)?.query_map([], |r| {
             let names: String = r.get(12)?;
             Ok((mail(r)?, names.lines().map(Into::into).collect()))
@@ -818,11 +878,11 @@ impl Store {
 
     /// The pictures kept, by address or domain, and when each was looked for. None was found for some.
     pub fn faces(&self) -> Result<Vec<(String, i64, Option<Vec<u8>>)>> {
-        self.db.prepare("SELECT who, at, rgba FROM face")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+        self.db.prepare("SELECT who, at, rgba FROM face")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<Vec<u8>>>(2)?.map(|b| miniz_oxide::inflate::decompress_to_vec_with_limit(&b, 4 << 20).unwrap_or(b)))))?.collect()
     }
 
     pub fn set_face(&self, who: &str, rgba: Option<&[u8]>) -> Result<()> {
-        self.db.execute("INSERT OR REPLACE INTO face VALUES (?, ?, ?)", params![who, crate::app::now(), rgba])?;
+        self.db.execute("INSERT OR REPLACE INTO face VALUES (?, ?, ?)", params![who, crate::app::now(), rgba.map(|b| miniz_oxide::deflate::compress_to_vec(b, 6))])?;
         Ok(())
     }
 
@@ -1088,7 +1148,7 @@ impl Store {
 
     /// Mail from an address, and mail that has it among who it's to, newest first.
     pub fn mail_with(&self, address: &str, most: usize) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id NOT IN (SELECT id FROM gone) AND (address = ?1 COLLATE NOCASE OR extra LIKE ?2 ESCAPE '\\') ORDER BY received DESC, id DESC LIMIT ?3");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND id NOT IN (SELECT id FROM gone) AND (address = ?1 COLLATE NOCASE OR extra LIKE ?2 ESCAPE '\\') ORDER BY received DESC, id DESC LIMIT ?3");
         let like = format!("%\"{}\"%", address.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
         self.db.prepare(&sql)?.query_map(params![address, like, most as i64], mail)?.collect()
     }
@@ -1096,7 +1156,7 @@ impl Store {
     /// Mail since a time with a subject like one of these, thrown away or not. Junk isn't among it.
     pub fn about(&self, words: &[&str], since: i64) -> Result<Vec<Mail>> {
         let any = words.iter().map(|_| "subject LIKE ?").collect::<Vec<_>>().join(" OR ");
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) ORDER BY received DESC, id DESC");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words.iter().map(|w| format!("%{w}%"))), mail)?.collect()
     }
 
@@ -1306,7 +1366,7 @@ impl Store {
     /// The newest messages kept here, wherever they are but the trash.
     /// Everything that came after a time, wherever it went since, newest first.
     pub fn since(&self, at: i64) -> Result<Vec<Mail>> {
-        self.db.prepare(&format!("SELECT {COLUMNS} FROM mail WHERE received > ? ORDER BY received DESC"))?.query_map([at], mail)?.collect()
+        self.db.prepare(&format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND received > ? ORDER BY received DESC"))?.query_map([at], mail)?.collect()
     }
 
     /// Lists someone has left, and when.
@@ -1320,7 +1380,7 @@ impl Store {
     }
 
     pub fn lately(&self, most: usize) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
         self.db.prepare(&sql)?.query_map([most as i64], mail)?.collect()
     }
 
@@ -1362,7 +1422,7 @@ impl Store {
     /// Drafts not on their way out, the last changed first.
     pub fn drafts(&self) -> Result<Vec<Draft>> {
         let all: Vec<(i64, String)> =
-            (self.db.prepare("SELECT id, what FROM draft WHERE due IS NULL ORDER BY changed DESC, id DESC")?)
+            (self.db.prepare("SELECT id, what FROM draft WHERE due IS NULL AND coalesce(json_extract(what, '$.from'), '') NOT IN (SELECT email FROM shut) ORDER BY changed DESC, id DESC")?)
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<Result<_>>()?;
         Ok(all.into_iter().filter_map(|(id, w)| Some(Draft { id, ..serde_json::from_str(&w).ok()? })).collect())
@@ -1468,7 +1528,7 @@ impl Store {
 
     /// Mail from people written to before that asks something and has had no answer, longest first.
     pub fn slow(&self, from: i64, to: i64) -> Result<Vec<Mail>> {
-        (self.db.prepare(&format!("SELECT {COLUMNS} FROM mail m WHERE NOT inbox AND NOT bulk AND received BETWEEN ? AND ? AND (subject || ' ' || body) LIKE '%?%'
+        (self.db.prepare(&format!("SELECT {COLUMNS} FROM mail m WHERE {SEEN} AND NOT inbox AND NOT bulk AND received BETWEEN ? AND ? AND (subject || ' ' || body) LIKE '%?%'
             AND (address IN (SELECT address FROM trusted) OR address IN (SELECT who FROM gate WHERE allowed))
             AND id NOT IN (SELECT id FROM gone) AND id NOT IN (SELECT id FROM junk)
             AND NOT EXISTS (SELECT 1 FROM mail x WHERE x.thread = m.thread AND x.received > m.received) ORDER BY received LIMIT 60"))?).query_map([from, to], mail)?.collect()
@@ -1560,6 +1620,7 @@ impl Store {
                 "DELETE FROM inside WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM html WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM lean WHERE id IN (SELECT id FROM mail WHERE account = ?)",
+                "DELETE FROM beacon WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM verdict WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM item WHERE id IN (SELECT id FROM mail WHERE account = ?)",
                 "DELETE FROM junk WHERE id IN (SELECT id FROM mail WHERE account = ?)",
