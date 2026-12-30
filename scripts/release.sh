@@ -31,4 +31,4 @@ ditto -c -k --keepParent dist/Letters.app "$zip"
 git push -q "https://github.com/$repo.git" HEAD:main
 gh release create "v$version" "$zip" -R "$repo" --target "$(git rev-parse HEAD)" --title "Letters $version" --notes "$notes" ${LETTERS_DRAFT:+--draft}
 rm -f "$zip"
-echo "Released $version${LETTERS_DRAFT:+ as a draft, which no one sees until it's published}"
+echo "Released $version${LETTERS_DRAFT:+ as a draft}"
