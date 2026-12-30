@@ -106,6 +106,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         side = side.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
     }
     let name = PANES.iter().find(|(p, ..)| *p == app.pane).map_or(&"", |(_, _, n, _)| n);
+    let about = *name;
+    side = side.child(el().grow(1.0)).child(row().key("suggest-setting").role("button").label("Suggest a Change").focusable(true).w_full().h(29.0).px(10.0).mb(12.0).gap(9.0).items_center().radius(7.0).hover(t.hover)
+        .child(icon(&icons::ASK, 16.0).color(t.soft)).child(text("Suggest a Change").font(font(13.0, 450.0)).color(t.soft))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open_wish_in_settings(about, tx)));
     let s = Set { app, t: &t, hair, find: typed.then(|| app.setting_find.text.trim().to_lowercase().replace('’', "'")), found: std::cell::RefCell::default() };
     let (name, body) = if typed { ("Found", s.search()) } else { (*name, match app.pane {
         Pane::General => s.general(),
@@ -128,6 +132,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
             .scroll_bar(&kit),
     );
+    root = root.children(crate::wish::view(app, &t, true));
     if let Some(req) = app.menu.as_ref().filter(|_| app.settings_open) {
         let mut layer = Vec::new();
         rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked: Option<&str>, tx: &mut Tx| {

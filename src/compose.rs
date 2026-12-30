@@ -156,7 +156,7 @@ pub fn people(line: &str) -> Result<Vec<(String, String)>, String> {
 /// The name on this Mac's account.
 fn owner() -> String {
     if cfg!(test) {
-        return "Tom Shafer".into();
+        return "Alex Morgan".into();
     }
     let said = Command::new("/usr/bin/id").arg("-F").output().ok();
     said.and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default().trim().into()

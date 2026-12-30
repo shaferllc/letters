@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.38.1 - 2026-12-30
+
+- **Suggest a change** to any screen, from the speech bubble at the bottom left. It goes to GitHub, with nothing from your mail. [Try It](help-Ask for a change)
+- **Updates** no longer need the GitHub tool on your Mac.
+
 ## 0.38.0 - 2026-12-30
 
 - **Odd links are explained before they open:** when one goes somewhere other than it says, or to a look-alike. [Try It](help-Links that aren’t what they say)

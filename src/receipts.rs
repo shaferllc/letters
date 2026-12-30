@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn receipts_are_told_from_the_rest_and_their_totals_found() {
-        for s in ["Your receipt from Anthropic, PBC #2572", "City of Mesa, AZ Invoice# 10000001 Payment Confirmation", "Order Confirmation (10000000000002)", "Thank you for your order"] {
+        for s in ["Your receipt from Northwind, Inc. #1001", "City of Mesa Verde Invoice# 10000001 Payment Confirmation", "Order Confirmation (10000000000001)", "Thank you for your order"] {
             assert!(is_receipt(s), "{s}");
         }
         for s in ["Your NOCO Order Has Shipped", "Moose's online order is ready for payment!", "My Company Fired Two Highly Paid Engineers", "Your invoice is due", "Payment failed for invoice 8", "Dinner?"] {

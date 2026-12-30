@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(m.root, "a@b");
         assert!(leave("<http://b.test/u>", "").is_none(), "nothing in the clear");
         let of = |from: &str, more: &str| read(format!("From: {from}\r\n{more}\r\nHi").as_bytes()).unwrap().bulk;
-        assert!(of("no-reply@valant.test", "") && of("root@web.test", "Auto-Submitted: auto-generated\r\n"));
+        assert!(of("no-reply@vantage.test", "") && of("root@web.test", "Auto-Submitted: auto-generated\r\n"));
         assert!(!of("dana@a.test", "") && !of("dana@a.test", "Auto-Submitted: no\r\n"));
     }
 

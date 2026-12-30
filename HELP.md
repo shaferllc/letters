@@ -21,6 +21,9 @@ Today, Files, Who Gets In and a few others use the middle and the right together
 Press ⌘K and start typing. It finds commands you can use right now, categories, checklists, accounts, mail from someone, everything with a person, and lets you write to them. The last two lines search all your mail for what you typed, or put it to Claude as a question.
 The arrows move through the lines, Return takes one and Esc closes it.
 
+### Ask for a change
+On any screen, press the speech bubble at the bottom left, or choose Suggest a Change to This Screen in the Help menu. In Settings it’s at the bottom left too. Say what you’d like in a few words, and press Continue on GitHub. It opens there for you to look over and send, which takes a free GitHub account. It has what you typed, the screen’s name, and which Letters and macOS you have, and nothing from your mail. Everyone can read these, so leave out anything private.
+
 ### Find help
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
 [Show Me](tutorials)
@@ -962,6 +965,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Next Profile:** work, home and the like, one after another.
 - **Folders and Labels:** what’s in each on the server, and new ones.
 - **Privacy: Trackers Stopped:** how many, by sender.
+- **Suggest a Change to This Screen:** opens a request on GitHub for you to send.
 - **An Address for a Company:** makes one that shows who passed it on.
 - **Show Hidden Accounts, or Hide Them:** with Touch ID or your password.
 - **Links People Sent:** every link from people, on one page.
@@ -1011,7 +1015,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Add to Manifest, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml, Open in Claude Code and Open on the Web.
-- **Help:** Letters Help, Tutorials, Keyboard Shortcuts and Roadmap.
+- **Help:** Letters Help, Tutorials, Keyboard Shortcuts, Roadmap and Suggest a Change to This Screen…
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 
 ## Fix a problem

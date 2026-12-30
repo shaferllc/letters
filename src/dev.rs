@@ -77,7 +77,7 @@ pub struct Dev {
     pub pulling: Option<i64>,
 }
 
-/// The app a subject names in brackets at its start: "[dply-io/laneshift] Run failed" is laneshift.
+/// The app a subject names in brackets at its start: "[northfork/lanes] Run failed" is lanes.
 pub fn app_in(subject: &str) -> Option<String> {
     let s = subject.trim();
     let s = s.strip_prefix("Re:").unwrap_or(s).trim_start();
@@ -707,10 +707,10 @@ mod tests {
 
     #[test]
     fn alerts_say_which_app_and_where_it_broke() {
-        assert_eq!(app_in("[dply-io/laneshift] Run failed: Go - main"), Some("laneshift".into()));
-        assert_eq!((app_in("Re: [Bilge] Job failed"), app_in("Backup FAILED"), app_in("[] x")), (Some("Bilge".into()), None, None));
+        assert_eq!(app_in("[northfork/lanes] Run failed: Go - main"), Some("lanes".into()));
+        assert_eq!((app_in("Re: [Ferry] Job failed"), app_in("Backup FAILED"), app_in("[] x")), (Some("Ferry".into()), None, None));
         let body = "Critical alert\nSQLSTATE[08006] [7] connection to server failed (Connection: pgsql, SQL: select 1)\n/app/vendor/laravel/framework/src/Conn.php:825\n/app/app/Jobs/Dispatch.php:42";
-        assert_eq!(broke("[Bilge] Job failed: Dispatch", body), ("SQLSTATE[08006] [7] connection to server failed".into(), "app/Jobs/Dispatch.php:42".into()));
+        assert_eq!(broke("[Ferry] Job failed: Dispatch", body), ("SQLSTATE[08006] [7] connection to server failed".into(), "app/Jobs/Dispatch.php:42".into()));
         assert_eq!(broke("[Space Walk] Something", "ErrorException: Undefined key at src/a.ts:9:14"), ("ErrorException: Undefined key at src/a.ts:9:14".into(), "src/a.ts:9".into()));
     assert_eq!(kind("PR run failed: CI and deploy, Attempt #2 - Fix it (5a42d25)"), kind("Run failed: CI and deploy - main (76b423b)"));
         assert_ne!(kind("Run failed: CI - main"), kind("Run failed: Audit - main"));
@@ -746,7 +746,7 @@ mod tests {
         let bad = judge("a.test", &[], &v(&["v=spf1 +all"]), &v(&["v=DMARC1; p=none"]), &[]);
         assert_eq!(bad.checks.iter().map(|c| c.1).collect::<Vec<_>>(), [Some(false), Some(false), None, None, None]);
         assert_eq!(judge("a.test", &[], &v(&["v=spf1 -all", "v=spf1 mx ~all"]), &[], &[]).checks[1].1, Some(false));
-        assert_eq!((domain_typed(" Alex@Dply.io "), domain_typed("https://a.test/x"), domain_typed("-x.test"), domain_typed("a b.test"), domain_typed("nope")), (Some("dply.io".into()), Some("a.test".into()), None, None, None));
+        assert_eq!((domain_typed(" Sam@Northfork.test "), domain_typed("https://a.test/x"), domain_typed("-x.test"), domain_typed("a b.test"), domain_typed("nope")), (Some("northfork.test".into()), Some("a.test".into()), None, None, None));
     }
 
     #[test]
@@ -762,12 +762,12 @@ mod tests {
     #[test]
     fn a_project_is_found_by_its_folder_or_its_remote() {
         let home = std::env::temp_dir().join(format!("letters-repo-{}", std::process::id()));
-        for (p, url) in [("Projects/Apps/laneshift", "x"), ("Projects/tsmonitor", "git@github.com:me/watcher.git"), ("Projects/Apps/bilge-project", "y")] {
+        for (p, url) in [("Projects/Apps/lanes", "x"), ("Projects/watch-tower", "git@github.com:me/watcher.git"), ("Projects/Apps/ferry-project", "y")] {
             std::fs::create_dir_all(home.join(p).join(".git")).unwrap();
             std::fs::write(home.join(p).join(".git/config"), format!("[remote \"origin\"]\n\turl = {url}\n")).unwrap();
         }
         let find = |n: &str| find_repos(&home, n).first().map(|p| p.file_name().unwrap().to_string_lossy().to_string());
-        assert_eq!((find("Laneshift"), find("watcher"), find("Bilge"), find("nothing"), find("ab")), (Some("laneshift".into()), Some("tsmonitor".into()), Some("bilge-project".into()), None, None));
+        assert_eq!((find("Lanes"), find("watcher"), find("Ferry"), find("nothing"), find("ab")), (Some("lanes".into()), Some("watch-tower".into()), Some("ferry-project".into()), None, None));
         std::fs::remove_dir_all(home).ok();
     }
 

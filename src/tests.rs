@@ -208,7 +208,7 @@ const ALL: u32 = 5000;
 
 impl Gmail {
     fn deliver(&mut self, id: i64, from: &str, subject: &str, body: &str) {
-        let raw = format!("From: {from}\r\nTo: tom@example.test\r\nSubject: {subject}\r\n\r\n{body}\r\n");
+        let raw = format!("From: {from}\r\nTo: alex@example.test\r\nSubject: {subject}\r\n\r\n{body}\r\n");
         self.all.insert(id, (raw, false));
         self.next += 1;
         self.inbox.insert(self.next, id);
@@ -227,7 +227,7 @@ impl Server for Gmail {
         match words.as_slice() {
             ["LOGIN", who, pass] => {
                 let good = "\"abcd\\\"efgh\\\\ijkl\"";
-                if *who == "\"tom@example.test\"" && *pass == good {
+                if *who == "\"alex@example.test\"" && *pass == good {
                     return (out, ok);
                 }
                 return (out, "NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)".into());
@@ -529,7 +529,7 @@ fn cloud() -> Arc<Mutex<Cloud>> {
 fn with_cloud(c: &Arc<Mutex<Cloud>>) -> Window {
     let mut w = Window::open(signed_in);
     w.with(|s, tx| s.command("add-account", tx));
-    w.keys("tj@shaferhouse.test\n");
+    w.keys("am@morganhouse.test\n");
     assert!(w.rt.state.setup.busy, "it looks up who runs the domain's mail");
     w.with(|s, tx| s.setup_looked_up(2, Some("10 mx01.mail.icloud.com.\n"), tx));
     assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Apple));
@@ -669,7 +669,7 @@ fn keys_and_clicks_read_archive_and_search() {
     assert_eq!(w.rt.state.rows.len(), 12, "a reply joins its conversation");
     w.click("t3e9");
     assert_eq!(w.rt.state.letters.len(), 2);
-    assert!(w.rt.state.letters[0].body.starts_with("Hi Tom"));
+    assert!(w.rt.state.letters[0].body.starts_with("Hi Alex"));
     w.keys("j");
     let second = w.rt.state.open;
     w.keys("e");
@@ -790,7 +790,7 @@ fn accounts_are_kept_apart_and_listed_together() {
     assert_eq!(w.subjects().len(), 6);
     w.with(|s, tx| s.filter(Some("deals@b.test".into()), tx));
     assert_eq!(w.subjects().len(), 3, "a sender's mail from both");
-    w.click("account-tj@shaferhouse.test");
+    w.click("account-am@morganhouse.test");
     assert_eq!(w.subjects().len(), 3);
     w.with(|s, tx| s.filter(Some("deals@b.test".into()), tx));
     assert_eq!(w.subjects(), ["No id"]);
@@ -864,16 +864,16 @@ fn setup_says_where_to_get_a_password() {
     w.click("email");
     w.keys("nonsense\n");
     assert!(w.rt.state.setup.trouble.is_some());
-    w.with(|s, tx| s.setup_use("tom@gmail.com", tx));
+    w.with(|s, tx| s.setup_use("alex@gmail.com", tx));
     assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Google));
     assert!(w.rt.find("get-password").is_some() && w.rt.find("login").is_none());
     w.click("sign-in");
     assert!(w.rt.state.setup.trouble.is_some() && w.rt.state.setup.trying.is_none());
     w.click("back");
-    w.with(|s, tx| s.setup_use("tom@icloud.com", tx));
+    w.with(|s, tx| s.setup_use("alex@icloud.com", tx));
     assert!(w.rt.find("login").is_none(), "an iCloud address signs in as itself");
     w.click("back");
-    w.with(|s, tx| s.setup_use("tom@work.test", tx));
+    w.with(|s, tx| s.setup_use("alex@work.test", tx));
     w.with(|s, tx| s.setup_looked_up(0, Some("1 aspmx.l.google.com."), tx));
     assert_eq!(w.rt.state.setup.step, Step::Address, "an old answer is ignored");
     let asked = w.rt.state.setup.asked();
@@ -884,7 +884,7 @@ fn setup_says_where_to_get_a_password() {
     assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Other));
     assert!(w.rt.find("imap").is_some(), "it found none, so it asks");
     w.click("back");
-    w.with(|s, tx| s.setup_use("tom@firm.test", tx));
+    w.with(|s, tx| s.setup_use("alex@firm.test", tx));
     let asked = w.rt.state.setup.asked();
     w.with(|s, tx| s.setup_looked_up(asked, Some("0 firm-test.mail.protection.outlook.com."), tx));
     assert!(w.rt.state.setup.step == Step::Who { elsewhere: true } && w.rt.state.setup.microsoft);
@@ -898,11 +898,11 @@ fn spark_gives_addresses_only() {
     w.with(|s, tx| s.add_account(tx));
     w.with(|s, _| s.setup_ask_spark());
     let asked = w.rt.state.setup.asked();
-    let said = "\nEmail Account: tom@example.test (Access: read-only)\n├── Calendar: x@y.test - read-write (x@y.test:x)\n\nEmail Account: TJ@shaferhouse.test (Access: read-only)\n";
+    let said = "\nEmail Account: alex@example.test (Access: read-only)\n├── Calendar: x@y.test - read-write (x@y.test:x)\n\nEmail Account: AM@morganhouse.test (Access: read-only)\n";
     w.with(|s, _| s.setup_spark_said(asked, Some(said)));
-    assert_eq!(w.rt.state.setup.found.as_ref().unwrap(), &["tom@example.test", "tj@shaferhouse.test"]);
-    w.click("found-tj@shaferhouse.test");
-    assert_eq!(w.rt.state.setup.address(), "tj@shaferhouse.test");
+    assert_eq!(w.rt.state.setup.found.as_ref().unwrap(), &["alex@example.test", "am@morganhouse.test"]);
+    w.click("found-am@morganhouse.test");
+    assert_eq!(w.rt.state.setup.address(), "am@morganhouse.test");
 }
 
 #[test]
@@ -1143,7 +1143,7 @@ fn an_agents_draft_waits_for_a_person() {
     assert!(s.outbox.is_empty() && s.writing.is_none() && s.drafts.len() == 1);
     let d = &s.drafts[0];
     assert_eq!((d.cc.as_str(), d.answers.as_str()), ("dana@whitlock.test", "1@demo.test"));
-    assert!(d.quoted.contains("Priya Raman wrote:\n> Hi Tom,"));
+    assert!(d.quoted.contains("Priya Raman wrote:\n> Hi Alex,"));
     for bad in [json!({"to": "nobody", "body": "x"}), json!({"reply_to": "99", "body": "x"})] {
         assert!(w.with(|s, tx| crate::agent::call(s, "draft", &bad, tx)).is_err());
     }
@@ -1161,7 +1161,7 @@ fn an_invitation_can_be_answered_and_called_back() {
     let (n, _) = w.rt.state.outbox[0];
     let d = w.rt.state.store.draft(n).unwrap();
     assert_eq!((d.to.as_str(), d.subject.as_str()), ("dana@whitlock.test", "Accepted: Dinner with the Whitlocks"));
-    assert!(d.calendar.contains("METHOD:REPLY") && d.calendar.contains("PARTSTAT=ACCEPTED") && d.calendar.contains("mailto:tom@example.test"));
+    assert!(d.calendar.contains("METHOD:REPLY") && d.calendar.contains("PARTSTAT=ACCEPTED") && d.calendar.contains("mailto:alex@example.test"));
     w.click("undo");
     assert!(w.rt.state.outbox.is_empty() && w.rt.state.drafts.is_empty());
     assert_eq!(w.rt.state.answered("dinner@whitlock.test"), None);
@@ -1172,7 +1172,7 @@ fn changes_to_an_invitation_are_one_conversation() {
     let g = Arc::new(Mutex::new(Gmail::default()));
     for (n, title) in [(1, "Vet at 9"), (2, "Vet at 10")] {
         let ics = format!("BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:v@x\r\nSEQUENCE:{n}\r\nDTSTART:20990101T160000Z\r\nORGANIZER:mailto:d@a.test\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR");
-        let raw = format!("From: Dana <d@a.test>\r\nTo: tom@example.test\r\nSubject: {title}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{title}\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b--\r\n");
+        let raw = format!("From: Dana <d@a.test>\r\nTo: alex@example.test\r\nSubject: {title}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{title}\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b--\r\n");
         let mut g = g.lock().unwrap();
         g.deliver(n, "x", "x", "x");
         g.all.get_mut(&n).unwrap().0 = raw;
@@ -1629,7 +1629,7 @@ fn activity_lists_every_move_and_undoes_any_of_them() {
 #[test]
 fn a_forwarded_message_waits_for_its_files() {
     let g = gmail();
-    let raw = "From: Priya <priya@a.test>\r\nTo: tom@example.test\r\nSubject: Plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee it\r\n--b\r\nContent-Type: text/csv; name=a.csv\r\nContent-Disposition: attachment; filename=a.csv\r\n\r\n1,2\r\n--b--\r\n";
+    let raw = "From: Priya <priya@a.test>\r\nTo: alex@example.test\r\nSubject: Plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee it\r\n--b\r\nContent-Type: text/csv; name=a.csv\r\nContent-Disposition: attachment; filename=a.csv\r\n\r\n1,2\r\n--b--\r\n";
     g.lock().unwrap().all.get_mut(&1).unwrap().0 = raw.into();
     let mut w = Window::open(signed_in);
     w.sync(&g, PASSWORD);
@@ -1712,14 +1712,14 @@ fn claude_writes_only_into_a_draft_nobody_changed() {
     w.keys("say yes");
     w.with(|s, _| {
         s.ghost = true;
-        s.written("say yes", Ok("Yes, both by Thursday.\n\nTom".into()));
+        s.written("say yes", Ok("Yes, both by Thursday.\n\nAlex".into()));
     });
-    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Yes, both by Thursday.\n\nTom");
+    assert_eq!(&*w.rt.state.writing.as_ref().unwrap().body.text, "Yes, both by Thursday.\n\nAlex");
     assert!(w.rt.state.outbox.is_empty(), "it's never sent by itself");
     w.with(|s, _| s.written("say yes", Ok("Late".into())));
     assert!(w.rt.state.writing.as_ref().unwrap().body.text.starts_with("Yes, both"));
     w.with(|s, _| s.got_samples(demo::GMAIL, &["Short one".into(), "Sounds good, see you at noon then.\n\nOn Dec 1, X wrote:\n> hi".into()]));
-    assert!(w.rt.state.store.setting("voice tom@example.test").unwrap().contains("see you at noon then."));
+    assert!(w.rt.state.store.setting("voice alex@example.test").unwrap().contains("see you at noon then."));
 }
 
 #[test]
@@ -1912,12 +1912,12 @@ fn proton_is_read_and_sent_through_its_bridge() {
         };
         format!("{more}{tag} OK done\r\n")
     });
-    let mut imap = crate::imap::bridge(port, "tom@pm.me").unwrap();
-    imap.login("tom@pm.me", "from bridge").unwrap();
+    let mut imap = crate::imap::bridge(port, "alex@pm.me").unwrap();
+    imap.login("alex@pm.me", "from bridge").unwrap();
     assert_eq!((imap.archive().unwrap(), imap.trash().unwrap(), imap.junk().unwrap()), ("Archive".into(), "Trash".into(), "Spam".into()));
     assert_eq!(imap.select("INBOX").unwrap().exists, 1);
     drop(imap);
-    assert!(heard.join().unwrap()[0].contains("LOGIN \"tom@pm.me\" \"from bridge\""));
+    assert!(heard.join().unwrap()[0].contains("LOGIN \"alex@pm.me\" \"from bridge\""));
 
     let (port, heard) = bridge("220 hi", "STARTTLS", "220 go", |l| match l {
         l if l.starts_with("EHLO") => "250-here\r\n250 AUTH PLAIN\r\n".into(),
@@ -1926,8 +1926,8 @@ fn proton_is_read_and_sent_through_its_bridge() {
         l if l.starts_with("MAIL") || l.starts_with("RCPT") || l == "." => "250 ok\r\n".into(),
         _ => String::new(),
     });
-    let letter = crate::smtp::Letter { account: String::new(), from: "tom@pm.me".into(), to: vec!["dana@a.test".into()], raw: b"Subject: Hi\r\n\r\nHello\r\n".to_vec() };
-    crate::smtp::bridge(port, "tom@pm.me", "from bridge", &letter).unwrap();
+    let letter = crate::smtp::Letter { account: String::new(), from: "alex@pm.me".into(), to: vec!["dana@a.test".into()], raw: b"Subject: Hi\r\n\r\nHello\r\n".to_vec() };
+    crate::smtp::bridge(port, "alex@pm.me", "from bridge", &letter).unwrap();
     assert!(heard.join().unwrap().contains(&"Hello".to_string()));
 }
 
@@ -1935,12 +1935,12 @@ fn proton_is_read_and_sent_through_its_bridge() {
 fn a_proton_address_is_told_about_bridge() {
     let mut w = Window::open(signed_in);
     w.with(|s, tx| s.command("add-account", tx));
-    w.keys("tom@proton.me\n");
+    w.keys("alex@proton.me\n");
     assert_eq!(w.rt.state.setup.step, Step::Password(Kind::Proton));
     w.click("password");
     w.keys("from-bridge");
     w.click("sign-in");
-    assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.login, "tom@proton.me");
+    assert_eq!(w.rt.state.setup.trying.as_ref().unwrap().who.login, "alex@proton.me");
 }
 
 #[test]
@@ -1975,10 +1975,10 @@ fn a_signature_goes_under_the_message_and_can_be_left_out() {
     w.with(|s, tx| s.command("settings", tx));
     w.with(|s, _| s.pane = crate::settings::Pane::Accounts);
     w.click(&format!("edit-signature {}", demo::GMAIL));
-    w.keys("Tom Shafer");
+    w.keys("Alex Morgan");
     w.click("save-editing");
     w.with(|s, _| s.peek = false);
-    assert_eq!(w.rt.state.signature(demo::GMAIL), "Tom Shafer");
+    assert_eq!(w.rt.state.signature(demo::GMAIL), "Alex Morgan");
     w.with(|s, tx| s.show(1001, tx));
     w.keys("r");
     w.keys("Done");
@@ -1989,7 +1989,7 @@ fn a_signature_goes_under_the_message_and_can_be_left_out() {
         m.body
     };
     let body = raw(&w);
-    assert!(body.starts_with("Done\n\nTom Shafer\n\nOn "), "{body}");
+    assert!(body.starts_with("Done\n\nAlex Morgan\n\nOn "), "{body}");
     w.click("unsign");
     assert!(raw(&w).starts_with("Done\n\nOn "));
 }
@@ -2919,7 +2919,7 @@ fn a_muted_conversation_stays_away_unless_someone_names_you() {
     w.with(|s, tx| s.mute(&[first.thread], tx));
     assert!(w.rt.state.is_muted(first.thread) && w.rt.state.mail.iter().all(|m| m.thread != first.thread));
     // What comes next to it goes the same way.
-    for (id, body, here) in [(9001, "Fine by me", false), (9002, "Tom, what do you think?", true)] {
+    for (id, body, here) in [(9001, "Fine by me", false), (9002, "Alex, what do you think?", true)] {
         let p = crate::message::Parsed { name: "Dana".into(), address: "dana@x.test".into(), subject: "Re: it".into(), body: body.into(), ..Default::default() };
         let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: first.thread, link: String::new(), seen: false };
         w.with(|s, _| {
@@ -3781,7 +3781,7 @@ fn an_issue_tells_a_story_once_and_skips_a_line_or_two() {
     for (id, subject, body) in [(1901, "What the monsoon left behind", body.as_str()), (1902, "Eight dollars", "Subscribe by January to start with our next issue, and it is only eight dollars for the year.")] {
         let m = crate::message::Parsed { name: "The Desert Dispatch".into(), address: "hello@thedesertdispatch.test".into(), subject: subject.into(), body: body.into(), bulk: true, ..Default::default() };
         let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
-        s.store.add("tj@shaferhouse.test", &e, crate::app::now() - 60, &m, true).unwrap();
+        s.store.add("am@morganhouse.test", &e, crate::app::now() - 60, &m, true).unwrap();
     }
     s.refresh();
     s.make_issue(crate::app::now());
@@ -3861,7 +3861,7 @@ fn other_languages_are_told_from_english() {
     assert!(is_foreign("Buenos días, le enviamos la factura de este mes. El pago vence el viernes y puede hacerlo con su tarjeta en la página de la empresa."));
     assert!(is_foreign("Guten Tag, wir haben Ihre Bestellung erhalten und die Lieferung ist für Freitag geplant. Sie können das Paket mit der App verfolgen."));
     assert!(is_foreign("ご注文ありがとうございます。商品は金曜日に発送される予定です。配送状況はアプリで確認できます。またのご利用をお待ちしております。"));
-    assert!(!is_foreign("Hi Tom, the invoice for La Casa de las Flores in El Paso is due on Friday and you can pay it from the page."));
+    assert!(!is_foreign("Hi Alex, the invoice for La Casa de las Flores in El Paso is due on Friday and you can pay it from the page."));
     assert!(!is_foreign("Gracias!"));
 }
 
@@ -4237,7 +4237,7 @@ fn mail_comes_back_out_of_the_trash_to_where_it_belongs() {
             c.folders.insert(f.into(), BTreeMap::new());
         }
         let raw = |id: &str, from: &str, subject: &str| (format!("Message-ID: <{id}@x.test>\r\nFrom: {from}\r\nSubject: {subject}\r\n\r\nHi\r\n"), true, false);
-        c.put("Deleted Messages", raw("m1", "TJ <tj@shaferhouse.test>", "My invoice"));
+        c.put("Deleted Messages", raw("m1", "Alex <am@morganhouse.test>", "My invoice"));
         c.put("Deleted Messages", raw("m2", "Dana <dana@a.test>", "Hers"));
         c.put("Deleted Messages", raw("m3", "Deals <deals@b.test>", "Rubbish"));
     }
@@ -4329,7 +4329,7 @@ fn one_message_goes_to_each_alone_and_all_come_back_at_once() {
 fn a_person_can_have_a_signature_of_their_own_and_a_template_starts_a_message() {
     let mut w = Window::open(signed_in);
     w.with(|s, tx| {
-        s.store.set_setting(&format!("signature {}", demo::GMAIL), "Tom Shafer\nStudio").unwrap();
+        s.store.set_setting(&format!("signature {}", demo::GMAIL), "Alex Morgan\nStudio").unwrap();
         s.command("write", tx);
         let d = s.writing.as_mut().unwrap();
         d.to = rune::TextEdit::new("ann@a.test");
@@ -4342,8 +4342,8 @@ fn a_person_can_have_a_signature_of_their_own_and_a_template_starts_a_message() 
     w.frames(1);
     w.click("keep-signing");
     let of = |s: &App, to: &str| s.signed(&crate::compose::Draft { from: demo::GMAIL.into(), to: to.into(), ..Default::default() });
-    assert_eq!((of(&w.rt.state, "ann@a.test"), of(&w.rt.state, "bo@b.test")), ("T.".into(), "Tom Shafer\nStudio".into()));
-    assert_eq!(of(&w.rt.state, "ann@a.test, bo@b.test"), "Tom Shafer\nStudio", "two people get the usual one");
+    assert_eq!((of(&w.rt.state, "ann@a.test"), of(&w.rt.state, "bo@b.test")), ("T.".into(), "Alex Morgan\nStudio".into()));
+    assert_eq!(of(&w.rt.state, "ann@a.test, bo@b.test"), "Alex Morgan\nStudio", "two people get the usual one");
     w.with(|s, tx| {
         s.command("keep-template", tx);
         s.stop_writing(tx);
@@ -4482,7 +4482,7 @@ fn a_pass_phrase_lets_a_stranger_in_but_never_someone_blocked() {
         s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: 7000 + id, link: String::new(), seen: false }, crate::app::now(), &m, true).unwrap();
         s.refresh();
     });
-    put(&mut w, 1, "stranger@far.test", "Tom said to say Blue-Heron, so here it is.");
+    put(&mut w, 1, "stranger@far.test", "Alex said to say Blue-Heron, so here it is.");
     let held = |w: &Window, a: &str| w.rt.state.callers(None).iter().any(|c| c.address == a);
     assert!(held(&w, "stranger@far.test"));
     // One that's set later is looked for in what already waits.
@@ -5501,4 +5501,31 @@ fn care_in_real_mail() {
             println!("  pay: {} | {} | {why}", m.name, m.subject);
         }
     }
+}
+
+#[test]
+fn a_change_can_be_asked_for_from_any_screen() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("folk", tx));
+    w.click("suggest");
+    assert_eq!(w.rt.state.wish.as_ref().unwrap().screen, "People");
+    w.click("wish-send");
+    assert!(w.rt.find("wish").is_some(), "it needs a few words");
+    w.with(|s, _| s.wish.as_mut().unwrap().title = rune::TextEdit::new("Bigger faces"));
+    w.click("wish-problem");
+    assert!(w.rt.state.wish.as_ref().unwrap().foot().contains("Kind: Something’s Wrong"));
+    w.click("wish-send");
+    assert!(w.rt.state.wish.is_none());
+}
+
+/// Whether releases can be read and fetched without the GitHub tool, from a project that has some.
+#[test]
+#[ignore = "uses the internet"]
+fn a_public_release_downloads_without_a_tool() {
+    let (_, _, said) = crate::tls::get("https://api.github.com/repos/cli/cli/releases/latest", 4 << 20).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&said).unwrap();
+    let a = v["assets"].as_array().unwrap().iter().find(|a| a["name"].as_str().unwrap().ends_with("macOS_arm64.zip")).unwrap();
+    let (_, _, file) = crate::tls::get(a["browser_download_url"].as_str().unwrap(), 300 << 20).unwrap();
+    assert_eq!(file.len() as u64, a["size"].as_u64().unwrap());
+    println!("{} came whole, {} bytes", a["name"], file.len());
 }

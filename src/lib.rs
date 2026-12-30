@@ -58,6 +58,7 @@ mod seek;
 mod shut;
 mod trove;
 mod wary;
+mod wish;
 mod lock;
 mod mcp;
 mod md;
@@ -326,6 +327,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Help", "Tutorials", "tutorials", ""),
         item!("Help", "Keyboard Shortcuts", "keys", ""),
         item!("Help", "Roadmap", "road", ""),
+        item!("Help", "Suggest a Change to This Screen…", "suggest", ""),
     ]
 }
 

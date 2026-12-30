@@ -1,8 +1,8 @@
 //! New versions: finding them, putting them in, and saying what changed.
 //!
-//! Releases are in a private GitHub repository, so they're read with the GitHub tool (`gh`) that's
-//! already signed in on this Mac. Letters keeps no key of its own. An update has to be the size and have
-//! the checksum GitHub gives, and be signed by whoever signed the Letters that's running.
+//! Releases are on GitHub, where anyone can read them. If they can't be reached that way, the GitHub tool
+//! (`gh`) is tried, when it's signed in on this Mac. Letters keeps no key of its own. An update has to be
+//! the size and have the checksum GitHub gives, and be signed by whoever signed the Letters that's running.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,6 +13,8 @@ use serde_json::Value;
 use crate::app::{App, Page, now};
 
 const REPO: &str = "shaferllc/letters";
+/// Who Letters comes from, as Apple knows them, whichever of their certificates signed it.
+const MAKER: &str = "identifier \"app.letters\" and anchor apple generic and certificate leaf[subject.OU] = \"4BM8GL6K74\"";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const LOG: &str = include_str!("../CHANGELOG.md");
 /// How often to look, in seconds.
@@ -107,6 +109,14 @@ fn run(c: &mut Command) -> Result<String, String> {
 }
 
 fn look() -> Result<Option<Release>, String> {
+    let open = crate::tls::get(&format!("https://api.github.com/repos/{REPO}/releases/latest"), 4 << 20);
+    let why = match open {
+        Ok((_, _, said)) => return Ok(release(&String::from_utf8_lossy(&said))),
+        Err(e) => e,
+    };
+    if gh().is_err() {
+        return Err(why.to_string());
+    }
     match run(Command::new(gh()?).args(["api", &format!("repos/{REPO}/releases/latest")])) {
         Ok(said) => Ok(release(&said)),
         // No releases yet is no update.
@@ -126,8 +136,14 @@ fn fetch(r: &Release, app: &Path) -> Result<PathBuf, String> {
     let dir = crate::app::folder().ok_or("There’s nowhere to put the update.")?.join("update");
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    run(Command::new(gh()?).args(["release", "download", &format!("v{}", r.version), "-R", REPO, "-p", &r.file, "-D"]).arg(&dir))?;
     let zip = dir.join(&r.file);
+    match crate::tls::get(&format!("https://github.com/{REPO}/releases/download/v{}/{}", r.version, r.file), MOST as usize) {
+        Ok((_, _, bytes)) => std::fs::write(&zip, bytes).map_err(|e| e.to_string())?,
+        Err(why) => {
+            let tool = gh().map_err(|_| format!("The update didn’t download: {why}"))?;
+            run(Command::new(tool).args(["release", "download", &format!("v{}", r.version), "-R", REPO, "-p", &r.file, "-D"]).arg(&dir))?;
+        }
+    }
     if std::fs::metadata(&zip).map_err(|e| e.to_string())?.len() != r.size {
         return Err("The update didn’t arrive whole.".into());
     }
@@ -142,7 +158,10 @@ fn fetch(r: &Release, app: &Path) -> Result<PathBuf, String> {
     let out = known.args(["-d", "-r-"]).arg(app).output().map_err(|e| e.to_string())?;
     let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let rule = said.lines().find_map(|l| l.trim_start_matches("# ").strip_prefix("designated => ")).filter(|r| r.contains("certificate")).ok_or("This Letters isn’t signed, so it can’t check who an update is from.")?;
-    run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict", &format!("-R={rule}")]).arg(&new)).map_err(|e| format!("The update isn’t signed the way this Letters is, so it was left out. {e}"))?;
+    let fits = |rule: &str| run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict", &format!("-R={rule}")]).arg(&new));
+    // Its maker may have signed it with another certificate of theirs, if this one is theirs too.
+    let theirs = run(Command::new("/usr/bin/codesign").args(["--verify", &format!("-R={MAKER}")]).arg(app)).is_ok();
+    fits(rule).or_else(|e| if theirs { fits(MAKER) } else { Err(e) }).map_err(|e| format!("The update isn’t signed the way this Letters is, so it was left out. {e}"))?;
     let has = run(Command::new("/usr/bin/plutil").args(["-extract", "CFBundleShortVersionString", "raw"]).arg(new.join("Contents/Info.plist")))?;
     if has != r.version {
         return Err(format!("The update says it’s {has}, not {}.", r.version));

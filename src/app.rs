@@ -419,6 +419,7 @@ pub struct App {
     pub guard: crate::guard::Guard,
     /// An odd link that was pressed, and mail that asks for money somewhere new.
     pub wary: Option<crate::wary::Wary>,
+    pub wish: Option<crate::wish::Wish>,
     pub pay_care: HashMap<i64, String>,
     /// The open messages that were unread when it was opened, and the read ones someone unfolded.
     pub fresh: HashSet<i64>,
@@ -695,6 +696,7 @@ impl App {
             shut: crate::shut::Shut::default(),
             guard: crate::guard::Guard::default(),
             wary: None,
+            wish: None,
             pay_care: HashMap::new(),
             fresh: HashSet::new(),
             unrolled: HashSet::new(),
@@ -2127,6 +2129,7 @@ impl App {
             "trips" => self.open_trips(tx),
             "money" => self.open_purse(self.purse.tab, tx),
             "dev" => self.open_dev(self.dev.tab, tx),
+            "suggest" => self.open_wish(tx),
             "privacy" => self.open_guard(self.guard.tab, tx),
             "company-addresses" => self.open_guard(crate::guard::Tab::Addresses, tx),
             "hidden" => self.turn_shut(tx),
@@ -2300,6 +2303,14 @@ impl App {
             return true;
         }
         if self.setting_up() {
+            return false;
+        }
+        if self.wish.is_some() {
+            // The rest is typed into it.
+            if e.key == Key::Escape {
+                self.wish = None;
+                return true;
+            }
             return false;
         }
         if self.wary.is_some() {

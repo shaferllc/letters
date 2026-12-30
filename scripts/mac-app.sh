@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/Letters.app on a Mac, for this Mac only.
+# Builds dist/Letters.app on a Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Runs of instructions found in several places are kept once. It takes a tenth off the app.
@@ -79,7 +79,18 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 # Signed with a certificate, updates keep their access to the Keychain. Without one, macOS takes each
 # build for a new app and asks again. LETTERS_SIGN picks another certificate, and - means none.
-found=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -1)
-for part in "$app/Contents/MacOS/LettersWeb" "$link" "$app"; do codesign --force --sign "${LETTERS_SIGN:-${found:--}}" "$part"; done
+#
+# LETTERS_SIGN=developer-id signs it for other people's Macs, in the way Apple asks before it will
+# notarize an app. scripts/release.sh does the notarizing.
+have() { security find-identity -v -p codesigning | sed -n "s/.*\"\($1: .*\)\"/\1/p" | head -1; }
+extra=()
+if [ "${LETTERS_SIGN:-}" = developer-id ]; then
+  sign=$(have "Developer ID Application")
+  [ -n "$sign" ] || { echo "There's no Developer ID certificate on this Mac."; exit 1; }
+  extra=(--options runtime --timestamp --entitlements scripts/letters.entitlements)
+else
+  sign=${LETTERS_SIGN:-$(have "Apple Development")}
+fi
+for part in "$app/Contents/MacOS/LettersWeb" "$link" "$app"; do codesign --force --sign "${sign:--}" ${extra[@]+"${extra[@]}"} "$part"; done
 codesign --verify --strict "$app"
 du -sh "$app"

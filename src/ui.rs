@@ -139,7 +139,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
     }
     root = root.children(crate::wheel::view(app, &t));
-    root = root.children(crate::wary::view(app, &t));
+    root = root.children(crate::wary::view(app, &t)).children(crate::wish::view(app, &t, false));
     if app.bar.is_some() {
         root = root.child(pages::bar(app, &t));
     }
@@ -470,6 +470,7 @@ pub fn status(app: &App, t: &Theme) -> El {
         .gap(6.0)
         .items_center()
         .child(words)
+        .child(icon_button(t, "suggest", "Suggest a Change to This Screen", &icons::ASK))
         .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH));
     col().w_full().children(ready).child(foot)
 }

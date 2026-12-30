@@ -20,27 +20,27 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("spark", |s| {
         *s = two();
         s.adding = true;
-        s.setup.found = Some([GMAIL, ICLOUD, "tom@citymag.test", "tom@labworks.test"].map(Into::into).into());
+        s.setup.found = Some([GMAIL, ICLOUD, "alex@citymag.test", "alex@labworks.test"].map(Into::into).into());
     }),
     ("who", |s| {
         *s = App::with(Store::memory(), Credentials::memory());
-        s.setup.email = TextEdit::new("tom@labworks.test");
+        s.setup.email = TextEdit::new("alex@labworks.test");
         s.setup.step = Step::Who { elsewhere: true };
     }),
     ("google", |s| {
         *s = App::with(Store::memory(), Credentials::memory());
-        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.email = TextEdit::new("alex@citymag.test");
         s.setup.step = Step::Password(Kind::Google);
     }),
     ("google-browser", |s| {
         *s = App::with(Store::memory(), Credentials::memory());
-        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.email = TextEdit::new("alex@citymag.test");
         s.setup.step = Step::Password(Kind::Google);
         s.setup.browser = true;
     }),
     ("google-ready", |s| {
         *s = App::with(Store::memory(), Credentials::memory());
-        s.setup.email = TextEdit::new("tom@citymag.test");
+        s.setup.email = TextEdit::new("alex@citymag.test");
         s.setup.step = Step::Password(Kind::Google);
         s.setup.browser = true;
         s.take_client(r#"{"installed":{"client_id":"1.apps.googleusercontent.com","client_secret":"x"}}"#);
@@ -50,7 +50,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.setup.email = TextEdit::new(ICLOUD);
         s.setup.step = Step::Password(Kind::Apple);
         s.setup.ask_login = true;
-        s.setup.trouble = Some("Apple didn’t accept tj@shaferhouse.test with that password. Add the @icloud.com address on the same account above, and try again.".into());
+        s.setup.trouble = Some("Apple didn’t accept am@morganhouse.test with that password. Add the @icloud.com address on the same account above, and try again.".into());
     }),
     ("inbox", |s| *s = inbox()),
     ("write", |s| {
@@ -58,7 +58,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(1001);
         s.list();
         let d = Draft { id: 1, ..s.answer(&s.letters[0], true, "Both are done and on staging.\n\nThe doctors list sorts by specialty now.") };
-        s.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.writing = Some(Writing::new(d, "Alex Morgan".into()));
         s.page = Page::Write;
     }),
     ("thread", |s| {
@@ -89,19 +89,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("jot", |s| {
         *s = two();
         let d = Draft { from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Thursday".into(), body: "Can we push the call to 3? The staging build needs another hour.".into(), ..Draft::default() };
-        s.jot.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.jot.writing = Some(Writing::new(d, "Alex Morgan".into()));
         s.jot.peek = true;
     }),
     ("format", |s| {
         *s = two();
         let d = Draft { id: 1, from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Templates".into(), body: FORMATTED.into(), ..Draft::default() };
-        s.writing = Some(Writing::new(d, "Tom Shafer".into()));
+        s.writing = Some(Writing::new(d, "Alex Morgan".into()));
         s.page = Page::Write;
     }),
     ("looks", |s| {
         *s = two();
         let d = Draft { id: 1, from: ICLOUD.into(), to: "priya@northfork.test".into(), subject: "Templates".into(), body: FORMATTED.into(), ..Draft::default() };
-        s.writing = Some(Writing { looks: true, ..Writing::new(d, "Tom Shafer".into()) });
+        s.writing = Some(Writing { looks: true, ..Writing::new(d, "Alex Morgan".into()) });
         s.page = Page::Write;
     }),
     ("clear", |s| {
@@ -213,15 +213,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("blanks", |s| {
         *s = two();
-        let m = Parsed { name: "Priya Raman".into(), address: "priya@northfork.test".into(), subject: "Launch week".into(), body: "Hi Tom,\n\nCan you send the logo files? When does the launch start? And is Dana joining the call on Friday?\n\nPriya".into(), extra: crate::message::Extra { message_id: "b@x".into(), ..Default::default() }, ..Parsed::default() };
+        let m = Parsed { name: "Priya Raman".into(), address: "priya@northfork.test".into(), subject: "Launch week".into(), body: "Hi Alex,\n\nCan you send the logo files? When does the launch start? And is Dana joining the call on Friday?\n\nPriya".into(), extra: crate::message::Extra { message_id: "b@x".into(), ..Default::default() }, ..Parsed::default() };
         let e = Entry { uid: 0, id: 711, key: "711".into(), thread: 711, link: String::new(), seen: true };
         s.store.add(GMAIL, &e, now() - 400, &m, true).unwrap();
-        s.store.set_setting(&format!("signature {GMAIL}"), "Tom Shafer").unwrap();
+        s.store.set_setting(&format!("signature {GMAIL}"), "Alex Morgan").unwrap();
         s.refresh();
         let d = crate::compose::Draft { from: GMAIL.into(), to: "\"Priya Raman\" <priya@northfork.test>".into(), subject: "Re: Launch week".into(), answers: "b@x".into(), ..Default::default() };
         let asked = s.asked_in(&d);
         let blanks = ["They’re in the shared folder.", "", ""].map(TextEdit::new).to_vec();
-        s.writing = Some(crate::compose::Writing { asked, blanks, ..crate::compose::Writing::new(d, "Tom".into()) });
+        s.writing = Some(crate::compose::Writing { asked, blanks, ..crate::compose::Writing::new(d, "Alex".into()) });
         s.page = Page::Write;
     }),
     ("ink", |s| {
@@ -234,7 +234,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         p.frame((500.0, 200.0), (820.0, 330.0), [239, 68, 68]);
         p.arrow((220.0, 420.0), (480.0, 290.0), [239, 68, 68]);
         p.hide((80.0, 110.0), (330.0, 150.0));
-        s.writing = Some(crate::compose::Writing::new(crate::compose::Draft { from: GMAIL.into(), ..Default::default() }, "Tom".into()));
+        s.writing = Some(crate::compose::Writing::new(crate::compose::Draft { from: GMAIL.into(), ..Default::default() }, "Alex".into()));
         s.ink = Some(crate::ink::Ink::new("Screenshot.png".into(), p));
         s.page = Page::Write;
     }),
@@ -244,13 +244,13 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         let file = std::path::PathBuf::from("Porch.png");
         let d = crate::compose::Draft { from: GMAIL.into(), to: "ann@a.test".into(), subject: "Porch".into(), body: "Here’s where we are:\n\n![Porch.png]\n\n| Item | Amount |\n| --- | --- |\n| Lumber | $420 |\n| Paint | $65 |\n\n☑ Sand\n☐ Paint".into(), files: vec![file.clone()], ..Default::default() };
         s.shots.insert(file, (p.pixels(), 480.0, 200.0));
-        s.writing = Some(crate::compose::Writing { looks: true, ..crate::compose::Writing::new(d, "Tom".into()) });
+        s.writing = Some(crate::compose::Writing { looks: true, ..crate::compose::Writing::new(d, "Alex".into()) });
         s.page = Page::Write;
     }),
     ("apart", |s| {
         *s = two();
         let d = crate::compose::Draft { from: GMAIL.into(), to: "ann@a.test, bo@b.test, cy@c.test".into(), subject: "Saturday".into(), body: "Hi {name},\n\nAre you in for Saturday?".into(), apart: true, ..Default::default() };
-        s.writing = Some(crate::compose::Writing::new(d, "Tom".into()));
+        s.writing = Some(crate::compose::Writing::new(d, "Alex".into()));
         s.page = Page::Write;
     }),
     ("room", |s| {
@@ -400,7 +400,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.page = Page::Guard;
         s.guard.tab = crate::guard::Tab::Addresses;
         let one = |company: &str, end: &str, off: bool, by: &[(&str, usize)]| crate::guard::Used {
-            made: crate::guard::Made { address: format!("tom+{}-{end}@example.test", company.to_lowercase().replace(' ', "")), account: GMAIL.into(), company: company.into(), at: now(), off },
+            made: crate::guard::Made { address: format!("alex+{}-{end}@example.test", company.to_lowercase().replace(' ', "")), account: GMAIL.into(), company: company.into(), at: now(), off },
             by: by.iter().map(|(s, n)| ((*s).into(), *n)).collect(),
         };
         s.guard.used = vec![one("Boat Show", "k7m", false, &[("boatshow.test", 3), ("quickloans.test", 12)]), one("Trailhead", "p4x", false, &[("trailhead.test", 9)]), one("Hotel Larimer", "w2c", true, &[("larimer.test", 2)]), one("City Library", "h9t", false, &[])];
@@ -419,6 +419,12 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.load();
         let id = s.letters[0].mail.id;
         s.pay_care.insert(id, "The account here isn’t the one Priya Raman gave you Sep 14.".into());
+    }),
+    ("suggest", |s| {
+        *s = two();
+        s.page = Page::Today;
+        s.look_at_today();
+        s.wish = Some(crate::wish::Wish { screen: "Today".into(), kind: crate::wish::Kind::Feature, title: TextEdit::new("Show the weather beside the date"), ..Default::default() });
     }),
     ("links", |s| {
         *s = two();
@@ -458,13 +464,13 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("other", |s| {
         *s = two();
         s.adding = true;
-        s.setup.email = TextEdit::new("tom@northfork.test");
+        s.setup.email = TextEdit::new("alex@northfork.test");
         s.setup.step = Step::Password(Kind::Other);
     }),
     ("other-found", |s| {
         *s = two();
         s.adding = true;
-        s.setup.email = TextEdit::new("tom@fastmail.com");
+        s.setup.email = TextEdit::new("alex@fastmail.com");
         s.setup.servers = crate::servers::Form::of(crate::servers::known("fastmail.com").unwrap());
         s.setup.step = Step::Password(Kind::Other);
     }),
@@ -540,7 +546,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("mind-facts", |s| {
         *s = two();
-        for f in ["My assistant is Dana", "I don’t take calls before 10", "Sign off as Tom, never Thomas"] {
+        for f in ["My assistant is Dana", "I don’t take calls before 10", "Sign off as Alex, never Thomas"] {
             s.learn_fact(f);
         }
         s.notice = None;
@@ -555,7 +561,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.mind.tab = crate::mind::Tab::Groups;
         s.describe_group("House");
         s.mind.about = rune::TextEdit::new("Permits, contractors and utilities");
-        s.mind.found = vec![("billing@citywater.test".into(), "City Water".into()), ("permits@chandler.test".into(), "Chandler Permits".into())];
+        s.mind.found = vec![("billing@citywater.test".into(), "City Water".into()), ("permits@sedona.test".into(), "Sedona Permits".into())];
     }),
     ("mind-cost", |s| {
         *s = two();
@@ -665,11 +671,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(1001);
         s.list();
         let id = s.letters.last().unwrap().mail.id;
-        s.heads = Some(crate::heads::Heads { id, gone: false, raw: Some("Delivered-To: tom@example.test\r\nReceived: by 2002:a05:6402:4486 with SMTP id er6csp;\r\n Mon, 28 Dec 2026 18:07:09 -0700 (MST)\r\nReceived: from mail-sor-f41.studio.test (mail-sor-f41.studio.test. [209.85.220.41])\r\n by mx.google.com with SMTPS id y7sor; Mon, 28 Dec 2026 18:07:08 -0700\r\nReceived: from laptop.local by smtp.studio.test; Mon, 28 Dec 2026 17:58:02 -0700\r\nReturn-Path: <b1aukqnhmhun7kp3pxlfi7ipc7mspz5mq3wso2afb44orisx2u4a7ipc7mspz5@cf-bounce.studio.test>\r\nAuthentication-Results: mx.google.com;\r\n dkim=pass header.i=@studio.test; spf=pass smtp.mailfrom=priya@studio.test;\r\n dmarc=fail header.from=studio.test\r\nFrom: Priya Raman <priya@studio.test>\r\nTo: tom@example.test\r\nDate: Mon, 28 Dec 2026 17:58:00 -0700\r\nMessage-ID: <abc123@studio.test>\r\nSubject: Re: Listing pages for January\r\n".into()) });
+        s.heads = Some(crate::heads::Heads { id, gone: false, raw: Some("Delivered-To: alex@example.test\r\nReceived: by 2002:a05:6402:4486 with SMTP id er6csp;\r\n Mon, 28 Dec 2026 18:07:09 -0700 (MST)\r\nReceived: from mail-sor-f41.studio.test (mail-sor-f41.studio.test. [209.85.220.41])\r\n by mx.google.com with SMTPS id y7sor; Mon, 28 Dec 2026 18:07:08 -0700\r\nReceived: from laptop.local by smtp.studio.test; Mon, 28 Dec 2026 17:58:02 -0700\r\nReturn-Path: <b1aukqnhmhun7kp3pxlfi7ipc7mspz5mq3wso2afb44orisx2u4a7ipc7mspz5@cf-bounce.studio.test>\r\nAuthentication-Results: mx.google.com;\r\n dkim=pass header.i=@studio.test; spf=pass smtp.mailfrom=priya@studio.test;\r\n dmarc=fail header.from=studio.test\r\nFrom: Priya Raman <priya@studio.test>\r\nTo: alex@example.test\r\nDate: Mon, 28 Dec 2026 17:58:00 -0700\r\nMessage-ID: <abc123@studio.test>\r\nSubject: Re: Listing pages for January\r\n".into()) });
     }),
     ("live", |s| {
         *s = two();
-        for (a, c, d) in [(GMAIL, "SELECT \"INBOX\"", Some((true, "7 lines back. READ-WRITE INBOX selected"))), (GMAIL, "UID FETCH 1:* (UID FLAGS)", Some((true, "12 lines back. Success"))), (ICLOUD, "LOGIN \"tom\" \"pw\"", Some((false, "AUTHENTICATIONFAILED"))), (GMAIL, "UID MOVE 41,44 \"[Gmail]/All Mail\"", Some((true, "Success"))), (GMAIL, "IDLE", None)] {
+        for (a, c, d) in [(GMAIL, "SELECT \"INBOX\"", Some((true, "7 lines back. READ-WRITE INBOX selected"))), (GMAIL, "UID FETCH 1:* (UID FLAGS)", Some((true, "12 lines back. Success"))), (ICLOUD, "LOGIN \"alex\" \"pw\"", Some((false, "AUTHENTICATIONFAILED"))), (GMAIL, "UID MOVE 41,44 \"[Gmail]/All Mail\"", Some((true, "Success"))), (GMAIL, "IDLE", None)] {
             let (what, line) = crate::wire::told(c);
             let step = crate::wire::begin(a, &what, &line);
             match d {
@@ -875,7 +881,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         };
         s.contacts = s.store.contacts().unwrap();
         let notes = s.look_over(&d);
-        let mut w = crate::compose::Writing::new(d, "Tom Shafer".into());
+        let mut w = crate::compose::Writing::new(d, "Alex Morgan".into());
         w.notes = notes;
         s.writing = Some(w);
         s.page = Page::Write;
@@ -941,8 +947,8 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
             decided: vec!["Launch stays on Thursday".into()],
             open: vec!["Whether the print edition needs the same order".into()],
             todo: vec![
-                crate::gist::Todo { who: "Tom".into(), what: "Fix the map overlapping the listings".into(), by: "Tonight".into() },
-                crate::gist::Todo { who: "Tom".into(), what: "Sort doctors by specialty".into(), by: String::new() },
+                crate::gist::Todo { who: "Alex".into(), what: "Fix the map overlapping the listings".into(), by: "Tonight".into() },
+                crate::gist::Todo { who: "Alex".into(), what: "Sort doctors by specialty".into(), by: String::new() },
             ],
             messages: s.letters.len(),
         });
@@ -973,23 +979,23 @@ type Line = (i64, i64, &'static str, &'static str, &'static str, &'static str, i
 /// Id, thread, name, address, subject, text, minutes ago, read, mailing list.
 #[rustfmt::skip]
 const MAIL: &[Line] = &[
-    (1, 1001, "Priya Raman", "priya@northfork.test", "Listing pages for January", "Hi Tom,\n\nThe directory templates look great. Two things before we go live:\n\n• The map on the dining page overlaps the filters on small screens.\n• Can the doctors list sort by specialty first?\n\nIf both are quick, let’s ship Thursday. Otherwise next week is fine.\n\nPriya", 26, false, false),
-    (2, 1001, "Tom Shafer", "tom@example.test", "Re: Listing pages for January", "Both are quick. I’ll have them on staging tonight and send a link.\n\nTom", 12, true, false),
+    (1, 1001, "Priya Raman", "priya@northfork.test", "Listing pages for January", "Hi Alex,\n\nThe directory templates look great. Two things before we go live:\n\n• The map on the dining page overlaps the filters on small screens.\n• Can the doctors list sort by specialty first?\n\nIf both are quick, let’s ship Thursday. Otherwise next week is fine.\n\nPriya", 26, false, false),
+    (2, 1001, "Alex Morgan", "alex@example.test", "Re: Listing pages for January", "Both are quick. I’ll have them on staging tonight and send a link.\n\nAlex", 12, true, false),
     (3, 1003, "Stackyard Deals", "deals@stackyard.test", "Last chance: 70% off lifetime storage", "Final hours for our biggest sale of the year. Prices go back up at midnight.", 48, false, true),
     (4, 1004, "Watchtower", "hello@watchtower.test", "Daily report: all clear", "Nothing needs a look today. 2,733 checks ran and none failed.", 95, false, true),
     (5, 1005, "Dana Whitlock", "dana@whitlock.test", "Dinner on the 5th?", "We have a table for six at 7. Bring the good salsa.", 190, true, false),
     (6, 1006, "Stackyard Deals", "deals@stackyard.test", "Your cart misses you", "Come back and take another 10% off.", 420, false, true),
-    (7, 1007, "Saguaro Vet Clinic", "care@saguarovet.test", "Your order is ready for pickup", "Hi Tom, the prescription is ready at the front desk. We close at 6 today.", 610, false, false),
+    (7, 1007, "Saguaro Vet Clinic", "care@saguarovet.test", "Your order is ready for pickup", "Hi Alex, the prescription is ready at the front desk. We close at 6 today.", 610, false, false),
     (8, 1008, "Homefinder", "alerts@homefinder.test", "Price cut in Mesa: 3 bed, 2 bath", "A home you may like dropped by $12,000.", 900, false, true),
     (9, 1009, "Stackyard Deals", "deals@stackyard.test", "Office 2024 for the price of lunch", "One payment, yours for good.", 1500, false, true),
-    (10, 1010, "Homefinder", "alerts@homefinder.test", "4 new homes match your search", "New listings in Gilbert and Chandler.", 2100, true, true),
+    (10, 1010, "Homefinder", "alerts@homefinder.test", "4 new homes match your search", "New listings in Flagstaff and Sedona.", 2100, true, true),
     (11, 1011, "GitHub", "noreply@github.test", "[letters] Your weekly security digest", "No open alerts in 14 repositories.", 2900, true, true),
     (12, 1012, "Stackyard Deals", "deals@stackyard.test", "Doorbusters start now", "While supplies last.", 4300, false, true),
     (13, 1013, "City Water", "billing@citywater.test", "Your December bill is available", "Amount due: $64.12 by January 14.", 5900, true, false),
 ];
 
-pub const GMAIL: &str = "tom@example.test";
-pub const ICLOUD: &str = "tj@shaferhouse.test";
+pub const GMAIL: &str = "alex@example.test";
+pub const ICLOUD: &str = "am@morganhouse.test";
 
 fn extra(id: i64, account: &str) -> Extra {
     let mut x = Extra { to: vec![account.into()], message_id: format!("{id}@demo.test"), ..Extra::default() };
@@ -1002,7 +1008,7 @@ fn extra(id: i64, account: &str) -> Extra {
             let day = rune::LocalTime::at_offset((now() + 8 * 86_400) * 1000, 0);
             let day = format!("{}{:02}{:02}", day.year, day.month, day.day);
             x.event = event::read(
-                &"BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:dinner@whitlock.test\nDTSTART:20270106T020000Z\nDTEND:20270106T040000Z\nSUMMARY:Dinner with the Whitlocks\nLOCATION:Mesa Cantina\\, 12 Main St\nORGANIZER:mailto:dana@whitlock.test\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:tom@example.test\nATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@northfork.test\nEND:VEVENT\nEND:VCALENDAR".replace("20270106", &day),
+                &"BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:dinner@whitlock.test\nDTSTART:20270106T020000Z\nDTEND:20270106T040000Z\nSUMMARY:Dinner with the Whitlocks\nLOCATION:Mesa Cantina\\, 12 Main St\nORGANIZER:mailto:dana@whitlock.test\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:alex@example.test\nATTENDEE;PARTSTAT=ACCEPTED:mailto:priya@northfork.test\nEND:VEVENT\nEND:VCALENDAR".replace("20270106", &day),
             );
         }
         _ => {}
@@ -1013,7 +1019,7 @@ fn extra(id: i64, account: &str) -> Extra {
 fn filled(accounts: &[(&str, Kind)]) -> App {
     let store = Store::memory();
     for (email, kind) in accounts {
-        store.set_account(email, *kind, if *kind == Kind::Apple { "tom@icloud.com" } else { email }).unwrap();
+        store.set_account(email, *kind, if *kind == Kind::Apple { "alex@icloud.com" } else { email }).unwrap();
         // Everyone here is known already. The scenes with a door set their own.
         store.set_setting(&format!("door since {email}"), &(now() + 86_400).to_string()).unwrap();
     }
@@ -1080,11 +1086,11 @@ fn add(app: &App, id: i64, account: &str, name: &str, address: &str, subject: &s
 pub fn people() -> App {
     let mut app = two();
     let day = 86_400;
-    add(&app, 401, GMAIL, "Dana Whitlock", "dana@whitlock.test", "Dinner plans", "Hi Tom,\n\nMy birthday is on January 6 this year too, so bring cake.\n\nDana", now() - 3 * day, false);
+    add(&app, 401, GMAIL, "Dana Whitlock", "dana@whitlock.test", "Dinner plans", "Hi Alex,\n\nMy birthday is on January 6 this year too, so bring cake.\n\nDana", now() - 3 * day, false);
     for i in 0..5 {
         add(&app, 410 + i, GMAIL, "Marcus Hale", "marcus@halefamily.test", "Fishing", "Same spot?", now() - (120 + i * 9) * day, false);
     }
-    add(&app, 402, GMAIL, "Priya Raman", "priya@northfork.test", "New number", "Hi Tom,\n\nMy new line is below.\n\nPriya Raman\nCreative Director\nNorthfork Media\n(480) 555-0118", now() - 2 * 3600, false);
+    add(&app, 402, GMAIL, "Priya Raman", "priya@northfork.test", "New number", "Hi Alex,\n\nMy new line is below.\n\nPriya Raman\nCreative Director\nNorthfork Media\n(480) 555-0118", now() - 2 * 3600, false);
     app.store.trust("marcus@halefamily.test", true).unwrap();
     app.refresh();
     let soon = rune::LocalTime::at((now() + 3 * day) * 1000);
@@ -1103,7 +1109,7 @@ pub fn projects() -> App {
     let day = 86_400;
     add(&app, 501, GMAIL, "Rosa Medina", "rosa@medinacabinets.test", "Cabinet quote", "The quote is attached. It holds for 30 days.", now() - 2 * day, false);
     add(&app, 502, GMAIL, "Hal Osborne", "hal@osbornetile.test", "Tile for the kitchen", "Can you send the measurements?", now() - 9 * day, false);
-    add(&app, 503, GMAIL, "Tom Shafer", GMAIL, "Re: Tile for the kitchen", "Here they are: 11 by 14.", now() - 8 * day, false);
+    add(&app, 503, GMAIL, "Alex Morgan", GMAIL, "Re: Tile for the kitchen", "Here they are: 11 by 14.", now() - 8 * day, false);
     app.store.set_thread(503, 502);
     let mail = |id: i64, name: &str, address: &str, to: &[&str], cc: &[&str], ago: i64| {
         let extra = crate::message::Extra { to: to.iter().map(ToString::to_string).collect(), cc: cc.iter().map(ToString::to_string).collect(), ..Default::default() };
@@ -1111,7 +1117,7 @@ pub fn projects() -> App {
         app.store.add(GMAIL, &Entry { uid: 0, id, key: id.to_string(), thread: 5030, link: String::new(), seen: true }, now() - ago, &m, true).unwrap();
     };
     mail(504, "Rosa Medina", "rosa@medinacabinets.test", &[GMAIL], &["lee@medinacabinets.test"], 6 * day);
-    mail(505, "Tom Shafer", GMAIL, &["rosa@medinacabinets.test"], &["dana@whitlock.test"], 4 * day);
+    mail(505, "Alex Morgan", GMAIL, &["rosa@medinacabinets.test"], &["dana@whitlock.test"], 4 * day);
     mail(506, "Rosa Medina", "rosa@medinacabinets.test", &[GMAIL], &["dana@whitlock.test"], day);
     app.refresh();
     let at = |id: i64| app.store.get(id).unwrap().unwrap().thread;
@@ -1198,7 +1204,7 @@ pub fn purse() -> App {
     mail(713, "Sketchpad", "no-reply@sketchpad.test", "Your trial ends soon", &format!("Your trial ends {}. You will be charged $12.99 per month.", date(2)), 1);
     mail(714, "Sonoran Air Club", "club@sonoranair.test", "Your statement", "Points balance: 18,420", 9);
     mail(715, "Copper State Appliance", "sales@copperstate.test", "Receipt for your order", "Water heater, total $1,240.00\nIncludes a 6-year warranty.", 40);
-    mail(716, "Chandler Permits", "permits@chandler.test", "Building permit approved: side driveway", "Your permit is attached.", 12);
+    mail(716, "Sedona Permits", "permits@sedona.test", "Building permit approved: side driveway", "Your permit is attached.", 12);
     mail(717, "ServiceArizona", "no-reply@servicearizona.test", "Vehicle registration renewal", "Your renewal is ready.", 20);
     mail(718, "Copper Bank", "docs@copperbank.test", "Your 1099-INT is ready", "Sign in to see it.", 330);
     mail(719, "Desert Food Bank", "thanks@desertfood.test", "Thank you for your gift", "Thank you for your donation of $150.00. It is tax-deductible. Keep this receipt.", 30);
@@ -1212,7 +1218,7 @@ pub fn door() -> App {
     for a in [GMAIL, ICLOUD] {
         app.store.set_setting(&format!("door since {a}"), &(now() - 40 * 60).to_string()).unwrap();
     }
-    add(&app, 301, GMAIL, "Elena Marsh", "elena@marshstudio.test", "Your listing pages", "Hi Tom,\n\nPriya showed me the listing pages you built. We’re planning something close to them for a clinic group in Tempe. Could we talk next week?\n\nElena", now() - 9 * 60, false);
+    add(&app, 301, GMAIL, "Elena Marsh", "elena@marshstudio.test", "Your listing pages", "Hi Alex,\n\nPriya showed me the listing pages you built. We’re planning something close to them for a clinic group in Tempe. Could we talk next week?\n\nElena", now() - 9 * 60, false);
     add(&app, 302, ICLOUD, "Trailhead Outfitters", "hello@trailhead.test", "Welcome! Here’s 15% off", "Thanks for signing up.", now() - 20 * 60, true);
     add(&app, 303, GMAIL, "Growth Desk", "kev@growthdesk.test", "Quick question about your site", "Hi, I noticed a few issues with your SEO.", now() - 30 * 60, false);
     app.refresh();
@@ -1276,7 +1282,7 @@ pub fn ai(s: &mut App) {
     let agent = |what: &str, about: &str| Use { agent: "Claude Code".into(), what: what.into(), about: about.into(), took: 1, ..Use::default() };
     add(90_000, u("Brief", "All your mailboxes"), 21_400, Some(said(18_200, 640, 0.071, "{}")));
     add(88_000, u("Draft written for you", "Re: Invoice to sam@fieldnote.test"), 1, Some(Err("Claude took too long. Try again.".into())));
-    add(4_000, u("Brief", "tom.shafer@example.test"), 17_900, Some(said(12_600, 510, 0.052, "{}")));
+    add(4_000, u("Brief", "alex@example.test"), 17_900, Some(said(12_600, 510, 0.052, "{}")));
     add(1_300, agent("Listed messages", "with “invoice”"), 1, None);
     add(1_290, agent("Read a message", "“Your receipt” from Stackyard"), 1, None);
     add(900, u("Conversation summary", "New templates"), 8_200, Some(said(3_100, 190, 0.012, r#"{"said":"Priya needs both templates by Thursday.","decided":["Staging first"],"open":["Who signs off"]}"#)));
@@ -1288,10 +1294,10 @@ const FORMATTED: &str = "Hi Priya,\n\n**Both templates are on staging.** The [do
 
 /// A conversation of six messages, two of them new.
 pub fn long(s: &mut App) {
-    let said = ["Can both templates be on staging by Thursday?", "Yes. The doctors list is nearly there.", "Great. What about print?", "Print is done.\n\nOn Monday, Priya Raman wrote:\n> Great. What about print?", "Two things from the review:\n\nThe map is too tall on phones, and the filter forgets what was picked.", "Here’s the invoice too.\n\nOn Tuesday, Tom Shafer wrote:\n> Print is done."];
+    let said = ["Can both templates be on staging by Thursday?", "Yes. The doctors list is nearly there.", "Great. What about print?", "Print is done.\n\nOn Monday, Priya Raman wrote:\n> Great. What about print?", "Two things from the review:\n\nThe map is too tall on phones, and the filter forgets what was picked.", "Here’s the invoice too.\n\nOn Tuesday, Alex Morgan wrote:\n> Print is done."];
     for (i, body) in said.iter().enumerate() {
         let i = i as i64;
-        let (name, who) = if i % 2 == 0 || i == 5 { ("Priya Raman", "priya@northfork.test") } else { ("Tom Shafer", GMAIL) };
+        let (name, who) = if i % 2 == 0 || i == 5 { ("Priya Raman", "priya@northfork.test") } else { ("Alex Morgan", GMAIL) };
         add(s, 900 + i, GMAIL, name, who, "Magazine templates", body, now() - 90_000 + i * 9000, false);
         s.store.set_thread(900 + i, 900);
         s.store.set_seen(900 + i, i < 4).unwrap();
