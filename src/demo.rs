@@ -426,6 +426,16 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.look_at_today();
         s.wish = Some(crate::wish::Wish { screen: "Today".into(), kind: crate::wish::Kind::Feature, title: TextEdit::new("Show the weather beside the date"), ..Default::default() });
     }),
+    ("suggest-picture", |s| {
+        *s = two();
+        s.wish = Some(crate::wish::Wish { screen: "The inbox".into(), title: TextEdit::new("Let me make this list wider"), ..Default::default() });
+        // A covered picture, from every_scene_is_covered.
+        if let Some(p) = std::env::var_os("LETTERS_SHOT").and_then(|f| crate::ink::Picture::read(f.as_ref())) {
+            let mut shot = crate::wish::Shot::new(p);
+            shot.mark((234.0, 84.0), (592.0, 420.0));
+            s.wish.as_mut().unwrap().shot = Some(shot);
+        }
+    }),
     ("links", |s| {
         *s = two();
         let links = [("Priya Raman", "priya@example.test", "Two ideas for the directory", "Two layouts I like", "designs.test", 1), ("Dana Whitlock", "dana@example.test", "Cabin in June", "a cabin by the lake with a dock", "stays.test", 3), ("Marcus Hale", "marcus@example.test", "Deck", "The deck boards are on sale here", "lumber.test", 9)];

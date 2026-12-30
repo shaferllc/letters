@@ -32,7 +32,8 @@ and settings stay on the Mac they were made on.
 ## Ask for a change
 
 Press the speech bubble at the bottom of the sidebar, on whichever screen you mean. It opens a GitHub issue for you to read and
-send, with the screen's name and your versions of Letters and macOS. Nothing from your mail goes with it. Issues are public, so leave out
+send, with the screen's name and your versions of Letters and macOS. Nothing from your mail goes with it. You can add a
+picture of the screen with the part you mean marked and everything from your mail covered. Issues are public, so leave out
 anything private.
 
 ## What it does

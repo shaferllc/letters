@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.38.3 - 2026-12-30
+
+- **A picture with a request:** mark the part of the screen you mean. Everything from your mail is covered first, and you see it before it goes. [Try It](help-Ask for a change)
+
 ## 0.38.2 - 2026-12-30
 
 - **Another Mac:** how to put Letters on it. [Try It](help-Put Letters on another Mac)

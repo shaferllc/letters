@@ -1,10 +1,12 @@
 //! Asking for a feature or a change, from the screen it's about. Letters fills in a GitHub issue with what
 //! was typed, the screen's name and the versions, and opens it in the browser. The person looks it over
-//! and sends it there. Nothing from their mail is in it.
+//! and sends it there. Nothing from their mail is in it. A picture of the screen can go with it, with
+//! everything but Letters' own words covered (`shy.rs`). A link can't carry one, so it's copied to paste.
 
-use rune::{Align, El, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, ClipboardOffer, Color, Drag, El, Phase, Pixels, TextEdit, Tx, col, el, icon, row, text, text_input};
 
 use crate::app::{App, Page, Shelf};
+use crate::ink::Picture;
 use crate::pages::{button, soft};
 use crate::theme::{Theme, font, icons, leaded};
 
@@ -36,6 +38,44 @@ pub struct Wish {
     pub more: TextEdit,
     /// Whether it's about Settings, which has a window of its own.
     pub in_settings: bool,
+    pub shot: Option<Shot>,
+    /// While the picture is taken, and the card is out of the way.
+    pub away: bool,
+}
+
+type Spot = (f32, f32);
+
+/// The picture that goes with a request. Only the covered one is ever kept.
+pub struct Shot {
+    clean: Picture,
+    pub now: Picture,
+    pixels: Pixels,
+    /// Whether dragging covers more, rather than marking the part that's meant.
+    covering: bool,
+    /// What's being dragged, in the picture's own points.
+    drag: Option<(Spot, Spot)>,
+}
+
+const RED: u32 = 0xEF4444;
+const PASTE: &str = "**Click here and press ⌘V to paste your picture, then delete this line.**";
+
+impl Shot {
+    pub fn new(p: Picture) -> Self {
+        Self { pixels: p.pixels(), clean: p.clone(), now: p, covering: false, drag: None }
+    }
+
+    pub fn mark(&mut self, a: Spot, b: Spot) {
+        // A press that didn't go anywhere isn't a mark.
+        if (a.0 - b.0).abs().max((a.1 - b.1).abs()) < 6.0 {
+            return;
+        }
+        if self.covering {
+            self.now.cover(a, b, [0x80, 0x80, 0x80]);
+        } else {
+            self.now.frame(a, b, [(RED >> 16) as u8, (RED >> 8) as u8, RED as u8]);
+        }
+        self.pixels = self.now.pixels();
+    }
 }
 
 /// Text as it goes in a web address.
@@ -57,7 +97,8 @@ impl Wish {
     pub fn link(&self, mac: &str) -> String {
         let more: String = self.more.text.trim().chars().take(LONGEST).collect();
         let title: String = self.title.text.trim().chars().take(140).collect();
-        format!("{HOME}/new?title={}&body={}", coded(&format!("{}: {title}", self.screen)), coded(&format!("{more}\n\n---\n{}, {mac}", self.foot())))
+        let picture = if self.shot.is_some() { format!("\n\n{PASTE}") } else { String::new() };
+        format!("{HOME}/new?title={}&body={}", coded(&format!("{}: {title}", self.screen)), coded(&format!("{more}{picture}\n\n---\n{}, {mac}", self.foot())))
     }
 }
 
@@ -115,25 +156,100 @@ impl App {
             return self.say("Say what you’d like in a few words first");
         }
         let link = w.link(&mac());
-        tx.open_url(&link).ok();
-        self.wish = None;
+        let Some(shot) = &w.shot else {
+            tx.open_url(&link).ok();
+            self.wish = None;
+            return;
+        };
+        tx.copy_formats_then(ClipboardOffer::new().mime("image/png", shot.now.png()), move |s: &mut Self, went, tx| match went {
+            Ok(()) => {
+                tx.open_url(&link).ok();
+                s.wish = None;
+            }
+            Err(_) => s.say("The picture couldn’t be copied. Try again, or take it out"),
+        });
+    }
+
+    /// Takes a picture of the screen behind the card, with everything but Letters' own words covered.
+    pub fn shoot(&mut self, tx: &mut Tx) {
+        let Some(w) = &mut self.wish else { return };
+        w.away = true;
+        // Gone at once, or the picture has it fading away.
+        tx.settle();
+        // Where things are both before and after, in case mail comes in and moves them between.
+        tx.read_elements(|_: &mut Self, before, tx| {
+            let mut parts = crate::shy::parts(before);
+            tx.capture_frame(move |s: &mut Self, shot, tx| {
+                let Ok(shot) = shot else {
+                    if let Some(w) = &mut s.wish {
+                        w.away = false;
+                    }
+                    return s.say("The picture couldn’t be taken");
+                };
+                tx.read_elements(move |s: &mut Self, after, _| {
+                    parts.extend(crate::shy::parts(after));
+                    let Some(w) = &mut s.wish else { return };
+                    w.away = false;
+                    w.shot = crate::shy::covered(&shot, &parts).map(Shot::new);
+                });
+            });
+        });
     }
 }
 
+/// The picture, to mark by dragging, and what can be done with it.
+fn picture(app: &App, t: &Theme, shot: &Shot) -> El {
+    let (w, h) = (shot.now.w as f32, shot.now.h as f32);
+    // Settings may be smaller than the main window, and the picture is as large as its window.
+    let tall = app.space.get().1.min(h);
+    let k = (676.0 / w).min((tall - 420.0).max(110.0) / h).min(1.0);
+    let mut p = el().key("wish-picture").role("img").label("The picture. Drag on it to mark a part").size(w * k, h * k).radius(6.0).test_id(crate::shy::PICTURE).pixels(&shot.pixels).cursor(rune::Cursor::Crosshair)
+        .on_drag(|s: &mut App, d: &mut Drag, _: &mut Tx| {
+            let Some(shot) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) else { return };
+            let k = shot.now.w as f32 / d.w.max(1.0);
+            let (a, b) = ((d.start_x * k, d.start_y * k), (d.x * k, d.y * k));
+            shot.drag = Some((a, b));
+            if d.phase == Phase::Up {
+                shot.drag = None;
+                shot.mark(a, b);
+            }
+        });
+    if let Some((a, b)) = shot.drag {
+        let r = el().size((a.0 - b.0).abs() * k, (a.1 - b.1).abs() * k).pin(Some(a.0.min(b.0) * k), Some(a.1.min(b.1) * k), None, None);
+        p = p.child(if shot.covering { r.fill(Color::srgb(0x0080_8080)) } else { r.border(2.0, Color::srgb(RED)) });
+    }
+    let tool = |key: &'static str, name: &'static str, covering: bool| button(t, key, name, shot.covering == covering).on_press(move |s: &mut App| if let Some(p) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) { p.covering = covering });
+    col().w_full().gap(9.0)
+        .child(row().w_full().justify_center().child(el().px(1.0).py(1.0).radius(7.0).fill(t.edge).child(p)))
+        .child(row().w_full().gap(6.0).items_center()
+            .child(tool("wish-mark", "Mark a Part", false)).child(tool("wish-cover", "Cover More", true))
+            .child(el().grow(1.0))
+            .child(button(t, "wish-over", "Start Over", false).on_press(|s: &mut App| if let Some(p) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) { *p = Shot::new(p.clean.clone()) }))
+            .child(button(t, "wish-no-picture", "Remove Picture", false).on_press(|s: &mut App| if let Some(w) = &mut s.wish { w.shot = None })))
+}
+
 pub fn view(app: &App, t: &Theme, in_settings: bool) -> Option<El> {
-    let w = app.wish.as_ref().filter(|w| w.in_settings == in_settings)?;
+    let w = app.wish.as_ref().filter(|w| w.in_settings == in_settings && !w.away)?;
     let field = || el().w_full().px(12.0).radius(8.0).fill(t.field);
-    let card = col().key("wish").role("dialog").label("Suggest a change").w(480.0).px(22.0).py(20.0).gap(12.0).radius(16.0).fill(t.bg).border(1.0, t.edge).shadow(12.0, 40.0, t.shadow)
+    let card = col().key("wish").role("dialog").label("Suggest a change").w(if w.shot.is_some() { 720.0 } else { 480.0 }).px(22.0).py(20.0).gap(12.0).radius(16.0).fill(t.bg).border(1.0, t.edge).shadow(12.0, 40.0, t.shadow)
         .child(row().gap(10.0).items_center().child(icon(&icons::ASK, 20.0).color(t.accent)).child(text(format!("Suggest something for {}", w.screen)).font(font(16.5, 700.0)).color(t.text).truncate().min_w(0.0)))
         .child(row().w_full().gap(6.0).flex_wrap().children(Kind::EACH.map(|(k, name, id)| button(t, id, name, w.kind == k).on_press(move |s: &mut App| if let Some(w) = s.wish.as_mut() { w.kind = k }))))
         .child(field().h(38.0).items_center().child(text_input(&w.title, font(14.0, 500.0)).key("wish-title").label("What you’d like, in a few words").placeholder("What you’d like, in a few words", t.faint)
             .on_edit(|s: &mut App| &mut s.wish.get_or_insert_default().title).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full()
             .on_submit(|s: &mut App, tx: &mut Tx| s.send_wish(tx))))
-        .child(field().py(10.0).h(120.0).child(text_input(&w.more, leaded(13.5, 400.0, 20.0)).key("wish-more").label("More about it").placeholder("More about it, if you like. Leave out anything private: everyone can read these.", t.faint)
+        .child(field().py(10.0).h(if w.shot.is_some() { 62.0 } else { 120.0 }).child(text_input(&w.more, leaded(13.5, 400.0, 20.0)).key("wish-more").label("More about it").placeholder("More about it, if you like. Leave out anything private: everyone can read these.", t.faint)
             .on_edit(|s: &mut App| &mut s.wish.get_or_insert_default().more).color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full()))
-        .child(soft(t, "It opens on GitHub for you to look over and send, which takes a free GitHub account. It has what you typed, this screen’s name, and which Letters and macOS you have. Nothing from your mail."))
+        .child(match &w.shot {
+            Some(shot) => picture(app, t, shot),
+            None => row().child(button(t, "wish-shoot", "Add a Picture of This Screen", false).on_press(|s: &mut App, tx: &mut Tx| s.shoot(tx))),
+        })
+        .child(soft(t, if w.shot.is_some() {
+            "Letters covered everything that isn’t its own. Look it over, and cover anything else you want kept private. Continuing copies the picture and opens GitHub, where you press ⌘V to paste it."
+        } else {
+            "It opens on GitHub for you to look over and send, which takes a free GitHub account. It has what you typed, this screen’s name, and which Letters and macOS you have. Nothing from your mail."
+        }))
         .child(row().w_full().gap(8.0)
-            .child(button(t, "wish-send", "Continue on GitHub", true).on_press(|s: &mut App, tx: &mut Tx| s.send_wish(tx)))
+            .child(button(t, "wish-send", if w.shot.is_some() { "Copy Picture and Continue" } else { "Continue on GitHub" }, true).on_press(|s: &mut App, tx: &mut Tx| s.send_wish(tx)))
             .child(button(t, "wish-all", "See What Others Asked", false).on_press(|_: &mut App, tx: &mut Tx| { tx.open_url(HOME).ok(); }))
             .child(button(t, "wish-close", "Cancel", false).on_press(|s: &mut App| s.wish = None)));
     Some(el().key("wish-behind").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgba(0x0000_0059)).on_press(|s: &mut App| s.wish = None).child(card.on_press(|_: &mut App| {})))

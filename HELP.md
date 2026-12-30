@@ -30,6 +30,8 @@ The arrows move through the lines, Return takes one and Esc closes it.
 ### Ask for a change
 On any screen, press the speech bubble at the bottom left, or choose Suggest a Change to This Screen in the Help menu. In Settings it’s at the bottom left too. Say what you’d like in a few words, and press Continue on GitHub. It opens there for you to look over and send, which takes a free GitHub account. It has what you typed, the screen’s name, and which Letters and macOS you have, and nothing from your mail. Everyone can read these, so leave out anything private.
 
+**Add a Picture of This Screen** takes a picture with gray bars over everything that isn’t Letters’ own: names, subjects, messages, addresses, amounts and pictures. Drag on it to put a red box around the part you mean, or choose **Cover More** to cover something else. Look it over before you go on. **Copy Picture and Continue** copies it and opens GitHub, where you press ⌘V to paste it.
+
 ### Find help
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
 [Show Me](tutorials)

@@ -101,7 +101,7 @@ pub fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextE
     text_input(value, font(14.0, 400.0))
         .key(key)
         .label(name.to_string())
-        .placeholder(hint.to_string(), t.faint)
+        .test_id(crate::shy::PICTURE).placeholder(hint.to_string(), t.faint)
         .on_edit(edit)
         .single_line()
         .color(t.text)
@@ -314,7 +314,7 @@ fn picture_chip(app: &App, t: &Theme, w: &crate::compose::Writing, i: usize, f: 
     let inside = w.body.text.contains(&format!("![{name}]"));
     let shot = app.shots.get(f).map(|(p, w, h)| {
         let k = (44.0 / h).min(76.0 / w);
-        el().size(w * k, h * k).radius(4.0).pixels(p)
+        el().size(w * k, h * k).radius(4.0).test_id(crate::shy::PICTURE).pixels(p)
     });
     row().h(60.0).pl(8.0).pr(6.0).gap(9.0).items_center().radius(8.0).fill(t.field)
         .children(shot)
@@ -403,7 +403,7 @@ pub fn looks(app: &App, t: &Theme, said: &str) -> El {
         Block::Lines(l) => match l.as_slice() {
             [one] if let [Bit::Picture(n)] = one.as_slice() && let Some((_, (p, w, h))) = app.shots.iter().find(|(f, _)| crate::files::shown(f) == *n) => {
                 let k = (520.0 / w).min(420.0 / h).min(1.0);
-                el().size(w * k, h * k).radius(6.0).pixels(p)
+                el().size(w * k, h * k).radius(6.0).test_id(crate::shy::PICTURE).pixels(p)
             }
             _ => lines(l, 14.0, false),
         },

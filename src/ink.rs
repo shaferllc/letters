@@ -131,6 +131,33 @@ impl Picture {
         }
     }
 
+    /// Paints a part one color.
+    pub fn cover(&mut self, a: (f32, f32), b: (f32, f32), c: [u8; 3]) {
+        // Outward to whole pixels, so no edge is left showing.
+        let (l, t, r, z) = self.inside((a.0.floor(), a.1.floor()), (b.0.ceil(), b.1.ceil()));
+        for y in t..z {
+            for x in l..r {
+                let i = (y * self.w + x) * 4;
+                self.rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+    }
+
+    /// Half as wide and half as tall.
+    pub fn half(&self) -> Self {
+        let (w, h) = (self.w / 2, self.h / 2);
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            for x in 0..w {
+                for k in 0..4 {
+                    let at = |dx: usize, dy: usize| u16::from(self.rgba[((y * 2 + dy) * self.w + x * 2 + dx) * 4 + k]);
+                    rgba.push(((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4) as u8);
+                }
+            }
+        }
+        Self { w, h, rgba }
+    }
+
     pub fn crop(&mut self, a: (f32, f32), b: (f32, f32)) {
         let (l, t, r, z) = self.inside(a, b);
         if r < l + 8 || z < t + 8 {
@@ -342,7 +369,7 @@ pub fn page(app: &App, t: &Theme, _: &Kit) -> Option<El> {
     let (wide, tall) = app.space.get();
     // As large as there's room for, and no larger than it is.
     let k = ((wide - 60.0).min(1100.0) / w).min((tall - 150.0) / h).min(1.0).max(0.02);
-    let mut picture = el().key("ink").role("img").label("The picture. Drag on it to mark it").size(w * k, h * k).pixels(&ink.pixels).cursor(rune::Cursor::Crosshair)
+    let mut picture = el().key("ink").role("img").label("The picture. Drag on it to mark it").size(w * k, h * k).test_id(crate::shy::PICTURE).pixels(&ink.pixels).cursor(rune::Cursor::Crosshair)
         .on_drag(|s: &mut App, d: &mut Drag, _: &mut Tx| {
             let Some(i) = &mut s.ink else { return };
             let k = i.now.w as f32 / d.w.max(1.0);

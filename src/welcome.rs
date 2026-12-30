@@ -84,7 +84,7 @@ fn input(
         text_input(value, font(14.0, 400.0))
             .key(key)
             .label(name.to_string())
-            .placeholder(hint.to_string(), t.faint)
+            .test_id(crate::shy::PICTURE).placeholder(hint.to_string(), t.faint)
             .on_edit(edit)
             .single_line()
             .color(t.text)

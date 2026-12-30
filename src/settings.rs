@@ -319,7 +319,7 @@ impl Set<'_> {
         let t = self.t;
         let now = self.app.store.setting(&key).unwrap_or_default();
         if let Some((_, edit)) = self.app.editing.as_ref().filter(|(k, _)| *k == key) {
-            let input = text_input(edit, leaded(13.5, 400.0, 20.0)).key("editing").label(name.to_string()).placeholder(hint, t.faint)
+            let input = text_input(edit, leaded(13.5, 400.0, 20.0)).key("editing").label(name.to_string()).test_id(crate::shy::PICTURE).placeholder(hint, t.faint)
                 .w_full().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
                 .on_edit(|s: &mut App| &mut s.editing.as_mut().expect("something is being changed").1);
             let input = if lines {

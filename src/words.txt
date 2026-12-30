@@ -1,0 +1,411 @@
+Privacy
+All Folders
+Checklists
+Developer
+Files and Links
+Folders
+Money and Home
+Tools
+Up to date
+All Inboxes
+Choose a conversation to read
+Accounts
+Newsletters
+Clear It (P)
+Focus
+General
+Inbox
+Junk and New Senders
+Keeping It Tidy
+Letters Itself
+Mail
+Notifications
+Open Inbox
+Reading
+Shortcuts
+Tidying
+Updates
+Writing
+Cancel
+Close
+Subject
+To
+A week
+Cc
+Bcc
+Code
+Link
+Off
+On
+Spending
+Table
+To-Do
+Tune
+Use a different address
+as
+Add
+Copy
+Done
+Mail Setup
+What It Remembers
+Automation
+New
+Nothing needs you right now
+Preview
+All day
+Archive All
+Day
+Fri
+Keep
+Mon
+Month
+New Event
+Sat
+Sign In
+Sun
+Tue
+Wed
+Week
+‹
+›
+Amount
+Brief
+Conversations
+Export
+Found
+Home
+Import
+Leave Out
+Let In
+Links
+Look Through All My Mail
+No Thanks
+Remove
+Save
+Snooze
+Thu
+Write
+⌫
+Add to Calendar
+Add to Contacts
+Back
+Before it goes
+Can your mail be trusted?
+Check
+Check Now
+Clean out old mail
+Clear your inbox
+Company Addresses
+Continue
+Date
+Decline
+Accept
+Duplicates
+Email address
+Email links
+Everything
+Forget
+Go There
+Hide
+In the Inbox
+Keep Writing
+Let Everyone In
+Look Through Older Mail
+Maybe
+New Brief
+New number
+New to Letters?
+None
+Not Junk
+Note
+Notify Me
+Orders
+Bills
+Travel
+Password
+Plain Type
+Quick Look
+Receipts
+Reports
+Show Me
+Side by side
+Sign-ins
+Standard
+Start
+Stop (Esc)
+Systems
+The wheel
+To Board
+Track
+Trackers
+Use an app password
+Who does what
+Work
+Write and send
+Your own scripts
+⇧D
+A color for each account
+A little smaller
+A month
+A note on anyone
+Add Group
+Add Older Ones
+Add Project
+Add an account
+Add an event
+Added
+After a day
+Again
+Agents
+All on one page
+Allow
+Always Archive
+Always Open
+Answer One by One
+Answer This One
+Any mail service
+Archive It
+Arrow
+As it comes in
+Ask
+Ask Services Too
+Asked
+Attach
+Birthdays
+Blue
+Box
+By Meaning
+Calm
+Change
+Change List
+Change the Servers
+Choose
+Clear This List
+Comfortable
+Compact
+Compare With Claude
+Connected
+Copy All
+Copy All of It
+Copy a table
+Copy for a Spreadsheet
+Count them as one
+Crop
+DKIM
+DMARC
+SPF
+Dark
+Delete All
+Deliveries
+Do Next
+Do That
+Documents
+Don’t Open
+Earlier receipts
+Earlier versions
+Emoji
+End
+Every inbox is empty
+Everything From Them
+Failed
+Faster
+Find Senders
+Find mail
+Fixed
+Folder
+Follow-ups
+Free trials
+Full
+Go Back To
+Go On
+Go to Inbox
+Go to the next one
+Got It
+Headers
+How mail looks
+I Called, It’s Right
+Icons
+Important people
+Important ✓
+In
+Included
+Incoming mail server, and its port
+Item
+It’s Fixed
+It’s Really Them
+Join a meeting
+Keep both
+Keeps what you’ve written so far
+Labels
+Large mail
+Later
+Latest
+Leave It in the Inbox
+Leave Reader View
+Leave out
+Less
+Let go to check
+Letters is locked
+Letters was updated
+Lift
+Light
+Links in text
+Lists you left
+Look-alikes
+Looks
+Mail from
+Mail you sent
+Mailing lists
+Make It
+Make These One Conversation
+Make a Rule
+Make and Copy
+Mark Up
+Mark as Important
+Match Mac
+May have ended
+Medium
+Menu bar and Dock
+More
+Move
+Move to Trash
+Mute
+Name
+Never Ask
+Never Mind
+New Feature
+New senders wait
+Next
+No
+No Sound
+No date
+None yet
+Normal
+Not This One
+Not a Task
+Not said
+Nothing
+Nothing on
+Now
+Old mail
+Older than
+Only this address
+Open Anyway
+Open App Passwords
+Open Email
+Open Message
+Open in Full
+Open in Letters
+Open the Sign-In Page
+Open the newest
+Open the next one
+Other
+Outgoing mail server, and its port
+Paid
+Paste the password here
+Person
+Pick None
+Pictures
+Pin
+Previews
+Price
+Pull requests
+Pull the list down
+Put Them Back
+Put in the Message
+Quiet at Night
+Reading attachments
+Remember
+Reminders
+Roomy
+Rules and checklists
+Same spot?
+Save These to a Folder
+Save this as a reply
+Search in attachments
+Searches
+See What Others Asked
+See What’s There
+See as a List
+Send Anyway
+Send to Each Alone
+Sent Mail
+Sent to Claude
+Settled
+Show
+Show My Calendar
+Show Original
+Sign In With Google
+Sign in with Google
+Sign in with Google instead
+Sign-in code
+Signing in
+Slow to answer
+Smaller
+Social
+Something’s Wrong
+Spotlight
+Start here
+Steps
+Still open
+Take Out of Text
+Tax papers
+That says any of
+The list and movement
+The menu bar
+Then
+This Year
+This is in Junk
+This list
+This looks like junk
+This week
+To the trash
+Tomorrow
+Tonight
+Today
+Yesterday
+Trackers stopped
+Turn Off
+Turn On
+Undo Today
+Undone
+Unless it says any of
+Unlock
+Unread
+Unread conversations
+Update
+Update and Reopen
+Use Letters
+Use the keyboard
+Waiting
+Waiting for new mail
+Webhooks
+Welcome to Letters
+When
+When it’s sure
+While you’re away
+Who gets in, and junk
+Whose mail is it?
+Who’s in a conversation
+Working
+Wrote to you most
+You asked for
+Your inbox is empty
+Your labels
+Your note
+You’re all caught up
+and Block
+Categorize
+Sum Up
+Dictate
+Send
+Search all your mail
+Checking
+Sign in again
+Offline
+What you’d like, in a few words
+Continue on GitHub
+Suggest a Change
+Add a Picture
+2 days
+4 days

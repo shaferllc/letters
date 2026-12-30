@@ -7,7 +7,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 What people ask for lands here first, and is checked off when it ships.
 
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
-- [ ] A picture with a request: mark the part you mean, with everything from your mail covered
+- [x] A picture with a request: mark the part you mean, with everything from your mail covered
 - [ ] Claude reads those requests and opens a pull request for the ones you approve
 - [x] Letters is public, with instructions for putting it on another Mac
 - [x] An app checked by Apple, so macOS opens it without a warning

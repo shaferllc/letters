@@ -58,6 +58,7 @@ mod seek;
 mod shut;
 mod trove;
 mod wary;
+mod shy;
 mod wish;
 mod lock;
 mod mcp;

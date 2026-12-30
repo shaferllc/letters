@@ -5518,6 +5518,34 @@ fn a_change_can_be_asked_for_from_any_screen() {
     assert!(w.rt.state.wish.is_none());
 }
 
+#[test]
+fn a_request_can_have_a_picture() {
+    let mut w = Window::open(demo::two);
+    w.click("suggest");
+    w.with(|s, _| {
+        let wish = s.wish.as_mut().unwrap();
+        wish.title = rune::TextEdit::new("Wider");
+        wish.shot = Some(crate::wish::Shot::new(crate::ink::Picture { w: 600, h: 400, rgba: vec![255; 600 * 400 * 4] }));
+    });
+    let before = w.rt.state.wish.as_ref().unwrap().shot.as_ref().unwrap().now.clone();
+    let (x, y) = w.rt.find("wish-picture").unwrap();
+    w.rt.pointer_down(x + 20.0, y + 20.0);
+    w.rt.pointer_move(x + 120.0, y + 60.0);
+    w.rt.pointer_up(x + 120.0, y + 60.0);
+    w.frames(2);
+    assert!(w.rt.state.wish.as_ref().unwrap().shot.as_ref().unwrap().now != before, "it's marked where it was dragged");
+    w.click("wish-over");
+    assert!(w.rt.state.wish.as_ref().unwrap().shot.as_ref().unwrap().now == before);
+    assert!(w.rt.state.wish.as_ref().unwrap().link("macOS").contains("paste%20your%20picture"));
+    w.click("wish-no-picture");
+    assert!(!w.rt.state.wish.as_ref().unwrap().link("macOS").contains("paste%20your%20picture"));
+    // The card gets out of the way while the picture's taken.
+    w.rt.click("wish-shoot");
+    assert!(w.rt.state.wish.as_ref().unwrap().away);
+    w.frames(4);
+    println!("away {} shot {}", w.rt.state.wish.as_ref().unwrap().away, w.rt.state.wish.as_ref().unwrap().shot.is_some());
+}
+
 /// Whether releases can be read and fetched without the GitHub tool, from a project that has some.
 #[test]
 #[ignore = "uses the internet"]
@@ -5528,4 +5556,38 @@ fn a_public_release_downloads_without_a_tool() {
     let (_, _, file) = crate::tls::get(a["browser_download_url"].as_str().unwrap(), 300 << 20).unwrap();
     assert_eq!(file.len() as u64, a["size"].as_u64().unwrap());
     println!("{} came whole, {} bytes", a["name"], file.len());
+}
+
+/// Prints the words that would be covered in a request's picture, and on how many screens each is, to see
+/// which are Letters' own and belong in words.txt.
+#[test]
+#[ignore = "a look at what's covered"]
+fn what_a_picture_covers() {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (_, set) in crate::demo::SCENES {
+        let mut w = Window::open(crate::demo::two);
+        w.with(|s, _| set(s));
+        w.frames(3);
+        let here: std::collections::HashSet<String> = w.rt.elements().iter().filter_map(|e| e.text.clone()).filter(|t| !crate::shy::is_ours(t)).collect();
+        here.into_iter().for_each(|t| *seen.entry(t).or_default() += 1);
+    }
+    let mut all: Vec<_> = seen.into_iter().collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    all.iter().for_each(|(t, n)| println!("{n}\t{}", t.replace('\n', "⏎").chars().take(90).collect::<String>()));
+}
+
+/// Covers the pictures of every scene in LETTERS_RAW (made with --snap at 1200 by 780), to read them over.
+#[test]
+#[ignore = "needs pictures of the scenes"]
+fn every_scene_is_covered() {
+    let from = std::path::PathBuf::from(std::env::var("LETTERS_RAW").unwrap());
+    for (name, set) in crate::demo::SCENES {
+        let mut w = Window::open(crate::demo::two);
+        w.with(|s, _| set(s));
+        w.frames(90);
+        let parts = crate::shy::parts(&w.rt.elements());
+        let Some(p) = crate::ink::Picture::read(&from.join(format!("{name}-light.png"))) else { continue };
+        let shot = rune::FramePixels { width: p.w as u32, height: p.h as u32, scale: 2.0, rgba: p.rgba.into() };
+        std::fs::write(from.join(format!("covered/{name}.png")), crate::shy::covered(&shot, &parts).unwrap().png()).unwrap();
+    }
 }

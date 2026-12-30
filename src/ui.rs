@@ -214,7 +214,7 @@ pub fn list_icon(l: &crate::lists::List) -> &'static Icon {
 pub fn avatar(app: &App, address: &str, name: &str, bulk: bool, size: f32) -> El {
     let e = el().size(size, size).clip_rounded(size * 0.28).a11y_hidden();
     match app.face(address, bulk) {
-        Some(p) => e.child(el().size(size, size).pixels(p)),
+        Some(p) => e.child(el().size(size, size).test_id(crate::shy::PICTURE).pixels(p)),
         None => e.center().fill(hue(crate::faces::hue(address))).child(
             text(crate::faces::initials(name, address)).font(font(size * 0.38, 600.0)).color(rune::Color::srgb(0xFFFFFF)),
         ),
@@ -1870,7 +1870,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
     if let Some(n) = app.naming.as_ref().filter(|n| n.ids.contains(&m.id)) {
         let about = if n.one { "for only this message".to_string() } else { format!("for everything from {}", n.address) };
         out = out.child(row().key("naming-box").w_full().mt(10.0).px(12.0).py(9.0).gap(10.0).items_center().radius(10.0).fill(t.field)
-            .child(text_input(&n.name, font(14.0, 500.0)).key("naming").label("Name of the new category").placeholder(format!("New category, {about}"), t.faint)
+            .child(text_input(&n.name, font(14.0, 500.0)).key("naming").label("Name of the new category").test_id(crate::shy::PICTURE).placeholder(format!("New category, {about}"), t.faint)
                 .on_edit(|s: &mut App| &mut s.naming.as_mut().expect("a category is being named").name).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25))
                 .align_y(Align::Center).no_focus_ring().grow(1.0).min_w(0.0).h(28.0).on_submit(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
             .child(pages::button(t, "name-sort", "Add", true).on_press(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
@@ -2125,6 +2125,7 @@ fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
         page = page.child(
             el().key(format!("tile-{id:x}-{i}"))
                 .w_full()
+                .test_id(crate::shy::PICTURE)
                 .pixels(pixels)
                 .cursor(if on_link { rune::Cursor::Pointer } else { rune::Cursor::Text })
                 .on_pointer_move_local(move |s: &mut App, e, _| {
