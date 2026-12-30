@@ -36,6 +36,8 @@ send, with the screen's name and your versions of Letters and macOS. Nothing fro
 picture of the screen with the part you mean marked and everything from your mail covered. Issues are public, so leave out
 anything private.
 
+Pull requests are only open to the people who work on Letters, so an issue is the way to ask.
+
 ## What it does
 
 - Several accounts, in one list or one at a time. Your own domain and work addresses work too, when Gmail
