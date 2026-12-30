@@ -144,6 +144,16 @@ fn without(html: &str, name: &str, whole: bool) -> String {
     out
 }
 
+/// The web address of a picture, from its tag.
+fn source(tag: &str) -> Option<&str> {
+    let at = tag.split_once("src").map(|(_, r)| r.trim_start())?.strip_prefix('=')?.trim_start();
+    let s = match at.chars().next()? {
+        q @ ('"' | '\'') => at[1..].split(q).next()?,
+        _ => at.split(|c: char| c.is_whitespace() || c == '>').next()?,
+    };
+    s.trim().starts_with("http").then_some(s.trim())
+}
+
 /// How many trackers a page has.
 pub fn beacons(html: &str) -> usize {
     sorted_out(html).1
@@ -171,7 +181,7 @@ fn sorted_out(html: &str) -> (String, usize) {
         let small = |side: &str| ["=1", "=0", ":1px", ":0"].iter().any(|v| tag.match_indices(&format!("{side}{v}")).any(|(n, m)| !tag[n + m.len()..].starts_with(|c: char| c.is_ascii_digit() || c == '.' || c == '%')));
         // Pages are held apart with tiny pictures too, one of them used over and over, and lines are drawn with thin ones.
         let dot = tag.contains("display:none") || small("width") && small("height");
-        if beacon && dot && let Some(src) = tag.split("src=http").nth(1).filter(|s| !["spacer", "blank.", "clear.gif", "transparent", "shim"].iter().any(|w| s.contains(w))) {
+        if beacon && dot && let Some(src) = source(&low[i..end]).filter(|s| !["spacer", "blank.", "clear.gif", "transparent", "shim"].iter().any(|w| s.contains(w))) {
             found.insert(src.into());
         }
         if !beacon {
