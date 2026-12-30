@@ -5,19 +5,34 @@ stays on your Mac.
 
 **[See every screen](https://claude.ai/artifact/X8gbcjtWr9KWxV66zVHV78)** · **[Download](https://github.com/shaferllc/letters/releases/latest)** · **[Ask for something](https://github.com/shaferllc/letters/issues/new)**
 
-## Try it
+## Put it on a Mac
 
-1. Download `Letters-….zip` from the [newest release](https://github.com/shaferllc/letters/releases/latest) and open it. It's for Macs with Apple silicon.
-2. Drag Letters to Applications and open it.
-3. Add an account. Setup walks through each kind.
+It takes a Mac with Apple silicon (M1 or later) and macOS 13 or later. There's no Windows, Linux or Intel version.
 
-Two things aren't finished yet:
+1. Download `Letters-….zip` from the [newest release](https://github.com/shaferllc/letters/releases/latest), and double-click it to unpack it.
+2. Drag **Letters** to your **Applications** folder.
+3. Open it. macOS says it can't check the app, because Apple hasn't notarized Letters yet. Close that message, and don't move the app to the Trash.
+4. Open **System Settings**, then **Privacy & Security**. Scroll down to the line about Letters and press **Open Anyway**.
+5. macOS asks once more. Press **Open**, with your Mac's password if it wants it. After this, Letters opens like any other app.
+6. Add an account. Setup walks through each kind.
 
-- **macOS warns that it can't check the app.** Letters isn't notarized by Apple yet, so macOS stops it the first time. A version that opens
-  without this is on the [roadmap](ROADMAP.md). Until then, building it yourself avoids it.
-- **Google says it hasn't verified the app** when you sign in through the browser. An app password, which setup explains, avoids that.
+Only do this with a copy from the releases page above. If there's no Open Anyway button, try opening Letters once more and look
+again. On a Mac that a company or school looks after, its administrator may have turned the button off, and that's theirs to change.
 
-Letters looks for a new version every six hours and puts it in when you say so.
+**Signing in to Google:** Google says it hasn't verified the app when you sign in through the browser. An app password, which setup
+explains, avoids that.
+
+**What works without anything else:** mail, search, sorting, rules and the calendar. The Claude features need
+[Claude Code](https://claude.com/claude-code) signed in on that Mac, and Proton Mail needs Proton's Bridge app.
+
+**A second Mac of your own:** do the same there and add your accounts again. Mail comes from your mail service. Passwords, rules, checklists
+and settings stay on the Mac they were made on.
+
+**Updates:** Letters looks for a new version every six hours and puts it in when you say so.
+
+**Building it yourself:** see [Build it](#build-it). A copy you build doesn't get the warning.
+
+A version that opens without the warning is on the [roadmap](ROADMAP.md).
 
 ## Ask for a change
 
