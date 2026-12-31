@@ -47,6 +47,7 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Deleted junk stays gone, and Delete All empties the whole folder
 - [x] Opening a message marks it read everywhere
 - [x] macOS doesn’t keep asking for the Keychain password
+- [x] A feed reader for the sites you follow
 
 ## 0.27: Motion and design
 
@@ -229,7 +230,6 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] A count of trackers blocked, by sender
 - [x] Link check: where it really goes, before you click
 - [x] Payment change warning: new bank details from someone you know
-- [ ] Encrypted mail with S/MIME and PGP
 - [x] Local mail encrypted on disk
 - [x] Hide an account until Touch ID
 - [x] Opening a message tells its sender nothing, tried 46 ways
@@ -245,7 +245,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] A health page: each account, last check, anything stuck
 - [ ] Settings and rules shared between your Macs through iCloud
 - [x] Restore from a backup in one step
-- [ ] Crash reports you read before sending
+- [x] Crash reports you read before sending
 
 ## 0.40: Other people
 
@@ -275,6 +275,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 ## After 1.0
 
+- [ ] Encrypted mail with S/MIME and PGP
 - [ ] iPhone and iPad
 - [ ] Widgets and Apple Watch
 - [ ] Shared inboxes, comments and assignments

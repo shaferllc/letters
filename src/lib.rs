@@ -19,6 +19,7 @@ mod brief;
 mod bulky;
 mod cal;
 mod check;
+mod crash;
 mod deck;
 mod door;
 mod pen;
@@ -343,6 +344,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
 }
 
 pub fn start() {
+    crash::watch();
     let app = build(App::launch);
     let handle = app.handle();
     let app = app.on_ready(move |_| {

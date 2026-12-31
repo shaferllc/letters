@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.39.1 - 2026-12-31
+
+- **Feeds:** follow the sites you like and read their stories in Letters, with J, K and S. Type a site’s address and it finds the feed, or bring your list from NetNewsWire or another reader. No account, and nothing in between. [Try It](feeds)
+- **Get the Whole Story:** for feeds that have only the first lines, Letters fetches the page and keeps the story.
+- **If Letters closes by itself,** it offers a short report the next time it opens. You read it before anything is sent, and nothing from your mail is in it.
+
 ## 0.39.0 - 2026-12-30
 
 - **How it’s going:** press the words at the bottom left. Each account, anything stuck, the mail kept here and the last copy of your settings, with a button for what needs one. [Try It](help-How it’s going)

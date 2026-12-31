@@ -38,6 +38,8 @@ pub struct Wish {
     pub more: TextEdit,
     /// Whether it's about Settings, which has a window of its own.
     pub in_settings: bool,
+    /// Whether it's a report offered because Letters closed by itself.
+    pub crashed: bool,
     pub shot: Option<Shot>,
     /// While the picture is taken, and the card is out of the way.
     pub away: bool,
@@ -233,7 +235,7 @@ pub fn view(app: &App, t: &Theme, in_settings: bool) -> Option<El> {
     let w = app.wish.as_ref().filter(|w| w.in_settings == in_settings && !w.away)?;
     let field = || el().w_full().px(12.0).radius(8.0).fill(t.field);
     let card = col().key("wish").role("dialog").label("Suggest a change").w(if w.shot.is_some() { 720.0 } else { 480.0 }).px(22.0).py(20.0).gap(12.0).radius(16.0).fill(t.bg).border(1.0, t.edge).shadow(12.0, 40.0, t.shadow)
-        .child(row().gap(10.0).items_center().child(icon(&icons::ASK, 20.0).color(t.accent)).child(text(format!("Suggest something for {}", w.screen)).font(font(16.5, 700.0)).color(t.text).truncate().min_w(0.0)))
+        .child(row().gap(10.0).items_center().child(icon(&icons::ASK, 20.0).color(t.accent)).child(text(if w.crashed { "Letters closed by itself last time".into() } else { format!("Suggest something for {}", w.screen) }).font(font(16.5, 700.0)).color(t.text).truncate().min_w(0.0)))
         .child(row().w_full().gap(6.0).flex_wrap().children(Kind::EACH.map(|(k, name, id)| button(t, id, name, w.kind == k).on_press(move |s: &mut App| if let Some(w) = s.wish.as_mut() { w.kind = k }))))
         .child(field().h(38.0).items_center().child(text_input(&w.title, font(14.0, 500.0)).key("wish-title").label("What you’d like, in a few words").placeholder("What you’d like, in a few words", t.faint)
             .on_edit(|s: &mut App| &mut s.wish.get_or_insert_default().title).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full()
@@ -244,7 +246,9 @@ pub fn view(app: &App, t: &Theme, in_settings: bool) -> Option<El> {
             Some(shot) => picture(app, t, shot),
             None => row().child(button(t, "wish-shoot", "Add a Picture of This Screen", false).on_press(|s: &mut App, tx: &mut Tx| s.shoot(tx))),
         })
-        .child(soft(t, if w.shot.is_some() {
+        .child(soft(t, if w.crashed {
+            "Would you like to report it? This is all that would be sent. It says where in Letters it happened, and nothing from your mail. Change it however you like, and look it over again on GitHub before you send it."
+        } else if w.shot.is_some() {
             "Letters covered everything that isn’t its own. Look it over, and cover anything else you want kept private. Continuing copies the picture and opens GitHub, where you press ⌘V to paste it."
         } else {
             "It opens on GitHub for you to look over and send, which takes a free GitHub account. It has what you typed, this screen’s name, and which Letters and macOS you have. Nothing from your mail."

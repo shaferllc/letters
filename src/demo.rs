@@ -747,6 +747,10 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.lock.on = true;
         s.kept.stuck = Some("Your mail here is encrypted, and its key isn’t in the Keychain.".into());
     }),
+    ("closed", |s| {
+        *s = two();
+        s.offer_report("Letters 0.39.1\napp.rs:1204\nindex out of bounds: the len is 3 but the index is 5");
+    }),
     ("feeds", |s| {
         feeds(s);
         let id = s.feeds.stories[0].id;

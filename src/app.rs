@@ -580,6 +580,8 @@ pub fn plural(n: usize, one: &str) -> String {
 impl App {
     pub fn launch() -> Self {
         let mut app = Self::over_mail(Credentials::system());
+        app.look_for_crash();
+        app.read_feeds();
         app.here = crate::here::Here::look();
         app.here_at = Some(now());
         app.lock_at_start();

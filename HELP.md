@@ -32,6 +32,9 @@ On any screen, press the speech bubble at the bottom left, or choose Suggest a C
 
 **Add a Picture of This Screen** takes a picture with gray bars over everything that isn’t Letters’ own: names, subjects, messages, addresses, amounts and pictures. Drag on it to put a red box around the part you mean, or choose **Cover More** to cover something else. Look it over before you go on. **Copy Picture and Continue** copies it and opens GitHub, where you press ⌘V to paste it.
 
+### If Letters closes by itself
+The next time it opens, it shows a short report: where in the app it happened and which versions you have, with nothing from your mail. Add what you were doing if you like, or press Cancel. Nothing is sent until you send it yourself on GitHub.
+
 ### Find help
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
 [Show Me](tutorials)
@@ -146,7 +149,7 @@ Feeds, under Tools in the sidebar, brings new stories from the sites you like, i
 - **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels and Reddit pages work too.
 - **Bring your list from another reader:** press Bring In a List and choose the OPML file it exports. In NetNewsWire that’s File, Export Subscriptions.
 - **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
-- **Get the Whole Story:** some feeds have only the first lines. This fetches the story’s page and keeps the main part.
+- **Get the Whole Story:** some feeds have only the first lines. This, or V, fetches the story’s page and keeps the main part.
 - **One site or folder:** press the name at the top of the list.
 Pictures in stories load by themselves, because you chose the site. Turn that off with Pictures under the plus. Trackers are taken out either way.
 [Show Me](feeds)
@@ -1010,6 +1013,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Archive, Delete, Mark as Read, Mark as Unread** and **Mark as Junk:** for the open conversation, or the ones you’ve picked.
 - **Delete and Block Sender:** deletes what they have in the inbox, and blocks them.
 - **Unsubscribe:** stops the list the open message is from.
+- **Feeds: Sites You Follow:** stories from the sites you like.
 - **Undo:** takes back the last thing you did.
 - **Mute or Unmute, Pin or Unpin** and **Categorize:** for the open conversation.
 - **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
@@ -1079,7 +1083,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
 - **With Manifest on this Mac:** Add to Manifest, ⌘B.

@@ -399,6 +399,15 @@ pub fn named_in(html: &str, base: &str) -> Vec<(String, String)> {
             out.push((u, attr(tag, "title").unwrap_or_default()));
         }
     }
+    // The same feed in two formats is one feed.
+    let bare = |n: &str| n.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| !matches!(*w, "" | "rss" | "atom" | "feed" | "json" | "xml")).collect::<Vec<_>>().join(" ");
+    let mut seen = Vec::new();
+    out.retain(|(_, n)| {
+        let b = bare(n);
+        let new = !seen.contains(&b);
+        seen.push(b);
+        new
+    });
     out.sort_by_key(|(u, n)| u.contains("comment") || n.to_lowercase().contains("comment"));
     out
 }
@@ -412,7 +421,7 @@ pub fn story_in(html: &str, base: &str) -> Option<String> {
             let Some(from) = tag_end(&html[i..]).map(|e| i + e + 1) else { continue };
             let end = low[from..].find(&format!("</{name}>")).map_or(html.len(), |e| from + e);
             let mut part = html[from..end].to_string();
-            for gone in ["script", "style", "nav", "aside", "footer", "header", "form", "noscript", "button", "iframe"] {
+            for gone in ["script", "style", "nav", "aside", "footer", "header", "form", "noscript", "button", "iframe", "select", "label", "dialog", "template"] {
                 part = crate::web::without(&part, gone, true);
             }
             let words: usize = part.split("<p").skip(1).filter_map(|p| p.split("</p").next()).map(|p| from_html(&format!("<p{p}")).split_whitespace().count()).sum();
@@ -425,7 +434,12 @@ pub fn story_in(html: &str, base: &str) -> Option<String> {
             break;
         }
     }
-    best.filter(|(n, _)| *n > 60).map(|(_, p)| absolute(&p, base))
+    best.filter(|(n, _)| *n > 60).map(|(_, p)| {
+        // What stands before the first paragraph or picture is the site's own buttons and labels.
+        let low = p.to_ascii_lowercase();
+        let from = ["<p>", "<p ", "<figure", "<img", "<picture"].iter().filter_map(|t| low.find(t)).min().unwrap_or(0);
+        absolute(&p[from..], base)
+    })
 }
 
 /// The feeds on a list another reader wrote.
@@ -518,6 +532,8 @@ mod tests {
         let h = r#"<head><link rel="alternate" type="application/rss+xml" title="Comments" href="/comments/feed"><link href='/feed' type='application/rss+xml' rel='alternate' title='Blog'><link rel="stylesheet" href="a.css"></head>"#;
         assert_eq!(named_in(h, "https://blog.test/x/")[0], ("https://blog.test/feed".into(), "Blog".into()));
         assert_eq!(named_in(h, "https://blog.test/").len(), 2);
+        let two = r#"<link rel=alternate type=application/atom+xml title="Atom 1.0" href=/atom.xml><link rel=alternate type=application/rss+xml title="RSS 2.0" href=/rss.xml>"#;
+        assert_eq!(named_in(two, "https://blog.test/"), [("https://blog.test/atom.xml".into(), "Atom 1.0".into())]);
     }
 
     #[test]

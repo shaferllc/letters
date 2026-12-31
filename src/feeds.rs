@@ -127,8 +127,14 @@ pub struct Answer {
     pub got: Result<Option<(rss::Doc, tls::Got)>, String>,
 }
 
+/// Why a site couldn't be read, in words for a person.
+fn why(e: &std::io::Error) -> String {
+    let s = e.to_string();
+    if s.contains("lookup") { "There’s no site at that address, or you’re offline.".into() } else if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut { "It took too long to answer.".into() } else { s }
+}
+
 pub fn ask(url: &str, etag: &str, changed: &str) -> Answer {
-    let got = tls::get_if(url, BIG, ACCEPT, etag, changed).map_err(|e| e.to_string()).and_then(|g| match g {
+    let got = tls::get_if(url, BIG, ACCEPT, etag, changed).map_err(|e| why(&e)).and_then(|g| match g {
         None => Ok(None),
         Some(g) => rss::read(&rss::decoded(&g.body), &g.url).map(|d| Some((d, tls::Got { body: Vec::new(), ..g }))).ok_or_else(|| "What’s there isn’t a feed.".to_string()),
     });
@@ -145,7 +151,12 @@ pub fn find(typed: &str) -> Result<Vec<(String, String)>, String> {
     if !url[8..].contains('.') || url.contains(char::is_whitespace) || tls::parts(&url).is_none() {
         return Err("Type a site’s address, like example.com".into());
     }
-    let got = tls::get_if(&url, BIG, ACCEPT, "", "").map_err(|e| format!("Couldn’t open that: {e}"))?.ok_or("Couldn’t open that.")?;
+    // Reddit has a feed for every page, and doesn't always say so.
+    let url = match tls::parts(&url) {
+        Some((h, p)) if h.ends_with("reddit.com") && !p.contains(".rss") => format!("https://www.reddit.com{}/.rss", p.split('?').next().unwrap_or_default().trim_end_matches('/')),
+        _ => url,
+    };
+    let got = tls::get_if(&url, BIG, ACCEPT, "", "").map_err(|e| why(&e))?.ok_or("Couldn’t open that.")?;
     let page = rss::decoded(&got.body);
     if let Some(d) = rss::read(&page, &got.url) {
         return Ok(vec![(got.url, d.title)]);
@@ -512,7 +523,8 @@ impl App {
     pub fn found_feeds(&mut self, found: Result<Vec<(String, String)>, String>) {
         self.feeds.finding = false;
         match found {
-            Ok(all) if all.len() == 1 => self.follow_feeds(&[Listed { url: all[0].0.clone(), title: all[0].1.clone(), folder: String::new() }]),
+            // Its name comes with its stories. What a page calls it is often only "RSS".
+            Ok(all) if all.len() == 1 => self.follow_feeds(&[Listed { url: all[0].0.clone(), ..Listed::default() }]),
             Ok(all) => self.feeds.found = all.into_iter().take(12).collect(),
             Err(why) => self.feeds.trouble = Some(why),
         }
@@ -526,6 +538,7 @@ impl App {
         self.say(&match (n, all) {
             (0, _) => "You follow that already".to_string(),
             (1, [l]) if !l.title.is_empty() => format!("Following {}", l.title),
+            (1, [l]) => format!("Following {}", tls::parts(&l.url).map(|(h, _)| h).unwrap_or_default()),
             (n, _) => format!("Following {}", plural(n, "more site")),
         });
         self.check_feeds(EVERY);
