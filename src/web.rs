@@ -109,6 +109,9 @@ struct Tile {
 }
 
 pub fn helper() -> Option<PathBuf> {
+    if cfg!(test) && let Some(p) = std::env::var_os("LETTERS_HELPER") {
+        return Some(p.into());
+    }
     let path = std::env::current_exe().ok()?.canonicalize().ok()?.with_file_name("LettersWeb");
     path.exists().then_some(path)
 }
@@ -231,23 +234,36 @@ fn is_dark(html: &str) -> bool {
     first.is_some_and(|(_, l)| l < 0.35)
 }
 
+/// Takes out every element that could load something or act, until there are none. Taking one out can put
+/// another together, as in `<me<meta>ta`. One that keeps on doing that isn't a message, and is shown as nothing.
+fn stripped(html: &str) -> String {
+    let mut html = html.to_string();
+    for _ in 0..8 {
+        let was = html.len();
+        for name in ["script", "iframe", "object", "svg", "noscript", "audio", "video", "applet", "frameset"] {
+            html = without(&html, name, true);
+        }
+        for name in ["link", "base", "meta", "embed", "form", "input", "button", "frame", "bgsound"] {
+            html = without(&html, name, false);
+        }
+        if html.len() == was {
+            return html;
+        }
+    }
+    String::new()
+}
+
 /// The page, turned dark if asked: its colours are swapped for dark ones, and its pictures are swapped
 /// twice, which leaves them as they were.
 fn page_in(html: &str, pictures: bool, dark: bool) -> String {
     let dark = dark && !is_dark(html);
-    let mut html = html.to_string();
-    for name in ["script", "iframe", "object", "svg", "noscript", "audio", "video"] {
-        html = without(&html, name, true);
-    }
-    for name in ["link", "base", "meta", "embed", "form", "input", "button"] {
-        html = without(&html, name, false);
-    }
-    html = without_beacons(&html);
+    let html = without_beacons(&stripped(html));
     let from = if pictures { "data: https: http:" } else { "data:" };
     let fonts = if pictures { "https:" } else { "'none'" };
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
          img-src {from}; style-src 'unsafe-inline'; font-src {fonts}\"><meta name=\"referrer\" content=\"no-referrer\">\
+         <meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">\
          <style>html,body{{margin:0;background:#fff;color:#111;font:14px -apple-system,sans-serif;overflow-wrap:break-word}}\
          img{{max-width:100%}}img:not([src^=\"data:\"]){{{}}}{}</style></head><body>{}{html}{}</body></html>",
         if pictures { "" } else { "visibility:hidden" },
@@ -463,14 +479,109 @@ mod tests {
         assert!(!page_in("<body style='background-color: #0b0f14'><p>Hi</p>", false, true).contains("letters-dark"));
         assert!(page_in("<p>é", false, true).contains("letters-dark"));
     }
-}
 
-/// A darkened page, to look at in a browser.
-#[test]
-#[ignore]
-fn write_a_dark_page() {
-    let pic = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1NjAiIGhlaWdodD0iMTIwIj48cmVjdCB3aWR0aD0iMTg3IiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2UyM2IyZSIvPjxyZWN0IHg9IjE4NyIgd2lkdGg9IjE4NyIgaGVpZ2h0PSIxMjAiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIzNzQiIHdpZHRoPSIxODYiIGhlaWdodD0iMTIwIiBmaWxsPSIjMWY5ZDU1Ii8+PC9zdmc+";
-    let html = format!("<table width=600 bgcolor=\"#ffffff\" align=center cellpadding=20><tr><td><h1 style=\"color:#111\">Your order shipped</h1><img src=\"{pic}\"><p style=\"color:#555\">It leaves Tempe on Friday.</p><a style=\"background:#0b63ce;color:#fff;padding:10px 16px;display:inline-block\">Track it</a> <a style=\"color:#0b63ce\">Order details</a></td></tr></table>");
-    std::fs::write("/tmp/s/dark.html", page_in(&html, false, true)).unwrap();
-    std::fs::write("/tmp/s/light.html", page_in(&html, false, false)).unwrap();
+    /// The ways a message can tell its sender it was opened: the ones Email Privacy Tester tries, and a few
+    /// that hide a tag inside another. `AT` is where it would be told.
+    const TRICKS: &[(&str, &str)] = &[
+        ("img", r#"<img src="AT">"#),
+        ("img-slash", r#"<img/src=AT>"#),
+        ("img-srcset", r#"<img srcset="AT 1x">"#),
+        ("picture", r#"<picture><source srcset="AT"><img></picture>"#),
+        ("image-alias", r#"<image src="AT">"#),
+        ("lazy", r#"<img loading=lazy src="AT">"#),
+        ("input", r#"<form action="AT"><input type=image src="AT"></form>"#),
+        ("body-background", r#"<body background="AT">"#),
+        ("table-background", r#"<table background="AT"><tr><td background="AT">x</table>"#),
+        ("css-attribute", r#"<div style="background-image:url(AT)">x</div>"#),
+        ("css-style", r#"<style>#a{background:url('AT')}</style><div id=a>x</div>"#),
+        ("css-content", r#"<style>#b:before{content:url('AT')}</style><div id=b>x</div>"#),
+        ("css-list", r#"<style>#c{list-style-image:url('AT')}</style><ul id=c><li>x</ul>"#),
+        ("css-cursor", r#"<div style="cursor:url(AT),auto">x</div>"#),
+        ("css-border", r#"<div style="border:3px solid;border-image:url(AT) 3">x</div>"#),
+        ("css-mask", r#"<div style="-webkit-mask-image:url(AT)">x</div>"#),
+        ("css-filter", r#"<div style="filter:url(AT)">x</div>"#),
+        ("css-import", r#"<style>@import url('AT');</style>"#),
+        ("css-import-words", r#"<style>@import "AT";</style>"#),
+        ("css-font", r#"<style>@font-face{font-family:q;src:url('AT')}#d{font-family:q}</style><p id=d>x</p>"#),
+        ("css-link", r#"<link rel=stylesheet href="AT">"#),
+        ("css-behavior", r#"<div style="behavior:url(AT)">x</div>"#),
+        ("link-prefetch", r#"<link rel=prefetch href="AT"><link rel=preload as=image href="AT"><link rel=preconnect href="AT">"#),
+        ("link-icon", r#"<link rel=icon href="AT"><link rel=manifest href="AT">"#),
+        ("iframe", r#"<iframe src="AT"></iframe>"#),
+        ("iframe-srcdoc", r#"<iframe srcdoc="<img src='AT'>"></iframe>"#),
+        ("frame", r#"<frameset><frame src="AT"></frameset>"#),
+        ("meta-refresh", r#"<meta http-equiv=refresh content="0;url=AT">"#),
+        ("object", r#"<object data="AT"></object><embed src="AT"><applet code="AT"></applet>"#),
+        ("svg", r#"<svg width=9 height=9><image href="AT" xlink:href="AT" width=9 height=9 /></svg>"#),
+        ("svg-css", r#"<svg><style>@import url(AT);</style></svg>"#),
+        ("audio", r#"<audio autoplay preload=auto src="AT"></audio>"#),
+        ("video", r#"<video autoplay preload=auto src="AT"><source src="AT"><track default src="AT"></video>"#),
+        ("video-poster", r#"<video poster="AT"></video>"#),
+        ("bgsound", r#"<bgsound src="AT">"#),
+        ("script", r#"<script src="AT"></script>"#),
+        ("script-inline", r#"<script>new Image().src='AT';fetch('AT')</script>"#),
+        ("script-error", r#"<img src=x: onerror="new Image().src='AT'">"#),
+        ("base", r#"<base href="AT/"><img src="x.png">"#),
+        ("ping", r#"<a href="mailto:a@a.test" ping="AT">x</a>"#),
+        ("nested-meta", r#"<me<meta x>ta http-equiv=refresh content="0;url=AT">"#),
+        ("nested-link", r#"<li<link x>nk rel=stylesheet href="AT">"#),
+        ("nested-script", r#"<scr<script></script>ipt>new Image().src='AT'</script>"#),
+        ("nested-frame", r#"<ifr<embed>ame src="AT"></iframe>"#),
+        ("policy", r#"<meta http-equiv="Content-Security-Policy" content="img-src *"></head><img src="AT">"#),
+        ("comment", r#"<!--><img src="AT">-->"#),
+    ];
+
+    #[test]
+    fn a_tag_hidden_in_another_is_taken_out_too() {
+        for (name, html) in TRICKS {
+            let low = page_in(html, false, false).split_once("<body>").unwrap().1.to_ascii_lowercase();
+            for tag in ["<meta", "<link", "<script", "<iframe", "<frame", "<object", "<embed", "<video", "<audio", "<svg", "<base", "<form"] {
+                assert!(!low.contains(tag), "{name}: {low}");
+            }
+        }
+        let deep = format!("{}<meta>{}", "<me".repeat(40), "ta>".repeat(40));
+        assert!(!stripped(&deep).contains("<meta"));
+    }
+
+    /// Draws every trick with the Mac's own web engine while a server here listens. `LETTERS_HELPER` is LettersWeb.
+    #[test]
+    #[ignore = "needs a Mac and LettersWeb"]
+    fn opening_a_message_tells_no_one() {
+        use std::io::{Read, Write};
+        let ear = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = ear.local_addr().unwrap().port();
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new()));
+        let h = heard.clone();
+        std::thread::spawn(move || {
+            for mut s in ear.incoming().flatten() {
+                let h = h.clone();
+                std::thread::spawn(move || {
+                    let mut b = [0; 2048];
+                    let n = s.read(&mut b).unwrap_or(0);
+                    let said = String::from_utf8_lossy(&b[..n]).into_owned();
+                    let path = said.split_whitespace().nth(1).unwrap_or("connected").trim_start_matches('/').split('/').next().unwrap_or("").to_string();
+                    h.lock().unwrap().insert(path);
+                    s.write_all(b"HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok();
+                });
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("letters-tells-{}", std::process::id()));
+        let run = |how: &dyn Fn(&str) -> String| {
+            heard.lock().unwrap().clear();
+            for (name, html) in TRICKS {
+                let drawn = draw(&how(&html.replace("AT", &format!("http://127.0.0.1:{port}/{name}"))), &dir);
+                if drawn.is_none() {
+                    println!("  {name} wasn't drawn");
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            heard.lock().unwrap().iter().cloned().collect::<Vec<_>>()
+        };
+        println!("of {}, as they came: {:?}", TRICKS.len(), run(&|h| format!("<!DOCTYPE html><html><body>{h}</body></html>")));
+        println!("with pictures: {:?}", run(&|h| safe(h, true)));
+        let quiet = run(&|h| safe(h, false));
+        println!("as Letters opens them: {quiet:?}");
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(quiet.is_empty());
+    }
 }
