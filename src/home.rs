@@ -233,41 +233,16 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     wide(t, kit, "page", body, 760.0)
 }
 
-/// Whose day it is, when there's more than one mailbox. A dot marks one with a fresh brief.
-/// How many mailboxes Today shows by name.
-const SHOWN: usize = 5;
-
+/// Whose day it is, when there's more than one mailbox. The ones with a fresh brief are marked.
 fn mailboxes(app: &App, t: &Theme) -> Option<El> {
     if app.accounts.len() < 2 {
         return None;
     }
-    let one = |name: String, email: Option<String>| {
-        let on = app.today_of == email;
-        let e = row().key(format!("today-{}", email.as_deref().unwrap_or("all"))).role("tab").checked(on).focus_selected(on).label(name.clone()).focusable(true).h(28.0).px(12.0).gap(6.0).items_center().radius(7.0)
-            .child(text(name).font(font(13.0, 600.0)).color(if on { t.accent } else { t.text }))
-            .children(app.brief_of(email.as_deref()).is_some().then(|| el().size(5.0, 5.0).radius(2.5).fill(t.accent)))
-            .on_press(move |s: &mut App, tx: &mut Tx| s.today_for(email.clone(), tx));
-        if on { e.fill(crate::pages::tint(t)) } else { e.hover(t.hover) }
-    };
-    // With many, the ones with something in them are enough. The rest are behind a button.
-    let (mut shown, mut rest): (Vec<_>, Vec<_>) = app.accounts.iter().filter(|a| app.shows(None, &a.email)).partition(|a| app.accounts.len() <= SHOWN || app.today_of.as_ref() == Some(&a.email) || app.count(Some(&a.email)) > 0);
-    if shown.len() > SHOWN {
-        let (keep, over): (Vec<_>, Vec<_>) = shown.into_iter().enumerate().partition(|(i, a)| *i < SHOWN || app.today_of.as_ref() == Some(&a.email));
-        shown = keep.into_iter().map(|(_, a)| a).collect();
-        rest.extend(over.into_iter().map(|(_, a)| a));
-    }
-    let rest: Vec<(String, String)> = rest.into_iter().map(|a| (a.email.clone(), app.short(&a.email))).collect();
-    Some(row().key("today-mailboxes").role("tablist").focus_group().w_full().gap(2.0).mb(6.0).flex_wrap()
-        .child(one(app.profile().map_or("All".into(), |p| p.name.clone()), None))
-        .children(shown.into_iter().map(|a| one(app.short(&a.email), Some(a.email.clone()))))
-        .children((!rest.is_empty()).then(|| button(t, "today-more", &format!("{} More", rest.len()), false).h(28.0).on_press(move |_: &mut App, tx: &mut Tx| {
-            let menu = rest.iter().fold(rune::PopupMenu::new(), |m, (email, name)| m.item(rune::PopupItem::new(email.clone(), name.clone())));
-            tx.popup_menu(menu, "today-more", |s: &mut App, picked, tx| {
-                if let Some(email) = picked {
-                    s.today_for(Some(email.into()), tx);
-                }
-            });
-        }))))
+    let each = app.accounts.iter().filter(|a| app.shows(None, &a.email)).map(|a| (a.email.clone(), app.count(Some(&a.email)))).collect();
+    Some(row().w_full().mb(6.0).child(crate::whose::line(app, t, crate::whose::Whose {
+        id: "today", room: 740.0_f32.min(app.space.get().0 - crate::ui::SIDE_W - 90.0), all: app.profile().map_or("All".into(), |p| p.name.clone()),
+        now: app.today_of.as_deref(), each, news: |app, e| app.brief_of(e).is_some(), pick: App::today_for,
+    })))
 }
 
 /// What someone wrote, with a place to answer under it.

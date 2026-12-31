@@ -680,6 +680,7 @@ Under Settings, Junk and New Senders, type a phrase of six letters or more, such
 
 ### Junk
 Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. Not Junk puts mail back and trusts its sender.
+With more than one mailbox, the bar at the top shows how much is in which, and under it are the fullest ones. Press one to see only its junk. The button at the end has the rest.
 Letters moves mail there by itself only when it’s sure. Delete All moves what’s there to the trash. When the folder holds more than is listed, it asks whether to empty all of it.
 [Show Me](junk)
 

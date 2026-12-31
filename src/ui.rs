@@ -733,27 +733,21 @@ fn pulled(t: &Theme, pull: f32) -> El {
         .child(text(if part >= 1.0 { "Let go to check" } else { "Pull to check for mail" }).font(font(12.0, 600.0)).color(if part >= 1.0 { t.accent } else { t.soft }))
 }
 
-/// Whose junk is listed, when there's more than one account.
+/// Whose junk is listed, when it's from more than one mailbox. It's counted the way the list is, in conversations.
 fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
     if app.shelf != Shelf::Junk || app.accounts.len() < 2 {
         return None;
     }
-    let one = |name: String, email: Option<String>| {
-        let on = app.only == email;
-        let n = app.junk.iter().filter(|m| app.shows(email.as_deref(), &m.account)).count();
-        let e = row().key(format!("junk-of-{}", email.as_deref().unwrap_or("all"))).role("tab").label(format!("{name}, {n}")).focusable(true)
-            .h(26.0).px(9.0).gap(5.0).items_center().radius(7.0)
-            .child(text(name).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }).truncate())
-            .children((n > 0).then(|| text(n.to_string()).font(font(11.5, 400.0)).color(if on { t.accent } else { t.soft })))
-            .on_press(move |s: &mut App, tx: &mut Tx| s.junk_of(email.clone(), tx));
-        let e = e.checked(on);
-        if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
-    };
-    Some(
-        row().key("junk-accounts").role("tablist").focus_group().w_full().px(10.0).py(8.0).gap(2.0).flex_wrap()
-            .child(one("All".into(), None))
-            .children(app.in_sight().map(|a| one(app.short(&a.email), Some(a.email.clone())))),
-    )
+    let count = |e: &str| app.junk.iter().filter(|m| m.account == e).map(|m| m.thread).collect::<std::collections::HashSet<_>>().len();
+    let each: Vec<(String, usize)> = app.in_sight().filter(|a| app.shows(None, &a.email)).map(|a| (a.email.clone(), count(&a.email))).collect();
+    let now = app.only.as_deref();
+    if now.is_none() && each.iter().filter(|(_, n)| *n > 0).count() < 2 {
+        return None;
+    }
+    let bar = crate::whose::bar(app, t, &each, now).map(|b| row().w_full().px(8.0).child(b));
+    Some(col().w_full().px(10.0).pt(10.0).pb(7.0).gap(8.0).children(bar).child(crate::whose::line(app, t, crate::whose::Whose {
+        id: "junk", room: LIST_W - 19.0, all: "All".into(), now, each, news: |_, _| false, pick: App::junk_of,
+    })))
 }
 
 /// People, invitations, newsletters, alerts, or everything.

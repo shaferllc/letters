@@ -735,6 +735,16 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(61);
         s.refresh();
     }),
+    ("whose", |s| {
+        *s = many();
+        s.shelf = crate::app::Shelf::Junk;
+        s.refresh();
+    }),
+    ("whose-today", |s| {
+        *s = many();
+        s.page = crate::app::Page::Today;
+        s.look_at_today();
+    }),
     ("code", |s| {
         *s = two();
         let m = Parsed { name: "Proton".into(), address: "no-reply@verify.proton.me".into(), subject: "Proton Verification Code".into(), body: "Your Proton verification code is:\n\n482913\n\nEnter this code in the Proton window.".into(), bulk: true, ..Parsed::default() };
@@ -1124,6 +1134,24 @@ pub fn inbox() -> App {
 
 pub fn two() -> App {
     filled(&[(GMAIL, Kind::Google), (ICLOUD, Kind::Apple)])
+}
+
+/// Eleven mailboxes, most of them with nothing in them, and junk in five.
+pub fn many() -> App {
+    let own = ["alex@morgan.test", "alex@northfork.test", "desk@citymagazine.test", "alex@proton.test", "hello@morgan-studio.test", "catchall@northfork.test", "am@northfork.test", "alex@pm.test", "info@northfork.test"];
+    let all: Vec<(&str, Kind)> = [(GMAIL, Kind::Google), (ICLOUD, Kind::Apple)].into_iter().chain(own.map(|e| (e, Kind::Other))).collect();
+    let app = filled(&all);
+    let mut id = 9000;
+    for (account, n) in [(GMAIL, 41), (own[0], 143), (own[2], 12), (own[4], 1), (ICLOUD, 3)] {
+        for i in 0..n {
+            id += 1;
+            let m = Parsed { name: ["Prize Desk", "Rank Agency", "Parcel Notice"][i % 3].into(), address: format!("x{i}@offers.test"), subject: ["You have won", "First page of search", "Your parcel is waiting"][i % 3].into(), body: "Claim it today.".into(), bulk: true, ..Parsed::default() };
+            let e = Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true };
+            app.store.add(account, &e, now() - (id - 9000) * 700, &m, false).unwrap();
+            app.store.set_junk(id, true).unwrap();
+        }
+    }
+    app
 }
 
 /// An inbox with requests from a website's form, and a list fed by them.

@@ -6344,6 +6344,23 @@ fn the_keyboard_reaches_mail_in_a_few_steps_and_works_there() {
 }
 
 #[test]
+fn eleven_mailboxes_stay_on_one_line_over_the_junk() {
+    let mut w = Window::open(demo::many);
+    w.with(|s, tx| s.shelve(crate::app::Shelf::Junk, tx));
+    let shown = |w: &Window| w.rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("junk-"))).map(|e| (e.key.unwrap(), e.rect)).collect::<Vec<_>>();
+    let all = shown(&w);
+    assert!(all.iter().any(|(k, _)| k == "junk-more") && all.iter().any(|(k, _)| k == "junk-alex@morgan.test"), "{all:?}");
+    let listed = w.rt.state.rows.len();
+    w.click("junk-alex@morgan.test");
+    assert_eq!((w.rt.state.only.as_deref(), w.rt.state.rows.len()), (Some("alex@morgan.test"), 143));
+    // One of the others is picked from the button, and takes a place on the line.
+    w.with(|s, tx| s.junk_of(Some("desk@citymagazine.test".into()), tx));
+    assert!(shown(&w).iter().any(|(k, _)| k == "junk-desk@citymagazine.test"));
+    w.click("junk-all");
+    assert_eq!(w.rt.state.rows.len(), listed);
+}
+
+#[test]
 fn a_card_over_everything_keeps_the_keyboard_and_esc_closes_it() {
     let mut w = Window::open(demo::two);
     w.with(|s, tx| s.command("suggest", tx));

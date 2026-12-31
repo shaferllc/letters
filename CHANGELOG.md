@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.40.2 - 2026-12-31
+
+- **Mailboxes on one line:** over Junk, a thin bar shows how much of it is in which mailbox. Under it are the fullest ones, each in its own color, and the rest are behind one button. Today has the same line. [Try It](help-Junk)
+- **One count for junk:** the number beside a mailbox is conversations now, like the number above it.
+- **Help** lists every place Letters connects to.
+
 ## 0.40.1 - 2026-12-31
 
 - **All of it from the keyboard:** Tab goes from one part of the window to the next and the arrows move around inside it, so your mail is a few presses away and not thirty-five. Return presses what has the ring. [Try It](help-With the keyboard or VoiceOver)

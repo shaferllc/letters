@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Mailboxes over Junk and Today on one line, with the fullest first
 - [x] A look over every screen: one kind of tab, headings and widths that match, and room for small windows
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
 - [x] A picture with a request: mark the part you mean, with everything from your mail covered
