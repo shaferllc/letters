@@ -72,7 +72,6 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Compact, comfortable and roomy lists
 - [x] Text size and a choice of reading font
 - [x] Icons move a little when you point at them
-- [ ] Seasonal app icons you can pick
 - [x] Soft sounds for send, archive and inbox zero, off to start
 - [x] A calmer Today page with one large headline
 - [x] A focus view that hides everything but the message
@@ -114,18 +113,17 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Reply by filling in blanks: Letters pulls out the questions and you answer each
 - [x] Mark up a pasted screenshot: arrow, box, blur, crop
 - [x] Drag pictures into the text, not only as attachments
-- [ ] Large files as links from your own iCloud or server
+- [x] Large files as links, from a folder of yours that’s on the web
 - [x] Send when they usually read
 - [x] Templates with subject, people and attachments
 - [x] One message to many people, each sent alone
 - [x] Several drafts open in their own windows
 - [x] Tables and checklists while writing
 - [x] Emoji as you type
-- [ ] A GIF picker
 - [x] Dictate, on this Mac
 - [x] Tone check: too long, too sharp, missing the ask
 - [x] Signature per account and per person
-- [ ] Away message where the mail service supports it
+- [x] A way to your mail service’s own away message
 
 ## 0.31: People
 
@@ -150,9 +148,9 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Join button for the next meeting, in the menu bar
 - [x] Trip folder: flights, hotel and car in order, with check-in times
 - [x] Focus hours: nothing shows until they end, except the people you choose
-- [ ] Follow the Mac’s own Focus modes
+- [x] Follow the Mac’s own Focus, through a shortcut
 - [x] Reminders go to Apple Reminders
-- [ ] Snooze until a place or a person’s answer
+- [x] Snooze until a person writes again
 - [x] Plan tomorrow: at 5 PM, pick the three that matter
 
 ## 0.33: Money and home
@@ -163,7 +161,7 @@ Every action happens at once, and the movement only shows where things went. All
 - [x] Tax folder at year end
 - [x] Bills on one page: due, paid, unusual amounts
 - [x] Free trials, with a warning two days before they charge
-- [x] Packages on one page with the carrier’s status
+- [x] Packages on one page, with what the shop and the carrier last wrote
 - [x] House file: contractors, permits and quotes together
 - [x] Vehicle file: service, registration, insurance
 - [x] Loyalty and gift card balances mentioned in mail
@@ -202,13 +200,11 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 ## 0.36: Every account
 
-- [ ] Outlook and Microsoft 365
 - [x] Any IMAP service, found from the address
-- [ ] Fastmail through JMAP
 - [x] Profiles: work and home, each with its own accounts, sounds and hours
 - [x] Folders and Gmail labels: see, move, create
 - [x] Send from aliases
-- [x] Import from Apple Mail, Spark and MBOX files
+- [x] Import MBOX files, which Apple Mail makes, and your addresses from Spark
 - [x] Export everything, any time
 - [x] Mail kept offline by year, with a size limit
 - [x] Move mail between accounts
@@ -228,9 +224,8 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 - [x] Alias maker: one address per company, turned off when it leaks
 - [x] Who leaked it: which company an alias’s spam came from
-- [ ] Breach alerts for your addresses
+- [x] Breaches at the companies that write to you, checked each week
 - [x] A count of trackers blocked, by sender
-- [ ] Pictures fetched without showing your address
 - [x] Link check: where it really goes, before you click
 - [x] Payment change warning: new bank details from someone you know
 - [ ] Encrypted mail with S/MIME and PGP
@@ -283,6 +278,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Widgets and Apple Watch
 - [ ] Shared inboxes, comments and assignments
 - [ ] Windows and Linux
+- [ ] Outlook and Microsoft 365, once someone asks for it
 
 ## Last: Autopilot
 
@@ -297,6 +293,12 @@ It comes last because it needs everything above it to be right first. It’s off
 
 ## Left out on purpose
 
+- **App icons for the seasons:** macOS puts the old one back when Letters closes, and changing it for good breaks Apple’s check of the app.
+- **A GIF picker:** it needs an account with a GIF service, which would see what you look for. GIFs you have can be dropped in.
+- **Snoozing until you’re somewhere:** it would mean following where your Mac is.
+- **Fastmail’s own protocol:** Fastmail already works here the usual way, over IMAP.
+- **Pictures fetched through a middleman:** that takes a server that sees what everyone reads. Letters loads pictures only when you ask, and takes the trackers out.
+- **Live tracking from carriers:** each wants a business account. Letters goes by the mail about a package.
 - **Read receipts:** Letters blocks trackers, so it shouldn’t send them.
 - **A server that holds your mail:** it stays on your Mac, which also makes Google’s review simpler.
 - **Mail that sends itself:** only a person presses Send. Autopilot is the one exception, for the people you pick, and it comes last.

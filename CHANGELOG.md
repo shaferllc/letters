@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.38.7 - 2026-12-30
+
+- **Breaches:** see which companies that write to you have been breached, and what was lost. The list is compared on this Mac, and nothing about you is sent. [Try It](breaches)
+- **Large files:** too big to attach? Letters copies it to a folder of yours that’s on the web, and sends a link. [Try It](help-Files too large for mail)
+- **Follow your Mac’s Focus,** through a shortcut. [Try It](help-Follow your Mac’s Focus)
+- **Away message:** right-click an account to open the page where your mail service sets one.
+
 ## 0.38.6 - 2026-12-30
 
 - **REST API:** other apps and scripts on this Mac can read your mail as JSON, with a key. Off until you turn it on, and it can’t send or delete. [Try It](dev-terminal)

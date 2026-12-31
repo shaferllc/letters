@@ -417,6 +417,8 @@ pub struct App {
     pub trove: crate::trove::Trove,
     pub shut: crate::shut::Shut,
     pub guard: crate::guard::Guard,
+    pub breaches: crate::breach::Breaches,
+    pub bulky: crate::bulky::Bulky,
     /// An odd link that was pressed, and mail that asks for money somewhere new.
     pub wary: Option<crate::wary::Wary>,
     pub wish: Option<crate::wish::Wish>,
@@ -704,6 +706,8 @@ impl App {
             trove: crate::trove::Trove::default(),
             shut: crate::shut::Shut::default(),
             guard: crate::guard::Guard::default(),
+            breaches: crate::breach::Breaches::default(),
+            bulky: crate::bulky::Bulky::default(),
             wary: None,
             wish: None,
             api: crate::api::Api::default(),
@@ -859,6 +863,7 @@ impl App {
             }
         });
         self.handle = Some(handle);
+        self.read_breaches();
         self.wake_api();
         if self.tells() {
             // macOS asks once, the first time.
@@ -2158,6 +2163,7 @@ impl App {
             "dev" => self.open_dev(self.dev.tab, tx),
             "suggest" => self.open_wish(tx),
             "privacy" => self.open_guard(self.guard.tab, tx),
+            "breaches" => self.open_guard(crate::guard::Tab::Breaches, tx),
             "company-addresses" => self.open_guard(crate::guard::Tab::Addresses, tx),
             "hidden" => self.turn_shut(tx),
             "dev-apps" => self.open_dev(crate::dev::Tab::Apps, tx),
@@ -2504,6 +2510,7 @@ impl App {
                 self.back_up_if_due();
                 self.next_inside();
                 self.offline_if_due(now);
+                self.breaches_if_due(now);
             }
             if now % 60 == 0 || self.looked == 0 {
                 self.spotlight_if_due();

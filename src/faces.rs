@@ -27,6 +27,11 @@ const SHARED: [&str; 18] = [
     "live.com", "msn.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "fastmail.com", "privaterelay.appleid.com",
 ];
 
+/// Whether it gives people mail, and isn't a company that writes to them.
+pub fn is_personal(domain: &str) -> bool {
+    SHARED.contains(&domain)
+}
+
 /// The part of a mail domain that names whose it is, as in `hbomax.com` for `mail.hbomax.com`.
 pub fn site(domain: &str) -> Option<String> {
     if SHARED.contains(&domain) {

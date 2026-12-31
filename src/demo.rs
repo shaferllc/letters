@@ -743,6 +743,24 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(77);
         s.refresh();
     }),
+    ("breaches", |s| {
+        *s = two();
+        s.page = Page::Guard;
+        s.guard.tab = crate::guard::Tab::Breaches;
+        s.breaches.checked = Some(now() - 600);
+        let b = |title: &str, on: &str, lost: &[&str]| crate::breach::Breach { name: title.into(), title: title.into(), breach_date: on.into(), data_classes: lost.iter().map(ToString::to_string).collect(), ..Default::default() };
+        s.breaches.found = vec![(b("Outfitters", "2026-10-02", &["Email addresses", "Names", "Passwords", "Physical addresses"]), 6), (b("Northwind Hosting", "2024-05-18", &["Email addresses", "IP addresses"]), 3)];
+    }),
+    ("large-files", |s| {
+        *s = two();
+        s.store.set_setting(crate::bulky::FOLDER, "/Users/alex/Sites/files").unwrap();
+        s.store.set_setting(crate::bulky::ADDRESS, "https://files.example.test").unwrap();
+        (SCENES.iter().find(|(n, _)| *n == "write").unwrap().1)(s);
+        s.store.set_setting(crate::bulky::FOLDER, "/Users/alex/Sites/files").unwrap();
+        s.store.set_setting(crate::bulky::ADDRESS, "https://files.example.test").unwrap();
+        s.bulky.draft = s.writing.as_ref().map_or(0, |w| w.draft.id);
+        s.bulky.waiting = vec!["/Users/alex/Desktop/Kitchen walkthrough.mov".into()];
+    }),
     ("visit", |s| {
         *s = two();
         let m = Parsed { name: "Desert Dental".into(), address: "no-reply@desertdental.test".into(), subject: "Appointment Scheduled with Desert Dental (No Reply)".into(), body: "Hello Alex,\n\nThis is confirmation that you have scheduled an appointment on 03/22/2027 at 01:00 PM with Dr. Reyes at Desert Dental.\n\nLocation: 12 Main St, Mesa\n\nPlease come ten minutes early.".into(), ..Parsed::default() };

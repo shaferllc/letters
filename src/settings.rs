@@ -484,6 +484,13 @@ impl Set<'_> {
         col().w_full().gap(8.0).child(self.card(lines))
             .child(row().w_full().items_center().child(self.head("Saved replies").grow(1.0)).child(new))
             .child(self.card(saved))
+            .child(self.head("Large files"))
+            .child(self.card(vec![
+                self.line("Folder", &self.app.store.setting(crate::bulky::FOLDER).filter(|f| !f.is_empty()).unwrap_or_else(|| "One of yours that’s on the web, on a server or through a sync service".into()),
+                    button(self.t, "large-folder", "Choose…", false).on_press(|s: &mut App, tx: &mut Tx| s.pick_large_folder(tx))),
+                self.kept(crate::bulky::ADDRESS.into(), "Its web address", "https://files.example.com/mail", false),
+            ]))
+            .child(text("What’s too large to attach is copied there, and the message gets a link. Files stay until you delete them.").font(font(12.5, 400.0)).color(self.t.soft).wrap().w_full().pl(2.0))
             .child(text("Names and signatures are under Accounts.").font(font(12.5, 400.0)).color(self.t.soft).pl(2.0))
     }
 

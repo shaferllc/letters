@@ -67,6 +67,22 @@ impl App {
         self.say(&format!("New mail waits until {}. People you marked as important still get through", clock(&LocalTime::at(until * 1000))));
     }
 
+    /// Follows the Mac's own Focus. It says when it ends, so this only has an end in case that's missed.
+    pub fn focus_with_mac(&mut self, on: bool) {
+        if !on {
+            if self.is_focused(now()) {
+                self.end_focus();
+            }
+            return;
+        }
+        let now = now();
+        let from = self.hours.on.filter(|(_, to)| *to > now).map_or(now, |(from, _)| from);
+        self.hours.on = Some((from, now + 16 * 3600));
+        self.store.set_setting("focus hours", &format!("{from} {}", now + 16 * 3600)).ok();
+        self.refresh();
+        self.say("New mail waits while your Mac’s Focus is on. People you marked as important still get through");
+    }
+
     pub fn end_focus(&mut self) {
         let now = now();
         let n = self.mail.iter().filter(|m| self.is_after_hours(m, now)).count();

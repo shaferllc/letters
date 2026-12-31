@@ -223,6 +223,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(w.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().pt(12.0)
         }))
+        .children(crate::bulky::strip(app, t).map(|n| n.mt(12.0)))
         .children(notes(t, &w.notes, true).map(|n| n.mt(12.0)))
         .children(crate::pen::blanks(app, t))
         .children(app.prefs.rich.then(|| tools(t, w.looks, app.is_heard(crate::ear::To::Message))))

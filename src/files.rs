@@ -291,6 +291,8 @@ impl App {
         let had: u64 = self.writing.iter().flat_map(|w| &w.files).filter_map(|p| Some(p.metadata().ok()?.len())).sum();
         let new: u64 = paths.iter().filter_map(|p| Some(p.metadata().ok()?.len())).sum();
         if had + new > MOST {
+            self.bulky.draft = self.writing.as_ref().map_or(0, |w| w.draft.id);
+            self.bulky.waiting = paths.iter().filter(|p| p.is_file()).cloned().collect();
             return self.say("That’s more than 18 MB, which mail services won’t take");
         }
         let Some(dir) = self.outgoing() else { return };

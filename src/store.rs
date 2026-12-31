@@ -643,6 +643,11 @@ impl Store {
         Ok(ids.len() == most)
     }
 
+    /// Every address that has written, with how many messages.
+    pub fn senders(&self) -> Result<Vec<(String, usize)>> {
+        self.db.prepare_cached(&format!("SELECT address, count(*) FROM mail WHERE {LEFT} GROUP BY address"))?.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?.collect()
+    }
+
     /// Who sends trackers, the most first: their address and name, how many, and in how many messages.
     pub fn trackers(&self) -> Result<Vec<(String, String, usize, usize)>> {
         let sql = format!("SELECT address, name, n FROM beacon JOIN mail ON mail.id = beacon.id WHERE n > 0 AND {SEEN} ORDER BY received DESC");

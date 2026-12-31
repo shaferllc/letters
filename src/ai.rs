@@ -213,6 +213,12 @@ impl App {
             }
             return done.map(|()| json!({"opened": true}));
         }
+        // The Mac's own Focus, passed on by a shortcut. Agents aren't offered it.
+        if name == "focus" {
+            let on = args["on"] == true;
+            self.focus_with_mac(on);
+            return Ok(json!({"focused": on}));
+        }
         // Worded first, since what it does may move the message.
         let (what, about) = asked(self, name, args);
         let done = crate::agent::call(self, name, args, tx);

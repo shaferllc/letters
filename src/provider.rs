@@ -58,6 +58,16 @@ impl Kind {
         }
     }
 
+    /// Where its away message is set. Only the service can send one while this Mac is asleep.
+    pub fn away(self, email: &str) -> Option<String> {
+        match self {
+            Self::Google => Some(format!("https://mail.google.com/mail/?authuser={email}#settings/general")),
+            Self::Apple => Some("https://www.icloud.com/mail/".into()),
+            Self::Proton => Some("https://account.proton.me/mail/auto-reply".into()),
+            Self::Other => None,
+        }
+    }
+
     pub fn host(self) -> &'static str {
         match self {
             Self::Google => "imap.gmail.com",

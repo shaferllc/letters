@@ -315,6 +315,7 @@ pub fn account_menu(app: &App, email: &str) -> PopupMenu {
         .separator()
         .item(PopupItem::new("copy", "Copy Address"))
         .item(PopupItem::new("web", format!("Open {web}")))
+        .item(PopupItem::new("away", "Away Message on the Web…"))
         .submenu("Color", crate::side::color_menu(app, email))
         .item(PopupItem::new("settings", "Account Settings…"));
     let menu = match (app.shut.hidden.contains(email), app.accounts.len() > 1) {
@@ -346,6 +347,15 @@ pub fn pick_for_account(s: &mut App, email: &str, picked: Option<&str>, tx: &mut
                 tx.open_url(&a.kind.inbox(email)).ok();
             }
         }
+        Some("away") => if let Some(a) = s.accounts.iter().find(|a| a.email == email) {
+            tx.open_url(&a.kind.away(email).unwrap_or_else(|| a.kind.inbox(email))).ok();
+            s.say(match a.kind {
+                crate::provider::Kind::Google => "In Gmail it’s Vacation responder, near the bottom of General",
+                crate::provider::Kind::Apple => "In iCloud Mail, open Settings, then Vacation Responder",
+                crate::provider::Kind::Proton => "In Proton it’s Auto-reply, under Settings",
+                crate::provider::Kind::Other => "Look for vacation or auto-reply in its settings",
+            });
+        },
         Some("settings") => s.open_settings_at(crate::settings::Pane::Accounts, tx),
         Some(c) if c.starts_with("color ") => {
             if let Ok(n) = c["color ".len()..].parse() {

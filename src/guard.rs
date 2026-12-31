@@ -23,6 +23,7 @@ pub enum Tab {
     #[default]
     Trackers,
     Addresses,
+    Breaches,
 }
 
 /// An address made for one company.
@@ -116,6 +117,7 @@ impl App {
                 }
             }
             Tab::Addresses => self.guard.used = self.addresses_used(),
+            Tab::Breaches => self.read_breaches(),
         }
     }
 
@@ -218,8 +220,12 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let g = &app.guard;
     let tabs = row().w_full().gap(6.0).flex_wrap().mb(6.0)
         .child(button(t, "guard-trackers", "Trackers", g.tab == Tab::Trackers).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Trackers, tx)))
-        .child(button(t, "guard-addresses", "Company Addresses", g.tab == Tab::Addresses).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Addresses, tx)));
+        .child(button(t, "guard-addresses", "Company Addresses", g.tab == Tab::Addresses).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Addresses, tx)))
+        .child(button(t, "guard-breaches", "Breaches", g.tab == Tab::Breaches).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Breaches, tx)));
     let mut body = col().w_full().gap(8.0).child(text("Privacy").font(font(13.0, 600.0)).color(t.soft));
+    if g.tab == Tab::Breaches {
+        return wide(t, kit, "page", crate::breach::view(app, t, hair, body, tabs), 760.0);
+    }
     if g.tab == Tab::Trackers {
         let all: usize = g.trackers.iter().map(|x| x.2).sum();
         body = body.child(words(t, if all == 0 { "No trackers found".into() } else { format!("{} stopped", plural(all, "tracker")) }, 21.0, 700.0)).child(tabs);

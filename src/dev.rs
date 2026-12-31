@@ -673,7 +673,7 @@ fn api(app: &App, t: &Theme, hair: f32) -> El {
         .child(soft(t, "Answers are JSON. Each call shows in AI Activity. While Letters is locked it answers nothing."))
 }
 
-pub const COMMANDS: [(&str, &str); 8] = [
+pub const COMMANDS: [(&str, &str); 9] = [
     ("letters list", "What’s in the inbox. Add --unread, or words to look for"),
     ("letters senders", "Who has mail waiting, and how much"),
     ("letters read <id>", "A message’s text"),
@@ -681,6 +681,7 @@ pub const COMMANDS: [(&str, &str); 8] = [
     ("letters back <id>…", "Puts archived messages back"),
     ("letters draft <to> <subject>", "Leaves a draft, with its words from what’s piped in"),
     ("letters open <id>", "Shows a message. Or a page, such as today or calendar"),
+    ("letters focus on", "Holds new mail until letters focus off. For the Mac’s own Focus"),
     ("letters help", "This list"),
 ];
 
@@ -696,6 +697,11 @@ pub fn typed(args: &[String], piped: impl FnOnce() -> String) -> Result<(&'stati
             Ok(("list_messages", if query.is_empty() { json!({"unread": unread}) } else { json!({"unread": unread, "query": query}) }))
         }
         Some("open") => rest.first().map(|w| ("open", json!({"link": if w.contains(':') { (*w).to_string() } else if w.parse::<i64>().is_ok() { format!("letters://message/{w}") } else { format!("letters://{w}") }}))).ok_or_else(|| "Say what to open: an id that letters list shows, or a page such as today.".into()),
+        Some("focus") => match rest.first() {
+            Some(&"on") => Ok(("focus", json!({"on": true}))),
+            Some(&"off") => Ok(("focus", json!({"on": false}))),
+            _ => Err("Say letters focus on, or letters focus off.".into()),
+        },
         Some("senders") => Ok(("list_senders", json!({}))),
         Some("read") => rest.first().map(|id| ("read_message", json!({"id": id}))).ok_or_else(|| "Say which message, by the id that letters list shows.".into()),
         Some("archive") => ids().map(|v| ("archive", v)),
@@ -723,6 +729,7 @@ pub fn printed(name: &str, v: &Value) -> String {
         "list_senders" => v["senders"].as_array().into_iter().flatten().map(|m| format!("{:>5}  {:<28} {}", m["messages"], s(m, "name").chars().take(28).collect::<String>(), s(m, "address"))).collect::<Vec<_>>().join("\n"),
         "read_message" => format!("From: {} <{}>\nSubject: {}\n\n{}", s(v, "from"), s(v, "address"), s(v, "subject"), s(v, "text")),
         "open" => "Opened in Letters".into(),
+        "focus" => if v["focused"] == true { "New mail waits" } else { "New mail shows" }.into(),
         "archive" => format!("Archived {}", v["archived"]),
         "unarchive" => format!("Put back {}", v["put_back"]),
         "draft" => format!("Left in Drafts for {}. It goes when you send it", s(v, "to")),

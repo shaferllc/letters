@@ -100,6 +100,9 @@ Use at most sets the room it may take. Past that, how the oldest archived messag
 In Settings, Accounts, list other addresses you send from. They show beside From when you write, and answers go from the one the message came to. With Gmail, add the address in Gmail’s own settings first, or Gmail puts your main one in its place.
 [Show Me](settings-accounts)
 
+### Say you’re away
+Right-click an account and choose Away Message on the Web. It opens the page where your mail service sets one. The service has to send it, since Letters can’t while this Mac is asleep.
+
 ### Take a copy, or add old mail
 In Settings, Accounts, Export copies everything in an account to MBOX files, one for each folder, which most mail apps can read. Junk and the trash are left out. New mail keeps coming while it works. It only reads, and a large account can take a while.
 Import puts an MBOX file into the account, in a folder named Imported, after saying how many messages it holds. In Apple Mail, choose Mailbox, then Export Mailbox, to make one.
@@ -215,6 +218,11 @@ If someone you’ve dealt with says to pay a new account, or gives a different o
 ### Trackers
 Privacy, on the left, counts the trackers Letters has taken out, by sender. A tracker is a picture too small to see that tells the sender when you opened their message. They’re taken out even when you load pictures.
 [Show Me](privacy)
+
+### Breaches at companies you use
+Privacy, under Breaches, gets the public list of known breaches from Have I Been Pwned and compares it, on this Mac, with who writes to you. Nothing about you is sent. Each one says when it was and what was lost. Change your password there, then press Done. After the first time Letters looks again each week and tells you about a new one. Stop Checking ends that.
+A company being on it doesn’t mean your details were lost. **Look Up an Address There** opens their website, which can say so for an address you type.
+[Show Me](breaches)
 
 ### An address for each company
 In Privacy, Company Addresses, type who it’s for and press Make and Copy. Mail to that address comes to your own inbox. If someone else writes to it, Letters says who passed it on. Turn Off sends its mail to Junk from then on. Addresses with a plus that you made before are listed too. Gmail, iCloud, Proton and Fastmail deliver them. A few websites won’t take the plus.
@@ -396,6 +404,10 @@ A message with no formatting goes as plain text. Settings, Writing turns formatt
 
 ### Attach files
 The paper clip or ⌘⇧A chooses files, up to 18 MB in all. ⌘V attaches a screenshot or files you copied. Letters keeps its own copies until the message goes, so you can move the originals.
+
+### Files too large for mail
+Mail services take about 18 MB. Letters can send a link to anything larger, if you have a folder that’s on the web, on your own server or through a sync service. In Settings, Writing, choose the folder and type its web address. Then attach the file as usual and press Send as a Link. It’s copied there under a name nobody could guess, and the link goes in your message. Anyone with the link can get the file until you delete it from the folder.
+[Show Me](settings-writing)
 
 ### Pictures in the text
 Drop a picture on a message and it goes where the caret is. Or attach one and press Put in Text. The line with its name in brackets is where it will be, so move that line to move the picture. Preview shows it. Other files you drop are attached.
@@ -602,6 +614,12 @@ Trips, under Tools, puts flights, hotels and cars in order, with booking codes t
 Press Focus on Today, or choose Focus for an Hour in the View menu. New mail waits, with no alerts, until the time is up. Sign-in codes and people you marked as important still get through. End, above the list, stops it early.
 [Show Me](today)
 
+### Follow your Mac’s Focus
+macOS doesn’t tell other apps which Focus is on, so a shortcut passes it on. First press Add the letters Command, on the Automation page. Then in the Shortcuts app, under Automation, make one for your Focus being turned on, with Run Shell Script and this line:
+    ~/.local/bin/letters focus on
+Make another for it being turned off, with letters focus off. While it’s on, new mail waits as in focus hours.
+[Show Me](dev-terminal)
+
 ### Plan tomorrow
 From 5 PM, Today offers what could matter tomorrow: who’s waiting, what you promised and what’s due. Pick up to three, or type your own. They’re at the top of Today in the morning, to tick off.
 [Show Me](today)
@@ -746,6 +764,7 @@ Letters has no server of its own. It talks to:
 - your mail services
 - a company’s website, once, to get its logo. Company logos in Settings, Privacy turns that off
 - GitHub, to look for a new version
+- Have I Been Pwned, for its public list of breaches, once you’ve pressed Check Now
 - a list’s website, when you press Unsubscribe
 - a sender’s website, when you load pictures or open a link
 - Claude, when you ask, or if you turned on the morning brief
@@ -837,6 +856,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Formatting**
 - **Notice promises**
 - **Saved replies**
+- **Large files:** the folder and web address used for files too large to attach.
 [Show Me](settings-writing)
 
 ### Notifications in Settings
@@ -999,6 +1019,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Tune From Your Corrections:** what your corrections add up to.
 - **Money and Home: Bills, Refunds, Trials**
 - **Make an Event From This**
+- **Breaches at Companies You Use**
 - **Focus for an Hour, Focus for Two Hours** and **End Focus Hours**
 - **Your Week Beside the Mail**
 - **Offer Times You’re Free:** in the message you’re writing.

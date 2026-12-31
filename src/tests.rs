@@ -5733,3 +5733,56 @@ fn the_api_reads_only_until_it_is_let_and_not_what_is_hidden_or_locked() {
         assert!(crate::agent::call(s, "read_message", &serde_json::json!({"id": m.id.to_string()}), tx).is_err(), "nor by its number");
     });
 }
+
+#[test]
+fn a_file_too_large_to_attach_goes_as_a_link_only_when_told_to() {
+    let dir = std::env::temp_dir().join(format!("letters-large-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("web")).unwrap();
+    let f = dir.join("video.mov");
+    std::fs::File::create(&f).unwrap().set_len(19 << 20).unwrap();
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("write", tx));
+    w.with(|s, _| s.attach_files(std::slice::from_ref(&f)));
+    assert!(w.rt.find("bulky-set").is_some() && w.rt.find("bulky-link").is_none(), "there's nowhere to put it yet");
+    w.with(|s, _| {
+        s.store.set_setting(crate::bulky::FOLDER, &dir.join("web").to_string_lossy()).unwrap();
+        s.store.set_setting(crate::bulky::ADDRESS, "https://f.test/").unwrap();
+    });
+    assert_eq!(std::fs::read_dir(dir.join("web")).unwrap().count(), 0, "nothing is put on the web by itself");
+    w.click("bulky-link");
+    let s = &w.rt.state;
+    assert!(s.writing.as_ref().unwrap().body.text.contains("](https://f.test/") && s.writing.as_ref().unwrap().files.is_empty() && s.bulky.waiting.is_empty());
+    assert_eq!(std::fs::read_dir(dir.join("web")).unwrap().count(), 1);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn breaches_are_found_among_who_has_written_and_new_ones_are_said() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let who = crate::wary::owner(crate::provider::domain(&s.mail.iter().find(|m| m.bulk).unwrap().address));
+        let b = |name: &str, domain: &str| crate::breach::Breach { name: name.into(), title: name.into(), domain: domain.into(), breach_date: "2026-01-02".into(), ..Default::default() };
+        s.took_breaches(Ok(vec![b("Else", "nobody.test")]));
+        assert!(s.breaches.found.is_empty() && s.breaches.checked.is_some());
+        s.took_breaches(Ok(vec![b("Else", "nobody.test"), b("Theirs", &who)]));
+        assert_eq!(s.breaches.found.len(), 1);
+        assert!(s.notice.as_ref().is_some_and(|n| n.text.contains("Theirs had a breach")));
+        s.took_breaches(Err("No".into()));
+        assert_eq!(s.breaches.found.len(), 1, "what was found stays when it can't be reached");
+    });
+}
+
+#[test]
+fn a_shortcut_passes_on_the_macs_focus() {
+    let mut w = Window::open(demo::two);
+    let ask = |on: &str| crate::dev::typed(&["focus".to_string(), on.to_string()], String::new);
+    assert!(ask("maybe").is_err() && crate::agent::tools().iter().all(|t| t["name"] != "focus"));
+    w.with(|s, tx| {
+        let (n, a) = ask("on").unwrap();
+        s.agent_asks("Terminal", n, &a, tx).unwrap();
+        assert!(s.is_focused(crate::app::now()));
+        let (n, a) = ask("off").unwrap();
+        s.agent_asks("Terminal", n, &a, tx).unwrap();
+        assert!(!s.is_focused(crate::app::now()));
+    });
+}
