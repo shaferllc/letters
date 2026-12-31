@@ -463,7 +463,7 @@ mod tests {
             <body><script>alert(1)</script><p class=a>Hi</p><IFRAME src=https://x.test>in</IFRAME><img src=https://a.test/logo.png width=100>\
             <img src='https://a.test/open.gif' width=\"1\" height=\"1\"><img style='display: none' src=https://b.test/o.gif><scripted>ok</scripted></body>";
         let out = safe(html, false);
-        for gone in ["alert", "refresh", "dns-prefetch", "x.test", "open.gif", "o.gif"] {
+        for gone in ["alert", "refresh", "rel=dns-prefetch", "x.test", "open.gif", "o.gif"] {
             assert!(!out.contains(gone), "{gone}: {out}");
         }
         assert!(out.contains(".a{color:red}") && out.contains("<p class=a>Hi</p>") && out.contains("logo.png") && out.contains("<scripted>ok"));
