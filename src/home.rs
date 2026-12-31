@@ -180,9 +180,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(col().grow(1.0).min_w(0.0).gap(2.0)
                     .child(text(d.to.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(format!("{} · no answer in {}", d.subject, plural(d.remind as usize, "day"))).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
-                .children(app.here.claude.then(|| {
+                .children(app.can_ask().then(|| {
                     let m = m.clone();
-                    button(t, &format!("again-{i}-claude"), "Draft With Claude", false).help("Sends Claude what you wrote. The draft waits in Drafts").on_press(move |s: &mut App| s.draft_again(&m))
+                    button(t, &format!("again-{i}-claude"), &app.named("Draft With Claude"), false).help(app.named("Sends Claude what you wrote. The draft waits in Drafts")).on_press(move |s: &mut App| s.draft_again(&m))
                 }))
                 .child(button(t, &format!("again-{i}"), "Write Again", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_again(&again, tx)))
                 .child(button(t, &format!("stop-{i}"), "Stop Waiting", false).on_press(move |s: &mut App| s.stop_waiting(&stop)))
@@ -227,9 +227,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if let Some(e) = &app.brief_trouble {
         body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(14.0));
     }
-    body = body.children(app.here.claude.then(|| row().w_full().mt(22.0).gap(12.0).items_center()
+    body = body.children(app.can_ask().then(|| row().w_full().mt(22.0).gap(12.0).items_center()
         .child(button(t, "make-brief", if app.is_briefing(of) { "Reading your mail…" } else if brief.is_some() { "New Brief" } else { "Brief Me" }, false).on_press(go("make-brief")))
-        .child(col().grow(1.0).min_w(0.0).child(soft(t, "Claude reads the last four days of this mailbox, or all of them under All, and sums it up. It counts toward your Claude usage. Everything else here is worked out on this Mac.")))));
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, format!("{} {} Everything else here is worked out on this Mac.", app.named("Claude reads the last four days of this mailbox, or all of them under All, and sums it up."), app.counts_toward()))))));
     wide(t, kit, "page", body, 760.0)
 }
 
@@ -317,7 +317,7 @@ pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
 /// The box to ask about mail, and the answer.
 fn asking(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
-    if !app.here.claude {
+    if !app.can_ask() {
         return body;
     }
     let a = &app.asking;
@@ -620,7 +620,7 @@ pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let told = if week.is_empty() { "No AI has touched your mail this week".to_string() } else {
         let mut parts = Vec::new();
         if asked > 0 {
-            parts.push(format!("Letters asked Claude {}", match asked { 1 => "once".into(), 2 => "twice".into(), n => format!("{n} times") }));
+            parts.push(format!("Letters asked AI {}", match asked { 1 => "once".into(), 2 => "twice".into(), n => format!("{n} times") }));
         }
         if week.len() > asked {
             parts.push(format!("agents did {}", plural(week.len() - asked, "thing")));
@@ -662,7 +662,7 @@ pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     body = body.child(row().w_full().gap(12.0).items_center().mt(14.0)
         .children((!app.uses.is_empty()).then(|| button(t, "forget-uses", "Clear This List", false).on_press(|s: &mut App| s.forget_uses())))
-        .child(col().grow(1.0).min_w(0.0).child(soft(t, &format!("Kept on this Mac only. What was sent and what came back go after {TEXTS} days. Claude gets no tools from Letters. Agents you connect can read, archive, snooze and draft, and can’t send or delete.")))));
+        .child(col().grow(1.0).min_w(0.0).child(soft(t, &format!("Kept on this Mac only. What was sent and what came back go after {TEXTS} days. What Letters asks gets no tools. Agents you connect can read, archive, snooze and draft, and can’t send or delete.")))));
     wide(t, kit, "page", body, 760.0)
 }
 
@@ -700,7 +700,7 @@ fn use_row(app: &App, t: &Theme, u: &crate::ai::Use) -> El {
     let none = o.sent.is_empty() && o.got.is_empty();
     col().w_full().child(head).child(col().w_full().px(14.0).pb(14.0).pt(2.0).gap(12.0)
         .children((!o.model.is_empty()).then(|| text(format!("Model: {}", o.model)).font(font(12.5, 400.0)).color(t.soft)))
-        .children(part("use-sent", if o.is_agent() { "The draft it wrote" } else { "Sent to Claude" }, &o.sent))
+        .children(part("use-sent", if o.is_agent() { "The draft it wrote" } else { "What was sent" }, &o.sent))
         .children(part("use-got", if o.failed { "What went wrong" } else if o.is_agent() { "What it got" } else { "What came back" }, &o.got))
         .children(none.then(|| soft(t, "No text is kept for this.")))
         .children((!none).then(|| row().child(button(t, "copy-use", "Copy All of It", false).on_press(move |s: &mut App, tx: &mut Tx| {

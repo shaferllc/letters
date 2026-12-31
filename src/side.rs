@@ -242,7 +242,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         all.push(place(t, "projects", &icons::LIST, "Projects", 0, app.page == Page::Plans));
         all.push(place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk));
         all.push(place(t, "room", &icons::BAG, "Make Room", 0, app.page == Page::Room && !trash));
-        if app.here.claude || !app.uses.is_empty() {
+        if app.can_ask() || !app.uses.is_empty() {
             all.push(place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai));
         }
     }

@@ -19,8 +19,9 @@ If macOS says it can't check the app instead, you have 0.38.1 or older. Get the 
 **Signing in to Google:** Google says it hasn't verified the app when you sign in through the browser. An app password, which setup
 explains, avoids that.
 
-**What works without anything else:** mail, search, sorting, rules and the calendar. The Claude features need
-[Claude Code](https://claude.com/claude-code) signed in on that Mac, and don't show without it. Proton Mail needs Proton's Bridge app.
+**What works without anything else:** mail, search, sorting, rules and the calendar. Briefs, summaries and
+drafts need someone to write them: [Claude Code](https://claude.com/claude-code) signed in on that Mac, the model that comes with macOS 26, or
+one you run in Ollama or LM Studio. Proton Mail needs Proton's Bridge app.
 
 **A second Mac of your own:** do the same there and add your accounts again. Mail comes from your mail service. Passwords, rules, checklists
 and settings stay on the Mac they were made on.

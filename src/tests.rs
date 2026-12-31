@@ -5603,7 +5603,7 @@ fn what_needs_an_app_that_is_not_here_is_not_shown() {
     for bare in [false, true] {
         for (name, set) in demo::SCENES {
             // These show what Claude did before, or are the words of the help and the changelog.
-            if name.starts_with("mind") || ["ai", "brief", "brief-one", "ask", "gist", "help", "help-find", "road", "news", "update", "rule", "tune", "slow", "covered", "find-setting"].contains(name) {
+            if name.starts_with("mind") || ["ai", "ai-claude", "ai-none", "ai-own", "brief", "brief-one", "ask", "gist", "help", "help-find", "road", "news", "update", "rule", "tune", "slow", "covered", "find-setting"].contains(name) {
                 continue;
             }
             w.with(|s, _| {

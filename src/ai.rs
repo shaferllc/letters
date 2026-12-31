@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::{App, Page, plural};
+use crate::own::Who;
 
 /// How much of each text is kept, and how many entries.
 const LONGEST: usize = 40_000;
@@ -83,7 +84,7 @@ fn short(n: i64) -> String {
 
 /// Asks the model that comes with macOS, through the helper. What it says is put the way Claude Code
 /// puts it, so it's read by the same code.
-fn think(words: &str, shape: &Value) -> Result<String, String> {
+pub fn think(words: &str, shape: &Value) -> Result<String, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let helper = crate::web::helper().ok_or("The part of Letters that asks this Mac is missing.")?;
@@ -93,7 +94,7 @@ fn think(words: &str, shape: &Value) -> Result<String, String> {
     let out = c.wait_with_output().map_err(|e| e.to_string())?;
     match out.status.code() {
         Some(0) => Ok(json!({"result": String::from_utf8_lossy(&out.stdout)}).to_string()),
-        Some(8) => Err("That’s too much for this Mac’s own model. Claude can sum it up: choose it in Settings, Claude.".into()),
+        Some(8) => Err("That’s too much for this Mac’s own model. Another can be chosen in Settings, AI.".into()),
         Some(7) => Err("This Mac’s own model wouldn’t answer that.".into()),
         _ => Err("This Mac’s own model isn’t there. It needs macOS 26 and Apple Intelligence turned on.".into()),
     }
@@ -158,14 +159,19 @@ impl App {
         });
     }
 
-    /// Puts something to Claude on a thread of its own, writes that down, and hands on the answer.
-    pub fn have_claude(&mut self, what: &str, about: &str, words: String, shape: Value, then: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
+    /// Asks whoever answers here on a thread of its own, writes that down, and hands on the answer.
+    pub fn have_ai(&mut self, what: &str, about: &str, words: String, shape: Value, then: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
+        let who = self.who();
+        if who == Who::Mac {
+            return self.have_mac(what, about, words, shape, then);
+        }
         let Some(handle) = self.handle.clone() else { return };
-        let model = self.prefs.model.clone();
+        let (at, key) = (self.prefs.own_at.clone(), if who == Who::Own && self.prefs.own_key { self.own_key() } else { String::new() });
+        let model = if who == Who::Own { self.prefs.own_model.clone() } else { self.prefs.model.clone() };
         let n = self.began(Use { what: what.into(), about: about.into(), model: model.clone(), sent: words.clone(), ..Use::default() });
         std::thread::spawn(move || {
             let clock = std::time::Instant::now();
-            let said = crate::brief::run(&words, &shape, &model);
+            let said = if who == Who::Own { crate::own::ask(&at, &model, &key, &words, &shape) } else { crate::brief::run(&words, &shape, &model) };
             let took = clock.elapsed().as_millis() as i64;
             handle.update(move |app, _| {
                 let done = app.ended(n, took, said);

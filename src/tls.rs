@@ -26,6 +26,22 @@ pub fn dial_public(host: &str, port: u16) -> io::Result<TcpStream> {
     first(addrs.into_iter())
 }
 
+/// Opens a plain connection to a computer at home. Nothing that isn't encrypted goes out on the internet.
+pub fn dial_home(host: &str, port: u16) -> io::Result<TcpStream> {
+    let addrs: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| io::Error::other("there’s no computer by that name on your network."))?.collect();
+    if addrs.is_empty() || addrs.iter().any(|a| public(a.ip())) {
+        return Err(io::Error::other("that’s on the internet, so its address has to begin with https."));
+    }
+    first(addrs.into_iter())
+}
+
+/// The number and the words of an answer.
+pub fn answer(all: &[u8]) -> Option<(u16, Vec<u8>)> {
+    let (code, heads, body) = split_answer(all)?;
+    let chunked = heads.iter().any(|(n, v)| n == "transfer-encoding" && v.contains("chunked"));
+    Some((code, if chunked { unchunk(body) } else { body.to_vec() }))
+}
+
 fn first(addrs: impl Iterator<Item = SocketAddr>) -> io::Result<TcpStream> {
     let mut last = io::Error::other("Couldn’t connect. Check your internet connection.");
     for addr in addrs {
@@ -232,9 +248,7 @@ pub fn post(host: &str, path: &str, form: &str) -> io::Result<(u16, Vec<u8>)> {
     s.flush()?;
     let mut all = Vec::new();
     let read = s.take(256 << 10).read_to_end(&mut all);
-    let (code, heads, body) = split_answer(&all).ok_or_else(|| read.err().unwrap_or_else(|| io::Error::other("No answer.")))?;
-    let chunked = heads.iter().any(|(n, v)| n == "transfer-encoding" && v.contains("chunked"));
-    Ok((code, if chunked { unchunk(body) } else { body.to_vec() }))
+    answer(&all).ok_or_else(|| read.err().unwrap_or_else(|| io::Error::other("No answer.")))
 }
 
 /// Reads something public from a website, up to `most` bytes, with nothing about the person in the

@@ -257,7 +257,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] A yearly security review, if Google asks for one
 - [ ] A privacy policy and terms
 - [x] First run that teaches with a practice inbox
-- [ ] Works without Claude, and with other AI services
+- [x] Works without Claude, and with other AI services
 - [x] Everything from the keyboard, and contrast that meets the guidelines in every look
 - [ ] VoiceOver, listened to on a Mac by someone who uses it
 - [ ] Spanish, then other languages

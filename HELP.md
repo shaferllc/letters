@@ -591,8 +591,8 @@ Right-click a conversation and choose Keep, Remind Me in Reminders. It goes to A
 On the Rules page, type what you want, such as Archive GitHub mail unless it names me, and press Make a Rule. Claude is shown who writes to you and how often, and fills in the rule. You look it over, and nothing happens until you press Save. Rules only archive mail, so it says when you’ve asked for something else.
 [Show Me](rules)
 
-### What Claude remembers
-Type Remember that, and a fact, in the box on Today: Remember that my assistant is Dana. Or add one under What It Remembers on the AI Activity page, where you can also take them off. Claude goes by them in Write With Claude and follow-up drafts, and nowhere else.
+### What AI remembers
+Type Remember that, and a fact, in the box on Today: Remember that my assistant is Dana. Or add one under What It Remembers on the AI Activity page, where you can also take them off. They’re used in drafts written for you and in follow-ups, and nowhere else.
 [Show Me](ai)
 
 ### Categories by description
@@ -604,15 +604,15 @@ Pick two or more conversations in the list, such as quotes for the same job, rig
 [Show Me](ai)
 
 ### Follow-ups for people who haven’t answered
-When nobody has answered by the day you chose, Today lists it. Draft With Claude writes a short follow-up that waits in Drafts. To have that done by itself, turn on Draft follow-ups by itself in Settings, Claude.
+When nobody has answered by the day you chose, Today lists it. Draft With Claude writes a short follow-up that waits in Drafts. To have that done by itself, turn on Draft follow-ups by itself in Settings, AI.
 [Show Me](settings-claude)
 
 ### Sum up on this Mac
-In Settings, Claude, Sum up conversations with This Mac uses the model that comes with Apple Intelligence. It’s free and nothing leaves the Mac. It’s simpler than Claude and reads less of a long conversation, so check anything that matters. It needs macOS 26 and Apple Intelligence turned on.
+In Settings, AI, turn on Sum up conversations on this Mac. It uses the model that comes with Apple Intelligence. It’s free and nothing leaves the Mac. It’s simpler than Claude and reads less of a long conversation, so check anything that matters. It needs macOS 26 and Apple Intelligence turned on.
 [Show Me](ai)
 
 ### Talk to Letters
-Press ⌘⇧K and say what you want: go to my calendar, search for the fence quote, email Dana, archive this, or a question about your mail. It acts when you stop talking. What it doesn’t know is left in the box for you to pick from. Nothing said out loud sends or deletes anything. Your voice is turned into words on this Mac. A question goes to Claude, as Ask Your Mail does.
+Press ⌘⇧K and say what you want: go to my calendar, search for the fence quote, email Dana, archive this, or a question about your mail. It acts when you stop talking. What it doesn’t know is left in the box for you to pick from. Nothing said out loud sends or deletes anything. Your voice is turned into words on this Mac. A question goes where Ask Your Mail does.
 [Show Me](keys)
 
 ### Tune Letters from your corrections
@@ -769,19 +769,33 @@ Any script in the scripts folder shows under Scripts in a message’s right-clic
 Right-click a message, Read, then View Source for all of it as it came, in your text editor. Save as .eml puts it in Downloads, for another mail app or a bug report.
 [Show Me](dev)
 
-## Claude
+## AI
 
-### What goes to Claude
-Nothing, until you ask. These use the Claude Code on this Mac, with every tool turned off, so all that can come back is text. They count toward your Claude usage.
+### Choose who answers
+Briefs, summaries, drafts and questions about your mail can go to one of three. Pick in Settings, AI, under Who answers.
+- **Claude,** through the Claude Code on this Mac, signed in with your own account. It counts toward your Claude usage
+- **This Mac:** the model that comes with Apple Intelligence, on macOS 26 or later. It’s free and nothing leaves the Mac. It reads less at a time and misses more
+- **Another:** a model you run, or a service you have an account with
+Everything else in Letters works with none of them.
+[Show Me](settings-claude)
+
+### Use a model of your own
+Open Ollama or LM Studio and start its server, with a model in it. In Settings, AI, choose Another and press Find Models. With the address left empty, Letters looks on this Mac. For another Mac at home, type its address, such as mini.local:11434, and let it answer other computers: in Ollama that’s Expose Ollama to the network, in LM Studio it’s Serve on Local Network. macOS asks once whether Letters may look for devices on your network.
+A service on the internet works too, if it’s asked the way OpenAI’s is. Type its address and your key, which is kept in the Keychain. Letters only talks to the internet encrypted.
+Small models make mistakes, so pick the largest your Mac runs comfortably, and check what matters. Long conversations and questions about all your mail are cut down to what a smaller model can take in.
+[Show Me](settings-claude)
+
+### What AI gets to see
+Nothing, until you ask. It gets no tools, so all that can come back is text.
 - **Brief Me,** on Today: the last four days of one mailbox or of all of them. For people’s mail that’s the start of each message, and for the rest only senders and subjects.
 - **Ask Your Mail,** the box on Today: your question with the sender, subject and first words of up to 700 messages. Then the text of up to 14 of those, to answer from.
 - **Sum Up** (M), on a long conversation: that conversation.
 - **Write With Claude,** in a message: what you’ve typed, what you’re answering and a few emails you’ve sent, for your tone. It writes a draft, and you send it or don’t.
-Turning on a brief each morning asks Claude for you once a day while Letters is open. Settings, Claude has that and the model.
+Models other than Claude are sent less of each. Turning on a brief each morning asks for you once a day while Letters is open. Settings, AI has that.
 [Show Me](settings-claude)
 
 ### AI Activity
-Every question Letters put to Claude is here with exactly what was sent and what came back, how long it took and how much it used. What agents read, archived and drafted is here too. It’s kept on this Mac only. The texts go after 30 days, and Clear This List empties it.
+Every question Letters asked is here with exactly what was sent and what came back, how long it took and how much it used. What agents read, archived and drafted is here too. It’s kept on this Mac only. The texts go after 30 days, and Clear This List empties it.
 [Show Me](ai)
 
 ### Connect Claude or another agent
@@ -805,7 +819,7 @@ Letters has no server of its own. It talks to:
 - a link shortener, when you press Where Does It Go?
 - a web address you put in a rule, when that rule runs
 - your own iCloud Drive, if you share settings between your Macs
-- Claude, when you ask, or if you turned on morning briefs or follow-up drafts
+- whoever answers in Settings, AI, when you ask, or if you turned on morning briefs or follow-up drafts. That’s Claude unless you chose another
 [Show Me](settings-privacy)
 
 ### Lock Letters
@@ -960,14 +974,14 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 - **Backups**
 [Show Me](settings-privacy)
 
-### Claude in Settings
+### AI in Settings
+- **Who answers:** Claude, this Mac or another.
 - **Make a brief each morning**
 - **One for each mailbox:** instead of one for all of them.
 - **Draft follow-ups by itself:** off unless you turn it on.
 - **Make it at:** from 5 to 9 in the morning, or as soon after as Letters is open.
-- **Model:** for everything Letters asks Claude.
-
-Without Claude Code on this Mac, there’s only **Sum up conversations on this Mac,** with the model that comes with Apple Intelligence.
+- **Sum up conversations on this Mac:** with the model that comes with Apple Intelligence, whoever answers the rest.
+- **Model:** which Claude. A larger one is better and uses more.
 [Show Me](settings-claude)
 
 ## Every key
@@ -1009,7 +1023,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **.:** pin to the top, or not
 - **N:** mute, or not
 - **L:** categorize
-- **M:** sum up a conversation with Claude
+- **M:** sum up a conversation
 - **I:** everything with this person
 - **B:** add to Manifest
 - **H or ⌘⇧H:** show headers
@@ -1060,7 +1074,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
 - **Trips**
-- **What Claude Remembers**
+- **What AI Remembers**
 - **Next Profile:** work, home and the like, one after another.
 - **Folders and Labels:** what’s in each on the server, and new ones.
 - **Privacy: Trackers Stopped:** how many, by sender.
@@ -1096,7 +1110,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Snoozed, Maybe Junk, Junk** and **Drafts:** where mail is kept apart.
 - **Feeds: Sites You Follow, Today, Files, Subscriptions, AI Activity** and **Who Gets In:** their pages.
 - **Clear the Inbox:** a sender at a time.
-- **Brief Me:** asks Claude for a brief.
+- **Brief Me:** makes a brief of what’s new.
 - **Rules, New Rule** and **New Checklist:** see them or make one.
 - **Activity** and **Live Server Activity:** what moved, and what’s being said to the servers.
 - **Settings** and **Add Account**
@@ -1170,8 +1184,8 @@ Keys such as E and J only work when you aren’t typing in a box. Press Esc or a
 Look at Settings, Notifications, and whether it’s set to be quiet at night. Then allow Letters under Notifications in your Mac’s System Settings. After you quit Letters, they only come if it looks in every 5 minutes.
 [Show Me](settings-notices)
 
-### Claude doesn’t answer
-The buttons for Claude show up once Claude Code is on this Mac. Brief Me, Sum Up, Ask Your Mail and Write With Claude need Claude Code on this Mac, signed in. AI Activity shows what went wrong with each.
+### AI doesn’t answer
+Brief Me, Ask Your Mail and the rest show up once there’s someone to answer. For Claude that’s Claude Code on this Mac, signed in. For a model of your own, its server has to be open. Settings, AI has both. AI Activity shows what went wrong with each.
 [Show Me](ai)
 
 ### Contacts or calendar don’t show

@@ -161,8 +161,8 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(app.at_desk().then(|| el().w(66.0)))
         .child(heading(t, if !w.notes.is_empty() || app.space.get().0 < 920.0 { "" } else if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
         // Claude's draft comes back to the main window, so it's asked for there.
-        .children((!app.at_desk() && app.here.claude).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
-                .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
+        .children((!app.at_desk() && app.can_ask()).then(|| button(t, "write-for-me", &if app.ghost { "Writing…".to_string() } else { app.named("Write With Claude") }, false)
+                .help(app.named("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude"))
                 .on_press(go("write-for-me"))))
         .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
         // The longer button takes the room of two that matter less by then.
@@ -488,7 +488,7 @@ pub fn drafts(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let bar = row().child(heading(t, "Drafts").grow(1.0)).child(button(t, "write", "New Message", true).on_press(go("write")));
     let mut body = col().gap(8.0);
     if app.drafts.is_empty() && app.scheduled.is_empty() {
-        body = body.child(soft(t, "Nothing here. What you’ve started and not sent waits here, and so does anything Claude drafts for you."));
+        body = body.child(soft(t, "Nothing here. What you’ve started and not sent waits here, and so does anything AI drafts for you."));
     }
     let scheduled: Vec<_> = app.scheduled.iter().filter(|(d, _)| !app.is_shut(&d.from)).collect();
     if !scheduled.is_empty() {
@@ -562,7 +562,7 @@ fn small_close(t: &Theme, key: &str, name: &str) -> El {
 // Rules
 
 pub fn rules(app: &App, t: &Theme, hair: f32) -> El {
-    let mut body = col().w_full().gap(8.0).children(app.here.claude.then(|| crate::mind::rule_box(app, t))).child(row().child(button(t, "new-rule", "New Rule", false).on_press(go("new-rule"))));
+    let mut body = col().w_full().gap(8.0).children(app.can_ask().then(|| crate::mind::rule_box(app, t))).child(row().child(button(t, "new-rule", "New Rule", false).on_press(go("new-rule"))));
     if app.rules.is_empty() {
         body = body.child(soft(t, "Rules archive mail for you. One can be about a sender, about certain words, or both, and can wait some days first."));
     }

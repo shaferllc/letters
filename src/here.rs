@@ -31,12 +31,13 @@ impl Here {
         }
     }
 
-    /// Whether what a command needs is here. `sums` is when this Mac sums up conversations by itself.
-    pub fn fits(self, id: &str, sums: bool) -> bool {
+    /// Whether what a command needs is here. `asks` is when there's an AI to ask, and `sums` when this Mac sums up conversations by itself.
+    pub fn fits(self, id: &str, asks: bool, sums: bool) -> bool {
         match id {
             "to-board" => self.manifest,
-            "gist" => self.claude || sums,
-            "fix" | "compare" | "make-brief" | "brief" | "write-for-me" | "facts" => self.claude,
+            "gist" => asks || sums,
+            "compare" | "make-brief" | "brief" | "write-for-me" | "facts" => asks,
+            "fix" => self.claude,
             _ => true,
         }
     }

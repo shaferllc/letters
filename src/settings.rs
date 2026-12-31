@@ -42,7 +42,7 @@ const PANES: [(Pane, &str, &str, &Icon); 14] = [
     (Pane::Tidying, "tidying", "Tidying", &icons::ARCHIVE),
     (Pane::Rules, "rules", "Rules", &icons::RULES),
     (Pane::Privacy, "privacy", "Privacy", &icons::SHIELD),
-    (Pane::Claude, "claude", "Claude", &icons::ASK),
+    (Pane::Claude, "claude", "AI", &icons::ASK),
     (Pane::Activity, "activity", "Activity", &icons::ACTIVITY),
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
 ];
@@ -819,32 +819,84 @@ impl Set<'_> {
             .child(text("Kept in memory until you quit. Passwords are never in it.").font(font(12.5, 400.0)).color(t.soft).pl(2.0))
     }
 
+    /// Who answers, and what they're asked for.
     fn claude(&self) -> El {
+        use crate::own::Who;
         let app = self.app;
         let p = &app.prefs;
-        let daily = app.daily_brief();
-        if !app.here.claude {
-            return col().w_full().gap(8.0)
-                .child(self.card(vec![self.flips("gist-mac", "Sum up conversations on this Mac", "With the model that comes with Apple Intelligence, if this Mac has it. It’s free and nothing leaves the Mac", p.gist_here, |p, on| p.gist_here = on)]))
-                .child(text("Letters can also use Claude to sum up your day, answer questions about your mail and draft replies. It needs Claude Code on this Mac, and counts toward your Claude usage. Once it’s here, those show up by themselves.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
-                .child(row().mt(4.0).child(button(self.t, "get-claude", "About Claude Code", false).on_press(|_: &mut App, tx: &mut Tx| { tx.open_url("https://claude.com/claude-code").ok(); })));
+        let (daily, who) = (app.daily_brief(), app.who());
+        let note = |s: &str| text(s.to_string()).font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0);
+        let mut body = col().w_full().gap(8.0).child(self.card(vec![
+            self.choose("thinker", "Who answers", "For briefs, summaries, drafts and questions about your mail", &p.thinker, &[("claude", "Claude"), ("mac", "This Mac"), ("own", "Another")], |p, v| p.thinker = v.into()),
+        ]));
+        if self.find.is_none() {
+            body = match who {
+                Who::Claude if app.here.claude => body.child(note("Claude Code on this Mac, signed in with your own account. It counts toward your Claude usage.")),
+                Who::Claude => body
+                    .child(note("Claude needs Claude Code on this Mac, signed in with your own account, and counts toward your Claude usage. It isn’t here yet. The other two don’t need it."))
+                    .child(row().mt(4.0).child(button(self.t, "get-claude", "About Claude Code", false).on_press(|_: &mut App, tx: &mut Tx| { tx.open_url("https://claude.com/claude-code").ok(); }))),
+                Who::Mac => body.child(note("The model that comes with Apple Intelligence, on macOS 26 or later. It’s free and nothing leaves this Mac. It reads less at a time and misses more than the others, so check what matters.")),
+                Who::Own => body.child(self.own()),
+            };
         }
-        col().w_full().gap(8.0)
-            .child(self.card(vec![
+        if app.can_ask() {
+            let mut lines = vec![
                 self.line("Make a brief each morning", "What’s waiting, what’s coming up and what could go", self.switch("daily-brief", "Make a brief each morning", daily, move |s, _| {
                     s.store.set_setting("daily brief", if daily { "off" } else { "on" }).ok();
                 })),
-                self.flips("each-brief", "One for each mailbox", "Instead of one for all of them. Each counts toward your Claude usage", p.each_brief, |p, on| p.each_brief = on),
+                self.flips("each-brief", "One for each mailbox", "Instead of one for all of them", p.each_brief, |p, on| p.each_brief = on),
                 self.choose("hour", "Make it at", "", &p.hour.to_string(), &[("5", "5 AM"), ("6", "6 AM"), ("7", "7 AM"), ("8", "8 AM"), ("9", "9 AM")], |p, v| p.hour = v.parse().unwrap_or(6)),
-                self.choose("gist-here", "Sum up conversations with", "This Mac uses the model that comes with Apple Intelligence. It’s free and nothing leaves the Mac, but it’s simpler than Claude", if p.gist_here { "mac" } else { "claude" }, &[("claude", "Claude"), ("mac", "This Mac")], |p, v| p.gist_here = v == "mac"),
-                self.flips("follows", "Draft follow-ups by itself", "When nobody has answered by the day you chose. They wait in Drafts, and each counts toward your Claude usage", p.follows, |p, on| p.follows = on),
-                self.choose("model", "Model", "For briefs, summaries, Ask Your Mail and Write With Claude", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()),
-            ]))
-            .child(text("These use the Claude Code on this Mac and count toward your Claude usage. Claude gets no tools, so it can’t send, delete or look anywhere else.").font(leaded(12.5, 400.0, 18.0)).color(self.t.soft).wrap().w_full().px(2.0).mt(4.0))
-            .child(row().mt(4.0).child(button(self.t, "see-ai", "See AI Activity", false).on_press(|s: &mut App, tx: &mut Tx| {
-                s.command("ai", tx);
-                tx.focus_window("main");
-            })))
+                self.flips("follows", "Draft follow-ups by itself", "When nobody has answered by the day you chose. They wait in Drafts", p.follows, |p, on| p.follows = on),
+            ];
+            if who != Who::Mac {
+                lines.push(self.flips("gist-here", "Sum up conversations on this Mac", "With the model that comes with Apple Intelligence, even when another answers the rest", p.gist_here, |p, on| p.gist_here = on));
+            }
+            if who == Who::Claude {
+                lines.push(self.choose("model", "Model", "A larger one is better and uses more", &p.model, &[("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus")], |p, v| p.model = v.into()));
+            }
+            body = body.child(self.head("What it does")).child(self.card(lines))
+                .child(note("Whoever answers gets no tools, so it can’t send, delete or look anywhere else. AI Activity has every question, word for word."));
+        } else if who == Who::Claude {
+            body = body.child(self.card(vec![self.flips("gist-mac", "Sum up conversations on this Mac", "With the model that comes with Apple Intelligence, if this Mac has it. It’s free and nothing leaves the Mac", p.gist_here, |p, on| p.gist_here = on)]));
+        }
+        body.child(row().mt(4.0).child(button(self.t, "see-ai", "See AI Activity", false).on_press(|s: &mut App, tx: &mut Tx| {
+            s.command("ai", tx);
+            tx.focus_window("main");
+        })))
+    }
+
+    /// Where a model of one's own is, and which one.
+    fn own(&self) -> El {
+        let (app, t) = (self.app, self.t);
+        let (found, at, key) = &app.own;
+        let p = &app.prefs;
+        let there = crate::own::place(&p.own_at);
+        let boxed = |inside: El| row().w_full().h(34.0).px(10.0).items_center().radius(8.0).fill(t.field).child(inside.single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(Align::Center).on_submit(|s: &mut App, tx: &mut Tx| s.find_models(tx)));
+        let name = |s: &str| text(s.to_string()).font(font(13.5, 550.0)).color(t.text);
+        let form = col().w_full().px(16.0).py(14.0).gap(8.0)
+            .child(name("Its address"))
+            .child(boxed(text_input(at, font(13.5, 400.0)).key("own-at").label("Its address").test_id(crate::shy::PICTURE).placeholder("Empty looks on this Mac. Or mini.local:11434", t.faint).on_edit(|s: &mut App| &mut s.own.1)))
+            .child(name("Its key, if it needs one").mt(4.0))
+            .child(boxed(text_input(key, font(13.5, 400.0)).key("own-key").label("Its key").test_id(crate::shy::PICTURE).placeholder(if p.own_key { "Kept in your Keychain. Type here to change it" } else { "Models at home don’t" }, t.faint).on_edit(|s: &mut App| &mut s.own.2)))
+            .child(row().w_full().mt(4.0).gap(10.0).items_center()
+                .child(button(t, "own-find", if found.busy { "Looking…" } else { "Find Models" }, p.own_model.is_empty()).on_press(|s: &mut App, tx: &mut Tx| s.find_models(tx)))
+                .children((!found.models.is_empty()).then(|| button(t, "own-pick", if p.own_model.is_empty() { "Choose a Model…" } else { "Change Model…" }, false).on_press(|s: &mut App, tx: &mut Tx| s.pick_model("own-pick", tx)))));
+        let told = if let Some(why) = &found.trouble {
+            Some((why.clone(), t.danger))
+        } else if p.own_model.is_empty() {
+            (!found.models.is_empty()).then(|| (format!("Found {}. Choose one.", crate::app::plural(found.models.len(), "model")), t.text))
+        } else {
+            there.as_ref().map(|w| (format!("{} on {} answers now.", p.own_model, w.told()), t.text))
+        };
+        let form = form.children(told.map(|(s, c)| text(s).key("own-told").role("status").font(leaded(13.0, 500.0, 19.0)).color(c).wrap().w_full()));
+        let where_to = match &there {
+            Some(w) if w.is_here() => "Your mail stays on this Mac.".to_string(),
+            Some(w) if w.is_home() => format!("What Letters asks goes to {} on your own network, and isn’t encrypted on the way.", w.told()),
+            Some(w) => format!("What Letters asks, with parts of your mail, goes to {}. How they keep it is between you and them.", w.told()),
+            None => "Ollama, LM Studio and llama.cpp work, on this Mac or another at home. So does any service that’s asked the way OpenAI’s is.".into(),
+        };
+        col().w_full().gap(8.0).child(col().w_full().clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).child(form))
+            .child(text(where_to).font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0))
     }
 
     fn keys(&self) -> El {

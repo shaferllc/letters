@@ -147,6 +147,12 @@ pub struct Prefs {
     pub strip: bool,
     /// Whether conversations are summed up by this Mac's own model instead of Claude.
     pub gist_here: bool,
+    /// Who answers what Letters asks: claude, mac for the model macOS has, or own for one at an address.
+    pub thinker: String,
+    pub own_at: String,
+    pub own_model: String,
+    /// Whether that one has a key, so the Keychain is only asked when it does.
+    pub own_key: bool,
     /// Whether mail is found by Spotlight.
     pub spotlight: bool,
     /// How many years of mail are kept here, or 0 for only what comes through. And how much, in megabytes.
@@ -221,6 +227,10 @@ impl Default for Prefs {
             follows: false,
             strip: false,
             gist_here: false,
+            thinker: "claude".into(),
+            own_at: String::new(),
+            own_model: String::new(),
+            own_key: false,
             spotlight: false,
             offline: 0,
             offline_most: 2000,
@@ -286,6 +296,7 @@ impl App {
     }
 
     pub fn open_settings(&mut self, tx: &mut Tx) {
+        self.own_form();
         if cfg!(test) {
             self.peek = true;
         } else if self.settings_open {

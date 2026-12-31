@@ -300,6 +300,25 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.peek = true;
         s.pane = crate::settings::Pane::Look;
     }),
+    ("ai-claude", |s| {
+        s.peek = true;
+        s.pane = crate::settings::Pane::Claude;
+    }),
+    ("ai-none", |s| {
+        s.peek = true;
+        s.pane = crate::settings::Pane::Claude;
+        s.prefs.thinker = "own".into();
+        s.own.0.trouble = Some("Nothing found on this Mac. Open Ollama or LM Studio and start its server, or type an address.".into());
+    }),
+    ("ai-own", |s| {
+        s.peek = true;
+        s.pane = crate::settings::Pane::Claude;
+        s.prefs.thinker = "own".into();
+        s.prefs.own_at = "http://studio.local:11434".into();
+        s.prefs.own_model = "llama3.1:8b".into();
+        s.own_form();
+        s.own.0.models = vec!["llama3.1:8b".into(), "qwen3:14b".into()];
+    }),
     ("find-setting", |s| {
         s.peek = true;
         s.setting_find = rune::TextEdit::new("junk");

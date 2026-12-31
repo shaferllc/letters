@@ -98,11 +98,11 @@ impl App {
             return;
         }
         if all.len() >= FACTS {
-            return self.say(&format!("{FACTS} is as many as Claude is given. Take one off first"));
+            return self.say(&format!("{FACTS} is as many as fit. Take one off first"));
         }
         all.push(fact.into());
         self.keep_facts(&all);
-        self.say("Claude goes by that when it drafts for you. AI Activity has the list");
+        self.say("Drafts written for you go by that. AI Activity has the list");
     }
 
     pub fn forget_fact(&mut self, i: usize) {
@@ -132,7 +132,7 @@ impl App {
             }
         }
         out.sort_by_key(|s| std::cmp::Reverse(s.2));
-        out.truncate(SENDERS);
+        out.truncate(self.up_to(SENDERS, 120, 50));
         out
     }
 
@@ -154,7 +154,7 @@ impl App {
         );
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["can", "why", "address", "says", "unless", "days"], "properties": {
             "can": {"type": "boolean"}, "why": {"type": "string"}, "address": {"type": "string"}, "says": {"type": "string"}, "unless": {"type": "string"}, "days": {"type": "integer", "minimum": 0, "maximum": 365}}});
-        self.have_claude("Rule from a sentence", &said, ask, shape, |app, said| app.got_rule(said));
+        self.have_ai("Rule from a sentence", &said, ask, shape, |app, said| app.got_rule(said));
     }
 
     pub fn got_rule(&mut self, said: Result<Value, String>) {
@@ -222,7 +222,7 @@ impl App {
             json!(all.iter().map(|s| json!([s.0, s.1, s.2, s.3])).collect::<Vec<_>>())
         );
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["addresses"], "properties": {"addresses": {"type": "array", "maxItems": 60, "items": {"type": "string"}}}});
-        self.have_claude("Senders for a category", &name, ask, shape, move |app, said| {
+        self.have_ai("Senders for a category", &name, ask, shape, move |app, said| {
             app.mind.finding = false;
             match said {
                 Ok(v) => app.got_group(&all.iter().map(|s| (s.0.clone(), s.1.clone())).collect::<Vec<_>>(), &v),
@@ -263,20 +263,20 @@ impl App {
             "{CARE} {} wrote the email below {} ago and has had no answer. Write a short, friendly follow-up in their voice, two to four sentences, that says again what they need. \
              Don't apologize for writing, make up facts or promise anything. `facts` are things they asked to have kept in mind. Give only the body, with a greeting and a sign-off like theirs.\n\n{}",
             self.my_name(&d.from), plural(d.remind.max(1) as usize, "day"),
-            json!({"to": d.to, "subject": d.subject, "text": d.body.chars().take(LONGEST).collect::<String>(), "facts": self.facts()})
+            json!({"to": d.to, "subject": d.subject, "text": d.body.chars().take(self.up_to(LONGEST, 3000, 700)).collect::<String>(), "facts": self.facts()})
         );
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"type": "string"}}});
         let (message, about) = (message.to_string(), format!("{} to {}", d.subject, d.to));
-        self.have_claude("Follow-up draft", &about, ask, shape, move |app, said| match said {
+        self.have_ai("Follow-up draft", &about, ask, shape, move |app, said| match said {
             Ok(v) => app.got_follow_up(&message, &d, v["body"].as_str().unwrap_or_default()),
             Err(why) => app.say(&why),
         });
-        self.say("Claude is writing it. It’ll wait in Drafts");
+        self.say(&self.named("Claude is writing it. It’ll wait in Drafts"));
     }
 
     pub fn got_follow_up(&mut self, message: &str, d: &Draft, body: &str) {
         if body.trim().is_empty() {
-            return self.say("Claude didn’t write anything. Try again");
+            return self.say("Nothing was written. Try again");
         }
         let next = Self::again(d, message, body.trim());
         if self.store.add_draft(&next).is_ok() {
@@ -288,7 +288,7 @@ impl App {
 
     /// Writes drafts for whoever hasn't answered, when that's been turned on. Each one once.
     pub fn follow_up_if_wanted(&mut self) {
-        if !self.prefs.follows || !self.here.claude || self.handle.is_none() {
+        if !self.prefs.follows || !self.can_ask() || self.handle.is_none() {
             return;
         }
         let done: Vec<String> = self.store.setting("followed up").and_then(|f| serde_json::from_str(&f).ok()).unwrap_or_default();
@@ -316,8 +316,8 @@ impl App {
         }
         let list: Vec<Value> = mail.iter().map(|m| {
             let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
-            json!({"from": m.name, "date": crate::ui::moment(m.received), "subject": m.subject, "text": body.chars().take(LONGEST).collect::<String>(),
-                "files": self.store.inside(m.id).unwrap_or_default().chars().take(LONGEST).collect::<String>()})
+            json!({"from": m.name, "date": crate::ui::moment(m.received), "subject": m.subject, "text": body.chars().take(self.up_to(LONGEST, 3000, 700)).collect::<String>(),
+                "files": self.store.inside(m.id).unwrap_or_default().chars().take(self.up_to(LONGEST, 3000, 300)).collect::<String>()})
         }).collect();
         let ask = format!(
             "{CARE} Someone wants these messages compared, such as quotes for the same job. Make a table with one row for each message. The first column is who it's from. Choose \
@@ -331,7 +331,7 @@ impl App {
         self.mind.table = None;
         self.open_ai(tx);
         self.mind.tab = Tab::Table;
-        self.have_claude("Comparison", &mail.iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(", "), ask, shape, |app, said| {
+        self.have_ai("Comparison", &mail.iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(", "), ask, shape, |app, said| {
             app.mind.comparing = false;
             match said.and_then(|v| serde_json::from_value::<Table>(v).map_err(|e| e.to_string())) {
                 Ok(t) => match squared(t) {
@@ -360,7 +360,7 @@ pub fn spent(uses: &[crate::ai::Use], now: i64) -> Vec<(String, usize, f64)> {
 /// The parts of the AI page.
 pub fn tabs(app: &App, t: &Theme) -> El {
     let mut all = vec![(Tab::Log, "Activity"), (Tab::Facts, "What It Remembers"), (Tab::Groups, "Categories"), (Tab::Cost, "Spending"), (Tab::Tune, "Tune")];
-    if !app.here.claude {
+    if !app.can_ask() {
         all.retain(|(tab, _)| matches!(tab, Tab::Log | Tab::Tune));
     }
     if app.mind.table.is_some() || app.mind.comparing {
@@ -388,12 +388,12 @@ pub fn rule_box(app: &App, t: &Theme) -> El {
             .child(boxed(t, text_input(&m.sentence, font(14.0, 400.0)).key("rule-sentence").label("A rule in a sentence").placeholder("Archive GitHub mail unless it names me", t.faint)
                 .on_edit(|s: &mut App| &mut s.mind.sentence).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.rule_in_words())))
             .child(button(t, "rule-say", if m.ruling { "Thinking…" } else { "Make a Rule" }, true).on_press(|s: &mut App| s.rule_in_words())))
-        .child(soft(t, "Claude is shown who writes to you and how often, and fills in the rule. You look it over before it’s saved."))
+        .child(soft(t, app.named("Claude is shown who writes to you and how often, and fills in the rule. You look it over before it’s saved.")))
 }
 
 pub fn facts(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let all = app.facts();
-    let body = body.child(words(t, if all.is_empty() { "Nothing to go by yet".into() } else { format!("{} Claude drafts by", plural(all.len(), "fact")) }, 21.0, 700.0)).child(tabs(app, t))
+    let body = body.child(words(t, if all.is_empty() { "Nothing to go by yet".into() } else { app.named(&format!("{} Claude drafts by", plural(all.len(), "fact"))) }, 21.0, 700.0)).child(tabs(app, t))
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&app.mind.fact, font(14.0, 400.0)).key("fact").label("Something to remember").placeholder("My assistant is Dana. I don’t take calls before 10.", t.faint)
                 .on_edit(|s: &mut App| &mut s.mind.fact).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| add(s))))
@@ -405,7 +405,7 @@ pub fn facts(app: &App, t: &Theme, hair: f32, body: El) -> El {
                 .child(button(t, &format!("fact-{i}-drop"), "Forget", false).on_press(move |s: &mut App| s.forget_fact(i)))
         }).collect()))
     };
-    body.child(soft(t, "These go to Claude with Write With Claude and follow-up drafts, and nothing else. You can also type “Remember that…” in the box on Today."))
+    body.child(soft(t, app.named("These go to Claude with Write With Claude and follow-up drafts, and nothing else. You can also type “Remember that…” in the box on Today.")))
 }
 
 fn add(s: &mut App) {
@@ -418,7 +418,7 @@ pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let m = &app.mind;
     let body = body.child(words(t, "Categories by description", 21.0, 700.0)).child(tabs(app, t));
     if app.own_sorts.is_empty() {
-        return body.child(soft(t, "Make a category of your own first: press the category under a sender’s name, then New Category. Then describe it here, and Claude finds who belongs in it."));
+        return body.child(soft(t, app.named("Make a category of your own first: press the category under a sender’s name, then New Category. Then describe it here, and Claude finds who belongs in it.")));
     }
     let body = body.child(row().w_full().gap(6.0).flex_wrap().children(app.own_sorts.iter().enumerate().map(|(i, n)| {
         let name = n.clone();
@@ -439,7 +439,7 @@ pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
                     .child(button(t, &format!("found-sender-{i}-no"), "Not This One", false).on_press(move |s: &mut App| if i < s.mind.found.len() { s.mind.found.remove(i); }))
             }).collect()))
     };
-    body.child(soft(t, "Claude sees each sender’s address, name, how much they send and one subject. Nobody is moved until you press Put Them."))
+    body.child(soft(t, app.named("Claude sees each sender’s address, name, how much they send and one subject. Nobody is moved until you press Put Them.")))
 }
 
 pub fn cost(app: &App, t: &Theme, hair: f32, body: El) -> El {
@@ -457,13 +457,13 @@ pub fn cost(app: &App, t: &Theme, hair: f32, body: El) -> El {
                 .child(rune::el().h(4.0).w((d / top * 640.0).max(3.0) as f32).max_w_full().radius(2.0).fill(t.accent))
         }).collect()))
     };
-    body.child(soft(t, "Claude Code’s own reckoning, in API prices. On a Claude plan this counts toward your usage instead, and isn’t billed. The model, under Settings, Claude, changes it the most."))
+    body.child(soft(t, "Claude Code’s own reckoning, in API prices. On a Claude plan this counts toward your usage instead, and isn’t billed. The model, under Settings, AI, changes it the most."))
 }
 
 pub fn table(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let body = body.child(words(t, if app.mind.comparing { "Comparing…" } else { "Side by side" }, 21.0, 700.0)).child(tabs(app, t));
     let Some(x) = &app.mind.table else {
-        return body.child(soft(t, if app.mind.comparing { "Claude is reading them. This takes a few seconds." } else { "Pick two or more conversations in the list, right-click, and choose Compare With Claude." }));
+        return body.child(soft(t, app.named(if app.mind.comparing { "Claude is reading them. This takes a few seconds." } else { "Pick two or more conversations in the list, right-click, and choose Compare With Claude." })));
     };
     let line = |cells: &[String], head: bool| row().w_full().px(14.0).py(9.0).gap(14.0).items_start().children(cells.iter().enumerate().map(|(i, c)| {
         text(c.clone()).font(leaded(13.0, if head || i == 0 { 700.0 } else { 400.0 }, 19.0)).color(if head { t.soft } else { t.text }).wrap().grow(1.0).flex_basis(0.0).min_w(0.0).selectable(true)
@@ -478,7 +478,7 @@ pub fn table(app: &App, t: &Theme, hair: f32, body: El) -> El {
                 tx.copy(&crate::cells::tabbed(&all));
                 s.say("Copied. Paste it into a spreadsheet");
             }))
-            .child(soft(t, "Claude can misread a number, so check the messages before you decide.").grow(1.0).flex_basis(0.0)))
+            .child(soft(t, app.named("Claude can misread a number, so check the messages before you decide.")).grow(1.0).flex_basis(0.0)))
 }
 
 #[cfg(test)]

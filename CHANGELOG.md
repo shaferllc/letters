@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.40.3 - 2026-12-31
+
+- **Choose who answers:** briefs, summaries, drafts and questions about your mail can go to Claude, to the model that comes with your Mac, or to one you run in Ollama or LM Studio, here or on another Mac at home. It’s in Settings, AI. [Try It](help-Choose who answers)
+- **Nothing to sign up for:** with your Mac’s own model or one you run, your mail stays with you and there’s no bill. A service you already pay for works too, with your key in the Keychain.
+- **Steadier briefs:** only automated mail is ever suggested for clearing out, never a person’s.
+
 ## 0.40.2 - 2026-12-31
 
 - **Mailboxes on one line:** over Junk, a thin bar shows how much of it is in which mailbox. Under it are the fullest ones, each in its own color, and the rest are behind one button. Today has the same line. [Try It](help-Junk)
@@ -154,7 +160,7 @@
 ## 0.34.0 - 2026-12-29
 
 - **Rules in a sentence:** type “archive GitHub mail unless it names me”, look it over, and save. [Try It](help-A rule in a sentence)
-- **Remember that…** Tell Claude things to go by when it drafts, on a list you can edit. [Try It](help-What Claude remembers)
+- **Remember that…** Tell Claude things to go by when it drafts, on a list you can edit. [Try It](help-What AI remembers)
 - **Compare With Claude:** pick a few quotes and see them side by side as a table. [Try It](help-Compare messages as a table)
 - **Follow-ups:** when nobody answers, Claude can draft a nudge that waits in Drafts. [Try It](help-Follow-ups for people who haven’t answered)
 - **Categories by description:** say what belongs, and Claude finds the senders. [Try It](help-Categories by description)

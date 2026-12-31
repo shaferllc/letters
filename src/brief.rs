@@ -111,7 +111,7 @@ pub fn answer(said: &str) -> Result<Value, String> {
     let text = v["result"].as_str().unwrap_or_default();
     let (from, to) = (text.find('{').unwrap_or(0), text.rfind('}').map_or(0, |i| i + 1));
     let inside = text.get(from..to).unwrap_or_default();
-    serde_json::from_str(inside).map_err(|_| "Claude didn’t give an answer Letters can read.".into())
+    serde_json::from_str(inside).map_err(|_| "What came back isn’t an answer Letters can read. Try again, or another model.".into())
 }
 
 impl App {
@@ -120,16 +120,16 @@ impl App {
         let new = || self.mail.iter().filter(move |m| m.received > now - BACK && !self.is_aside(m, now) && self.shows(account, &m.account));
         let people: Vec<Value> = new()
             .filter(|m| !m.bulk && !self.is_mine(&m.account, &m.address))
-            .take(MOST)
+            .take(self.up_to(MOST, 25, 9))
             .map(|m| {
                 let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
                 let t = LocalTime::at(m.received * 1000);
                 json!({"id": m.id.to_string(), "from": m.name, "address": m.address, "subject": m.subject,
                     "received": format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute),
-                    "unread": !m.seen, "text": body.chars().take(LONGEST).collect::<String>()})
+                    "unread": !m.seen, "text": body.chars().take(self.up_to(LONGEST, 700, 350)).collect::<String>()})
             })
             .collect();
-        let bulk: Vec<Value> = (new().filter(|m| m.bulk).take(MOST))
+        let bulk: Vec<Value> = (new().filter(|m| m.bulk).take(self.up_to(MOST, 40, 12)))
             .map(|m| json!({"id": m.id.to_string(), "address": m.address, "from": m.name, "subject": m.subject}))
             .collect();
         let t = LocalTime::at(now * 1000);
@@ -156,6 +156,12 @@ impl App {
         self.briefing.contains(&key)
     }
 
+    /// What's asked for a brief, and the shape its answer has.
+    pub fn brief_words(&self, account: Option<&str>) -> (String, Value) {
+        let which = account.map_or_else(String::new, |a| format!(" This is only their {a} mailbox."));
+        (format!("{ASK}{which}\n\n{}", self.brief_mail(account, now())), shape())
+    }
+
     pub fn brief_for(&mut self, account: Option<String>) {
         let key = self.brief_key(account.as_deref());
         if self.briefing.contains(&key) {
@@ -163,10 +169,9 @@ impl App {
         }
         self.briefing.push(key.clone());
         self.brief_trouble = None;
-        let mail = self.brief_mail(account.as_deref(), now());
-        let which = account.map_or_else(String::new, |a| format!(" This is only their {a} mailbox."));
+        let (words, shape) = self.brief_words(account.as_deref());
         let about = if key.is_empty() { "All your mailboxes".to_string() } else { key.clone() };
-        self.have_claude("Brief", &about, format!("{ASK}{which}\n\n{mail}"), shape(), move |app, said| {
+        self.have_ai("Brief", &about, words, shape, move |app, said| {
             app.briefed(&key, said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
         });
     }
@@ -180,7 +185,8 @@ impl App {
                 let here = |i: &Item| i.id.parse().is_ok_and(|id: i64| self.mail.iter().any(|m| m.id == id));
                 b.answer.retain(here);
                 b.due.retain(here);
-                b.archive.retain(|i| self.mail.iter().any(|m| m.address == i.sender));
+                // People's mail isn't clutter, whatever a model makes of it.
+                b.archive.retain(|i| self.mail.iter().any(|m| m.address == i.sender && m.bulk));
                 self.briefs.insert(key.into(), b);
                 self.store.set_setting("briefs", &serde_json::to_string(&self.briefs).unwrap_or_default()).ok();
                 if self.page == crate::app::Page::Today {
@@ -199,7 +205,7 @@ impl App {
 
     /// The mailboxes that get a brief each morning. The one with no name is all of them together.
     pub fn morning_briefs(&self) -> Vec<String> {
-        if !self.daily_brief() || !self.here.claude {
+        if !self.daily_brief() || !self.can_ask() {
             return Vec::new();
         }
         if self.prefs.each_brief && self.accounts.len() > 1 { self.accounts.iter().map(|a| a.email.clone()).collect() } else { vec![String::new()] }

@@ -437,6 +437,10 @@ pub struct App {
     pub visit: Option<crate::visit::Visit>,
     /// Which other apps are on this Mac.
     pub here: crate::here::Here,
+    /// The form for an AI of one's own: what was found, the address and a new key.
+    pub own: (crate::own::Found, TextEdit, TextEdit),
+    /// That AI's key, once the Keychain has given it.
+    pub ai_key: Option<String>,
     /// When it last looked. Nothing here is looked for in tests and the demo.
     here_at: Option<i64>,
     pub pay_care: HashMap<i64, String>,
@@ -736,6 +740,8 @@ impl App {
             api: crate::api::Api::default(),
             visit: None,
             here: crate::here::Here::ALL,
+            own: (Default::default(), TextEdit::default(), TextEdit::new("").secure()),
+            ai_key: None,
             here_at: None,
             pay_care: HashMap::new(),
             fresh: HashSet::new(),
@@ -2025,7 +2031,7 @@ impl App {
     /// Whether something can be done now, so menus only offer what can.
     /// Whether the app a command needs is on this Mac.
     pub fn fits(&self, id: &str) -> bool {
-        self.here.fits(id, self.prefs.gist_here) && (!self.practice || crate::practice::fits(id)) && (id != "practice" || !self.practice)
+        self.here.fits(id, self.can_ask(), self.prefs.gist_here) && (!self.practice || crate::practice::fits(id)) && (id != "practice" || !self.practice)
     }
 
     pub fn can(&self, id: &str) -> bool {

@@ -19,7 +19,7 @@ const EVERY: i64 = 120;
 const GONE: i64 = 400 * 86_400;
 
 /// Settings that are about one Mac: its menu bar, its lock, its disk, or what would be done twice.
-const HERE: [&str; 12] = ["menu_bar", "badge", "receipts", "receipts_dir", "anywhere", "lock", "updates", "offline", "offline_most", "spotlight", "inside", "follows"];
+const HERE: [&str; 16] = ["thinker", "own_at", "own_model", "own_key", "menu_bar", "badge", "receipts", "receipts_dir", "anywhere", "lock", "updates", "offline", "offline_most", "spotlight", "inside", "follows"];
 /// Other things kept by name that belong on every Mac.
 const NAMED: [&str; 22] = [
     "tabs", "profiles", "mutes", "own sorts", "sorts", "searches", "circles", "hidden accounts", "digest", "colors", "not subscriptions", "lists refused", "days dropped",

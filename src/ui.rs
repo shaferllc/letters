@@ -301,7 +301,7 @@ pub fn behind(e: El, name: &str, fill: rune::Color, radius: f32) -> El {
 pub fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
     let brief = if app.is_briefing(of) { "Reading Your Mail…" } else if app.brief_of(of).is_some() { "New Brief" } else { "Brief Me" };
     let menu = PopupMenu::new();
-    let menu = if app.here.claude { menu.item(PopupItem::new("today", "Today and Brief")).item(PopupItem::new("brief", brief)) } else { menu.item(PopupItem::new("today", "Today")) };
+    let menu = if app.can_ask() { menu.item(PopupItem::new("today", "Today and Brief")).item(PopupItem::new("brief", brief)) } else { menu.item(PopupItem::new("today", "Today")) };
     menu
         .separator()
         .item(PopupItem::new("pass", "Clear the Inbox"))
@@ -1134,7 +1134,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
         .item(PopupItem::new("delete", format!("Delete {n}")));
     let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
     let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together"));
-    let menu = if app.fits("compare") { menu.item(PopupItem::new("compare", "Compare With Claude")) } else { menu }.item(PopupItem::new("merge", "Make These One Conversation"));
+    let menu = if app.fits("compare") { menu.item(PopupItem::new("compare", app.named("Compare With Claude"))) } else { menu }.item(PopupItem::new("merge", "Make These One Conversation"));
     mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
@@ -1571,7 +1571,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
         .children((app.fits("gist") && !(list && app.space.get().0 < 1190.0) && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
-            pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Has Claude sum up this conversation (M)").on_press(command("gist"))
+            pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Sums up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {
             let name = if app.leaving { "Unsubscribing…" } else { "Unsubscribe" };

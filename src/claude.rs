@@ -76,7 +76,9 @@ impl App {
             self.asking.question = TextEdit::new("");
             return self.learn_fact(&fact);
         }
-        let mail = self.store.lately(LISTED).unwrap_or_default();
+        // A smaller model is shown the ones that share words with the question.
+        let mail = crate::own::closest(self.store.lately(LISTED).unwrap_or_default(), &question, self.up_to(LISTED, 150, 30), |m| format!("{} {} {}", m.name, m.subject, m.snippet));
+        let read = self.up_to(READ, 8, 4);
         let list: Vec<Value> = (mail.iter())
             .map(|m| {
                 let files = self.store.body(m.id).ok().flatten().map(|(_, f)| f).unwrap_or_default();
@@ -85,7 +87,7 @@ impl App {
             .collect();
         let words = format!(
             "{CARE} Today is {}. Someone asked about their mail: {question:?}. Each line is an id, a date, who it's from, the \
-             subject, how it starts and the names of its files. Give the ids of up to {READ} messages most likely to hold the answer, best first.\n\n{}",
+             subject, how it starts and the names of its files. Give the ids of up to {read} messages most likely to hold the answer, best first.\n\n{}",
             date(now()),
             json!(list)
         );
@@ -93,32 +95,33 @@ impl App {
         self.asking.trouble = None;
         self.asking.answer = None;
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["ids"],
-            "properties": {"ids": {"type": "array", "maxItems": READ, "items": {"type": "string"}}}});
-        self.have_claude("Finding messages for a question", &question.clone(), words, shape, move |app, found| app.asked_which(&question, found));
+            "properties": {"ids": {"type": "array", "maxItems": read, "items": {"type": "string"}}}});
+        self.have_ai("Finding messages for a question", &question.clone(), words, shape, move |app, found| app.asked_which(&question, found));
     }
 
     fn asked_which(&mut self, question: &str, found: Result<Value, String>) {
         let ids: Vec<i64> = match found {
-            Ok(v) => v["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str()?.parse().ok()).take(READ).collect(),
+            Ok(v) => v["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str()?.parse().ok()).take(self.up_to(READ, 8, 4)).collect(),
             Err(why) => return self.asked(Err(why)),
         };
         let words = self.question(question, &ids);
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["answer", "ids"], "properties": {
             "answer": {"type": "string"}, "ids": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}});
-        self.have_claude("Question about your mail", question, words, shape, |app, said| {
+        self.have_ai("Question about your mail", question, words, shape, |app, said| {
             app.asked(said.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())));
         });
     }
 
     /// The second question, with the messages that may hold the answer.
     fn question(&self, question: &str, ids: &[i64]) -> String {
+        let longest = self.up_to(LONGEST, 2500, 1200);
         let mail: Vec<Value> = (self.store.some(ids).unwrap_or_default().iter())
             .map(|m| {
                 let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
                 json!({"id": m.id.to_string(), "date": date(m.received), "from": m.name, "address": m.address,
-                    "subject": m.subject, "text": body.chars().take(LONGEST).collect::<String>(),
+                    "subject": m.subject, "text": body.chars().take(longest).collect::<String>(),
                     // What its files say, for those that have been read.
-                    "files": self.store.inside(m.id).unwrap_or_default().chars().take(LONGEST).collect::<String>()})
+                    "files": self.store.inside(m.id).unwrap_or_default().chars().take(if longest < 2000 { 400 } else { longest }).collect::<String>()})
             })
             .collect();
         format!(
@@ -190,7 +193,7 @@ impl App {
         let before = self.writing.as_ref().map(|w| w.body.text.to_string()).unwrap_or_default();
         let about = self.writing.as_ref().map(|w| format!("{} to {}", if w.subject.text.is_empty() { "A message" } else { &w.subject.text }, w.to.text)).unwrap_or_default();
         let shape = json!({"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"type": "string"}}});
-        self.have_claude("Draft written for you", &about, words, shape, move |app, said| {
+        self.have_ai("Draft written for you", &about, words, shape, move |app, said| {
             app.written(&before, said.map(|v| v["body"].as_str().unwrap_or_default().trim().to_string()));
         });
     }
@@ -204,8 +207,8 @@ impl App {
              `answering` is the message it replies to, if any. Don't make up facts, promises or dates. Where something is needed that \
              you don't know, put it in square brackets. `facts` are things they asked to have kept in mind: use one only where it matters. Give only the body, without a subject or the quoted message.\n\n{}",
             w.name.text.trim(),
-            json!({"samples": samples, "facts": self.facts(), "notes": notes, "to": &*w.to.text, "subject": &*w.subject.text,
-                "answering": w.draft.quoted.chars().take(6000).collect::<String>()})
+            json!({"samples": samples.iter().take(self.up_to(12, 6, 2)).collect::<Vec<_>>(), "facts": self.facts(), "notes": notes, "to": &*w.to.text, "subject": &*w.subject.text,
+                "answering": w.draft.quoted.chars().take(self.up_to(6000, 6000, 2000)).collect::<String>()})
         ))
     }
 
@@ -214,12 +217,12 @@ impl App {
         let Some(w) = &mut self.writing else { return };
         match said {
             // Typing since then is worth more than what came back.
-            Ok(_) if *w.body.text != *before => self.say("You kept typing, so Claude’s draft was dropped"),
+            Ok(_) if *w.body.text != *before => return self.say("You kept typing, so what came back was dropped"),
             Ok(body) if !body.is_empty() => {
                 w.body = TextEdit::new(body);
                 self.save_writing();
             }
-            Ok(_) => self.say("Claude didn’t write anything. Try again"),
+            Ok(_) => return self.say("Nothing was written. Try again"),
             Err(why) => w.trouble = Some(why),
         }
     }

@@ -33,7 +33,7 @@ pub struct Tour {
 impl Tour {
     /// Its steps, without the last of Today's when there's no Claude to ask.
     fn steps(&self, app: &App) -> &'static [Step] {
-        if self.id == "today" && !app.here.claude { &self.steps[..self.steps.len() - 1] } else { self.steps }
+        if self.id == "today" && !app.can_ask() { &self.steps[..self.steps.len() - 1] } else { self.steps }
     }
 }
 
@@ -117,7 +117,7 @@ pub const TOURS: [Tour; 9] = [
         Step { what: "Write something", key: "", about: "Give it a subject and a few words. It’s kept in Drafts as you type.", done: |s, _| wrote(s, |w| &w.body) && wrote(s, |w| &w.subject) },
         Step { what: "Make a word bold", key: "⌘B", about: "Select it first. Preview, above the message, shows how it will look.", done: |s, _| s.writing.as_ref().is_some_and(|w| w.looks || crate::md::is_formatted(&w.body.text)) },
         Step { what: "Send it, if you want to", key: "⌘Return", about: "It waits a few seconds before it goes. In that time, press Undo in the note at the bottom, or Z, and it opens again. If you’d rather not send it, press Close and it stays in Drafts.", done: |s, b| s.outbox.len() > b.outbox || (s.writing.is_none() && !s.drafts.is_empty()) },
-        Step { what: "Find your drafts", key: "⌘⇧D", about: "What you haven’t sent is here, with what’s set to go later. So is anything Claude or an agent drafts. Only you send it.", done: |s, _| s.page == Page::Drafts },
+        Step { what: "Find your drafts", key: "⌘⇧D", about: "What you haven’t sent is here, with what’s set to go later. So is anything AI drafts. Only you send it.", done: |s, _| s.page == Page::Drafts },
     ] },
     Tour { id: "keys", name: "Use the keyboard", about: "Move, point, pick and group without the mouse button", steps: &[
         Step { what: "Go to all your mail", key: "⌘4", about: "⌘1 to ⌘4 are the tabs.", done: |s, _| reads_inbox(s) && s.tab == crate::tabs::Tab::All },
@@ -134,7 +134,7 @@ pub const TOURS: [Tour; 9] = [
         Step { what: "Go back", key: "T", about: "With several accounts, the buttons along the top show one mailbox’s day.", done: |s, _| s.page == Page::Today },
         Step { what: "Start an answer", key: "", about: "Press Reply beside someone under Waiting on you. A box opens there, and nothing goes until you press Send.", done: |s, _| s.quick.is_some() },
         Step { what: "Close it", key: "Esc", about: "Open in Full is there for a longer answer.", done: |s, _| s.quick.is_none() },
-        Step { what: "Ask about your mail", key: "", about: "The box near the top takes a question, such as when an appointment is. It sends some of your mail to Claude, and only when you press Return. Type in it, or press Next.", done: |s, _| s.asking.question.text.trim().chars().count() > 2 },
+        Step { what: "Ask about your mail", key: "", about: "The box near the top takes a question, such as when an appointment is. It sends some of your mail to the AI in Settings, and only when you press Return. Type in it, or press Next.", done: |s, _| s.asking.question.text.trim().chars().count() > 2 },
     ] },
     Tour { id: "rules", name: "Rules and checklists", about: "Mail that archives itself, and mail that becomes a list", steps: &[
         Step { what: "Open the form for a rule", key: "", about: "New Rule, in the File menu. You needn’t save it.", done: |s, _| s.page == Page::Rule },
