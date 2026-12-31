@@ -679,7 +679,7 @@ impl Set<'_> {
             .child(self.head("What’s kept"))
             .child(self.card(vec![self.line(
                 "On this Mac",
-                "Your mail is in Letters’ own folder, which only your account can open. Passwords are in the Keychain. Nothing goes to Letters’ maker, because there isn’t one but you",
+                "Your mail is in Letters’ own folder, which only your account can open. Passwords are in the Keychain. None of it goes to Letters’ maker",
                 button(self.t, "show-folder", "Show in Finder", false).on_press(|_: &mut App| {
                     if let Some(f) = crate::app::folder() {
                         std::process::Command::new("/usr/bin/open").arg(f).status().ok();
