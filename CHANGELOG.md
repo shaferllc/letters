@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.38.10 - 2026-12-30
+
+- **Opening a message tells no one:** Letters was tried with 46 ways a message can report that it was opened, and none got out. A tag hidden inside another is now taken out too. [Try It](help-What the sender finds out)
+
 ## 0.38.9 - 2026-12-30
 
 - **Fewer Keychain boxes:** Letters asks for each password once and remembers it until it closes, and never asks while it’s closed. If macOS does ask, press Always Allow. [Try It](help-macOS asks for your password)

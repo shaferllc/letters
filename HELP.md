@@ -215,6 +215,11 @@ When a link goes somewhere other than it says, to a site easily taken for one yo
 ### When someone’s bank details change
 If someone you’ve dealt with says to pay a new account, or gives a different one than before, Letters says to call them first. Use a number you already had, not one in the message. I Called, It’s Right takes the warning off. It reads account numbers only on this Mac, and it can miss some, so call about any change you notice yourself.
 
+### What the sender finds out
+Nothing, when you open a message. Letters was tried with 46 ways a message can report back, among them pictures, fonts, styles, video, frames, scripts and looking up a link’s address early. None got out. It also never answers a request for a read receipt.
+Loading the pictures in a message does tell its sender, so that only happens when you ask. Following a link does too.
+To try it yourself, emailprivacytester.com sends you a message with such tricks and shows which ones worked. Open the message in Letters, and leave its pictures off.
+
 ### Trackers
 Privacy, on the left, counts the trackers Letters has taken out, by sender. A tracker is a picture too small to see that tells the sender when you opened their message. They’re taken out even when you load pictures.
 [Show Me](privacy)

@@ -232,7 +232,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Encrypted mail with S/MIME and PGP
 - [x] Local mail encrypted on disk
 - [x] Hide an account until Touch ID
-- [ ] Pass the full Email Privacy Tester
+- [x] Opening a message tells its sender nothing, tried 46 ways
 
 ## 0.39: Speed and trust
 

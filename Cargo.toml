@@ -1,6 +1,6 @@
 [package]
 name = "letters"
-version = "0.38.9"
+version = "0.38.10"
 edition = "2024"
 publish = false
 
