@@ -10,8 +10,9 @@ use crate::event;
 use crate::message::{Extra, Leave, Parsed};
 use crate::lists::List;
 use crate::provider::Kind;
+use crate::app::Page;
 #[cfg(any(test, debug_assertions))]
-use crate::{app::Page, brief::{Brief, Item}, compose::{Draft, Writing}, lists::ListForm, rules::Rule, setup::Step};
+use crate::{brief::{Brief, Item}, compose::{Draft, Writing}, lists::ListForm, rules::Rule, setup::Step};
 use crate::store::Store;
 
 #[cfg(any(test, debug_assertions))]
@@ -1172,6 +1173,7 @@ pub fn people() -> App {
 }
 
 /// A project with quotes at different steps, and a conversation that people joined and left.
+#[cfg(any(test, debug_assertions))]
 pub fn projects() -> App {
     let mut app = two();
     let day = 86_400;
@@ -1221,6 +1223,7 @@ pub fn week_ahead() -> App {
 }
 
 /// A flight and a hotel, confirmed by mail.
+#[cfg(any(test, debug_assertions))]
 pub fn trips() -> App {
     let mut app = two();
     let (air, hotel) = crate::trip::sample(now().div_euclid(86_400) * 86_400 + 10 * 86_400);
@@ -1361,6 +1364,7 @@ pub fn ai(s: &mut App) {
 const FORMATTED: &str = "Hi Priya,\n\n**Both templates are on staging.** The [doctors list](https://staging.northfork.test/doctors) sorts by *specialty* now.\n\n- Tables scroll on phones\n- Print styles match the magazine\n- `npm run build` is down to 9 seconds\n\n> Can we have it by Thursday?\n\nYes. Anything else before then?";
 
 /// A conversation of six messages, two of them new.
+#[cfg(any(test, debug_assertions))]
 pub fn long(s: &mut App) {
     let said = ["Can both templates be on staging by Thursday?", "Yes. The doctors list is nearly there.", "Great. What about print?", "Print is done.\n\nOn Monday, Priya Raman wrote:\n> Great. What about print?", "Two things from the review:\n\nThe map is too tall on phones, and the filter forgets what was picked.", "Here’s the invoice too.\n\nOn Tuesday, Alex Morgan wrote:\n> Print is done."];
     for (i, body) in said.iter().enumerate() {

@@ -29,7 +29,8 @@ mod claude;
 mod closes;
 mod codes;
 mod compose;
-#[cfg(any(test, debug_assertions))]
+// What ships uses a little of it, for the practice inbox.
+#[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
 mod demo;
 mod desk;
 mod event;
