@@ -5786,3 +5786,16 @@ fn a_shortcut_passes_on_the_macs_focus() {
         assert!(!s.is_focused(crate::app::now()));
     });
 }
+
+#[test]
+fn the_keychain_is_asked_for_each_password_once() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let a = (s.accounts[0].kind, s.accounts[0].email.clone());
+        s.creds.write_account(a.0.service(), &a.1, b"first").unwrap();
+        assert_eq!(s.password_of(&s.accounts[0]).as_deref(), Some("first"));
+        // It isn't there to be read a second time.
+        s.creds.delete_account(a.0.service(), &a.1).unwrap();
+        assert_eq!(s.password_of(&s.accounts[0]).as_deref(), Some("first"));
+    });
+}

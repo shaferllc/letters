@@ -73,6 +73,9 @@ pub fn tend() {
     if crate::mcp::is_open() {
         return;
     }
+    // There's no one to ask. What the Keychain won't give without a box waits until Letters is open.
+    #[cfg(target_os = "macos")]
+    let Ok(_quiet) = security_framework::os::macos::keychain::SecKeychain::disable_user_interaction() else { return };
     let creds = Credentials::system();
     let Some(store) = folder().and_then(|d| crate::seal::open_quietly(&d.join("mail.db"), &creds)) else { return };
     let mut app = App::with(store, creds);

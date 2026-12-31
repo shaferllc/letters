@@ -46,6 +46,7 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Adding a Google account without an app password
 - [x] Deleted junk stays gone, and Delete All empties the whole folder
 - [x] Opening a message marks it read everywhere
+- [x] macOS doesn’t keep asking for the Keychain password
 
 ## 0.27: Motion and design
 

@@ -775,6 +775,9 @@ Letters has no server of its own. It talks to:
 Set when it locks in Settings, Privacy.
 [Show Me](settings-privacy)
 
+### macOS asks for your password
+The box that says Letters wants to use information in your keychain is from macOS. It can come once for each account after Letters is signed in a new way, which last happened in 0.38.2. Type your Mac’s password and press Always Allow. Allow, without Always, means it asks again the next time Letters opens. Letters never sees what you type there.
+
 ### Encrypt mail on this Mac
 In Settings, Privacy, press Encrypt and Reopen. Letters makes an encrypted copy of your mail, checks it against the first, and only then lets the first go. Someone who copies the file can’t read it. The key is in your Keychain, and only Letters is let in to it. On a new Mac, mail is encrypted from the start.
 FileVault already protects a Mac that’s off. This also covers copies of the file, like ones in a backup.

@@ -1,6 +1,6 @@
 [package]
 name = "letters"
-version = "0.38.8"
+version = "0.38.9"
 edition = "2024"
 publish = false
 
@@ -60,3 +60,7 @@ opt-level = 3
 
 [profile.ship.package.rune-text-raster]
 opt-level = 3
+
+# So the look while Letters is closed can never put up a Keychain box.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3.7", default-features = false }

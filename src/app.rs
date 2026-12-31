@@ -231,6 +231,8 @@ pub struct Account {
 pub struct App {
     pub store: Store,
     pub creds: Credentials,
+    /// Passwords the Keychain has given since Letters opened, by account, so it's asked for each once.
+    given: std::cell::RefCell<HashMap<String, String>>,
     pub handle: Option<AppHandle<Self>>,
     pub accounts: Vec<Account>,
     /// The account whose mail is listed, or every one's.
@@ -778,6 +780,7 @@ impl App {
             background: crate::background::is_on(),
             store,
             creds,
+            given: std::cell::RefCell::default(),
             handle: None,
             accounts,
             only: None,
@@ -884,8 +887,13 @@ impl App {
     }
 
     pub fn password_of(&self, a: &Account) -> Option<String> {
+        if let Some(p) = self.given.borrow().get(&a.email) {
+            return Some(p.clone());
+        }
         let kept = self.creds.read_account(a.kind.service(), &a.email).ok()??;
-        Some(String::from_utf8_lossy(kept.secret()).into_owned())
+        let p = String::from_utf8_lossy(kept.secret()).into_owned();
+        self.given.borrow_mut().insert(a.email.clone(), p.clone());
+        Some(p)
     }
 
     pub fn login_of(&self, a: &Account) -> Option<Login> {
@@ -922,6 +930,7 @@ impl App {
             crate::google::hand_back(&kept);
         }
         self.creds.delete_account(gone.kind.service(), email).ok();
+        self.given.borrow_mut().remove(email);
         if let Err(e) = self.store.forget(email) {
             self.say(&format!("Letters couldn’t remove all of its mail: {e}"));
         }
@@ -1260,6 +1269,7 @@ impl App {
         }
         self.keep_servers(&who.email);
         let saved = self.creds.write_account(who.kind.service(), &who.email, who.password.as_bytes());
+        self.given.borrow_mut().insert(who.email.clone(), who.password.clone());
         let account = Account {
             email: who.email.clone(),
             kind: who.kind,

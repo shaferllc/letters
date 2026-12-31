@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.38.9 - 2026-12-30
+
+- **Fewer Keychain boxes:** Letters asks for each password once and remembers it until it closes, and never asks while it’s closed. If macOS does ask, press Always Allow. [Try It](help-macOS asks for your password)
+
 ## 0.38.8 - 2026-12-30
 
 - **Encrypt mail on this Mac:** one press in Settings, Privacy. The copy is checked against your mail before the old one goes, and the key is in your Keychain. [Try It](help-Encrypt mail on this Mac)
