@@ -5977,3 +5977,93 @@ fn what_is_done_offline_reaches_the_server_later_and_in_order() {
     assert!(w.rt.state.mail.iter().all(|m| m.id != ma), "archived there too");
     assert!(w.rt.state.mail.iter().any(|m| m.id == mb), "and the one that was brought back stayed");
 }
+
+#[test]
+fn stories_are_read_saved_and_stay_read() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| demo::feeds(s));
+    assert!(w.rt.find("feeds-which").is_some());
+    let first = w.rt.state.feeds.stories[0].id;
+    assert_eq!(w.rt.state.feeds.new, 6);
+    w.keys("j");
+    assert!(w.rt.state.feeds.open == Some(first) && w.rt.state.feeds.new == 5 && w.rt.find("story-open").is_some());
+    w.keys("j");
+    w.keys("s");
+    w.keys("k");
+    assert_eq!(w.rt.state.feeds.open, Some(first));
+    w.keys("u");
+    assert_eq!(w.rt.state.feeds.new, 5, "one was marked unread again");
+    w.click("feeds-new");
+    assert_eq!(w.rt.state.feeds.stories.len(), 5);
+    w.click("feeds-saved");
+    assert_eq!(w.rt.state.feeds.stories.len(), 1);
+    // The site changes one story and adds another. What was read stays read.
+    w.with(|s, _| {
+        let url = "https://notes.test/feed";
+        let now = crate::app::now();
+        let item = |t: &str, h: &str| crate::rss::Item { key: t.into(), title: t.into(), html: h.into(), at: Some(now - 60), ..Default::default() };
+        let doc = crate::rss::Doc { title: "x".into(), site: String::new(), items: vec![item("The canyon before anyone is up", "<p>Put right</p>"), item("New", "<p>n</p>"), crate::rss::Item { at: Some(now - 200 * 86_400), ..item("Ancient", "") }, crate::rss::Item { at: Some(now + 900_000), ..item("From tomorrow", "") }] };
+        assert_eq!(s.store.take_feed(url, &doc, &Default::default(), now).unwrap(), 2);
+        assert_eq!(s.store.take_feed(url, &doc, &Default::default(), now).unwrap(), 0);
+        assert!(s.store.story_page(first).contains("Put right"));
+        s.took_whole(first, Some("<p>Whole</p>".into()));
+        s.store.take_feed(url, &doc, &Default::default(), now).unwrap();
+        assert!(s.store.story_page(first).contains("Whole"), "the whole story isn't put back to its first lines");
+        assert!(s.store.stories(crate::feeds::Tab::All, None, None).unwrap().iter().all(|x| x.at <= now));
+        assert_eq!(s.store.stories(crate::feeds::Tab::All, None, Some("Work")).unwrap().len(), 2);
+    });
+    w.keys("A");
+    w.with(|s, tx| { s.feeds.tab = crate::feeds::Tab::New; s.list_stories(); s.story_key(&KeyEvent::from(Key::Text("A".into())), tx); });
+    assert_eq!(w.rt.state.feeds.new, 0);
+    // A copy of the settings has the sites, and none of the stories.
+    let kept = w.rt.state.store.export().unwrap();
+    assert!(kept.contains("https://radar.test/feed") && !kept.contains("Sharpening"));
+    let id = w.rt.state.feeds.all[0].id;
+    w.with(|s, _| s.stop_following(id));
+    assert_eq!(w.rt.state.feeds.all.len(), 2);
+}
+
+#[test]
+fn a_site_is_followed_from_what_was_found() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("feeds", tx));
+    assert!(w.rt.find("feed-find").is_some() && !w.rt.find("feeds-which").is_some(), "with nothing followed, there's only the box");
+    w.with(|s, _| s.found_feeds(Err("No".into())));
+    w.with(|s, _| s.found_feeds(Ok(vec![("https://a.test/1".into(), "One".into()), ("https://a.test/2".into(), "Two".into())])));
+    w.click("found-add-1");
+    assert!(w.rt.state.feeds.all.len() == 1 && w.rt.state.feeds.all[0].name == "Two" && w.rt.state.feeds.found.is_empty());
+    w.with(|s, _| s.found_feeds(Ok(vec![("https://a.test/2".into(), "Two".into())])));
+    assert_eq!(w.rt.state.feeds.all.len(), 1);
+}
+
+/// The places to begin are there, and a few sites say where their feeds are.
+#[test]
+#[ignore = "needs the internet"]
+fn real_feeds_are_read() {
+    for (name, url) in crate::feeds::BEGIN {
+        let t = std::time::Instant::now();
+        match crate::feeds::ask(url, "", "").got {
+            Ok(Some((d, g))) => {
+                let again = crate::feeds::ask(url, &g.etag, &g.changed).got;
+                println!("{name}: {} stories, {} with a day, {} with words, {:?}. Again: {}", d.items.len(), d.items.iter().filter(|i| i.at.is_some()).count(), d.items.iter().filter(|i| i.html.len() > 80).count(), t.elapsed(), match again { Ok(None) => "nothing new".into(), Ok(Some(_)) => "all of it".to_string(), Err(e) => e });
+            }
+            other => println!("{name}: FAILED {:?}", other.map(|_| ())),
+        }
+    }
+    // Pages of real stories, to draw and look at.
+    if let Ok(dir) = std::env::var("LETTERS_PAGES") {
+        for (i, (_, url)) in crate::feeds::BEGIN.iter().enumerate() {
+            let Ok(Some((d, _))) = crate::feeds::ask(url, "", "").got else { continue };
+            let Some(s) = d.items.iter().find(|i| i.html.contains("<img")).or(d.items.first()) else { continue };
+            std::fs::write(format!("{dir}/{i}.html"), crate::web::safe(&crate::feeds::set(&s.html, 17, ""), true)).unwrap();
+            let whole = crate::tls::get(&s.url, 12 << 20).ok().and_then(|(at, _, b)| crate::rss::story_in(&crate::rss::decoded(&b), &at));
+            println!("{}: whole story {:?} characters, feed {}", s.url, whole.as_ref().map(String::len), s.html.len());
+            if let Some(w) = whole {
+                std::fs::write(format!("{dir}/{i}w.html"), crate::web::safe(&crate::feeds::set(&w, 17, ""), true)).unwrap();
+            }
+        }
+    }
+    for site in ["simonwillison.net", "xkcd.com", "https://www.youtube.com/@NASA", "theverge.com", "tjshafer.com", "nothing.invalid", "https://www.reddit.com/r/rust"] {
+        println!("{site}: {:?}", crate::feeds::find(site).map(|v| v.into_iter().take(3).collect::<Vec<_>>()));
+    }
+}

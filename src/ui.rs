@@ -59,7 +59,7 @@ impl App {
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places | Page::Guard)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard)
     }
 }
 
@@ -118,6 +118,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Plans => crate::plan::page(app, &t, &kit, hair),
             Page::Agenda => crate::agenda::page(app, &t, &kit, hair),
             Page::Trips => crate::trip::page(app, &t, &kit, hair),
+            Page::Feeds => crate::feeds::page(app, &t, &kit, hair),
             Page::Purse => crate::purse::page(app, &t, &kit, hair),
             Page::Dev => crate::dev::page(app, &t, &kit, hair),
             Page::Places => crate::places::page(app, &t, &kit, hair),
@@ -2125,7 +2126,7 @@ fn small_link(t: &Theme, key: String, name: &str) -> El {
 }
 
 /// A message's page, as the pieces it was drawn in.
-fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
+pub fn drawn(app: &App, t: &Theme, id: i64, p: &web::Page) -> El {
     let mut page = col().key(format!("page-{id:x}")).w_full().max_w(web::WIDE).mt(12.0).radius(8.0);
     let mut top = 0.0;
     let marked = app.mark.as_ref().filter(|m| m.id == id).and_then(|_| app.marked()).map(web::boxes).unwrap_or_default();

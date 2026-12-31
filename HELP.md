@@ -141,6 +141,16 @@ Pictures aren’t loaded, because loading one tells the sender you looked. Press
 ### Reader view
 V, or Reader View above a long newsletter, shows a message as clean text: no pictures, buttons or footers, in a serif face you can change in Settings, Reading. It says about how many minutes it takes. Press it again to go back.
 
+### Feeds: sites you follow
+Feeds, under Tools in the sidebar, brings new stories from the sites you like, in order, with nothing choosing for you. Letters asks each site itself about once an hour while it’s open. There’s no account and no service in between.
+- **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels and Reddit pages work too.
+- **Bring your list from another reader:** press Bring In a List and choose the OPML file it exports. In NetNewsWire that’s File, Export Subscriptions.
+- **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
+- **Get the Whole Story:** some feeds have only the first lines. This fetches the story’s page and keeps the main part.
+- **One site or folder:** press the name at the top of the list.
+Pictures in stories load by themselves, because you chose the site. Turn that off with Pictures under the plus. Trackers are taken out either way.
+[Show Me](feeds)
+
 ### This week’s reading
 This Week’s Reading, in the Go menu (⌃⌘R), lays out the newsletters from the last seven days as one issue, whether they’re in your inbox or archived. The longest one you haven’t read leads. Press a story to read it as clean text. It shows mail in the Newsletters category, so if one is missing, give it that category. Ones with only a line or two are left out.
 [Show Me](issue)
@@ -1051,7 +1061,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People, Invites, Everything Else** and **All:** the tabs.
 - **Group by Sender:** or stops.
 - **Snoozed, Maybe Junk, Junk** and **Drafts:** where mail is kept apart.
-- **Today, Files, Subscriptions, AI Activity** and **Who Gets In:** their pages.
+- **Feeds: Sites You Follow, Today, Files, Subscriptions, AI Activity** and **Who Gets In:** their pages.
 - **Clear the Inbox:** a sender at a time.
 - **Brief Me:** asks Claude for a brief.
 - **Rules, New Rule** and **New Checklist:** see them or make one.

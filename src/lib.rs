@@ -34,6 +34,7 @@ mod desk;
 mod event;
 mod expire;
 mod faces;
+mod feeds;
 mod files;
 mod folk;
 mod found;
@@ -98,6 +99,7 @@ mod reading;
 mod receipts;
 mod road;
 mod room;
+mod rss;
 mod rules;
 mod scene;
 mod servers;
@@ -270,6 +272,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Maybe Junk", "suspects", ""),
         gap("Go"),
         item!("Go", "Files", "files", ""),
+        item!("Go", "Feeds", "feeds", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
         item!("Go", "Calendar", "agenda", ""),

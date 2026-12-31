@@ -128,7 +128,7 @@ pub fn is_made(html: &str) -> bool {
 }
 
 /// Takes out whole elements that a message has no use for and the ones that load things.
-fn without(html: &str, name: &str, whole: bool) -> String {
+pub fn without(html: &str, name: &str, whole: bool) -> String {
     let low = html.to_ascii_lowercase();
     let (open, close) = (format!("<{name}"), format!("</{name}"));
     let (mut out, mut at) = (String::with_capacity(html.len()), 0);
@@ -351,6 +351,11 @@ impl App {
             }
             rune::Phase::Up if !far && d.clicks == 1 && !d.cancelled() => {
                 if let Some((_, url)) = self.over.clone().filter(|(o, _)| *o == id) {
+                    // A story's links go where the site someone follows put them.
+                    if crate::feeds::is_story(id) {
+                        tx.open_url(&url).ok();
+                        return;
+                    }
                     let shown = self.said_there(&url);
                     self.follow(&url, &shown, tx);
                 }
@@ -412,22 +417,32 @@ impl App {
             .collect();
         // The newest ones first, and only so many.
         for id in wanted.into_iter().rev().take(6) {
-            let (Some(html), Some(handle), Some(dir)) = (self.store.html(id), self.handle.clone(), crate::app::folder()) else { continue };
-            let pictures = self.with_pictures.contains(&id);
-            let dark = self.wants_dark(id);
-            self.webs.insert(id, Web::Drawing);
-            std::thread::spawn(move || {
-                let dir = dir.join("pages").join(format!("{id}-{pictures}"));
-                let page = draw(&page_in(&html, pictures, dark), &dir).map(|p| Page { dark, ..p });
-                std::fs::remove_dir_all(&dir).ok();
-                handle.update(move |app, _| {
-                    // The person may have asked for pictures, or moved on, since.
-                    if app.webs.contains_key(&id) && app.with_pictures.contains(&id) == pictures {
-                        app.webs.insert(id, page.map_or(Web::Failed, Web::Drawn));
-                    }
-                });
-            });
+            if let Some(html) = self.store.html(id) {
+                let pictures = self.with_pictures.contains(&id);
+                self.draw_one(id, html, pictures);
+            }
         }
+    }
+
+    /// Draws one page, unless it's there already.
+    pub fn draw_one(&mut self, id: i64, html: String, pictures: bool) {
+        let (Some(handle), Some(dir)) = (self.handle.clone(), crate::app::folder()) else { return };
+        let dark = self.wants_dark(id);
+        if !can_draw() || matches!(self.webs.get(&id), Some(Web::Drawing)) || matches!(self.webs.get(&id), Some(Web::Drawn(p)) if p.dark == dark) {
+            return;
+        }
+        self.webs.insert(id, Web::Drawing);
+        std::thread::spawn(move || {
+            let dir = dir.join("pages").join(format!("{id}-{pictures}"));
+            let page = draw(&page_in(&html, pictures, dark), &dir).map(|p| Page { dark, ..p });
+            std::fs::remove_dir_all(&dir).ok();
+            handle.update(move |app, _| {
+                // The person may have asked for pictures, or moved on, since.
+                if app.webs.contains_key(&id) && (crate::feeds::is_story(id) || app.with_pictures.contains(&id) == pictures) {
+                    app.webs.insert(id, page.map_or(Web::Failed, Web::Drawn));
+                }
+            });
+        });
     }
 
     pub fn show_pictures(&mut self, id: i64) {

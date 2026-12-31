@@ -67,8 +67,8 @@ const ALOUD: [(&str, &str); 22] = [
 ];
 const ASKS: [&str; 22] = ["who", "what", "when", "where", "why", "how", "which", "did", "does", "do", "is", "are", "was", "were", "has", "have", "can", "should", "whats", "whens", "am", "will"];
 /// Pages and places, by the words people use for them.
-const PLACES: [(&str, &str); 14] = [
-    ("today", "today"), ("inbox", "inbox"), ("people", "folk"), ("calendar", "agenda"), ("projects page", "projects"), ("files", "files"), ("trips", "trips"), ("money", "money"), ("developer", "dev"),
+const PLACES: [(&str, &str); 15] = [
+    ("today", "today"), ("feeds", "feeds"), ("inbox", "inbox"), ("people", "folk"), ("calendar", "agenda"), ("projects page", "projects"), ("files", "files"), ("trips", "trips"), ("money", "money"), ("developer", "dev"),
     ("projects", "projects"), ("settings", "settings"), ("help", "help"), ("drafts", "drafts"), ("subscriptions", "subs"),
 ];
 

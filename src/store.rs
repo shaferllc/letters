@@ -102,13 +102,13 @@ pub struct Logged {
 }
 
 pub struct Store {
-    db: Connection,
+    pub db: Connection,
     /// The words the table of hits was last filled for, how many changes there had been by then, and how many it holds.
     last: std::cell::RefCell<(String, i64, usize)>,
 }
 
 /// The tables that go in a backup.
-const KEPT: [&str; 13] = ["gate", "met", "accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
+const KEPT: [&str; 14] = ["feed", "gate", "met", "accounts", "setting", "rule", "list", "item", "trusted", "watched", "token", "miss", "promise", "receipt"];
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS accounts (email TEXT PRIMARY KEY, kind TEXT NOT NULL, login TEXT NOT NULL);
@@ -156,6 +156,13 @@ const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS lean (id INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS beacon (id INTEGER PRIMARY KEY, n INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS spared (id INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS feed (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, name TEXT NOT NULL, site TEXT NOT NULL, folder TEXT NOT NULL,
+        etag TEXT NOT NULL, changed TEXT NOT NULL, checked INTEGER NOT NULL, trouble TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS story (id INTEGER PRIMARY KEY, feed INTEGER NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, url TEXT NOT NULL,
+        about TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL, saved INTEGER NOT NULL, whole INTEGER NOT NULL, html TEXT NOT NULL, UNIQUE (feed, key));
+    CREATE INDEX IF NOT EXISTS story_new ON story (at DESC, id DESC) WHERE NOT read;
+    CREATE INDEX IF NOT EXISTS story_at ON story (at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS story_feed ON story (feed, read);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 

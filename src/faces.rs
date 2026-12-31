@@ -199,6 +199,11 @@ impl App {
                 want.push(s);
             }
         }
+        for s in self.feed_sites().iter().filter_map(|h| site(h)) {
+            if self.looked_for.get(&s).is_none_or(|at| at.saturating_add(AGAIN) < now) && !want.contains(&s) {
+                want.insert(0, s);
+            }
+        }
         want.truncate(AT_ONCE);
         let Some(dir) = folder().map(|d| d.join("logos")).filter(|_| !want.is_empty()) else { return };
         self.looking = true;

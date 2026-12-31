@@ -747,6 +747,21 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.lock.on = true;
         s.kept.stuck = Some("Your mail here is encrypted, and its key isn’t in the Keychain.".into());
     }),
+    ("feeds", |s| {
+        feeds(s);
+        let id = s.feeds.stories[0].id;
+        s.feeds.open = Some(id);
+        s.feeds.html = s.store.story_page(id);
+    }),
+    ("feeds-sites", |s| {
+        feeds(s);
+        s.feeds.sites = true;
+    }),
+    ("feeds-first", |s| {
+        *s = two();
+        s.page = Page::Feeds;
+        s.feeds.sites = true;
+    }),
     ("breaches", |s| {
         *s = two();
         s.page = Page::Guard;
@@ -1430,4 +1445,24 @@ fn put_at(s: &App, id: i64, name: &str, from: &str, subject: &str, at: i64, bulk
     let m = crate::message::Parsed { name: name.into(), address: from.into(), subject: subject.into(), body: "Hi".into(), bulk, ..Default::default() };
     let e = crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: false };
     s.store.add(GMAIL, &e, at, &m, true).unwrap();
+}
+
+/// A few sites that don't exist, with things to read.
+pub fn feeds(s: &mut App) {
+    *s = two();
+    s.page = Page::Feeds;
+    let at = now();
+    let page = "<p>The first thing anyone notices about the canyon at five in the morning is how loud it is. Wrens start before the light does, and the wash carries every sound down to the road.</p><p>I went for the birds and stayed for the rocks. The lower walls are a dark schist, polished by floods, and above them sits a pale band of quartzite you can follow with your finger for a mile.</p><h2>What to bring</h2><ul><li>Two liters of water, even in December</li><li>A lamp with a red setting</li><li>Shoes you don\u{2019}t mind getting wet</li></ul><p>The gate opens at sunrise, though the trail from the north side has no gate at all. Go on a weekday if you can. By nine there were forty cars and not one wren.</p>";
+    let sites = [("Desert Notes", "notes.test", vec![("The canyon before anyone is up", page, 3600, "Rosa Field"), ("A field guide to monsoon clouds", "<p>Anvils, shelves and the long blue rain that never lands.</p>", 90_000, "Rosa Field")]),
+        ("Small Tools", "tools.test", vec![("Sharpening a plane iron without a jig", "<p>All you need is a flat stone and an hour. Most of the work is in the back.</p>", 9000, "Ivo Marsh"), ("Why I went back to hide glue", "<p>It creaks, it smells, and it can be undone.</p>", 200_000, "Ivo Marsh")]),
+        ("Release Radar", "radar.test", vec![("Saguaro 4.2 is out", "<p>Faster builds, a new inspector and one breaking change to how routes are named.</p>", 14_000, ""), ("What\u{2019}s coming in the spring", "<p>A look at the plan.</p>", 110_000, "")])];
+    for (name, host, all) in sites {
+        let url = format!("https://{host}/feed");
+        s.store.follow_feed(&crate::rss::Listed { url: url.clone(), title: name.into(), folder: if name == "Release Radar" { "Work".into() } else { String::new() } }).unwrap();
+        let doc = crate::rss::Doc { title: name.into(), site: format!("https://{host}/"), items: all.into_iter().map(|(t, h, ago, who)| crate::rss::Item { key: t.into(), title: t.into(), author: who.into(), url: format!("https://{host}/{ago}"), html: h.into(), at: Some(at - ago) }).collect() };
+        s.store.take_feed(&url, &doc, &crate::tls::Got::default(), at).unwrap();
+    }
+    s.read_feeds();
+    s.feeds.tab = crate::feeds::Tab::All;
+    s.list_stories();
 }

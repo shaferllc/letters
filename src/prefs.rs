@@ -65,6 +65,8 @@ pub struct Prefs {
     pub wheel: bool,
     /// Whether designed mail turns dark with the window.
     pub dark_mail: bool,
+    /// Whether pictures in stories from feeds load by themselves.
+    pub feed_pictures: bool,
     /// What a long swipe does each way: archive, delete, mark, snooze or nothing.
     pub right: String,
     pub left: String,
@@ -175,6 +177,7 @@ impl Default for Prefs {
             cover: false,
             wheel: false,
             dark_mail: true,
+            feed_pictures: true,
             right: "archive".into(),
             left: "delete".into(),
             wait: 10,

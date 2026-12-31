@@ -240,8 +240,29 @@ pub fn post(host: &str, path: &str, form: &str) -> io::Result<(u16, Vec<u8>)> {
 /// Reads something public from a website, up to `most` bytes, with nothing about the person in the
 /// request. Gives where it ended up after being sent on, what kind of thing it is, and the thing.
 pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
+    let got = get_if(url, most, "text/html,image/png,image/*;q=0.8,*/*;q=0.1", "", "")?.ok_or_else(|| io::Error::other("The site said 304."))?;
+    Ok((got.url, got.kind, got.body))
+}
+
+/// What came back for an address.
+#[derive(Debug, Default)]
+pub struct Got {
+    /// Where it was in the end.
+    pub url: String,
+    pub kind: String,
+    /// What the site calls this version of it, to ask later whether there's a newer one.
+    pub etag: String,
+    pub changed: String,
+    pub body: Vec<u8>,
+}
+
+/// Fetches something, unless it's the version that's here already, which gives nothing.
+pub fn get_if(url: &str, most: usize, accept: &str, etag: &str, changed: &str) -> io::Result<Option<Got>> {
     use std::io::{Read, Write};
     let mut url = url.to_string();
+    // What a site sends goes back in a header, so nothing that could end the line does.
+    let clean = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>();
+    let have: String = [("If-None-Match", etag), ("If-Modified-Since", changed)].iter().filter(|(_, v)| !v.is_empty()).map(|(n, v)| format!("{n}: {}\r\n", clean(v))).collect();
     for _ in 0..5 {
         let (host, path) = parts(&url).ok_or_else(|| io::Error::other("Not a link to a website."))?;
         let tcp = dial_public(&host, 443)?;
@@ -249,8 +270,8 @@ pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
         let mut s = secure(tcp, &host)?;
         write!(
             s,
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: text/html,image/png,image/*;q=0.8,*/*;q=0.1\r\n\
-             Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: {accept}\r\n\
+             Accept-Encoding: gzip\r\n{have}Connection: close\r\n\r\n"
         )?;
         s.flush()?;
         let mut all = Vec::new();
@@ -261,9 +282,13 @@ pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
         match code {
             200 => {
                 let mut body = if head("transfer-encoding").contains("chunked") { unchunk(body) } else { body.to_vec() };
+                if body.starts_with(&[0x1f, 0x8b]) {
+                    body = unzip(&body, most).ok_or_else(|| io::Error::other("What came couldn’t be unpacked."))?;
+                }
                 body.truncate(most);
-                return Ok((url, head("content-type").to_lowercase(), body));
+                return Ok(Some(Got { kind: head("content-type").to_lowercase(), etag: head("etag"), changed: head("last-modified"), url, body }));
             }
+            304 => return Ok(None),
             301 | 302 | 303 | 307 | 308 => {
                 url = join(&url, &head("location")).ok_or_else(|| io::Error::other("Sent somewhere odd."))?;
             }
@@ -271,6 +296,29 @@ pub fn get(url: &str, most: usize) -> io::Result<(String, String, Vec<u8>)> {
         }
     }
     Err(io::Error::other("Sent on too many times."))
+}
+
+/// Unpacks gzip, up to a size.
+fn unzip(from: &[u8], most: usize) -> Option<Vec<u8>> {
+    let flags = *from.get(3)?;
+    let mut at = 10;
+    if flags & 4 != 0 {
+        at += 2 + usize::from(*from.get(at)?) + (usize::from(*from.get(at + 1)?) << 8);
+    }
+    for f in [8, 16] {
+        if flags & f != 0 {
+            at += from.get(at..)?.iter().position(|b| *b == 0)? + 1;
+        }
+    }
+    if flags & 2 != 0 {
+        at += 2;
+    }
+    match miniz_oxide::inflate::decompress_to_vec_with_limit(from.get(at..)?, most) {
+        Ok(v) => Some(v),
+        // Cut short, or too long: what there is.
+        Err(e) if !e.output.is_empty() => Some(e.output),
+        Err(_) => None,
+    }
 }
 
 /// Where one step of a link leads, asked for without the page itself.

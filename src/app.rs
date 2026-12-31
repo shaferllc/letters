@@ -115,6 +115,7 @@ pub enum Page {
     Agenda,
     /// Flights, hotels and cars, in order.
     Trips,
+    Feeds,
     /// Bills, refunds, trials and papers.
     Purse,
     Dev,
@@ -420,6 +421,7 @@ pub struct App {
     pub shut: crate::shut::Shut,
     pub guard: crate::guard::Guard,
     pub kept: crate::seal::Kept,
+    pub feeds: crate::feeds::Feeds,
     pub breaches: crate::breach::Breaches,
     pub bulky: crate::bulky::Bulky,
     /// An odd link that was pressed, and mail that asks for money somewhere new.
@@ -712,6 +714,7 @@ impl App {
             shut: crate::shut::Shut::default(),
             guard: crate::guard::Guard::default(),
             kept: crate::seal::Kept::default(),
+            feeds: crate::feeds::Feeds::default(),
             breaches: crate::breach::Breaches::default(),
             bulky: crate::bulky::Bulky::default(),
             wary: None,
@@ -1638,7 +1641,7 @@ impl App {
             let safe: Vec<i64> = letters.iter().map(|l| l.mail.id).filter(|id| !self.suspects.contains_key(id) && !self.in_junk(*id)).collect();
             self.with_pictures.extend(safe);
         }
-        self.webs.retain(|id, _| letters.iter().any(|l| l.mail.id == *id));
+        self.webs.retain(|id, _| crate::feeds::is_story(*id) || letters.iter().any(|l| l.mail.id == *id));
         // The window may have turned light or dark since.
         let stale: Vec<i64> = self.webs.iter().filter(|(id, w)| matches!(w, crate::web::Web::Drawn(p) if p.dark != self.wants_dark(**id))).map(|(id, _)| *id).collect();
         stale.iter().for_each(|id| drop(self.webs.remove(id)));
@@ -2175,6 +2178,7 @@ impl App {
             "offer-times" => self.offer_times(),
             "to-event" => self.event_from_mail(tx),
             "trips" => self.open_trips(tx),
+            "feeds" => self.open_feeds(tx),
             "money" => self.open_purse(self.purse.tab, tx),
             "dev" => self.open_dev(self.dev.tab, tx),
             "suggest" => self.open_wish(tx),
@@ -2396,13 +2400,16 @@ impl App {
         if self.page == Page::Gate {
             return self.gate_key(e, tx);
         }
+        if self.page == Page::Feeds && self.story_key(e, tx) {
+            return true;
+        }
         if self.page == Page::Sweep && self.sweep_key(e, tx) {
             return true;
         }
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Purse | Page::Dev | Page::Places | Page::Guard) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2547,6 +2554,7 @@ impl App {
                 self.next_inside();
                 self.offline_if_due(now);
                 self.breaches_if_due(now);
+                self.feeds_if_due();
             }
             if now % 60 == 0 || self.looked == 0 {
                 self.spotlight_if_due();

@@ -40,7 +40,7 @@ pub fn unescaped(s: &str) -> String {
 }
 
 /// The pages a link can name, and what opens each.
-pub const PAGES: [(&str, &str); 12] = [("today", "today"), ("calendar", "agenda"), ("files", "files"), ("trips", "trips"), ("money", "money"), ("dev", "dev"), ("developer", "dev"), ("people", "folk"), ("projects", "projects"), ("drafts", "drafts"), ("inbox", "inbox"), ("ai", "ai")];
+pub const PAGES: [(&str, &str); 13] = [("feeds", "feeds"), ("today", "today"), ("calendar", "agenda"), ("files", "files"), ("trips", "trips"), ("money", "money"), ("dev", "dev"), ("developer", "dev"), ("people", "folk"), ("projects", "projects"), ("drafts", "drafts"), ("inbox", "inbox"), ("ai", "ai")];
 
 /// What a link asks for. Anything it doesn't know is nothing.
 pub fn read(link: &str) -> Option<Link> {

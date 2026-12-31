@@ -134,6 +134,7 @@ impl App {
             Page::Plans => "Projects",
             Page::Agenda => "Calendar",
             Page::Trips => "Trips",
+            Page::Feeds => "Feeds",
             Page::Dev => "Developer",
             Page::Places => "Folders",
             Page::Guard => "Privacy",
