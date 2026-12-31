@@ -90,6 +90,7 @@ mod places;
 mod plan;
 mod profiles;
 mod offline;
+mod practice;
 mod prefs;
 mod promise;
 mod purse;
@@ -338,6 +339,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Conversation", "Open on the Web", "web", "cmd+shift+o"),
         item!("Help", "Letters Help", "help", ""),
         item!("Help", "Tutorials", "tutorials", ""),
+        item!("Help", "Practice Inbox", "practice", ""),
         item!("Help", "Keyboard Shortcuts", "keys", ""),
         item!("Help", "Roadmap", "road", ""),
         item!("Help", "Suggest a Change to This Screen…", "suggest", ""),
@@ -378,6 +380,11 @@ pub fn start() {
     } else {
         app.run();
     }
+}
+
+/// Opens the practice inbox by itself. It has no way to reach the mail kept here.
+pub fn practice() {
+    build(practice::app).run();
 }
 
 /// Does what the rules say while the app is closed.

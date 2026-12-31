@@ -61,6 +61,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Alex Morgan".into()));
         s.page = Page::Write;
     }),
+    ("practice", |s| *s = crate::practice::app()),
     ("thread", |s| {
         *s = two();
         long(s);
@@ -428,7 +429,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("suggest-picture", |s| {
         *s = two();
-        s.wish = Some(crate::wish::Wish { screen: "The inbox".into(), title: TextEdit::new("Let me make this list wider"), ..Default::default() });
+        s.wish = Some(crate::wish::Wish { screen: "the inbox".into(), title: TextEdit::new("Let me make this list wider"), ..Default::default() });
         // A covered picture, from every_scene_is_covered.
         if let Some(p) = std::env::var_os("LETTERS_SHOT").and_then(|f| crate::ink::Picture::read(f.as_ref())) {
             let mut shot = crate::wish::Shot::new(p);

@@ -664,7 +664,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(col().w_full().grow(1.0).center().gap(14.0)
             .child(icon(&icons::CALENDAR, 40.0).color(t.accent))
             .child(text("Your calendar, beside your mail").font(font(17.0, 700.0)).color(t.text))
-            .child(text("Letters shows the calendars this Mac has. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on.").font(crate::theme::leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().max_w(420.0))
+            .child(text("Letters shows the calendars this Mac has. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on.").font(crate::theme::leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().align(rune::Align::Center).max_w(420.0))
             .child(button(t, "agenda-on", "Show My Calendar", true).on_press(|s: &mut App| {
                 s.use_calendar(true);
                 s.read_agenda();
@@ -681,11 +681,11 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(text(name).key("agenda-name").font(font(19.0, 700.0)).color(t.text).truncate())
         .children(a.looking.then(|| text("Looking…").font(font(12.5, 400.0)).color(t.soft)))
         .child(el().grow(1.0))
+        .child(crate::pages::choices(t, views.map(|(v, id, name)| crate::pages::choice(t, id.into(), "tab", name.into(), name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))).into()))
+        .child(el().w(6.0))
         .child(button(t, "agenda-back", "‹", false).label("Earlier").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, -1))))
         .child(button(t, "agenda-now", "Today", false).on_press(|s: &mut App| s.turn_agenda(s.agenda.view, now())))
         .child(button(t, "agenda-next", "›", false).label("Later").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, 1))))
-        .child(el().w(6.0))
-        .children(views.map(|(v, id, name)| button(t, id, name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))))
         .child(el().w(6.0))
         .child(button(t, "event-new", "New Event", true).on_press(|s: &mut App, tx: &mut Tx| s.new_event("", None, tx)));
     let mut out = main.child(bar);

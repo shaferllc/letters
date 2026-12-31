@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Page, Shelf, now, plural};
 use crate::home::wide;
-use crate::pages::{button, group, soft, title, words};
+use crate::pages::{button, group, soft, title};
 use crate::today::Soon;
 use crate::theme::{Theme, font, icons, leaded};
 
@@ -526,7 +526,7 @@ pub fn about(app: &App, t: &Theme, address: &str) -> Vec<El> {
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.people;
-    let mut body = col().w_full().gap(10.0).child(words(t, "People", 21.0, 700.0));
+    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "People", "Who matters, and when you last wrote"));
 
     body = body.child(title(t, &icons::PEOPLE, "Groups"))
         .child(row().w_full().gap(8.0).items_center()

@@ -351,8 +351,8 @@ impl App {
 
 fn chip(t: &Theme, key: String, name: &str, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     el().key(key).role("radio").label(name.to_string()).checked(on).focusable(true).h(28.0).px(12.0).center().radius(14.0)
-        .fill(if on { t.accent } else { t.field.alpha(if t.dark { 0.08 } else { 0.06 }) }).press(t.press)
-        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text })).on_press(go)
+        .fill(if on { crate::pages::tint(t) } else { t.field.alpha(if t.dark { 0.08 } else { 0.06 }) }).press(t.press)
+        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.accent } else { t.text })).on_press(go)
 }
 
 fn tick(t: &Theme, key: String, label: String, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {

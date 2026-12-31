@@ -107,7 +107,7 @@ fn account(app: &App, t: &Theme, email: &str, denied: bool, about: String) -> El
     row().w_full().pl(30.0).child(e)
 }
 
-pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
+pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let top = row().w_full().h(BAR_H).items_center().pl(if lights > 0.0 { lights + 8.0 } else { 18.0 }).window_drag()
         .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)))
         .child(el().grow(1.0))
@@ -249,6 +249,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32) -> El {
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)
         .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
-        .child(col().w_full().pl(4.0).pr(10.0).pt(6.0).child(place(t, "settings", &icons::GEAR, "Settings", 0, false)))
+        .child(el().w_full().h(hair).fill(t.edge))
+        .children(crate::practice::sign(app, t))
         .child(status(app, t))
 }

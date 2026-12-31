@@ -109,7 +109,7 @@ impl Setup {
     }
 
     /// Drops whatever was under way.
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         if let Some(stop) = self.asking.take() {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
         }

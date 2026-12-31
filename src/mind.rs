@@ -366,14 +366,14 @@ pub fn tabs(app: &App, t: &Theme) -> El {
     if app.mind.table.is_some() || app.mind.comparing {
         all.push((Tab::Table, "Comparison"));
     }
-    row().w_full().gap(6.0).flex_wrap().mb(4.0).children(all.into_iter().enumerate().map(|(i, (tab, name))| {
-        button(t, &format!("mind-{i}"), name, app.mind.tab == tab).on_press(move |s: &mut App| {
+    crate::pages::tabs(all.into_iter().enumerate().map(|(i, (tab, name))| {
+        crate::pages::tab(t, &format!("mind-{i}"), name, app.mind.tab == tab).on_press(move |s: &mut App| {
             s.mind.tab = tab;
             if tab == Tab::Groups && s.mind.group.is_empty() && let Some(n) = s.own_sorts.first().cloned() {
                 s.describe_group(&n);
             }
         })
-    }))
+    }).collect())
 }
 
 fn boxed(t: &Theme, inside: El) -> El {

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::app::{App, Page, now, plural};
 use crate::home::wide;
-use crate::pages::{button, group, opens, soft, title, words};
+use crate::pages::{button, group, opens, soft, title};
 use crate::sorts::Sort;
 use crate::theme::{Theme, font, icons};
 
@@ -183,7 +183,7 @@ impl App {
 }
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let mut body = col().w_full().gap(10.0).child(words(t, "Trips", 21.0, 700.0));
+    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "Trips", match app.trips.len() { 0 => "No trips coming up".to_string(), 1 => "1 trip coming up".into(), n => format!("{n} trips coming up") }));
     if app.trips.is_empty() {
         body = body.child(soft(t, "No trip is coming up in the mail kept here. Flights, hotels and cars show here in order once an airline or hotel confirms them."));
     }

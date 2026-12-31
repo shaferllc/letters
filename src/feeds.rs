@@ -313,7 +313,7 @@ impl App {
         }
     }
 
-    fn is_open_story(&self) -> Option<&Story> {
+    pub fn is_open_story(&self) -> Option<&Story> {
         self.feeds.open.and_then(|o| self.feeds.stories.iter().find(|s| s.id == o))
     }
 
@@ -681,7 +681,7 @@ impl App {
 fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let f = &app.feeds;
     let name = f.only.and_then(|o| f.all.iter().find(|x| x.id == o)).map(|x| x.name.clone()).or_else(|| f.folder.clone()).unwrap_or_else(|| "All Sites".into());
-    let tab = |key: &str, what: &str, tab: Tab| button(t, key, what, f.tab == tab).h(26.0).on_press(move |s: &mut App, tx: &mut Tx| {
+    let tab = |key: &str, what: &str, tab: Tab| crate::pages::tab(t, key, what, f.tab == tab).on_press(move |s: &mut App, tx: &mut Tx| {
         s.feeds.tab = tab;
         s.feeds.open = None;
         s.list_stories();
@@ -699,7 +699,7 @@ fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 s.feeds.sites = !s.feeds.sites;
                 tx.focus("feed-find", false);
             })))
-        .child(row().gap(6.0).child(tab("feeds-new", &if f.new > 0 { format!("New  {}", f.new) } else { "New".into() }, Tab::New)).child(tab("feeds-all", "All", Tab::All)).child(tab("feeds-saved", "Saved", Tab::Saved)));
+        .child(row().gap(2.0).ml(-6.0).child(tab("feeds-new", &if f.new > 0 { format!("New {}", f.new) } else { "New".into() }, Tab::New)).child(tab("feeds-all", "All", Tab::All)).child(tab("feeds-saved", "Saved", Tab::Saved)));
     let th = *t;
     let body = if f.stories.is_empty() {
         let why = match f.tab {
@@ -848,6 +848,11 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     };
     if f.all.is_empty() {
         return right;
+    }
+    if app.is_tucked() {
+        return col().w_full().h_full().fill(t.bg)
+            .child(row().w_full().h(crate::ui::BAR_H).px(14.0).items_center().window_drag().child(crate::ui::back(t)))
+            .child(row().w_full().grow(1.0).min_h(0.0).child(right));
     }
     row().w_full().h_full().child(list(app, t, kit, hair)).child(el().w(hair).h_full().fill(t.edge)).child(right)
 }

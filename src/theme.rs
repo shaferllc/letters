@@ -204,6 +204,7 @@ pub mod icons {
         GEAR r#"<path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="1.900"/><circle cx="7" cy="14" r="1.900"/>"#
         KEYS r#"<rect x="2.500" y="5.500" width="15" height="9.500" rx="1.800"/><path d="M5.500 8.500h.01M8.500 8.500h.01M11.500 8.500h.01M14.500 8.500h.01M7 12h6"/>"#
         KEY r#"<circle cx="7" cy="13" r="3.500"/><path d="M9.500 10.500L16.500 3.500M13.500 6.500l2.300 2.300M11.700 8.300l1.500 1.500"/>"#
+        BACK r#"<path d="M12 5.500L7.500 10l4.500 4.500"/>"#
         CHEVRON r#"<path d="M8 5.500l4.500 4.500L8 14.500"/>"#
         BELL r#"<path d="M5 13.500V9a5 5 0 0 1 10 0v4.500l1.300 1.500H3.700zM8.500 17h3"/>"#
         LETTER r#"<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3.2 6l6.8 5 6.8-5"/>"#

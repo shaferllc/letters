@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] A look over every screen: one kind of tab, headings and widths that match, and room for small windows
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
 - [x] A picture with a request: mark the part you mean, with everything from your mail covered
 - [x] Requests checked every hour, and pull requests only from Tom and Claude
@@ -254,7 +255,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Google’s verification for public apps
 - [ ] A yearly security review, if Google asks for one
 - [ ] A privacy policy and terms
-- [ ] First run that teaches with a practice inbox
+- [x] First run that teaches with a practice inbox
 - [ ] Works without Claude, and with other AI services
 - [ ] Full VoiceOver, keyboard and contrast support
 - [ ] Spanish, then other languages

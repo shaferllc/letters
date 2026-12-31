@@ -507,13 +507,14 @@ impl App {
 
 /// The parts of the page, with subscriptions among them, which have a page of their own.
 pub fn tabs(app: &App, t: &Theme) -> El {
+    use crate::pages::tab as tab_;
     let on = (app.page == Page::Purse).then_some(app.purse.tab);
     let mut all: Vec<El> = TABS.iter().enumerate().map(|(i, (tab, name))| {
         let tab = *tab;
-        button(t, &format!("purse-{i}"), name, on == Some(tab)).on_press(move |s: &mut App, tx: &mut Tx| s.open_purse(tab, tx))
+        tab_(t, &format!("purse-{i}"), name, on == Some(tab)).on_press(move |s: &mut App, tx: &mut Tx| s.open_purse(tab, tx))
     }).collect();
-    all.insert(3, button(t, "purse-subs", "Subscriptions", on.is_none()).on_press(|s: &mut App, tx: &mut Tx| s.open_subs(tx)));
-    row().w_full().gap(6.0).flex_wrap().mb(6.0).children(all)
+    all.insert(3, tab_(t, "purse-subs", "Subscriptions", on.is_none()).on_press(|s: &mut App, tx: &mut Tx| s.open_subs(tx)));
+    crate::pages::tabs(all)
 }
 
 /// A line about a message, with what it comes to and something to do.

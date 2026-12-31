@@ -197,7 +197,9 @@ fn address(app: &App, t: &Theme) -> El {
     if s.has_spark && s.found.is_none() {
         more = more.child(link(t, "spark", "Use my addresses from Spark", |s, _| s.setup_ask_spark()));
     }
-    if !first {
+    if first {
+        more = more.child(link(t, "practice", "Try it first with a practice inbox", App::start_practice));
+    } else {
         more = more.child(link(t, "close-setup", "Go to Inbox", App::close_setup));
     }
     form.child(more)

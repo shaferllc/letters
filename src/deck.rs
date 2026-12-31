@@ -185,13 +185,11 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let count = |allowed: bool| d.entries.iter().filter(|e| e.allowed == allowed).count();
     let tab = |blocked: bool, name: String, key: &'static str| {
         let on = d.blocked == blocked;
-        let e = el().key(key).role("tab").label(name.clone()).focusable(true).h(28.0).px(13.0).center().radius(7.0)
-            .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text })).on_press(move |s: &mut App| s.deck.blocked = blocked);
-        if on { e.fill(t.accent) } else { e.hover(t.hover) }
+        crate::pages::choice(t, key.into(), "tab", name.clone(), &name, on).on_press(move |s: &mut App| s.deck.blocked = blocked)
     };
     let typed = d.find.text.trim().to_lowercase();
     body = body.child(row().w_full().mt(18.0).gap(12.0).items_center()
-        .child(row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).child(tab(false, format!("Allowed {}", count(true)), "gate-allowed")).child(tab(true, format!("Blocked {}", count(false)), "gate-blocked")))
+        .child(crate::pages::choices(t, vec![tab(false, format!("Allowed {}", count(true)), "gate-allowed"), tab(true, format!("Blocked {}", count(false)), "gate-blocked")]))
         .child(row().grow(1.0).min_w(0.0).h(32.0).px(11.0).gap(7.0).items_center().radius(8.0).fill(t.field)
             .child(icon(&icons::SEARCH, 14.0).color(t.soft))
             .child(text_input(&d.find, font(13.5, 400.0)).key("gate-find").label("Find or add").placeholder("Find, or add an address or a place", t.faint).on_edit(|s: &mut App| &mut s.deck.find)

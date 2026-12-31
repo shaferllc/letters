@@ -153,7 +153,7 @@ impl App {
 fn card(t: &Theme, hair: f32, lines: Vec<El>) -> El {
     let last = lines.len().saturating_sub(1);
     col().w_full().clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(lines.into_iter().enumerate().map(|(i, l)| {
-        col().w_full().child(l).children((i < last).then(|| row().w_full().pl(16.0).child(el().grow(1.0).h(hair).fill(t.edge))))
+        col().w_full().child(l).children((i < last).then(|| row().w_full().px(16.0).child(el().grow(1.0).h(hair).fill(t.edge))))
     }))
 }
 
@@ -217,7 +217,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             body = body.child(soft(t, crate::app::plural(found.len(), "topic")).mt(4.0))
                 .child(card(t, hair, found.iter().enumerate().map(|(i, (a, x))| topic(t, format!("found-{i}"), Some(a), x, few != h.open.contains(&x.name))).collect()));
         }
-        return crate::home::wide(t, kit, "page", body, 680.0);
+        return crate::home::wide(t, kit, "page", body, 760.0);
     }
     body = body.children(crate::tour::offer(app, t).map(|o| o.mt(6.0))).child(crate::tour::list(app, t, hair));
     for (i, a) in h.areas.iter().enumerate() {
@@ -238,7 +238,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             body = body.child(card(t, hair, a.topics.iter().enumerate().map(|(k, x)| topic(t, format!("{i}-{k}"), None, x, h.open.contains(&x.name))).collect()));
         }
     }
-    crate::home::wide(t, kit, "page", body, 680.0)
+    crate::home::wide(t, kit, "page", body, 760.0)
 }
 
 #[cfg(test)]

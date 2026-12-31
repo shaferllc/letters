@@ -90,7 +90,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag())
         .child(find);
     for (i, (pane, key, name, glyph)) in PANES.iter().enumerate() {
-        if let Some((group, _)) = GROUPS.iter().find(|(g, at)| *at == i && !g.is_empty()) {
+        let shows = |p: Pane| !app.practice || crate::practice::has_pane(p);
+        if !shows(*pane) {
+            continue;
+        }
+        // A group is named over the first of it that shows.
+        if let Some((group, _)) = GROUPS.iter().rfind(|(_, at)| *at <= i).filter(|(g, at)| !g.is_empty() && !PANES[*at..i].iter().any(|(p, ..)| shows(*p))) {
             side = side.child(text(*group).font(font(11.5, 650.0)).color(t.soft).pl(10.0).mt(11.0).mb(3.0));
         }
         let (pane, on) = (*pane, !typed && app.pane == *pane);
@@ -121,7 +126,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Pane::Sorting => s.sorting(),
         Pane::Junk => s.junk(),
         Pane::Tidying => s.tidying(),
-        Pane::Rules => crate::pages::rules(app, &t),
+        Pane::Rules => crate::pages::rules(app, &t, hair),
         Pane::Activity => s.activity(),
         Pane::Privacy => s.privacy(),
         Pane::Claude => s.claude(),
@@ -165,7 +170,7 @@ impl Set<'_> {
         let last = lines.len().saturating_sub(1);
         let t = self.t;
         col().w_full().clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(lines.into_iter().enumerate().map(|(i, l)| {
-            col().w_full().child(l).children((i < last).then(|| row().w_full().pl(16.0).child(el().grow(1.0).h(self.hair).fill(t.edge))))
+            col().w_full().child(l).children((i < last).then(|| row().w_full().px(16.0).child(el().grow(1.0).h(self.hair).fill(t.edge))))
         }))
     }
 
@@ -178,7 +183,7 @@ impl Set<'_> {
             (Pane::General, |s| s.general()), (Pane::Look, |s| s.looks()), (Pane::Accounts, |s| s.accounts()), (Pane::Reading, |s| s.reading()), (Pane::Writing, |s| s.writing()), (Pane::Notices, |s| s.notices()),
             (Pane::Sorting, |s| s.sorting()), (Pane::Junk, |s| s.junk()), (Pane::Tidying, |s| s.tidying()), (Pane::Privacy, |s| s.privacy()), (Pane::Claude, |s| s.claude()),
         ];
-        for (pane, part) in parts {
+        for (pane, part) in parts.into_iter().filter(|(p, _)| !self.app.practice || crate::practice::has_pane(*p)) {
             part(self);
             let lines = self.found.take();
             if !lines.is_empty() {
@@ -244,13 +249,11 @@ impl Set<'_> {
                     });
                 }));
         }
-        self.line(name, about, row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).children(from.iter().map(|(value, label)| {
+        self.line(name, about, crate::pages::choices(t, from.iter().map(|(value, label)| {
             let (on, value) = (*value == now, (*value).to_string());
-            let e = el().key(format!("{key}-{value}")).role("radio").label(format!("{name}: {label}")).focusable(true).h(26.0).px(11.0).center().radius(7.0)
-                .child(text((*label).to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
-                .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, &value), tx));
-            if on { e.fill(t.accent) } else { e.hover(t.hover) }
-        })))
+            crate::pages::choice(t, format!("{key}-{value}"), "radio", format!("{name}: {label}"), label, on)
+                .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, &value), tx))
+        }).collect()))
     }
 
     /// Accent colours, as dots.
@@ -733,15 +736,13 @@ impl Set<'_> {
         let (app, t) = (self.app, self.t);
         let one = |live: bool, name: &'static str| {
             let on = app.live == live;
-            let e = el().key(if live { "live-on" } else { "live-off" }).role("tab").label(name).focusable(true).h(28.0).px(13.0).center().radius(7.0)
-                .child(text(name).font(font(13.0, 600.0)).color(if on { t.on_accent } else { t.text }))
+            crate::pages::choice(t, if live { "live-on" } else { "live-off" }.into(), "tab", name.into(), name, on)
                 .on_press(move |s: &mut App| {
                     s.live = live;
                     s.activity = s.store.logged().unwrap_or_default();
-                });
-            if on { e.fill(t.accent) } else { e.hover(t.hover) }
+                })
         };
-        let top = row().child(row().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).child(one(false, "What Moved")).child(one(true, "Live Server Activity")));
+        let top = row().child(crate::pages::choices(t, vec![one(false, "What Moved"), one(true, "Live Server Activity")]));
         let body = col().w_full().gap(12.0).child(top);
         let (mine, all) = (app.done_today(true).len(), app.done_today(false).len());
         let body = body.children((!app.live && all > 0).then(|| row().child(button(t, "undo-today", "Undo Today…", false).on_press(move |_: &mut App, tx: &mut Tx| {
@@ -758,7 +759,7 @@ impl Set<'_> {
                 }
             });
         }))));
-        if app.live { body.child(self.live()) } else { body.children(self.misses()).child(crate::pages::activity(app, t)) }
+        if app.live { body.child(self.live()) } else { body.children(self.misses()).child(crate::pages::activity(app, t, self.hair)) }
     }
 
     /// Where Letters guessed wrong, and a way to hand that on.

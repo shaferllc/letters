@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Letter, Page, now, plural};
 use crate::home::wide;
-use crate::pages::{button, group, opens, soft, title, words};
+use crate::pages::{button, group, opens, soft, title};
 use crate::shelf::Filed;
 use crate::store::Mail;
 use crate::theme::{Theme, font, icons};
@@ -259,7 +259,7 @@ pub fn circle(app: &App, t: &Theme, shown: &[Letter]) -> Option<El> {
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.plans;
-    let mut body = col().w_full().gap(10.0).child(words(t, "Projects", 21.0, 700.0))
+    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "Projects", match p.all.len() { 0 => "Start a project".to_string(), n => plural(n, "project") }))
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&p.naming, font(14.0, 400.0)).key("project-name").label("Name of a new project").placeholder("Kitchen quotes, a new job, a client’s site", t.faint)
                 .on_edit(|s: &mut App| &mut s.plans.naming).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.new_project("work"))))
@@ -273,7 +273,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     if p.all.len() > 1 {
         body = body.child(row().w_full().gap(8.0).flex_wrap().children(p.all.iter().enumerate().map(|(i, x)| {
-            button(t, &format!("project-{i}"), &x.name, i == p.open).on_press(move |s: &mut App| {
+            crate::pages::tab(t, &format!("project-{i}"), &x.name, i == p.open).on_press(move |s: &mut App| {
                 s.plans.open = i;
                 s.read_project();
             })

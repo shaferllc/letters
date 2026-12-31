@@ -6192,3 +6192,66 @@ fn opening_on_real_mail() {
     }
     println!("{:>8.1} ms  what each of {} accounts does after a check", ms(t), emails.len());
 }
+
+#[test]
+fn a_practice_inbox_waits_in_front_of_setup_and_sends_nothing() {
+    use crate::app::Page;
+    let mut w = Window::open(|| App::with(Store::memory(), Credentials::memory()));
+    w.with(|s, _| s.setup.email = rune::TextEdit::new("me@"));
+    w.click("practice");
+    w.with(|s, _| {
+        assert!(s.practice && s.real.is_some() && !s.setting_up() && s.handle.is_none());
+        assert!(s.mail.len() > 9 && s.tour.going.is_some());
+        assert!(!s.callers(None).is_empty(), "someone waits to be let in");
+        assert!(s.accounts.iter().all(|a| !a.can_tell()));
+    });
+    assert!(w.rt.find("practice").is_some() || w.rt.find("leave-practice").is_some());
+    // What needs a real account does nothing.
+    w.with(|s, tx| {
+        for id in ["add-account", "check", "look-for-update", "be-default", "practice"] {
+            s.command(id, tx);
+            assert!(s.practice && !s.adding, "{id}");
+            assert!(!s.can(id), "{id}");
+        }
+        s.write_to("Priya", "priya@northfork.test", tx);
+        let wr = s.writing.as_mut().unwrap();
+        wr.subject = rune::TextEdit::new("Practice");
+        wr.body = rune::TextEdit::new("Only trying it.");
+        s.save_writing();
+        s.send(tx);
+        if s.writing.is_some() {
+            s.send(tx);
+        }
+        assert_eq!(s.outbox.len(), 1);
+        s.post(crate::app::now() + 3600);
+        assert!(s.outbox.is_empty() && s.drafts.is_empty(), "{:?}", s.drafts.iter().map(|d| &d.trouble).collect::<Vec<_>>());
+        s.command("sent", tx);
+        assert!(s.rows.iter().any(|r| r.subject == "Practice"));
+        assert_eq!(s.page, Page::Read);
+    });
+    w.frames(2);
+    w.click("leave-practice");
+    w.with(|s, _| assert!(!s.practice && s.setting_up() && s.real.is_none() && s.setup.email.text == "me@"));
+}
+
+#[test]
+fn a_narrow_window_shows_the_list_or_the_message() {
+    use crate::app::Page;
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        s.space.set((900.0, 600.0));
+        assert!(s.shows_list());
+        s.show(s.rows[0].thread, tx);
+        assert!(!s.shows_list() && s.is_tucked());
+        // Looking for something, and going back, both bring the list out.
+        s.command("search", tx);
+        assert!(s.shows_list() && s.open.is_none());
+        s.show(s.rows[0].thread, tx);
+        s.back_to_list(tx);
+        assert!(s.shows_list());
+        s.command("write", tx);
+        assert!(s.page == Page::Write && !s.shows_list());
+        s.space.set((1280.0, 800.0));
+        assert!(s.shows_list());
+    });
+}

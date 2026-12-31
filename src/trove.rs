@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{Align, El, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, El, TextEdit, Tx, col, icon, row, text, text_input};
 
 use crate::app::{App, Page, plural};
 use crate::pages::{button, group, soft};
@@ -117,11 +117,10 @@ impl App {
 pub fn switch(app: &App, t: &Theme) -> El {
     let one = |id: &'static str, name: &'static str, links: bool| {
         let on = app.trove.on == links;
-        let e = el().key(id).role("tab").label(name).focusable(true).h(30.0).px(14.0).center().radius(8.0)
-            .child(text(name).font(font(15.0, 700.0)).color(if on { t.text } else { t.soft })).on_press(move |s: &mut App| s.show_links(links));
-        if on { e.fill(t.field) } else { e.hover(t.hover) }
+        crate::pages::tab(t, id, name, on).on_press(move |s: &mut App| s.show_links(links))
     };
-    row().role("tablist").w_full().gap(4.0).child(one("show-files", "Files", false)).child(one("show-links", "Links", true))
+    let said = if app.trove.on { plural(app.found_links().len(), "link") } else { plural(app.found_files().len(), "file") };
+    col().w_full().gap(8.0).child(crate::pages::top(t, "Files and Links", said)).child(crate::pages::tabs(vec![one("show-files", "Files", false), one("show-links", "Links", true)]).mb(0.0))
 }
 
 pub fn body(app: &App, t: &Theme, hair: f32) -> El {

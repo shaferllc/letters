@@ -234,7 +234,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, _: f32) -> El {
                 .child(text(format!("{} · {}", m.name, crate::ui::when(m.received))).font(font(13.0, 400.0)).color(t.soft).truncate().w_full())))
         .child(crate::reading::body(app, t, m.bulk, &body))
         .child(soft(t, "Return opens it in full. Z goes back one."));
-    wide(t, kit, "page", page, 720.0)
+    wide(t, kit, "page", page, 760.0)
 }
 
 #[cfg(test)]

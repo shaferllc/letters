@@ -278,7 +278,7 @@ pub fn card(app: &App, t: &Theme) -> Option<El> {
         .child(row().w_full().gap(10.0).items_center()
             .child(text(s.what).key("tour-step").font(leaded(15.0, 700.0, 21.0)).color(t.text).wrap().grow(1.0).min_w(0.0))
             .children((!s.key.is_empty()).then(|| el().h(24.0).px(9.0).center().radius(6.0).fill(t.field).border(1.0, t.edge).child(text(s.key).font(font(12.5, 650.0)).color(t.text)))))
-        .child(said(s.about))
+        .child(said(crate::practice::instead(s.what).filter(|_| app.practice).unwrap_or(s.about)))
         .child(row().w_full().gap(8.0).items_center().mt(2.0)
             .children(back.map(|(a, b)| button(t, "tour-back", "Back", false).on_press(move |s: &mut App| s.go_to_step(a, b))))
             .child(row().grow(1.0).justify_end().gap(6.0).items_center().children(if ticked {
@@ -316,5 +316,14 @@ pub fn list(app: &App, t: &Theme, hair: f32) -> El {
             .child(text(said).font(font(12.5, 500.0)).color(if far >= n { t.good } else { t.soft }))
             .child(if on { text(does).font(font(12.5, 600.0)).color(t.accent) } else { button(t, &format!("tour-{i}"), does, false).on_press(move |s: &mut App| s.start_tour(i)) })
     });
-    col().key("tutorials").w_full().gap(8.0).child(title(t, &icons::TICK, "Tutorials").mt(14.0)).child(group(t, hair, lines.collect()))
+    let mut all: Vec<El> = lines.collect();
+    if app.fits("practice") {
+        all.push(row().w_full().px(16.0).py(9.0).gap(12.0).items_center()
+            .child(el().size(28.0, 28.0).center().radius(14.0).fill(t.accent.alpha(if t.dark { 0.18 } else { 0.1 })).child(icon(&icons::LETTER, 15.0).color(t.accent)))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(text("Practice inbox").font(font(13.5, 600.0)).color(t.text))
+                .child(text("Made-up mail to try any of these on. Nothing is sent").font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
+            .child(button(t, "open-practice", "Open", false).on_press(crate::pages::go("practice"))));
+    }
+    col().key("tutorials").w_full().gap(8.0).child(title(t, &icons::TICK, "Tutorials").mt(14.0)).child(group(t, hair, all))
 }

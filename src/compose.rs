@@ -756,6 +756,13 @@ impl App {
         for id in ready {
             let Some(d) = self.store.draft(id) else { continue };
             let d = self.stamp(d, now);
+            if self.practice {
+                match mime(&d, &self.my_name(&d.from), &self.signed(&d), &d.message, now, self.prefs.rich) {
+                    Ok((_, raw)) => self.post_in_practice(&d, raw),
+                    Err(why) => self.posted(id, Err(smtp::Error::Failed(why)), Vec::new()),
+                }
+                continue;
+            }
             match self.sealed(&d, now) {
                 Ok((kind, user, password, letter)) => {
                     let account = d.from.clone();

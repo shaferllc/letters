@@ -55,10 +55,37 @@ pub fn row_h(app: &App, own: bool) -> f32 {
     }
 }
 
+/// The least room for the list beside a message, and beside one being written, whose buttons need more.
+const READS: f32 = 1060.0;
+const WRITES: f32 = 1180.0;
+
 impl App {
+    /// Whether the window is too narrow for the list and a message at once, so only the message shows.
+    pub fn is_tucked(&self) -> bool {
+        let wide = self.space.get().0;
+        match self.page {
+            Page::Write => wide < WRITES,
+            Page::Read => wide < READS && self.open.is_some() && !self.letters.is_empty() && self.picked.is_empty(),
+            Page::Feeds => wide < READS && (self.feeds.sites || self.is_open_story().is_some()),
+            _ => false,
+        }
+    }
+
+    /// Goes from a message back to the list it came from, where it was.
+    pub fn back_to_list(&mut self, tx: &mut Tx) {
+        let at = self.scrolled.get();
+        if self.page == Page::Feeds {
+            (self.feeds.sites, self.feeds.open) = (false, None);
+            return;
+        }
+        self.close_reader();
+        tx.scroll_to_instant(LIST, 0.0, at);
+    }
+
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
+            && !self.is_tucked()
             && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard)
     }
 }
@@ -88,7 +115,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let alone = (app.alone || app.is_inking()) && matches!(app.page, Page::Read | Page::Write);
     let listed = app.shows_list();
     root = root
-        .children((!alone).then(|| crate::side::sidebar(app, &t, &kit, cx.titlebar_inset())))
+        .children((!alone).then(|| crate::side::sidebar(app, &t, &kit, cx.titlebar_inset(), hair)))
         .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
         .children(listed.then(|| conversations(app, &t, &kit, hair)))
         .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
@@ -477,12 +504,13 @@ pub fn status(app: &App, t: &Theme) -> El {
         .w_full()
         .pl(20.0)
         .pr(10.0)
-        .py(8.0)
-        .gap(6.0)
+        .py(7.0)
+        .gap(0.0)
         .items_center()
         .child(words)
         .child(icon_button(t, "suggest", "Suggest a Change to This Screen", &icons::ASK))
-        .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH));
+        .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
+        .child(icon_button(t, "settings", "Settings (⌘,)", &icons::GEAR));
     col().w_full().children(ready).child(foot)
 }
 
@@ -659,7 +687,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(col().key(format!("rows-{}", app.lists_shown)).transition(rune::Transition::none()).w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
+            .child(col().key(format!("rows-{}", app.lists_shown)).transition(rune::Transition::none()).w_full().px(8.0).pt(6.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
                 app.lines.len(),
                 row_h(app, false),
                 |s: &App, i| Cow::Borrowed(match &s.lines[i] {
@@ -937,7 +965,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
-        .child(el().w(18.0).h_full().justify_center().pt(if own { if app.prefs.compact { 14.5 } else { 16.0 } } else if app.prefs.compact { 24.5 } else if app.prefs.airy { 37.0 } else { 29.0 }).child(dot))
+        .child(if own { el().w(18.0).h_full().justify_center().pt(if app.prefs.compact { 14.5 } else { 16.0 }).child(dot) } else { el().w(18.0).h_full().center().child(dot) })
         .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
         .child(
             col()
@@ -1435,7 +1463,7 @@ fn several(app: &App, t: &Theme) -> El {
                 .child(text(r.subject.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
     }));
     col().w_full().grow(1.0).center().pb(BAR_H).gap(14.0)
-        .child(stack)
+        .children((app.space.get().0 >= READS).then_some(stack))
         .child(text(format!("{} selected", plural(n, "conversation"))).key("several").font(font(18.0, 600.0)).color(t.text))
         .child(
             row().w_full().px(24.0).gap(8.0).flex_wrap().justify_center()
@@ -1448,7 +1476,7 @@ fn several(app: &App, t: &Theme) -> El {
                 .child(does("spam-picked", "Junk", false, "spam"))
                 .child(does("unpick", "Cancel", false, "unpick")),
         )
-        .child(text("⌘-click adds one. Shift-click adds everything in between.").font(font(12.5, 400.0)).color(t.soft))
+        .child(row().w_full().px(24.0).child(text("⌘-click adds one. Shift-click adds everything in between.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().align(Align::Center).w_full()))
 }
 
 /// A time as a list shows it: the hour today, else the day.
@@ -1485,6 +1513,11 @@ pub fn clock(t: &LocalTime) -> String {
 
 // The conversation being read
 
+/// The way back to the list, when there's only room for one of the two.
+pub fn back(t: &Theme) -> El {
+    icon_button(t, "back-to-list", "Back to the List (Esc)", &icons::BACK).on_press(|s: &mut App, tx: &mut Tx| s.back_to_list(tx))
+}
+
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let main = col().key("main").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().fill(t.bg);
     if !app.picked.is_empty() {
@@ -1515,6 +1548,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .gap(4.0)
         .items_center()
         .window_drag()
+        .children(app.is_tucked().then(|| back(t).mr(6.0)))
         .child(icon_button(t, "reply", "Reply (R)", &icons::REPLY))
         .child(icon_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL))
         .child(icon_button(t, "forward", "Forward (F)", &icons::FORWARD))
@@ -1528,7 +1562,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!here && !own).then(|| icon_button(t, "to-inbox", "Move to Inbox", &icons::INBOX)))
         .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
         .child(el().grow(1.0))
-        .children((app.fits("gist") && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
+        .children((app.fits("gist") && !(list && app.space.get().0 < 1190.0) && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Has Claude sum up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {
@@ -1722,7 +1756,7 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target) -> El {
-    row().key("offers").pin(None, Some(6.0), Some(6.0), None).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
+    row().key("offers").pin(None, matches!(target, Target::Group(_)).then_some(6.0), Some(6.0), matches!(target, Target::Row(_)).then_some(6.0)).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
         .children(crate::aim::offers(app).iter().map(|(id, name, key)| {
             let target = target.clone();
             let glyph = match *id {
@@ -1818,7 +1852,7 @@ fn folded(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32) -> El {
     let day = when(m.received);
     col().key(format!("m{id:x}")).w_full().pt(if rule { 10.0 } else { 14.0 })
         .children(rule.then(|| el().w_full().h(hair).fill(t.edge).mb(6.0)))
-        .child(row().key(format!("fold-{id:x}")).role("button").label(format!("Show the message from {}", m.name)).focusable(true).w_full().h(38.0).px(6.0).ml(-6.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
+        .child(row().key(format!("fold-{id:x}")).role("button").label(format!("Show the message from {}", m.name)).focusable(true).h(38.0).px(6.0).mx(-6.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
             .child(avatar(app, &m.address, &m.name, m.bulk, 24.0))
             .child(text(m.name.clone()).font(font(13.5, 600.0)).color(t.text))
             .child(text(start).font(font(13.0, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))

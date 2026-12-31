@@ -167,7 +167,7 @@ impl App {
     pub fn nod_off(&mut self, thread: i64) {
         let Some(i) = self.rows.iter().position(|r| r.thread == thread) else { return };
         let r = &self.rows[i];
-        let y = (96.0 + i as f32 * crate::ui::row_h(self, false) - self.scrolled.get()).clamp(96.0, 560.0);
+        let y = (102.0 + i as f32 * crate::ui::row_h(self, false) - self.scrolled.get()).clamp(96.0, 560.0);
         self.slept = Some((r.name.clone(), r.subject.clone(), y));
         self.flights += 1;
         self.flying = Some(None);

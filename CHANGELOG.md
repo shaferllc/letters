@@ -1,5 +1,14 @@
 # What's new in Letters
 
+## 0.40.0 - 2026-12-31
+
+- **A practice inbox:** made-up mail to archive, block, answer and send without touching yours. It’s on the welcome screen, and in the Help menu. [Try It](help-Try things in a practice inbox)
+- **A calmer look:** solid blue is only for buttons that do something now. The part of a page you’re on is lightly tinted, and small choices sit in one quiet switch.
+- **Everything lines up:** pages share one width and one kind of heading, times sit level with the buttons beside them, and the lines on a card start and end where its words do.
+- **More room on the left:** Settings is an icon at the bottom, and the last line isn’t cut in half.
+- **Small windows:** the list or the message shows, not a slice of both. The arrow at the top left, or Esc, goes back to the list. Send no longer ends up off the edge.
+- **The buttons on a message you point at** are along its bottom, so who it’s from and what it’s about stay readable.
+
 ## 0.39.2 - 2026-12-31
 
 - **Share settings between your Macs:** press Share in Settings, Privacy on each one, and rules, checklists, who gets in, signatures and feeds stay the same on all of them. It goes through your own iCloud Drive. [Try It](help-Share settings between your Macs)

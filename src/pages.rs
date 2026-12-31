@@ -20,21 +20,20 @@ pub fn words(t: &Theme, s: impl Into<String>, size: f32, weight: f32) -> El {
 pub fn group(t: &Theme, hair: f32, lines: Vec<El>) -> El {
     let last = lines.len().saturating_sub(1);
     col().w_full().radius(12.0).clip_rounded(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(lines.into_iter().enumerate().map(|(i, l)| {
-        // The rule starts where the words do.
-        let rule = (i < last).then(|| row().w_full().pl(60.0).child(el().grow(1.0).h(hair).fill(t.edge)));
+        // As far in on both sides as what's on the card.
+        let rule = (i < last).then(|| row().w_full().px(14.0).child(el().grow(1.0).h(hair).fill(t.edge)));
         col().w_full().child(l).children(rule)
     }))
 }
 
 /// A line on a card: a picture, a name with something quiet across from it, and what it's about.
 pub fn line(app: &App, t: &Theme, key: String, address: &str, name: &str, aside: &str, about: El) -> El {
-    row().key(key).w_full().px(14.0).py(12.0).gap(14.0)
+    row().key(key).w_full().px(14.0).py(11.0).gap(14.0).items_center()
         .child(crate::ui::avatar(app, address, name, true, 32.0))
-        .child(col().grow(1.0).min_w(0.0).gap(2.0)
-            .child(row().w_full().gap(10.0).items_center()
-                .child(text(name.to_string()).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
-                .child(text(aside.to_string()).font(font(12.0, 400.0)).color(t.soft)))
+        .child(col().grow(1.0).min_w(0.0).gap(1.0)
+            .child(text(name.to_string()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
             .child(about))
+        .children((!aside.is_empty()).then(|| text(aside.to_string()).font(font(12.5, 400.0)).color(t.soft)))
 }
 
 /// Makes a line open its message, wherever that is now.
@@ -66,6 +65,40 @@ pub fn button(t: &Theme, key: &str, name: &str, strong: bool) -> El {
         .press(t.press)
         .press_scale(0.96)
         .child(text(name.to_string()).font(font(13.0, 600.0)).color(if strong { t.on_accent } else { t.text }))
+}
+
+/// The top of a page: what it's called, and what there is to say about it.
+pub fn top(t: &Theme, name: &str, said: impl Into<String>) -> El {
+    col().w_full().gap(4.0)
+        .child(text(name.to_string()).font(font(13.0, 600.0)).color(t.soft))
+        .child(text(said.into()).role("heading").font(leaded(21.0, 700.0, 30.0)).color(t.text).wrap().w_full())
+}
+
+/// A part of a page to turn to. The one that's open is tinted, so what's solid is always something to do.
+pub fn tab(t: &Theme, key: &str, name: &str, on: bool) -> El {
+    let e = el().key(key.to_string()).role("tab").label(name.to_string()).focusable(true).h(28.0).px(11.0).center().radius(7.0).press(t.press)
+        .child(text(name.to_string()).font(font(13.0, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }));
+    if on { e.fill(tint(t)) } else { e.hover(t.hover) }
+}
+
+pub fn tabs(all: Vec<El>) -> El {
+    row().role("tablist").w_full().gap(2.0).flex_wrap().mb(6.0).children(all)
+}
+
+/// What marks the one that's picked.
+pub fn tint(t: &Theme) -> rune::Color {
+    t.accent.alpha(if t.dark { 0.2 } else { 0.11 })
+}
+
+/// One of a few choices side by side, for `choices`.
+pub fn choice(t: &Theme, key: String, role: &'static str, label: String, name: &str, on: bool) -> El {
+    let e = el().key(key).role(role).label(label).focusable(true).h(26.0).px(12.0).center().radius(6.5)
+        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }));
+    if on { e.fill(if t.dark { t.text.alpha(0.16) } else { t.bg }).shadow(1.0, 3.0, t.shadow.alpha(0.12)) } else { e.hover(t.hover) }
+}
+
+pub fn choices(t: &Theme, all: Vec<El>) -> El {
+    row().px(2.0).py(2.0).gap(2.0).radius(8.5).fill(t.field).children(all)
 }
 
 pub fn go(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
@@ -125,7 +158,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let bar = row()
         // The buttons that close a window are on the left.
         .children(app.at_desk().then(|| el().w(66.0)))
-        .child(heading(t, if !w.notes.is_empty() { "" } else if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
+        .child(heading(t, if !w.notes.is_empty() || app.space.get().0 < 920.0 { "" } else if w.draft.forwards { "Forward" } else if w.draft.answers.is_empty() { "New" } else { "Reply" }).grow(1.0))
         // Claude's draft comes back to the main window, so it's asked for there.
         .children((!app.at_desk() && app.here.claude).then(|| button(t, "write-for-me", if app.ghost { "Writing…" } else { "Write With Claude" }, false)
                 .help("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude")
@@ -159,6 +192,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .key("from")
         .h(26.0)
         .px(8.0)
+        .ml(-8.0)
         .items_center()
         .radius(6.0)
         .child(text(w.draft.sender().to_string()).font(font(13.5, 400.0)).color(t.text));
@@ -526,19 +560,20 @@ fn small_close(t: &Theme, key: &str, name: &str) -> El {
 
 // Rules
 
-pub fn rules(app: &App, t: &Theme) -> El {
-    let mut body = col().w_full().gap(8.0).children(app.here.claude.then(|| crate::mind::rule_box(app, t))).child(row().child(button(t, "new-rule", "New Rule", true).on_press(go("new-rule"))));
+pub fn rules(app: &App, t: &Theme, hair: f32) -> El {
+    let mut body = col().w_full().gap(8.0).children(app.here.claude.then(|| crate::mind::rule_box(app, t))).child(row().child(button(t, "new-rule", "New Rule", false).on_press(go("new-rule"))));
     if app.rules.is_empty() {
         body = body.child(soft(t, "Rules archive mail for you. One can be about a sender, about certain words, or both, and can wait some days first."));
     }
     let several = app.accounts.len() > 1;
+    let mut all = Vec::new();
     for r in &app.rules {
         let (n, edit) = (r.n, r.clone());
         let mut lines = col().grow(1.0).min_w(0.0).gap(2.0).child(words(t, r.told(), 13.0, 500.0));
         if several {
             lines = lines.child(text(r.account.clone()).font(font(12.0, 400.0)).color(t.soft));
         }
-        body = body.child(
+        all.push(
             row()
                 .key(format!("rule-{n}"))
                 .role("button")
@@ -549,15 +584,13 @@ pub fn rules(app: &App, t: &Theme) -> El {
                 .py(10.0)
                 .gap(12.0)
                 .items_center()
-                .radius(8.0)
-                .fill(t.field)
                 .hover(t.hover)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.edit_rule(edit.clone(), tx))
                 .child(lines)
                 .child(small_close(t, &format!("drop-{n}"), "Remove this rule").on_press(move |s: &mut App| s.drop_rule(n))),
         );
     }
-    body
+    body.children((!all.is_empty()).then(|| group(t, hair, all)))
 }
 
 /// What to look at before a message goes, each with a way to put it right when there's one.
@@ -584,8 +617,8 @@ fn chip(t: &Theme, key: String, name: &str, on: bool) -> El {
         .px(12.0)
         .center()
         .radius(14.0)
-        .fill(if on { t.accent } else { t.field })
-        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.on_accent } else { t.text }))
+        .fill(if on { tint(t) } else { t.field })
+        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.accent } else { t.text }))
 }
 
 pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
@@ -832,9 +865,10 @@ pub fn list_form(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
 // Activity
 
-pub fn activity(app: &App, t: &Theme) -> El {
+pub fn activity(app: &App, t: &Theme, hair: f32) -> El {
     use crate::store::Change;
     let mut body = col().w_full().gap(8.0);
+    let mut lines = Vec::new();
     if app.activity.is_empty() {
         body = body.child(soft(t, "Everything that gets archived, deleted or marked as junk is listed here, whoever did it, so any of it can be undone."));
     }
@@ -869,10 +903,8 @@ pub fn activity(app: &App, t: &Theme) -> El {
             .py(10.0)
             .gap(12.0)
             .items_center()
-            .radius(8.0)
-            .fill(t.field)
             .child(
-                col().grow(1.0).min_w(0.0).gap(2.0)
+                col().grow(1.0).min_w(0.0).gap(1.0)
                     .child(words(t, format!("{} {did} {who}", l.who), 13.0, 500.0))
                     .child(text(moment(l.at)).font(font(12.0, 400.0)).color(t.soft)),
             );
@@ -881,9 +913,9 @@ pub fn activity(app: &App, t: &Theme) -> El {
         } else {
             line.child(button(t, &format!("undo-{n}"), "Undo", false).on_press(move |s: &mut App| s.undo_logged(n)))
         };
-        body = body.child(line);
+        lines.push(line);
     }
-    body
+    body.children((!lines.is_empty()).then(|| group(t, hair, lines)))
 }
 
 /// The bar that finds anything.

@@ -111,7 +111,7 @@ impl App {
             Page::Read if self.shelf != Shelf::Inbox => "A list of mail",
             Page::Read if !self.search.text.trim().is_empty() => "Search",
             Page::Read if self.open.is_some() => "Reading a message",
-            Page::Read => "The inbox",
+            Page::Read => "the inbox",
             Page::Write => "Writing a message",
             Page::Drafts => "Drafts",
             Page::Rule => "Making a rule",

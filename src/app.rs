@@ -235,6 +235,10 @@ pub struct App {
     /// Passwords the Keychain has given since Letters opened, by account, so it's asked for each once.
     given: std::cell::RefCell<HashMap<String, String>>,
     pub handle: Option<AppHandle<Self>>,
+    /// Whether the mail here is made up, to try things on.
+    pub practice: bool,
+    /// The real one, while it waits behind the practice inbox.
+    pub real: Option<Box<Self>>,
     pub accounts: Vec<Account>,
     /// The account whose mail is listed, or every one's.
     pub only: Option<String>,
@@ -798,6 +802,8 @@ impl App {
             creds,
             given: std::cell::RefCell::default(),
             handle: None,
+            practice: false,
+            real: None,
             accounts,
             only: None,
             runs: 0,
@@ -1748,6 +1754,14 @@ impl App {
         self.rows[i..].iter().find(stays).or_else(|| self.rows[..i].iter().rev().find(stays)).map(|r| r.thread)
     }
 
+    /// The box to search in is over the list, which may be out of sight.
+    fn go_find(&mut self, tx: &mut Tx) {
+        if self.is_tucked() && self.page == Page::Read {
+            self.back_to_list(tx);
+        }
+        tx.focus("search", false);
+    }
+
     pub fn close_reader(&mut self) {
         self.webs.clear();
         self.over = None;
@@ -2011,7 +2025,7 @@ impl App {
     /// Whether something can be done now, so menus only offer what can.
     /// Whether the app a command needs is on this Mac.
     pub fn fits(&self, id: &str) -> bool {
-        self.here.fits(id, self.prefs.gist_here)
+        self.here.fits(id, self.prefs.gist_here) && (!self.practice || crate::practice::fits(id)) && (id != "practice" || !self.practice)
     }
 
     pub fn can(&self, id: &str) -> bool {
@@ -2256,6 +2270,7 @@ impl App {
             "note" => self.edit_note(tx),
             "call" => self.edit_name(tx),
             "help" | "tutorials" => self.open_help(tx),
+            "practice" => self.start_practice(tx),
             "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
@@ -2336,7 +2351,7 @@ impl App {
             }
             "background" => self.set_background(!self.background),
             "web" => self.open_on_web(tx),
-            "search" => tx.focus("search", false),
+            "search" => self.go_find(tx),
             "inbox" => self.choose(None, tx),
             "add-account" => self.add_account(tx),
             other => {
@@ -2442,6 +2457,7 @@ impl App {
             Key::Escape if self.is_aslide() => self.slide_back(),
             Key::Escape if self.beside().is_some() => self.close_beside(),
             Key::Escape if self.alone => self.alone = false,
+            Key::Escape if self.is_tucked() && self.page != Page::Write => self.back_to_list(tx),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),
             Key::Text(t) => match t.as_str() {
@@ -2475,7 +2491,7 @@ impl App {
                 "y" => self.command("note", tx),
                 "w" => self.wheel_here(tx),
                 " " => self.command("look", tx),
-                "/" => tx.focus("search", false),
+                "/" => self.go_find(tx),
                 _ => return false,
             },
             _ => return false,

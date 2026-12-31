@@ -132,7 +132,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             }).collect()));
         }
     }
-    crate::home::wide(t, kit, "page", body, 680.0)
+    crate::home::wide(t, kit, "page", body, 760.0)
 }
 
 #[cfg(test)]

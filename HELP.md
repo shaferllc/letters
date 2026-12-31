@@ -18,7 +18,9 @@ What you do in Letters happens at the service too: archive something here and it
 - **On the left:** Today, and your inbox with each account under it. Then Pins, Drafts, Sent and Trash. Folders has the archive, junk and categories you made. Your checklists and tools come last. A number is how many are there. The small arrows shut a part or open it. Some lines only show when they have something in them, such as Snoozed and Maybe Junk.
 - **In the middle:** the list of conversations, with a search box above it.
 - **On the right:** the conversation you’re reading.
-- **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail. Pulling the list down with two fingers and letting go checks too.
+- **At the bottom left:** whether Letters is up to date. Press it for the live server activity, or the arrows beside it to check for mail. The sliders beside those open Settings (⌘,). Pulling the list down with two fingers and letting go checks too.
+In a narrow window there’s room for the list or the message, so opening one covers the other. The arrow at the top left, or Esc, goes back to the list.
+
 Today, Files, Who Gets In and a few others use the middle and the right together.
 **Only the Message, or Everything** in the View menu (⌘⇧M) hides the left side and the list while you read or write. Press it again, or Esc, to bring them back.
 [Show Me](inbox)
@@ -37,6 +39,11 @@ The next time it opens, it shows a short report: where in the app it happened an
 
 ### Find help
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
+[Show Me](tutorials)
+
+### Try things in a practice inbox
+
+Made-up mail to archive, delete, block and answer without touching yours. Before you’ve added an account, choose Try It First With a Practice Inbox on the welcome screen. After that, it’s in the Help menu, and opens as a second Letters so your own mail goes on by itself. Nothing in it is sent, and it’s gone when you close it. What needs a real account or changes this Mac isn’t offered there.
 [Show Me](tutorials)
 
 ## Accounts
@@ -1082,7 +1089,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Only the Message, or Everything:** hides the rest while you read.
 - **Lock Letters:** until you unlock it.
 - **What’s New, Check for Updates** and **Roadmap:** this version, the next one and what’s planned.
-- **Letters Help, Tutorials** and **Keyboard Shortcuts:** help.
+- **Letters Help, Tutorials, Practice Inbox** and **Keyboard Shortcuts:** help.
 
 ### What’s in the menus
 A menu leaves out what can’t be done now. With no message open, the items about one aren’t there.
@@ -1095,7 +1102,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
 - **With Manifest on this Mac:** Add to Manifest, ⌘B.
 - **With Claude Code on this Mac:** Open in Claude Code.
-- **Help:** Letters Help, Tutorials, Keyboard Shortcuts, Roadmap and Suggest a Change to This Screen…
+- **Help:** Letters Help, Tutorials, Practice Inbox, Keyboard Shortcuts, Roadmap and Suggest a Change to This Screen…
 Archive Everything Listed takes every conversation in the list, not only the ones you can see. Undo brings them back.
 
 ## Fix a problem
