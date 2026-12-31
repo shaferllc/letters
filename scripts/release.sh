@@ -13,6 +13,8 @@ notes=$(awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md | sed 's/
 cargo test --release --locked --lib
 # What it may cost: time for each key, work at rest, and memory, with 50,000 messages.
 big=$(mktemp -d)
+# Every screen can be named by VoiceOver and reached from the keyboard.
+cargo test --release --locked --lib tests::nothing_stumbles_voiceover_or_the_keyboard -- --ignored --exact
 LETTERS_BIG="$big" cargo test --release --locked --lib tests::limits -- --ignored --nocapture --exact
 rm -rf "$big"
 scripts/mac-app.sh

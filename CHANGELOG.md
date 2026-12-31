@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.40.1 - 2026-12-31
+
+- **All of it from the keyboard:** Tab goes from one part of the window to the next and the arrows move around inside it, so your mail is a few presses away and not thirty-five. Return presses what has the ring. [Try It](help-With the keyboard or VoiceOver)
+- **X opens the menu** a right-click does, on the message you point at or have open.
+- **VoiceOver:** it hears when each message came and how it begins, what’s on, open or picked, the headings on a page, and the notes that come and go at the bottom.
+- **Easier to read:** the faint gray was too faint. Every look and every accent color now meets the contrast that accessibility guidelines ask for, and High Contrast goes further. If macOS is set to Increase Contrast, Letters follows.
+
 ## 0.40.0 - 2026-12-31
 
 - **A practice inbox:** made-up mail to archive, block, answer and send without touching yours. It’s on the welcome screen, and in the Help menu. [Try It](help-Try things in a practice inbox)

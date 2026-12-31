@@ -39,7 +39,9 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
         _ => cx.system_dark(),
     };
     web::DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
-    let t = theme_of(dark, &app.prefs.look, &app.prefs.accent);
+    // Someone who has asked macOS for more contrast gets it here too, unless they've picked a look.
+    let more = app.prefs.look.is_empty() && cx.system_increased_contrast();
+    let t = theme_of(dark, if more { "contrast" } else { &app.prefs.look }, &app.prefs.accent);
     let mut kit = Kit::neutral(dark);
     kit.c.bg_accent = t.accent;
     (t, kit, if cx.env().scale >= 1.5 { 0.5 } else { 1.0 })
@@ -101,6 +103,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return crate::settings::view(app, cx);
     }
     cx.keyboard_focus_only();
+    cx.press_on_return();
     match app.prefs.motion.as_str() {
         "none" => cx.reduced_motion(true),
         "all" => cx.reduced_motion(false),
@@ -286,7 +289,7 @@ pub fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: u
                 .grow(1.0),
         )
         .children((count > 0).then(|| crate::scene::rolling(count, font(12.0, 400.0), if on { t.accent } else { t.soft })));
-    if on { behind(e, "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) }
+    if on { behind(e.current(rune::Current::Page), "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) }
 }
 
 /// Puts the gliding highlight behind what's in a row.
@@ -479,7 +482,7 @@ pub fn status(app: &App, t: &Theme) -> El {
         Status::Denied => ("Sign in again".into(), t.danger),
     };
     let mut words =
-        text(what.clone()).key("status").font(font(12.0, 400.0)).color(color).truncate().grow(1.0).help(what);
+        text(what.clone()).key("status").align_y(Align::Center).h(24.0).font(font(12.0, 400.0)).color(color).truncate().grow(1.0).help(what);
     if let Some(a) = app.in_sight().find(|a| a.status == Status::Denied) {
         let email = a.email.clone();
         words = words
@@ -508,9 +511,10 @@ pub fn status(app: &App, t: &Theme) -> El {
         .gap(0.0)
         .items_center()
         .child(words)
-        .child(icon_button(t, "suggest", "Suggest a Change to This Screen", &icons::ASK))
-        .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
-        .child(icon_button(t, "settings", "Settings (⌘,)", &icons::GEAR));
+        .child(row().role("toolbar").label("Letters").focus_group()
+            .child(icon_button(t, "suggest", "Suggest a Change to This Screen", &icons::ASK))
+            .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
+            .child(icon_button(t, "settings", "Settings (⌘,)", &icons::GEAR)));
     col().w_full().children(ready).child(foot)
 }
 
@@ -554,6 +558,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         search = search.child(
             el().key("clear-search")
                 .role("button")
+                .focusable(true)
                 .label("Clear search")
                 .size(18.0, 18.0)
                 .center()
@@ -687,7 +692,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(col().key(format!("rows-{}", app.lists_shown)).transition(rune::Transition::none()).w_full().px(8.0).pt(6.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
+            .child(col().key(format!("rows-{}", app.lists_shown)).label("Conversations").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).transition(rune::Transition::none()).w_full().px(8.0).pt(6.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
                 app.lines.len(),
                 row_h(app, false),
                 |s: &App, i| Cow::Borrowed(match &s.lines[i] {
@@ -741,10 +746,11 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
             .child(text(name).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }).truncate())
             .children((n > 0).then(|| text(n.to_string()).font(font(11.5, 400.0)).color(if on { t.accent } else { t.soft })))
             .on_press(move |s: &mut App, tx: &mut Tx| s.junk_of(email.clone(), tx));
+        let e = e.checked(on);
         if on { e.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { e.hover(t.hover) }
     };
     Some(
-        row().key("junk-accounts").role("tablist").w_full().px(10.0).py(8.0).gap(2.0).flex_wrap()
+        row().key("junk-accounts").role("tablist").focus_group().w_full().px(10.0).py(8.0).gap(2.0).flex_wrap()
             .child(one("All".into(), None))
             .children(app.in_sight().map(|a| one(app.short(&a.email), Some(a.email.clone())))),
     )
@@ -752,11 +758,13 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
 
 /// People, invitations, newsletters, alerts, or everything.
 fn tabs(app: &App, t: &Theme) -> El {
-    let list = row().key("tabs").role("tablist").grow(1.0).min_w(0.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
+    let list = row().key("tabs").role("tablist").focus_group().grow(1.0).min_w(0.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
         let on = app.tab == tab;
         let e = row()
             .key(tab.word())
             .role("tab")
+            .checked(on)
+            .focus_selected(on)
             .label(format!("{}, {n}", tab.name()))
             .focusable(true)
             .h(26.0)
@@ -899,7 +907,7 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
         (None, Some(s)) => Some(icon(sort_icon(s), 17.0).color(t.accent)),
         _ => None,
     };
-    let e = row().role("button").label(format!("{}, {}, {}", g.name, plural(n, "conversation"), if g.folded { "shut" } else { "open" })).focusable(true)
+    let e = row().role("button").expanded(!g.folded).label(format!("{}, {}", g.name, plural(n, "conversation"))).focusable(true)
         .w_full().h(if g.inside { 30.0 } else { 40.0 }).pl(if g.inside { 20.0 } else { 6.0 }).pr(10.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
         .child(icon(if g.folded { &icons::CHEVRON } else { &icons::DOWN }, 14.0).color(t.soft))
         .children(face)
@@ -951,14 +959,17 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let own = r.under.sender;
     let tag = (app.accounts.len() > 1 && app.only.is_none() && !r.under.account)
         .then(|| row().gap(5.0).items_center().child(el().size(7.0, 7.0).radius(3.5).fill(app.color_of(&r.account))).child(text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft)));
-    let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent.alpha(0.85)));
+    let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent));
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
     let dot = if r.unread { dot.fill(t.accent) } else { dot };
     let e = row()
         .role("button")
-        .label(format!("{}{}, {}", if r.unread { "Unread, " } else { "" }, r.name, r.subject))
+        .label({
+            let more = if r.count > 1 { format!(", {} messages", r.count) } else { String::new() };
+            format!("{}{}, {}, {}{more}{}. {}", if r.unread { "Unread, " } else { "" }, r.name, r.subject, when(r.received), if r.pinned { ", pinned" } else { "" }, r.snippet)
+        })
         .focusable(true)
         .w_full()
         .h(row_h(app, own))
@@ -1095,7 +1106,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let deep = 0.45 + 0.55 * (slide.x.abs() / (each * 2.0)).min(1.0);
     let (outer, inner) = app.slides(slide.x > 0.0);
     let far = far && app.long_swipe(slide.x > 0.0).is_some();
-    let tray = rune::row().h_full().opacity(deep);
+    let tray = rune::row().a11y_hidden().h_full().opacity(deep);
     let tray = if slide.x >= 0.0 {
         tray.pin(Some(0.0), Some(0.0), None, Some(0.0)).child(one(outer, if far { slide.x } else { each })).children((!far).then(|| one(inner, each)))
     } else {
@@ -1519,7 +1530,7 @@ pub fn back(t: &Theme) -> El {
 }
 
 fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let main = col().key("main").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().fill(t.bg);
+    let main = col().key("main").role("main").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().fill(t.bg);
     if !app.picked.is_empty() {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(several(app, t));
     }
@@ -1542,6 +1553,9 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let list = here && last.extra.leave.is_some();
     let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
     let bar = row()
+        .role("toolbar")
+        .label("This conversation")
+        .focus_group()
         .w_full()
         .h(BAR_H)
         .px(14.0)
@@ -1604,6 +1618,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(if let Some(n) = naming { n } else {
             text(subject.to_string())
                 .key("subject")
+                .role("heading")
                 .font(leaded(21.0, 700.0, 28.0))
                 
                 .color(t.text)
@@ -1756,7 +1771,7 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target) -> El {
-    row().key("offers").pin(None, matches!(target, Target::Group(_)).then_some(6.0), Some(6.0), matches!(target, Target::Row(_)).then_some(6.0)).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
+    row().key("offers").a11y_hidden().pin(None, matches!(target, Target::Group(_)).then_some(6.0), Some(6.0), matches!(target, Target::Row(_)).then_some(6.0)).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
         .children(crate::aim::offers(app).iter().map(|(id, name, key)| {
             let target = target.clone();
             let glyph = match *id {
@@ -1870,7 +1885,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         out = out.child(el().w_full().h(hair).fill(t.edge).mb(20.0));
     }
     // Their name leads to everything with them.
-    let mut who = text(m.name.clone()).key(format!("who-{:x}", m.id)).font(font(14.0, 600.0)).color(t.text).truncate();
+    let mut who = text(m.name.clone()).align_y(Align::Center).h(24.0).key(format!("who-{:x}", m.id)).font(font(14.0, 600.0)).color(t.text).truncate();
     if !app.is_mine(&m.account, &m.address) {
         let address = m.address.clone();
         who = who.role("button").label(format!("Everything with {}", m.name)).help("Everything with them (I)").focusable(true).hover(t.hover).radius(5.0)
@@ -1900,7 +1915,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
         let key = format!("sort-{:x}", m.id);
         let at = key.clone();
         out = out.child(row().w_full().pt(10.0).gap(8.0).items_center()
-            .child(row().key(key).role("button").label(format!("Category: {}. Change it", sort.map_or("none", Sort::name))).help("Categorize (L)").focusable(true)
+            .child(row().key(key).role("button").label(format!("{}, category. Change it", sort.map_or("Categorize", Sort::name))).help("Categorize (L)").focusable(true)
                 .h(26.0).px(9.0).gap(6.0).items_center().radius(13.0).fill(t.accent.alpha(if t.dark { 0.16 } else { 0.09 })).hover(t.hover)
                 .child(icon(sort.map_or(&icons::TAG, sort_icon), 14.0).color(t.accent))
                 .child(text(sort.map_or("Categorize", Sort::name)).font(font(12.5, 600.0)).color(t.accent))
@@ -2156,7 +2171,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
 }
 
 fn small_link(t: &Theme, key: String, name: &str) -> El {
-    text(name.to_string()).key(key).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+    text(name.to_string()).key(key).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent).align_y(Align::Center).h(24.0)
 }
 
 /// A message's page, as the pieces it was drawn in.

@@ -257,7 +257,8 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] A privacy policy and terms
 - [x] First run that teaches with a practice inbox
 - [ ] Works without Claude, and with other AI services
-- [ ] Full VoiceOver, keyboard and contrast support
+- [x] Everything from the keyboard, and contrast that meets the guidelines in every look
+- [ ] VoiceOver, listened to on a Mac by someone who uses it
 - [ ] Spanish, then other languages
 - [x] Help inside the app
 - [ ] Free or paid, decided

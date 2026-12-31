@@ -221,11 +221,11 @@ fn picture(app: &App, t: &Theme, shot: &Shot) -> El {
         let r = el().size((a.0 - b.0).abs() * k, (a.1 - b.1).abs() * k).pin(Some(a.0.min(b.0) * k), Some(a.1.min(b.1) * k), None, None);
         p = p.child(if shot.covering { r.fill(Color::srgb(0x0080_8080)) } else { r.border(2.0, Color::srgb(RED)) });
     }
-    let tool = |key: &'static str, name: &'static str, covering: bool| button(t, key, name, shot.covering == covering).on_press(move |s: &mut App| if let Some(p) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) { p.covering = covering });
+    let tool = |key: &'static str, name: &'static str, covering: bool| crate::pages::choice(t, key.into(), "radio", name.into(), name, shot.covering == covering).on_press(move |s: &mut App| if let Some(p) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) { p.covering = covering });
     col().w_full().gap(9.0)
         .child(row().w_full().justify_center().child(el().px(1.0).py(1.0).radius(7.0).fill(t.edge).child(p)))
         .child(row().w_full().gap(6.0).items_center()
-            .child(tool("wish-mark", "Mark a Part", false)).child(tool("wish-cover", "Cover More", true))
+            .child(crate::pages::choices(t, vec![tool("wish-mark", "Mark a Part", false), tool("wish-cover", "Cover More", true)]))
             .child(el().grow(1.0))
             .child(button(t, "wish-over", "Start Over", false).on_press(|s: &mut App| if let Some(p) = s.wish.as_mut().and_then(|w| w.shot.as_mut()) { *p = Shot::new(p.clean.clone()) }))
             .child(button(t, "wish-no-picture", "Remove Picture", false).on_press(|s: &mut App| if let Some(w) = &mut s.wish { w.shot = None })))
@@ -236,7 +236,7 @@ pub fn view(app: &App, t: &Theme, in_settings: bool) -> Option<El> {
     let field = || el().w_full().px(12.0).radius(8.0).fill(t.field);
     let card = col().key("wish").role("dialog").label("Suggest a change").w(if w.shot.is_some() { 720.0 } else { 480.0 }).px(22.0).py(20.0).gap(12.0).radius(16.0).fill(t.bg).border(1.0, t.edge).shadow(12.0, 40.0, t.shadow)
         .child(row().gap(10.0).items_center().child(icon(&icons::ASK, 20.0).color(t.accent)).child(text(if w.crashed { "Letters closed by itself last time".into() } else { format!("Suggest something for {}", w.screen) }).font(font(16.5, 700.0)).color(t.text).truncate().min_w(0.0)))
-        .child(row().w_full().gap(6.0).flex_wrap().children(Kind::EACH.map(|(k, name, id)| button(t, id, name, w.kind == k).on_press(move |s: &mut App| if let Some(w) = s.wish.as_mut() { w.kind = k }))))
+        .child(row().child(crate::pages::choices(t, Kind::EACH.map(|(k, name, id)| crate::pages::choice(t, id.into(), "radio", name.into(), name, w.kind == k).on_press(move |s: &mut App| if let Some(w) = s.wish.as_mut() { w.kind = k })).into())))
         .child(field().h(38.0).items_center().child(text_input(&w.title, font(14.0, 500.0)).key("wish-title").label("What you’d like, in a few words").placeholder("What you’d like, in a few words", t.faint)
             .on_edit(|s: &mut App| &mut s.wish.get_or_insert_default().title).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full()
             .on_submit(|s: &mut App, tx: &mut Tx| s.send_wish(tx))))
@@ -257,7 +257,7 @@ pub fn view(app: &App, t: &Theme, in_settings: bool) -> Option<El> {
             .child(button(t, "wish-send", if w.shot.is_some() { "Copy Picture and Continue" } else { "Continue on GitHub" }, true).on_press(|s: &mut App, tx: &mut Tx| s.send_wish(tx)))
             .child(button(t, "wish-all", "See What Others Asked", false).on_press(|_: &mut App, tx: &mut Tx| { tx.open_url(HOME).ok(); }))
             .child(button(t, "wish-close", "Cancel", false).on_press(|s: &mut App| s.wish = None)));
-    Some(el().key("wish-behind").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgba(0x0000_0059)).on_press(|s: &mut App| s.wish = None).child(card.on_press(|_: &mut App| {})))
+    Some(el().key("wish-behind").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgba(0x0000_0059)).role("presentation").child(card.modal(true, |s: &mut App| s.wish = None)))
 }
 
 #[cfg(test)]

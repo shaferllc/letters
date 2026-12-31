@@ -606,7 +606,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             body = body.child(words(t, "Can your mail be trusted?", 21.0, 700.0)).child(tabs(app, t))
                 .child(row().w_full().gap(8.0).items_center()
                     .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&d.domain, font(14.0, 400.0)).key("domain").label("A domain to check").placeholder("example.com", t.faint)
-                        .on_edit(|s: &mut App| &mut s.dev.domain).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.check_typed())))
+                        .on_edit(|s: &mut App| &mut s.dev.domain).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.check_typed())))
                     .child(button(t, "domain-check", if d.asking { "Checking…" } else { "Check" }, true).on_press(|s: &mut App| s.check_typed())));
             let mine = app.my_domains();
             if !mine.is_empty() {

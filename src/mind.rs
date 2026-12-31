@@ -386,7 +386,7 @@ pub fn rule_box(app: &App, t: &Theme) -> El {
     col().w_full().gap(6.0).mb(6.0)
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&m.sentence, font(14.0, 400.0)).key("rule-sentence").label("A rule in a sentence").placeholder("Archive GitHub mail unless it names me", t.faint)
-                .on_edit(|s: &mut App| &mut s.mind.sentence).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.rule_in_words())))
+                .on_edit(|s: &mut App| &mut s.mind.sentence).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.rule_in_words())))
             .child(button(t, "rule-say", if m.ruling { "Thinking…" } else { "Make a Rule" }, true).on_press(|s: &mut App| s.rule_in_words())))
         .child(soft(t, "Claude is shown who writes to you and how often, and fills in the rule. You look it over before it’s saved."))
 }
@@ -396,7 +396,7 @@ pub fn facts(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let body = body.child(words(t, if all.is_empty() { "Nothing to go by yet".into() } else { format!("{} Claude drafts by", plural(all.len(), "fact")) }, 21.0, 700.0)).child(tabs(app, t))
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&app.mind.fact, font(14.0, 400.0)).key("fact").label("Something to remember").placeholder("My assistant is Dana. I don’t take calls before 10.", t.faint)
-                .on_edit(|s: &mut App| &mut s.mind.fact).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| add(s))))
+                .on_edit(|s: &mut App| &mut s.mind.fact).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| add(s))))
             .child(button(t, "fact-add", "Remember", true).on_press(add)));
     let body = if all.is_empty() { body } else {
         body.child(group(t, hair, all.iter().enumerate().map(|(i, f)| {
@@ -426,7 +426,7 @@ pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
     })))
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&m.about, font(14.0, 400.0)).key("group-about").label("What belongs in it").placeholder("Anything about the house: permits, contractors, the HOA", t.faint)
-                .on_edit(|s: &mut App| &mut s.mind.about).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.find_for_group())))
+                .on_edit(|s: &mut App| &mut s.mind.about).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.find_for_group())))
             .child(button(t, "group-find", if m.finding { "Looking…" } else { "Find Senders" }, true).on_press(|s: &mut App| s.find_for_group())));
     let body = if m.found.is_empty() { body.children((m.looked && !m.finding).then(|| soft(t, "Nobody new fits that. Say it another way, or leave it as it is."))) } else {
         body.child(row().w_full().gap(8.0).items_center().mt(8.0)

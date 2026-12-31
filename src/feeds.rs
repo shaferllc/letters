@@ -791,7 +791,7 @@ fn sites(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(soft(t, "New stories come here, in order, with nothing between you and the site. Type a site’s address and Letters finds its feed. Blogs, news, podcasts and YouTube channels all have them."))
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&f.typed, font(14.0, 400.0)).key("feed-find").label("A site to follow").placeholder("example.com", t.faint)
-                .on_edit(|s: &mut App| &mut s.feeds.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.find_feed())))
+                .on_edit(|s: &mut App| &mut s.feeds.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.find_feed())))
             .child(button(t, "feed-follow", if f.finding { "Looking…" } else { "Follow" }, true).on_press(|s: &mut App| s.find_feed())));
     if let Some(why) = &f.trouble {
         body = body.child(text(why.clone()).role("alert").font(font(13.0, 500.0)).color(t.danger).wrap().w_full());

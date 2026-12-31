@@ -13,7 +13,8 @@ use crate::ui::{BAR_H, moment};
 const DAYS: [(i64, &str); 5] = [(0, "As it comes in"), (1, "After a day"), (3, "3 days"), (7, "A week"), (30, "A month")];
 
 pub fn words(t: &Theme, s: impl Into<String>, size: f32, weight: f32) -> El {
-    text(s.into()).font(leaded(size, weight, size * 1.5)).color(t.text).wrap().w_full()
+    let e = text(s.into()).font(leaded(size, weight, size * 1.5)).color(t.text).wrap().w_full();
+    if size >= 17.0 && weight >= 700.0 { e.role("heading") } else { e }
 }
 
 /// Lines that belong together, on one card with thin rules between them.
@@ -45,7 +46,7 @@ pub fn opens(t: &Theme, line: El, id: i64, label: String) -> El {
 pub fn title(t: &Theme, glyph: &'static rune::Icon, name: &str) -> El {
     row().w_full().gap(8.0).items_center().mt(22.0).mb(2.0)
         .child(icon(glyph, 17.0).color(t.accent))
-        .child(text(name.to_string()).font(font(14.0, 700.0)).color(t.text).grow(1.0))
+        .child(text(name.to_string()).role("heading").font(font(14.0, 700.0)).color(t.text).grow(1.0))
 }
 
 pub fn soft(t: &Theme, s: impl Into<String>) -> El {
@@ -76,13 +77,13 @@ pub fn top(t: &Theme, name: &str, said: impl Into<String>) -> El {
 
 /// A part of a page to turn to. The one that's open is tinted, so what's solid is always something to do.
 pub fn tab(t: &Theme, key: &str, name: &str, on: bool) -> El {
-    let e = el().key(key.to_string()).role("tab").label(name.to_string()).focusable(true).h(28.0).px(11.0).center().radius(7.0).press(t.press)
+    let e = el().key(key.to_string()).role("tab").checked(on).focus_selected(on).label(name.to_string()).focusable(true).h(28.0).px(11.0).center().radius(7.0).press(t.press)
         .child(text(name.to_string()).font(font(13.0, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }));
     if on { e.fill(tint(t)) } else { e.hover(t.hover) }
 }
 
 pub fn tabs(all: Vec<El>) -> El {
-    row().role("tablist").w_full().gap(2.0).flex_wrap().mb(6.0).children(all)
+    row().role("tablist").focus_group().w_full().gap(2.0).flex_wrap().mb(6.0).children(all)
 }
 
 /// What marks the one that's picked.
@@ -92,13 +93,13 @@ pub fn tint(t: &Theme) -> rune::Color {
 
 /// One of a few choices side by side, for `choices`.
 pub fn choice(t: &Theme, key: String, role: &'static str, label: String, name: &str, on: bool) -> El {
-    let e = el().key(key).role(role).label(label).focusable(true).h(26.0).px(12.0).center().radius(6.5)
+    let e = el().key(key).role(role).checked(on).focus_selected(on).label(label).focusable(true).h(26.0).px(12.0).center().radius(6.5)
         .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }));
     if on { e.fill(if t.dark { t.text.alpha(0.16) } else { t.bg }).shadow(1.0, 3.0, t.shadow.alpha(0.12)) } else { e.hover(t.hover) }
 }
 
 pub fn choices(t: &Theme, all: Vec<El>) -> El {
-    row().px(2.0).py(2.0).gap(2.0).radius(8.5).fill(t.field).children(all)
+    row().role("radiogroup").focus_group().px(2.0).py(2.0).gap(2.0).radius(8.5).fill(t.field).children(all)
 }
 
 pub fn go(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
@@ -127,7 +128,7 @@ fn page(t: &Theme, kit: &Kit, hair: f32, bar: El, body: El) -> El {
 }
 
 fn heading(t: &Theme, s: &str) -> El {
-    text(s.to_string()).font(font(15.0, 700.0)).color(t.text).truncate()
+    text(s.to_string()).role("heading").font(font(15.0, 700.0)).color(t.text).truncate()
 }
 
 pub fn field(t: &Theme, key: &'static str, name: &str, hint: &str, value: &TextEdit, edit: fn(&mut App) -> &mut TextEdit, next: &'static str) -> El {
@@ -305,13 +306,13 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(text(if out || sign.is_empty() { "No signature".to_string() } else { sign.clone() }).key("signed").font(leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().grow(1.0).min_w(0.0))
                 .children(who.filter(|_| !out).map(|who| {
                     let now = sign.clone();
-                    text(if own { format!("Change for {who}") } else { format!("Another for {who}") }).key("sign-for").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+                    text(if own { format!("Change for {who}") } else { format!("Another for {who}") }).key("sign-for").align_y(rune::Align::Center).h(24.0).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
                         .on_press(move |s: &mut App, tx: &mut Tx| {
                             writing(s).signing = Some(rune::TextEdit::new(now.clone()));
                             tx.focus("signing", false);
                         })
                 }))
-                .child(text(if out { "Add Signature" } else { "Leave Out" }).key("unsign").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+                .child(text(if out { "Add Signature" } else { "Leave Out" }).key("unsign").align_y(rune::Align::Center).h(24.0).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
                     .on_press(move |s: &mut App| {
                         writing(s).draft.unsigned = !out;
                         if writing(s).draft.id != 0 {
@@ -356,8 +357,8 @@ fn picture_chip(app: &App, t: &Theme, w: &crate::compose::Writing, i: usize, f: 
         .child(col().gap(2.0).max_w(190.0)
             .child(text(name.clone()).font(font(12.0, 500.0)).color(t.text).truncate())
             .child(row().gap(10.0)
-                .child(text("Mark Up").key(format!("ink-{i}")).role("button").label(format!("Mark up {name}")).focusable(true).font(font(12.0, 600.0)).color(t.accent).on_press(move |s: &mut App| s.open_ink(i)))
-                .children(app.prefs.rich.then(|| text(if inside { "Take Out of Text" } else { "Put in Text" }).key(format!("inline-{i}")).role("button").focusable(true).font(font(12.0, 600.0)).color(t.accent)
+                .child(text("Mark Up").align_y(Align::Center).h(20.0).key(format!("ink-{i}")).role("button").label(format!("Mark up {name}")).focusable(true).font(font(12.0, 600.0)).color(t.accent).on_press(move |s: &mut App| s.open_ink(i)))
+                .children(app.prefs.rich.then(|| text(if inside { "Take Out of Text" } else { "Put in Text" }).align_y(Align::Center).h(20.0).key(format!("inline-{i}")).role("button").focusable(true).font(font(12.0, 600.0)).color(t.accent)
                     .on_press(move |s: &mut App| s.picture_in_text(i))))))
         .child(small_close(t, &format!("detach-{i}"), "Take this file off").size(20.0, 20.0).on_press(move |s: &mut App| s.detach(i)))
 }
@@ -370,7 +371,7 @@ pub fn tools(t: &Theme, looks: bool, heard: bool) -> El {
             .child(text(name).font(style).color(if looks { t.faint } else { t.soft }))
             .on_press(move |s: &mut App, tx: &mut Tx| s.put_mark(m, tx))
     };
-    row().w_full().h(26.0).mt(12.0).ml(-9.0).gap(2.0).items_center()
+    row().role("toolbar").label("Formatting").focus_group().w_full().h(26.0).mt(12.0).ml(-9.0).gap(2.0).items_center()
         .child(one("md-bold", "B", "Bold (⌘B)", Mark::Bold, font(13.5, 800.0)))
         .child(one("md-italic", "I", "Italic (⌘I)", Mark::Italic, font(13.5, 500.0).italic()))
         .child(one("md-link", "Link", "Link", Mark::Link, font(12.5, 500.0)))
@@ -611,6 +612,8 @@ pub fn notes(t: &Theme, all: &[crate::check::Note], fixes: bool) -> Option<El> {
 fn chip(t: &Theme, key: String, name: &str, on: bool) -> El {
     el().key(key)
         .role("radio")
+        .checked(on)
+        .focus_selected(on)
         .label(name.to_string())
         .focusable(true)
         .h(28.0)
@@ -644,7 +647,7 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(boxed(field(t, "rule-address", "Sender’s address", "Anyone. Or an address, or everyone at a place like aol.com", &f.address, |s| &mut s.rule.address, "rule-says")))
         .children(crate::gate::named(&f.address.text).map(|who| {
             let name = who.strip_prefix('@').map_or(who.clone(), |p| format!("everyone at {p}"));
-            row().w_full().mt(2.0).child(text(format!("Block {name} instead")).key("rule-block").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
+            row().w_full().mt(2.0).child(text(format!("Block {name} instead")).key("rule-block").align_y(rune::Align::Center).h(24.0).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent)
                 .help("Their mail goes to Junk, in every account").on_press(move |s: &mut App, tx: &mut Tx| s.block_from_rule(&who, tx)))
         }))
         .child(label("That says any of"))
@@ -737,7 +740,8 @@ fn task(app: &App, t: &Theme, k: &Task) -> El {
     let tick = el()
         .key(format!("tick-{id}"))
         .role("checkbox")
-        .label(format!("{}{}", if done { "Done: " } else { "" }, k.title))
+        .checked(done)
+        .label(k.title.clone())
         .focusable(true)
         .size(28.0, 28.0)
         .center()
@@ -781,7 +785,8 @@ fn task(app: &App, t: &Theme, k: &Task) -> El {
     let fold = lines
         .key(format!("task-{id}"))
         .role("button")
-        .label(format!("{}, {}", k.title, if open { "hide details" } else { "show details" }))
+        .expanded(open)
+        .label(format!("{}, {}", k.title, about.join(", ")))
         .focusable(true)
         .on_press(move |s: &mut App| {
             if !s.unfolded.remove(&id) {
@@ -937,6 +942,7 @@ pub fn bar(app: &App, t: &Theme) -> El {
                 .key("bar")
                 .label("Find anything")
                 .placeholder("Type a command, a name or a question", t.faint)
+                .active_descendant(format!("hit-{}", app.bar_at))
                 .on_edit(|s: &mut App| s.bar.get_or_insert_with(|| TextEdit::new("")))
                 .single_line()
                 .color(t.text)
@@ -956,6 +962,7 @@ pub fn bar(app: &App, t: &Theme) -> El {
         let line = row()
             .key(format!("hit-{i}"))
             .role("option")
+            .checked(i == at)
             .label(name.clone())
             .w_full()
             .h(34.0)

@@ -68,7 +68,7 @@ pub fn color_menu(app: &App, account: &str) -> PopupMenu {
 
 /// The arrow that shuts a part of the sidebar or opens it.
 fn arrow(t: &Theme, part: &'static str, name: &str, open: bool) -> El {
-    el().key(format!("fold-{part}")).role("button").label(format!("{} {name}", if open { "Shut" } else { "Open" })).focusable(true).size(18.0, 30.0).center().radius(5.0).hover(t.hover)
+    el().key(format!("fold-{part}")).role("button").expanded(open).label(name.to_string()).focusable(true).size(18.0, 30.0).center().radius(5.0).hover(t.hover)
         .child(icon(if open { &icons::DOWN } else { &icons::CHEVRON }, 12.0).color(t.faint))
         .on_press(move |s: &mut App, tx: &mut Tx| s.fold_side(part, tx))
 }
@@ -82,7 +82,7 @@ fn heading(app: &App, t: &Theme, part: &'static str, name: &str, end: Option<El>
     let open = !app.prefs.shut.iter().any(|p| p == part);
     row().w_full().h(28.0).mt(12.0).pr(2.0).items_center()
         .child(arrow(t, part, name, open))
-        .child(text(name.to_string()).font(font(12.0, 600.0)).color(t.soft).pl(8.0).grow(1.0))
+        .child(text(name.to_string()).role("heading").font(font(12.0, 600.0)).color(t.soft).pl(8.0).grow(1.0))
         .children(end)
 }
 
@@ -103,7 +103,7 @@ fn account(app: &App, t: &Theme, email: &str, denied: bool, about: String) -> El
             let email = menu.clone();
             tx.popup_menu(account_menu(s, &email), at, move |s: &mut App, picked, tx| pick_for_account(s, &email, picked, tx));
         });
-    let e = if on { crate::ui::behind(e, "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) };
+    let e = if on { crate::ui::behind(e.current(rune::Current::Page), "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) };
     row().w_full().pl(30.0).child(e)
 }
 
@@ -248,7 +248,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     }
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)
-        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
+        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().role("navigation").label("Mailboxes").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
         .child(el().w_full().h(hair).fill(t.edge))
         .children(crate::practice::sign(app, t))
         .child(status(app, t))

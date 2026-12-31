@@ -6255,3 +6255,105 @@ fn a_narrow_window_shows_the_list_or_the_message() {
         assert!(s.shows_list());
     });
 }
+
+/// Everything VoiceOver or the keyboard would stumble on, over every screen.
+fn stumbles() -> std::collections::BTreeMap<String, usize> {
+    // Names here say more than the screen does, such as when mail came, so they needn't match it word
+    // for word. Colours are checked in the theme, mixed the way the screen mixes them.
+    let rules = rune::A11yAuditOptions::new().min_target_size(18.0).disable(rune::A11yAuditRule::LabelInNameMismatch);
+    let mut all = std::collections::BTreeMap::new();
+    for (name, set) in demo::SCENES {
+        let mut rt = crate::build(demo::two).headless_runtime((1200.0, 780.0), Env::new(false, 2.0));
+        rt.update(|s, _| set(s));
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for i in rt.a11y_audit_with(&rules) {
+            let key = i.key.unwrap_or_default();
+            // These are picked with the arrows from the box being typed in.
+            if key.starts_with("hit-") || key.starts_with("slash-") {
+                continue;
+            }
+            *all.entry(format!("{} | {} | {key} | {} | {name}", i.rule.as_str(), i.role, i.detail)).or_default() += 1;
+        }
+        for e in rt.elements() {
+            let key = e.key.unwrap_or_default();
+            // The same as keys that act on what's pointed at, drawn for the mouse.
+            let drawn = ["offer-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
+            if !drawn && matches!(e.role, "button" | "tab" | "radio" | "switch" | "checkbox" | "link" | "menuitem") && !e.focusable && !e.inert && !e.disabled && !e.exiting {
+                *all.entry(format!("unreachable | {} | {key} | {} | {name}", e.role, e.accessible_name.unwrap_or_default())).or_default() += 1;
+            }
+        }
+    }
+    all
+}
+
+#[test]
+#[ignore = "draws every screen, which takes a minute"]
+fn nothing_stumbles_voiceover_or_the_keyboard() {
+    let found = stumbles();
+    assert!(found.is_empty(), "{}", found.iter().map(|(k, n)| format!("{n} × {k}")).collect::<Vec<_>>().join("\n"));
+}
+
+#[test]
+#[ignore = "prints where Tab goes"]
+fn where_tab_goes() {
+    for scene in ["two", "write", "today", "settings", "suggest", "bar"] {
+        let set = demo::SCENES.iter().find(|(n, _)| *n == scene).unwrap().1;
+        let mut rt = crate::build(demo::two).headless_runtime((1200.0, 780.0), Env::new(false, 2.0));
+        rt.update(|s, _| set(s));
+        for _ in 0..60 { rt.frame(1.0 / 60.0); }
+        let mut all = Vec::new();
+        for _ in 0..70 {
+            rt.key(KeyEvent::from(Key::Tab));
+            for _ in 0..2 { rt.frame(1.0 / 60.0); }
+            let f = rt.elements().into_iter().find(|e| e.focused);
+            all.push(f.map_or("-".into(), |e| format!("{}{}", e.key.or(e.accessible_name).unwrap_or_default(), if e.focus_visible { "" } else { "(no ring)" })));
+        }
+        println!("TAB {scene}: {}", all.join(", "));
+    }
+}
+
+#[test]
+fn the_keyboard_reaches_mail_in_a_few_steps_and_works_there() {
+    let mut w = Window::open(demo::two);
+    let at = |w: &Window| w.rt.elements().into_iter().find(|e| e.focused).map(|e| (e.key.unwrap_or_default(), e.accessible_name.unwrap_or_default(), e.focus_visible)).unwrap_or_default();
+    let mut seen = Vec::new();
+    for _ in 0..14 {
+        w.rt.key(KeyEvent::from(Key::Tab));
+        w.frames(2);
+        let (key, name, ring) = at(&w);
+        assert!(ring, "{key} {name} shows no ring");
+        seen.push(name.clone());
+        if name.starts_with("Unread, Priya") {
+            break;
+        }
+    }
+    assert!(seen.last().unwrap().starts_with("Unread, Priya Raman, Re: Listing pages for January, ") && seen.len() <= 9, "{seen:#?}");
+    // The arrows move among the conversations without opening any, and Return opens one.
+    w.rt.key(KeyEvent::from(Key::Down));
+    w.frames(3);
+    let (_, name, _) = at(&w);
+    assert!(w.rt.state.open.is_none() && name.starts_with("Unread, Stackyard"), "{name}");
+    w.rt.key(KeyEvent::from(Key::Enter));
+    w.frames(3);
+    assert!(w.rt.state.open.is_some());
+    // The menu a right-click opens.
+    w.keys("x");
+    assert!(w.rt.state.menu.is_some() || w.rt.elements().iter().any(|e| e.role == "menu"));
+}
+
+#[test]
+fn a_card_over_everything_keeps_the_keyboard_and_esc_closes_it() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.command("suggest", tx));
+    for _ in 0..12 {
+        w.rt.key(KeyEvent::from(Key::Tab));
+        w.frames(2);
+        let f = w.rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+        assert!(f.starts_with("wish-"), "{f}");
+    }
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(3);
+    assert!(w.rt.state.wish.is_none());
+}

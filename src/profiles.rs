@@ -165,12 +165,12 @@ pub fn switch(app: &App, t: &Theme) -> Option<El> {
     }
     let one = |i: Option<usize>, name: &str| {
         let on = app.profiles.on == i;
-        let e = el().key(i.map_or("profile-all".into(), |i| format!("profile-{i}"))).role("tab").label(name.to_string()).focusable(true).grow(1.0).min_w(0.0).h(26.0).px(6.0).center().radius(6.0)
+        let e = el().key(i.map_or("profile-all".into(), |i| format!("profile-{i}"))).role("tab").checked(on).focus_selected(on).label(name.to_string()).focusable(true).grow(1.0).min_w(0.0).h(26.0).px(6.0).center().radius(6.0)
             .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }).truncate())
             .on_press(move |s: &mut App, tx: &mut Tx| s.pick_profile(i, tx));
         if on { e.fill(t.bg) } else { e.hover(t.hover) }
     };
-    Some(row().role("tablist").w_full().px(2.0).py(2.0).mb(8.0).gap(2.0).radius(8.0).fill(t.field)
+    Some(row().role("tablist").focus_group().w_full().px(2.0).py(2.0).mb(8.0).gap(2.0).radius(8.0).fill(t.field)
         .child(one(None, "All")).children(app.profiles.all.iter().enumerate().take(4).map(|(i, p)| one(Some(i), &p.name))))
 }
 
@@ -217,7 +217,7 @@ pub fn lines(app: &App, t: &Theme) -> Vec<El> {
     }).collect();
     out.push(row().w_full().px(16.0).py(11.0).gap(8.0).items_center()
         .child(row().grow(1.0).h(32.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&app.profiles.new, font(13.5, 400.0)).key("new-profile").label("A new profile’s name").placeholder("New profile, such as Work", t.faint)
-            .on_edit(|s: &mut App| &mut s.profiles.new).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.add_profile())))
+            .on_edit(|s: &mut App| &mut s.profiles.new).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.add_profile())))
         .child(button(t, "add-profile", "Add", false).on_press(|s: &mut App| s.add_profile())));
     out
 }

@@ -123,6 +123,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return crate::lock::view(app, cx);
     }
     cx.keyboard_focus_only();
+    cx.press_on_return();
     let (t, kit, hair) = crate::ui::look(app, cx);
     app.space.set(cx.window_size());
     col().w_full().h_full().fill(t.bg).child(crate::pages::write(app, &t, &kit, hair))

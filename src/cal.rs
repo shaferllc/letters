@@ -121,7 +121,7 @@ pub fn beside(app: &App, t: &Theme, e: &Event) -> Option<El> {
     if !app.uses_calendar() {
         return (crate::web::can_draw() || cfg!(any(test, debug_assertions))).then(|| {
             row().w_full().mt(8.0).child(
-                text("Show my calendar for that day").key("see-day").role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent).on_press(|s: &mut App| s.use_calendar(true)),
+                text("Show my calendar for that day").key("see-day").align_y(rune::Align::Center).h(24.0).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent).on_press(|s: &mut App| s.use_calendar(true)),
             )
         });
     }

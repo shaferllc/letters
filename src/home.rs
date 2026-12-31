@@ -12,7 +12,7 @@ use crate::ui::{BAR_H, avatar, when};
 
 /// A page in the middle of all the room there is.
 pub fn wide(t: &Theme, kit: &Kit, key: &'static str, body: El, most: f32) -> El {
-    col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg)
+    col().key("main").role("main").grow(1.0).min_w(0.0).h_full().fill(t.bg)
         .child(el().w_full().h(BAR_H * 0.6).window_drag())
         .child(
             col().key(key).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
@@ -25,7 +25,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let (d, at) = (&app.today, now());
     let mut body = col().gap(8.0)
         .child(text(crate::today::date(at)).font(font(13.0, 600.0)).color(t.soft))
-        .child(text(d.told()).key("headline").font(leaded(29.0, 700.0, 37.0)).color(t.text).wrap().w_full().mb(4.0))
+        .child(text(d.told()).key("headline").role("heading").font(leaded(29.0, 700.0, 37.0)).color(t.text).wrap().w_full().mb(4.0))
         .children(mailboxes(app, t).map(|m| m.mb(8.0)));
     let of = app.today_of.as_deref();
     if app.is_all_clear() && of.is_none() {
@@ -243,7 +243,7 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
     }
     let one = |name: String, email: Option<String>| {
         let on = app.today_of == email;
-        let e = row().key(format!("today-{}", email.as_deref().unwrap_or("all"))).role("tab").label(name.clone()).focusable(true).h(28.0).px(12.0).gap(6.0).items_center().radius(7.0)
+        let e = row().key(format!("today-{}", email.as_deref().unwrap_or("all"))).role("tab").checked(on).focus_selected(on).label(name.clone()).focusable(true).h(28.0).px(12.0).gap(6.0).items_center().radius(7.0)
             .child(text(name).font(font(13.0, 600.0)).color(if on { t.accent } else { t.text }))
             .children(app.brief_of(email.as_deref()).is_some().then(|| el().size(5.0, 5.0).radius(2.5).fill(t.accent)))
             .on_press(move |s: &mut App, tx: &mut Tx| s.today_for(email.clone(), tx));
@@ -257,7 +257,7 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
         rest.extend(over.into_iter().map(|(_, a)| a));
     }
     let rest: Vec<(String, String)> = rest.into_iter().map(|a| (a.email.clone(), app.short(&a.email))).collect();
-    Some(row().key("today-mailboxes").role("tablist").w_full().gap(2.0).mb(6.0).flex_wrap()
+    Some(row().key("today-mailboxes").role("tablist").focus_group().w_full().gap(2.0).mb(6.0).flex_wrap()
         .child(one(app.profile().map_or("All".into(), |p| p.name.clone()), None))
         .children(shown.into_iter().map(|a| one(app.short(&a.email), Some(a.email.clone()))))
         .children((!rest.is_empty()).then(|| button(t, "today-more", &format!("{} More", rest.len()), false).h(28.0).on_press(move |_: &mut App, tx: &mut Tx| {
@@ -309,7 +309,7 @@ pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .on_submit(|s: &mut App, _: &mut Tx| s.find_files_everywhere()));
     let kinds = row().w_full().gap(6.0).items_center().child(crate::pages::choices(t, Sort::EACH.into_iter().map(|(k, name)| {
         let on = app.files_sort == k;
-        crate::pages::choice(t, format!("files-{}", name.to_lowercase()), "tab", name.into(), name, on).on_press(move |s: &mut App| s.files_sort = k)
+        crate::pages::choice(t, format!("files-{}", name.to_lowercase()), "radio", name.into(), name, on).on_press(move |s: &mut App| s.files_sort = k)
     }).collect()));
     let lines: Vec<El> = found.iter().take(200).enumerate().map(|(i, f)| {
         let (id, open, save, name) = (f.id, f.name.clone(), f.name.clone(), f.name.clone());
@@ -673,7 +673,7 @@ pub fn ai(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if some_agents {
         body = body.child(row().mt(6.0).child(crate::pages::choices(t, [(None, "All"), (Some(false), "Letters"), (Some(true), "Agents")].into_iter().map(|(which, name)| {
             let on = of == which;
-            crate::pages::choice(t, format!("uses-{}", name.to_lowercase()), "tab", name.into(), name, on).on_press(move |s: &mut App| s.uses_of = which)
+            crate::pages::choice(t, format!("uses-{}", name.to_lowercase()), "radio", name.into(), name, on).on_press(move |s: &mut App| s.uses_of = which)
         }).collect())));
     }
     let shown: Vec<&Use> = app.uses.iter().filter(|u| of.is_none_or(|a| u.is_agent() == a)).take(200).collect();

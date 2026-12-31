@@ -109,6 +109,7 @@ impl App {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.keyboard_focus_only();
+    cx.press_on_return();
     let (t, _, _) = crate::ui::look(app, cx);
     if let Some(why) = &app.kept.stuck {
         return col().w_full().h_full().fill(t.bg).child(el().w_full().h(crate::ui::BAR_H).window_drag()).child(col().w_full().grow(1.0).center().pb(crate::ui::BAR_H).child(crate::seal::stuck(&t, why)));

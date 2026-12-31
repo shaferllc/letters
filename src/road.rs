@@ -101,7 +101,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
         let open = r.turned.get(&s.name).copied().unwrap_or(current.as_ref() == Some(&s.name));
         let name = s.name.clone();
         body = body.child(
-            row().key(format!("stage-{i}")).role("button").label(format!("{}, {n} of {} done", s.name, s.items.len())).focusable(true)
+            row().key(format!("stage-{i}")).role("button").expanded(open).label(format!("{}, {n} of {} done", s.name, s.items.len())).focusable(true)
                 .w_full().h(38.0).mt(if i == 0 { 12.0 } else { 0.0 }).px(8.0).gap(10.0).items_center().radius(8.0).hover(t.hover)
                 .child(icon(if open { &icons::DOWN } else { &icons::CHEVRON }, 14.0).color(t.soft))
                 .child(text(s.name.clone()).font(font(14.0, 700.0)).color(t.text).grow(1.0))
@@ -120,7 +120,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
                     .child({
                         let b = el().size(20.0, 20.0).radius(6.0).center();
                         if on {
-                            b.fill(t.accent).child(icon(&icons::TICK, 14.0).color(t.on_accent).key("tick").transition(rune::Transition::scale(0.3).combined(rune::Transition::opacity()).springs(rune::SpringPair::new(rune::Spring::new(0.3, 0.4), rune::Spring::new(0.12, 0.0)))))
+                            b.fill(t.accent).child(icon(&icons::TICK, 14.0).color(t.on_accent).key("tick").a11y_hidden().transition(rune::Transition::scale(0.3).combined(rune::Transition::opacity()).springs(rune::SpringPair::new(rune::Spring::new(0.3, 0.4), rune::Spring::new(0.12, 0.0)))))
                         } else {
                             b.border(1.5, t.faint)
                         }

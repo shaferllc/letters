@@ -526,7 +526,7 @@ fn turn(helper: &std::path::Path, said: &[String]) -> Result<(String, Vec<String
 /// A message in this Mac's language, once asked for.
 pub fn in_words(app: &App, t: &Theme, l: &Letter) -> Option<El> {
     let id = l.mail.id;
-    let link = |name: &str| text(name.to_string()).key(format!("turned-{id:x}")).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent);
+    let link = |name: &str| text(name.to_string()).key(format!("turned-{id:x}")).align_y(rune::Align::Center).h(24.0).role("button").focusable(true).font(font(12.5, 600.0)).color(t.accent);
     match app.reading_in.turned.get(&id) {
         Some(Some((from, p))) => Some(col().w_full().max_w(640.0).pt(12.0).gap(14.0)
             .child(row().w_full().gap(14.0).items_center()

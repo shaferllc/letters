@@ -91,6 +91,18 @@ impl App {
     }
 
     /// Opens it from the keyboard: on what's pointed at, or on what's open.
+    /// Opens the right-click menu from the keyboard, on what's pointed at or open.
+    pub fn menu_here(&mut self, tx: &mut Tx) {
+        let several = self.picked.len() > 1;
+        let threads = if several { self.meant() } else { self.pointed_row().or(self.open.filter(|_| self.page == Page::Read)).into_iter().collect() };
+        let Some(row) = threads.first().and_then(|t| self.rows.iter().find(|r| r.thread == *t)) else { return self.say("Point at a message or open one first") };
+        let (key, account, address, name) = (row.key.clone(), row.account.clone(), row.address.clone(), row.name.clone());
+        let menu = if several { crate::ui::several_menu(self, &threads) } else { crate::ui::thread_menu(self, threads[0], &account, &address, &name, rune::PopupMenu::new()) };
+        // In a narrow window the list may be out of sight.
+        let at = if self.shows_list() { key } else { "more".into() };
+        tx.popup_menu(menu, at.as_str(), move |s: &mut App, picked, tx| crate::ui::pick_for_row(s, &threads, &account, &address, picked, tx));
+    }
+
     pub fn wheel_here(&mut self, tx: &mut Tx) {
         let pointed = self.pointed_row();
         let room = self.space.get();
@@ -165,6 +177,11 @@ impl App {
             }
             _ => return true,
         };
+        // The wheel is only a picture to VoiceOver, so what's picked on it is said.
+        let named = self.wheel.as_ref().map(|w| w.thread).zip(hot).and_then(|(t, h)| slices(self, t).get(h).map(|s| s.name.replace('\n', " ")));
+        if let Some(n) = named {
+            tx.announce(n, rune::LiveRegion::Assertive);
+        }
         if let Some(w) = &mut self.wheel {
             w.hot = hot;
         }
@@ -216,7 +233,7 @@ pub fn view(app: &App, t: &Theme) -> Option<El> {
                 .child(icon(s.glyph, 20.0).color(ink).scale(if on { 1.15 } else { 1.0 }))
                 .children(s.name.lines().map(|l| text(l).font(leaded(11.5, 650.0, 12.5)).color(ink)))
         }));
-    Some(el().key("wheel").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(rune::Color::srgb(0x000000).alpha(if t.dark { 0.28 } else { 0.1 }))
+    Some(el().key("wheel").a11y_hidden().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(rune::Color::srgb(0x000000).alpha(if t.dark { 0.28 } else { 0.1 }))
         .transition(rune::Transition::opacity()).transition_opacity_motion(rune::Curve::tween(0.1, rune::Easing::EASE_OUT), rune::Curve::tween(0.1, rune::Easing::EASE_OUT))
         .on_pointer_move(|s: &mut App, p| s.wheel_moves(p.x, p.y))
         .on_press(|s: &mut App, tx: &mut Tx| {

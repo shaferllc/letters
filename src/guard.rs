@@ -251,7 +251,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let account = g.account.clone().filter(|a| app.in_sight().any(|x| x.email == *a)).or_else(|| app.in_sight().next().map(|a| a.email.clone())).unwrap_or_default();
     body = body.child(row().w_full().gap(8.0).items_center()
         .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&g.company, font(14.0, 400.0)).key("company").label("Who it’s for").placeholder("Who it’s for, such as REI", t.faint)
-            .on_edit(|s: &mut App| &mut s.guard.company).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().on_submit(|s: &mut App, tx: &mut Tx| s.make_address(tx))))
+            .on_edit(|s: &mut App| &mut s.guard.company).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, tx: &mut Tx| s.make_address(tx))))
         .child(button(t, "company-make", "Make and Copy", true).on_press(|s: &mut App, tx: &mut Tx| s.make_address(tx))));
     if app.in_sight().count() > 1 {
         body = body.child(row().w_full().gap(6.0).flex_wrap().children(app.in_sight().enumerate().map(|(i, a)| {

@@ -159,7 +159,7 @@ fn card(t: &Theme, hair: f32, lines: Vec<El>) -> El {
 
 fn topic(t: &Theme, i: String, area: Option<&str>, topic: &Topic, open: bool) -> El {
     let name = topic.name.clone();
-    let head = row().key(format!("topic-{i}")).role("button").label(format!("{name}, {}", if open { "open" } else { "shut" })).focusable(true)
+    let head = row().key(format!("topic-{i}")).role("button").expanded(open).label(name.clone()).focusable(true)
         .w_full().px(16.0).py(10.0).gap(12.0).items_center().hover(t.hover)
         .child(text(name.clone()).font(leaded(13.5, if open { 650.0 } else { 500.0 }, 20.0)).color(t.text).wrap().grow(1.0).min_w(0.0))
         .children(area.map(|a| text(a.to_string()).font(font(12.5, 400.0)).color(t.soft)))
@@ -224,7 +224,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
         let open = (i == 0) != h.turned.contains(&a.name);
         let name = a.name.clone();
         body = body.child(
-            row().key(format!("area-{i}")).role("button").label(format!("{}, {}", a.name, if open { "open" } else { "shut" })).focusable(true)
+            row().key(format!("area-{i}")).role("button").expanded(open).label(a.name.clone()).focusable(true)
                 .w_full().h(38.0).mt(if i == 0 { 10.0 } else { 6.0 }).px(8.0).gap(10.0).items_center().radius(8.0).hover(t.hover)
                 .child(icon(if open { &icons::DOWN } else { &icons::CHEVRON }, 14.0).color(t.soft))
                 .child(text(a.name.clone()).font(font(14.0, 700.0)).color(t.text).grow(1.0))

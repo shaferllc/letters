@@ -496,7 +496,7 @@ fn found(app: &App, t: &Theme, hair: f32, mut body: El) -> El {
                             s.room.picked.insert(id);
                         }
                     }))
-                    .child(text(if l.subject.is_empty() { "No subject".into() } else { l.subject.clone() }).key(format!("room-read-{id:x}")).role("button").focusable(true).font(font(13.0, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0)
+                    .child(text(if l.subject.is_empty() { "No subject".into() } else { l.subject.clone() }).align_y(rune::Align::Center).h(24.0).key(format!("room-read-{id:x}")).role("button").focusable(true).font(font(13.0, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0)
                         .on_press(move |s: &mut App, tx: &mut Tx| s.read_light(id, tx)))
                     .child(text(crate::ui::when(l.at)).font(font(12.5, 400.0)).color(t.soft))
                     .child(text(size(l.size)).font(font(12.5, 600.0)).color(t.soft)));

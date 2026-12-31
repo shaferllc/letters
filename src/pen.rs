@@ -270,7 +270,7 @@ pub fn blanks(app: &App, t: &Theme) -> Option<El> {
             .child(text(q.clone()).font(leaded(13.5, 600.0, 19.0)).color(t.text).wrap().w_full())
             .child(row().w_full().h(34.0).px(10.0).items_center().radius(8.0).fill(t.bg).child(
                 text_input(a, font(14.0, 400.0)).key(format!("blank-{i}")).label(q.clone()).placeholder("Your answer, or leave it empty", t.faint).single_line().w_full().color(t.text)
-                    .caret(t.accent, t.accent.alpha(0.25)).no_focus_ring()
+                    .caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().h_full().align_y(rune::Align::Center)
                     .on_edit_opt(move |s: &mut App| s.writing.as_mut().and_then(|w| w.blanks.get_mut(i)))
                     .on_submit(move |s: &mut App, tx: &mut Tx| if i + 1 < last { tx.focus(format!("blank-{}", i + 1), false) } else { s.fill_in(tx) })))
     })).child(row().gap(8.0).items_center()

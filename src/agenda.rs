@@ -681,7 +681,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(text(name).key("agenda-name").font(font(19.0, 700.0)).color(t.text).truncate())
         .children(a.looking.then(|| text("Looking…").font(font(12.5, 400.0)).color(t.soft)))
         .child(el().grow(1.0))
-        .child(crate::pages::choices(t, views.map(|(v, id, name)| crate::pages::choice(t, id.into(), "tab", name.into(), name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))).into()))
+        .child(crate::pages::choices(t, views.map(|(v, id, name)| crate::pages::choice(t, id.into(), "radio", name.into(), name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))).into()))
         .child(el().w(6.0))
         .child(button(t, "agenda-back", "‹", false).label("Earlier").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, -1))))
         .child(button(t, "agenda-now", "Today", false).on_press(|s: &mut App| s.turn_agenda(s.agenda.view, now())))
@@ -712,7 +712,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     .child(el().size(6.0, 6.0).radius(3.0).fill(hue(b)))
                     .child(text(b.title.clone()).font(font(11.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
             }).collect::<Vec<_>>();
-            col().key(format!("month-{w}-{i}")).role("button").label(format!("{} {}", month(l.month), l.day)).focusable(true).w(each).h_full().px(3.0).pt(4.0).gap(1.0).border(hair, t.edge).hover(t.hover)
+            col().key(format!("month-{w}-{i}")).role("button").label(format!("{} {}, {}", WEEK[weekday(day) as usize], l.day, month(l.month))).focusable(true).w(each).h_full().px(3.0).pt(4.0).gap(1.0).border(hair, t.edge).hover(t.hover)
                 .child(row().h(20.0).items_center().child(el().h(20.0).min_w(20.0).px(4.0).center().radius(10.0).fill(if day == today { t.accent } else { t.accent.alpha(0.0) })
                     .child(text(l.day.to_string()).font(font(12.0, 600.0)).color(if day == today { t.on_accent } else if l.month == shown { t.text } else { t.faint }))))
                 .children(lines)
@@ -856,7 +856,7 @@ fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
     col().key("event-box").w_full().px(18.0).pb(10.0).gap(6.0)
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).min_w(0.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(e, font(14.0, 500.0)).key("event").label("New event").placeholder("What, and when", t.faint)
-                .on_edit_opt(|s: &mut App| s.agenda.adding.as_mut().map(|(e, _)| e)).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, tx: &mut Tx| s.add_event(tx))))
+                .on_edit_opt(|s: &mut App| s.agenda.adding.as_mut().map(|(e, _)| e)).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, tx: &mut Tx| s.add_event(tx))))
             .children(into.map(|p| button(t, "event-into", &p.name, false).help("The calendar it goes on").on_press(|s: &mut App, tx: &mut Tx| {
                 let on = if s.agenda.into.is_empty() { s.agenda.places.first().map(|p| p.id.clone()).unwrap_or_default() } else { s.agenda.into.clone() };
                 let menu = s.agenda.places.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.id.clone(), if p.from.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, p.from) }).checked(p.id == on)));

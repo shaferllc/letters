@@ -54,7 +54,7 @@ fn title(t: &Theme, what: &str) -> El {
         .gap(10.0)
         .items_center()
         .child(icon(&icons::LETTER, 26.0).color(t.accent))
-        .child(text(what.to_string()).key("title").font(font(22.0, 700.0)).color(t.text).truncate())
+        .child(text(what.to_string()).key("title").role("heading").font(font(22.0, 700.0)).color(t.text).truncate())
 }
 
 fn para(t: &Theme, what: &str) -> El {
@@ -134,6 +134,8 @@ fn link(t: &Theme, key: &'static str, name: &str, go: fn(&mut App, &mut Tx)) -> 
         .focusable(true)
         .font(font(13.0, 500.0))
         .color(t.accent)
+        .align_y(Align::Center)
+        .h(24.0)
         .on_press(go)
 }
 

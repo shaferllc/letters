@@ -112,7 +112,67 @@ pub fn theme_of(dark: bool, look: &str, accent: &str) -> Theme {
         t.accent = c(if dark { *night } else { *light });
         t.on_accent = if dark { c(0x10131A) } else { c(0xFFFFFF) };
     }
+    legible(&mut t, if look == "contrast" { 7.0 } else { 4.5 });
     t
+}
+
+/// A colour as a screen mixes it, each part from 0 to 1.
+fn seen(c: Color) -> [f32; 3] {
+    [c.r, c.g, c.b].map(|v| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 })
+}
+
+/// What shows when a see-through colour is laid on another.
+fn laid(top: Color, a: f32, on: [f32; 3]) -> [f32; 3] {
+    let top = seen(top);
+    std::array::from_fn(|i| top[i] * a + on[i] * (1.0 - a))
+}
+
+/// How far apart two colours are for reading, from 1 to 21, as WCAG reckons it.
+fn apart(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let light = |c: [f32; 3]| {
+        let [r, g, b] = c.map(|v| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    a.max(b) / a.min(b)
+}
+
+impl Theme {
+    /// Everything words are set on.
+    fn grounds(&self) -> [[f32; 3]; 6] {
+        let bg = seen(self.bg);
+        let card = laid(self.field, if self.dark { 0.06 } else { 0.045 }, bg);
+        [bg, seen(self.side), seen(self.list), laid(self.field, self.field.a, bg), card, laid(self.field, self.field.a, card)]
+    }
+
+    /// The least contrast each colour of type has anywhere it's used.
+    fn least(&self) -> [(&'static str, f32); 7] {
+        let on = |c: Color, all: &[[f32; 3]]| all.iter().map(|g| apart(seen(c), *g)).fold(21.0, f32::min);
+        let g = self.grounds();
+        // What's picked is written in the accent on a tint of it.
+        let tint = if self.dark { 0.2 } else { 0.11 };
+        let tinted: Vec<[f32; 3]> = g[..3].iter().map(|g| laid(self.accent, tint, *g)).collect();
+        [
+            ("text", on(self.text, &g)), ("soft", on(self.soft, &g)), ("faint", on(self.faint, &g)), ("danger", on(self.danger, &g)), ("good", on(self.good, &g)),
+            ("accent", on(self.accent, &g).min(on(self.accent, &tinted))), ("on accent", on(self.on_accent, &[seen(self.accent)])),
+        ]
+    }
+}
+
+/// Moves each colour of type away from what it's set on, only as far as it takes to be read there.
+fn legible(t: &mut Theme, least: f32) {
+    let to = if t.dark { 1.0 } else { 0.0 };
+    let picks: [(usize, fn(&mut Theme) -> &mut Color); 5] = [(1, |t| &mut t.soft), (2, |t| &mut t.faint), (3, |t| &mut t.danger), (4, |t| &mut t.good), (5, |t| &mut t.accent)];
+    for (i, of) in picks {
+        for _ in 0..60 {
+            if t.least()[i].1 >= least + 0.02 {
+                break;
+            }
+            let c = of(t);
+            let step = |v: f32| v + (to - v) * 0.03;
+            *c = Color { r: step(c.r), g: step(c.g), b: step(c.b), a: c.a };
+        }
+    }
 }
 
 /// The colours initials are set on. White reads on all of them.
@@ -215,30 +275,25 @@ pub mod icons {
 mod tests {
     use super::*;
 
-    fn bright(c: Color) -> f32 {
-        // Colours are kept as light, not as the numbers they're written in.
-        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-    }
-
-    fn apart(a: Color, b: Color) -> f32 {
-        let (a, b) = (bright(a), bright(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
     #[test]
-    fn words_can_be_read_in_every_look_and_accent() {
+    fn every_look_can_be_read_with_every_accent() {
         for dark in [false, true] {
             for (look, name) in LOOKS {
-                for (accent, ..) in ACCENTS {
+                for (accent, a, ..) in ACCENTS {
+                    let least = if look == "contrast" { 7.0 } else { 4.5 };
                     let t = theme_of(dark, look, accent);
-                    for bg in [t.bg, t.side, t.list] {
-                        assert!(apart(t.text, bg) >= 7.0, "{name} {dark} text");
-                        assert!(apart(t.soft, bg) >= 4.5, "{name} {dark} soft {}", apart(t.soft, bg));
-                        assert!(apart(t.accent, bg) >= 4.5, "{name} {dark} {accent} {}", apart(t.accent, bg));
+                    assert!(t.grounds()[..3].iter().all(|g| apart(seen(t.text), *g) >= 7.0), "{name}");
+                    for (what, r) in t.least() {
+                        // Words on the accent can't be darker than black, nor lighter than white.
+                        let least = if what == "on accent" { 4.5 } else { least };
+                        assert!(r >= least, "{name}, {}, {a}: {what} is {r:.2}", if dark { "dark" } else { "light" });
                     }
-                    assert!(apart(t.on_accent, t.accent) >= 4.5, "{name} {dark} {accent} on");
                 }
             }
+        }
+        // White on the colours behind initials.
+        for n in 0..8 {
+            assert!(apart([1.0; 3], seen(hue(n))) >= 4.5);
         }
     }
 }

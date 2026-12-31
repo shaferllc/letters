@@ -2490,6 +2490,7 @@ impl App {
                 "v" => self.command("clean", tx),
                 "y" => self.command("note", tx),
                 "w" => self.wheel_here(tx),
+                "x" => self.menu_here(tx),
                 " " => self.command("look", tx),
                 "/" => self.go_find(tx),
                 _ => return false,
@@ -2615,6 +2616,10 @@ impl App {
             Undo::Promise => 15.0,
             _ => NOTICE,
         };
+        if n.until.is_none() {
+            // It goes by itself, so VoiceOver says it while it's there.
+            tx.announce(n.text.clone(), rune::LiveRegion::Polite);
+        }
         let until = *n.until.get_or_insert(clock + lasts);
         if clock >= until {
             self.notice = None;

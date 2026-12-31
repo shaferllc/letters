@@ -232,7 +232,7 @@ pub fn today(app: &App, t: &Theme, hair: f32) -> Vec<El> {
     if plan.len() < MOST {
         out.push(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&app.hours.typed, font(14.0, 400.0)).key("plan-typed").label("Something else for tomorrow").placeholder("Something else", t.faint)
-                .on_edit(|s: &mut App| &mut s.hours.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(move |s: &mut App, _: &mut Tx| s.plan_typed(next))))
+                .on_edit(|s: &mut App| &mut s.hours.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(move |s: &mut App, _: &mut Tx| s.plan_typed(next))))
             .child(button(t, "plan-add", "Add", false).on_press(move |s: &mut App| s.plan_typed(next))));
     }
     out

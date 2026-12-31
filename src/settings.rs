@@ -53,7 +53,8 @@ const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6)
 /// How many years of mail to keep here.
 const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
 
-pub const KEYS: [(&str, &str); 52] = [
+pub const KEYS: [(&str, &str); 54] = [
+    ("Everything there is to do with a message", "X, or ⇧F10"), ("From one part of the window to the next", "Tab, then the arrows"),
     ("Next profile", "⌘⇧U"),     ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
     ("Letters Help", "?"),
     ("Categorize", "L"), ("Reader view, on or off", "V"), ("Note to yourself", "Y"), ("Open the wheel, or pick what it’s toward", "W"), ("This week’s reading", "⌃⌘R"),
@@ -79,6 +80,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         return crate::lock::view(app, cx);
     }
     cx.keyboard_focus_only();
+    cx.press_on_return();
     let (t, kit, hair) = look(app, cx);
     let typed = !app.setting_find.text.trim().is_empty();
     let find = row().w_full().h(30.0).mb(8.0).px(9.0).gap(7.0).items_center().radius(8.0).fill(t.field)
@@ -89,6 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut side = col().w(222.0).h_full().fill(t.side).px(10.0)
         .child(el().w_full().h(if app.settings_open && cfg!(target_os = "macos") { 42.0 } else { 12.0 }).window_drag())
         .child(find);
+    let mut list = col().role("tablist").label("Settings").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).w_full();
     for (i, (pane, key, name, glyph)) in PANES.iter().enumerate() {
         let shows = |p: Pane| !app.practice || crate::practice::has_pane(p);
         if !shows(*pane) {
@@ -96,10 +99,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         // A group is named over the first of it that shows.
         if let Some((group, _)) = GROUPS.iter().rfind(|(_, at)| *at <= i).filter(|(g, at)| !g.is_empty() && !PANES[*at..i].iter().any(|(p, ..)| shows(*p))) {
-            side = side.child(text(*group).font(font(11.5, 650.0)).color(t.soft).pl(10.0).mt(11.0).mb(3.0));
+            list = list.child(text(*group).font(font(11.5, 650.0)).color(t.soft).pl(10.0).mt(11.0).mb(3.0));
         }
         let (pane, on) = (*pane, !typed && app.pane == *pane);
-        let r = row().key(format!("pane-{key}")).role("tab").label((*name).to_string()).focusable(true).w_full().h(29.0).px(10.0).gap(9.0).items_center().radius(7.0)
+        let r = row().key(format!("pane-{key}")).role("tab").checked(on).focus_selected(on).label((*name).to_string()).focusable(true).w_full().h(29.0).px(10.0).gap(9.0).items_center().radius(7.0)
             .child(icon(glyph, 16.0).color(if on { t.accent } else { t.soft }))
             .child(text(*name).font(font(13.0, if on { 600.0 } else { 450.0 })).color(if on { t.accent } else { t.text }).truncate())
             .on_press(move |s: &mut App, tx: &mut Tx| {
@@ -108,8 +111,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 s.setting_find.clear();
                 tx.scroll_to_instant("settings-body", 0.0, 0.0);
             });
-        side = side.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
+        list = list.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
     }
+    side = side.child(list);
     let name = PANES.iter().find(|(p, ..)| *p == app.pane).map_or(&"", |(_, _, n, _)| n);
     let about = *name;
     side = side.child(el().grow(1.0)).child(row().key("suggest-setting").role("button").label("Suggest a Change").focusable(true).w_full().h(29.0).px(10.0).mb(12.0).gap(9.0).items_center().radius(7.0).hover(t.hover)
@@ -134,7 +138,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }) };
     let mut root = row().w_full().h_full().fill(t.bg).child(side).child(el().w(hair).h_full().fill(t.edge)).child(
         col().key("settings-body").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
-            .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
+            .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).role("heading").font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
             .scroll_bar(&kit),
     );
     root = root.children(crate::wish::view(app, &t, true));
@@ -163,7 +167,7 @@ type Change = fn(&mut Prefs, &str);
 
 impl Set<'_> {
     fn head(&self, name: &str) -> El {
-        text(name.to_string()).font(font(13.0, 700.0)).color(self.t.soft).mt(14.0).pl(2.0)
+        text(name.to_string()).role("heading").font(font(13.0, 700.0)).color(self.t.soft).mt(14.0).pl(2.0)
     }
 
     fn card(&self, lines: Vec<El>) -> El {
@@ -216,7 +220,7 @@ impl Set<'_> {
     fn switch(&self, key: &str, name: &str, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
         let t = self.t;
         let track = if on { t.accent } else { t.faint.alpha(0.45) };
-        row().key(key.to_string()).role("switch").label(format!("{name}, {}", if on { "on" } else { "off" })).focusable(true)
+        row().key(key.to_string()).role("switch").checked(on).label(name.to_string()).focusable(true)
             .size(40.0, 24.0).px(3.0).items_center().radius(12.0).fill(track)
             .child(el().grow(if on { 1.0 } else { 0.0 }))
             .child(el().size(18.0, 18.0).radius(9.0).fill(rune::Color::srgb(0xFFFFFF)))
@@ -263,7 +267,7 @@ impl Set<'_> {
         self.line("Accent", crate::theme::ACCENTS.iter().find(|(w, ..)| w == now).map_or("", |(_, n, ..)| n), row().gap(8.0).children(crate::theme::ACCENTS.iter().map(|(word, name, light, night)| {
             let on = word == now;
             let c = rune::Color::srgb(if t.dark { *night } else { *light });
-            el().key(format!("accent-{word}")).role("radio").label(format!("Accent: {name}")).help(*name).focusable(true).size(26.0, 26.0).center().radius(13.0)
+            el().key(format!("accent-{word}")).role("radio").checked(on).focus_selected(on).label(format!("Accent: {name}")).help(*name).focusable(true).size(26.0, 26.0).center().radius(13.0)
                 .border(2.0, if on { c } else { c.alpha(0.0) })
                 .child(el().size(18.0, 18.0).radius(9.0).fill(c).scale(if on { 0.88 } else { 1.0 }))
                 .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.accent = (*word).into(), tx))
@@ -459,7 +463,7 @@ impl Set<'_> {
                 .child(text("New messages go from").font(font(13.5, 550.0)).color(t.text).mb(2.0))
                 .children(from.into_iter().map(|(value, label)| {
                     let (on, value) = (value == now, value.to_string());
-                    row().key(format!("from-{value}")).role("radio").label(label.to_string()).focusable(true).w_full().h(26.0).gap(9.0).items_center()
+                    row().key(format!("from-{value}")).role("radio").checked(on).focus_selected(on).label(label.to_string()).focusable(true).w_full().h(26.0).gap(9.0).items_center()
                         .child(el().size(16.0, 16.0).center().radius(8.0).fill(if on { t.accent } else { t.faint.alpha(0.35) }).children(on.then(|| el().size(6.0, 6.0).radius(3.0).fill(t.on_accent))))
                         .child(text(label.to_string()).font(font(13.0, 400.0)).color(t.text).truncate())
                         .on_press(move |s: &mut App, tx: &mut Tx| s.prefer(|p| p.from.clone_from(&value), tx))
@@ -736,7 +740,7 @@ impl Set<'_> {
         let (app, t) = (self.app, self.t);
         let one = |live: bool, name: &'static str| {
             let on = app.live == live;
-            crate::pages::choice(t, if live { "live-on" } else { "live-off" }.into(), "tab", name.into(), name, on)
+            crate::pages::choice(t, if live { "live-on" } else { "live-off" }.into(), "radio", name.into(), name, on)
                 .on_press(move |s: &mut App| {
                     s.live = live;
                     s.activity = s.store.logged().unwrap_or_default();

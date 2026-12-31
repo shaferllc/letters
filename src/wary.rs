@@ -252,7 +252,7 @@ pub fn view(app: &App, t: &Theme) -> Option<El> {
             .children(short.then(|| button(t, "wary-ask", if w.asking { "Asking…" } else { "Where Does It Go?" }, false).on_press(|s: &mut App| s.unshorten())))
             .child(button(t, "wary-open", "Open Anyway", false).on_press(|s: &mut App, tx: &mut Tx| s.follow_anyway(false, tx)))
             .children((!short).then(|| button(t, "wary-always", "Always Open", false).help(format!("Doesn’t ask again about {}", owner(&site))).on_press(|s: &mut App, tx: &mut Tx| s.follow_anyway(true, tx)))));
-    Some(el().key("wary-behind").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgba(0x0000_0059)).on_press(|s: &mut App| s.wary = None).child(card.on_press(|_: &mut App| {})))
+    Some(el().key("wary-behind").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgba(0x0000_0059)).role("presentation").child(card.modal(true, |s: &mut App| s.wary = None)))
 }
 
 #[cfg(test)]

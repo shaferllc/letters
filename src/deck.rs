@@ -41,7 +41,7 @@ fn face(app: &App, t: &Theme, c: &Caller, lean: f32) -> El {
                     .child(text(format!("{}{}", when(c.newest.received), if c.messages > 1 { format!(" · {}", plural(c.messages, "message")) } else { String::new() })).font(font(12.5, 400.0)).color(t.soft).grow(1.0))
                     .children((!crate::spam::is_free(&c.address)).then(|| {
                         let a = c.address.clone();
-                        el().key(format!("whole-{a}")).role("checkbox").label(format!("Everyone at {place}")).focusable(true).h(26.0).px(11.0).center().radius(13.0)
+                        el().key(format!("whole-{a}")).role("checkbox").checked(whole).label(format!("Everyone at {place}")).focusable(true).h(26.0).px(11.0).center().radius(13.0)
                             .fill(if whole { t.accent.alpha(if t.dark { 0.24 } else { 0.12 }) } else { t.field }).hover(t.hover)
                             .child(text(if whole { format!("Everyone at {place}") } else { "Only this address".into() }).font(font(12.0, 600.0)).color(if whole { t.accent } else { t.soft }).truncate().max_w(200.0))
                             .on_press(move |s: &mut App| {
@@ -185,7 +185,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let count = |allowed: bool| d.entries.iter().filter(|e| e.allowed == allowed).count();
     let tab = |blocked: bool, name: String, key: &'static str| {
         let on = d.blocked == blocked;
-        crate::pages::choice(t, key.into(), "tab", name.clone(), &name, on).on_press(move |s: &mut App| s.deck.blocked = blocked)
+        crate::pages::choice(t, key.into(), "radio", name.clone(), &name, on).on_press(move |s: &mut App| s.deck.blocked = blocked)
     };
     let typed = d.find.text.trim().to_lowercase();
     body = body.child(row().w_full().mt(18.0).gap(12.0).items_center()

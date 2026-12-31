@@ -41,6 +41,13 @@ The next time it opens, it shows a short report: where in the app it happened an
 Press ? when you aren’t typing, or use the Help menu. The box at the top looks through every topic. A tutorial is a small card over the real app that waits while you try each step. It never does anything to your mail by itself, and you can close it and pick it up again.
 [Show Me](tutorials)
 
+### With the keyboard or VoiceOver
+Tab goes from one part of the window to the next: the left side, the search box, the tabs, the conversations, then the buttons over a message. The arrows move around inside a part, and Return or Space presses what has the ring around it. X opens the menu a right-click does. J, K and the other keys work without any of that.
+
+VoiceOver hears each conversation as who it’s from, its subject, when it came and how it begins. It’s told when something is on, open or picked, and it reads out the notes that come and go at the bottom. The wheel is a picture, so with VoiceOver use X instead, or turn the wheel with the arrows and it says each one.
+
+If macOS is set to Increase Contrast, in System Settings, Accessibility, Display, Letters uses its High Contrast look until you pick another in Settings, Look.
+
 ### Try things in a practice inbox
 
 Made-up mail to archive, delete, block and answer without touching yours. Before you’ve added an account, choose Try It First With a Practice Inbox on the welcome screen. After that, it’s in the Help menu, and opens as a second Letters so your own mail goes on by itself. Nothing in it is sent, and it’s gone when you close it. What needs a real account or changes this Mac isn’t offered there.
@@ -961,7 +968,9 @@ Without Claude Code on this Mac, there’s only **Sum up conversations on this M
 
 ### Keys, one by one
 These work when you aren’t typing. Settings, Shortcuts has the same list.
+- **Tab, then the arrows:** from one part of the window to the next, and around inside it
 - **?:** Letters Help
+- **X, or ⇧F10:** everything there is to do with a message, as a right-click shows
 - **T or ⌘T:** Today
 - **J and K, or the arrows:** next and previous conversation
 - **/ or ⌘F:** search
