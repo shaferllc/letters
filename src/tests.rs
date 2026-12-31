@@ -5799,3 +5799,135 @@ fn the_keychain_is_asked_for_each_password_once() {
         assert_eq!(s.password_of(&s.accounts[0]).as_deref(), Some("first"));
     });
 }
+
+/// Half a million messages on disk, encrypted, in the real window: how long it takes to open, and what each
+/// key costs. `LETTERS_BIG` is a folder to keep them in, so they're made once.
+/// `LETTERS_BIG=/tmp/big cargo test --profile ship --lib half_a_million -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn half_a_million_messages() {
+    fn creds() -> Credentials {
+        let c = Credentials::memory();
+        c.write_account("app.letters.mail", "key", "5".repeat(64).as_bytes()).unwrap();
+        c
+    }
+    fn path() -> std::path::PathBuf {
+        std::path::Path::new(&std::env::var("LETTERS_BIG").unwrap()).join("mail.db")
+    }
+    fn open() -> App {
+        let mut s = App::with(crate::seal::open_mail(&path(), &creds()).unwrap(), creds());
+        s.called = s.store.all_called().unwrap_or_default();
+        s
+    }
+    let many: i64 = std::env::var("LETTERS_MANY").ok().and_then(|n| n.parse().ok()).unwrap_or(500_000);
+    if !path().exists() {
+        let mut s = crate::seal::open_mail(&path(), &creds()).unwrap();
+        let words: Vec<String> = (0..6000).map(|i| format!("{}{}", ["ka", "ro", "mi", "tel", "san", "ver", "lo", "dun"][i % 8], ["ner", "da", "vik", "po", "stam", "e", "ling", "os", "rit"][i / 8 % 9]) + &format!("{:x}", i / 72)).collect();
+        let mut n = 1_usize;
+        let mut next = || { n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407); (n >> 33) % words.len() };
+        s.set_account("a@big.test", crate::provider::Kind::Google, "a@big.test").unwrap();
+        s.set_account("b@big.test", crate::provider::Kind::Apple, "b@big.test").unwrap();
+        for part in 0..many / 5000 {
+            s.together(|st| {
+                for i in part * 5000..(part + 1) * 5000 {
+                    let who = next() % 3000;
+                    let m = crate::message::Parsed {
+                        name: format!("Sender {who}"), address: format!("s{who}@d{}.test", who % 700), subject: format!("{} {} {}", words[next()], words[next()], words[next()]),
+                        body: (0..90).map(|_| words[next()].as_str()).collect::<Vec<_>>().join(" "), bulk: who % 4 != 0, ..Default::default()
+                    };
+                    let e = crate::imap::Entry { uid: 0, id: i + 1, key: i.to_string(), thread: i + 1 - i % 3 % 2, link: String::new(), seen: i > 400 };
+                    st.add(if i % 3 == 0 { "b@big.test" } else { "a@big.test" }, &e, crate::app::now() - i * 300, &m, i < 5000)?;
+                }
+                Ok(())
+            }).unwrap();
+        }
+    }
+    println!("{many} messages, 5,000 in the inbox, {} MB on disk", path().metadata().unwrap().len() >> 20);
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = std::time::Instant::now();
+    drop(open());
+    println!("{:>8.1} ms  open the mail and list the inbox", ms(t));
+    let t = std::time::Instant::now();
+    let mut w = Window::open(open);
+    println!("{:>8.1} ms  and draw it", ms(t));
+    let first = w.rt.state.rows[3].thread;
+    w.with(|s, tx| s.show(first, tx));
+    let mut all: Vec<(f64, String)> = Vec::new();
+    for k in ["j", "k", "j", "u", "e", "z", ".", "g", "g", "i", "t", "s"] {
+        let t = std::time::Instant::now();
+        w.rt.key(KeyEvent::from(Key::Text(k.into())));
+        w.frames(1);
+        all.push((ms(t), format!("key {k}")));
+        w.frames(2);
+        if ["i", "t", "s"].contains(&k) {
+            w.with(|s, tx| { s.menu = None; s.command("inbox", tx); s.show(first, tx) });
+        }
+    }
+    let t = std::time::Instant::now();
+    let (mut n, mut most) = (0, 0.0_f64);
+    while !w.rt.state.purse.later.is_empty() {
+        let one = std::time::Instant::now();
+        w.rt.update(|s, tx| { s.read_later(tx); });
+        (n, most) = (n + 1, most.max(ms(one)));
+    }
+    println!("older mail read for Today in {n} short goes, {:.0} ms in all, {most:.0} ms the longest", ms(t));
+    w.keys("/");
+    for c in "tel stam".chars() {
+        let t = std::time::Instant::now();
+        w.rt.key(KeyEvent::from(Key::Text(c.to_string())));
+        w.frames(1);
+        all.push((ms(t), format!("search, typing {c:?}")));
+    }
+    let t = std::time::Instant::now();
+    w.frames(20);
+    all.push((ms(t), "search, once typing stops".into()));
+    assert_eq!(w.rt.state.listed, "tel stam");
+    w.with(|s, tx| s.command("inbox", tx));
+    for what in ["today", "agenda", "money", "trips", "folk", "files", "links", "privacy", "week", "subs", "snoozed", "sent", "drafts", "trash", "all", "inbox", "folders", "company-addresses", "breaches", "activity"] {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| s.command(what, tx));
+        all.push((ms(t), format!("open {what}")));
+    }
+    let mut job = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        all.push((ms(t), what.into()));
+    };
+    job("refresh", &mut |s, _| s.refresh());
+    job("after each check: rules", &mut |s, _| { s.apply_rules("a@big.test", &[], crate::app::now()); });
+    job("after each check: clear invites", &mut |s, _| { s.clear_invites(crate::app::now()); });
+    job("after each check: clear codes", &mut |s, _| { s.clear_codes(crate::app::now()); });
+    job("after each check: tidy", &mut |s, _| { s.tidy(crate::app::now()); });
+    job("after each check: fixed alerts", &mut |s, _| { s.close_fixed(crate::app::now()); });
+    job("after each check: receipts", &mut |s, _| s.look_for_receipts());
+    job("after each check: suspects", &mut |s, _| s.sweep_suspects());
+    job("after each check: junk", &mut |s, _| s.junk_if_due("a@big.test", crate::app::now()));
+    job("after each check: lists", &mut |s, _| s.find_lists_if_due());
+    job("what's known of an account", &mut |s, _| { s.store.known("a@big.test").unwrap(); });
+    job("the menu bar", &mut |s, _| { s.shown_in_menu_bar(); });
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (t, what) in &all {
+        println!("{t:>8.1} ms  {what}{}", if *t > 50.0 { "   <-- slow" } else { "" });
+    }
+}
+
+#[test]
+fn a_great_deal_of_mail_is_read_for_money_a_little_at_a_time() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, _| {
+        s.handle = None;
+        let now = crate::app::now();
+        for i in 0..1300_i64 {
+            let last = i == 1299;
+            let m = crate::message::Parsed { name: "Shop".into(), address: format!("s{i}@shop.test"), subject: if last { "Your refund has been issued".into() } else { format!("Hello {i}") }, body: if last { "We’ve issued your refund of $18.40.".into() } else { "Nothing much.".into() }, ..Default::default() };
+            s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id: 50_000 + i, key: i.to_string(), thread: 50_000 + i, link: String::new(), seen: true }, now - 600 - i * 60, &m, false).unwrap();
+        }
+        s.purse = Default::default();
+        s.read_purse();
+        assert!(!s.purse.later.is_empty() && s.purse.all.iter().all(|t| t.mail.id != 51_299));
+    });
+    for _ in 0..400 {
+        w.with(|s, tx| { s.read_later(tx); });
+    }
+    assert!(w.rt.state.purse.later.is_empty() && w.rt.state.purse.all.iter().any(|t| t.mail.id == 51_299), "the oldest is found in the end");
+}

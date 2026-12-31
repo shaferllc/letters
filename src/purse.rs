@@ -18,6 +18,8 @@ use crate::today::Soon;
 
 const DAY: i64 = 86_400;
 const BACK: i64 = 420 * DAY;
+/// How many messages are read before anything is shown. The rest are read a few at a time.
+const AT_ONCE: usize = 1000;
 /// How many days ahead a trial is told of, and how many a return or a trial shows on Today.
 const WARN: i64 = 2;
 const SHOWS: i64 = 4;
@@ -80,6 +82,8 @@ pub struct Purse {
     pub tab: Tab,
     /// What each message said. A message doesn't change, so it's read once.
     seen: HashMap<i64, Vec<Said>>,
+    /// Older mail that hasn't been read yet.
+    pub later: Vec<Mail>,
     pub all: Vec<Thing>,
     /// What each sender's bills have come to, the newest first.
     pub history: HashMap<String, Vec<i64>>,
@@ -335,12 +339,40 @@ impl App {
         self.purse_done().contains(&format!("{what} {id}"))
     }
 
+    fn read_for_purse(&mut self, m: &Mail) {
+        let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
+        let offer = matches!(self.sort_of(m), Some(Sort::Offers | Sort::Letters | Sort::Social));
+        let said = read(&m.subject, &body, m.received, offer);
+        self.purse.seen.insert(m.id, said);
+    }
+
+    /// Reads some of the older mail that was left for later, and works everything out again after the last of it.
+    pub fn read_later(&mut self, tx: &mut Tx) -> bool {
+        if self.purse.later.is_empty() {
+            return false;
+        }
+        let from = std::time::Instant::now();
+        while from.elapsed().as_millis() < 12 && let Some(m) = self.purse.later.pop() {
+            self.read_for_purse(&m);
+        }
+        let done = self.purse.later.is_empty();
+        if done {
+            self.read_purse();
+            if self.page == Page::Today {
+                self.look_at_today();
+            }
+        }
+        tx.wake_at_unix(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) + 40);
+        done
+    }
+
     /// Reads what mail says about money and home. Only messages that are new are read.
     pub fn read_purse(&mut self) {
         let now = now();
         let done = self.purse_done();
         let mut things: Vec<Thing> = Vec::new();
         let mut bills: HashMap<String, Vec<i64>> = HashMap::new();
+        let (mut new, mut later) = (0, Vec::new());
         for m in self.store.lately(20_000).unwrap_or_default() {
             if m.received < now - BACK {
                 break;
@@ -349,10 +381,12 @@ impl App {
                 continue;
             }
             if !self.purse.seen.contains_key(&m.id) {
-                let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
-                let offer = matches!(self.sort_of(&m), Some(Sort::Offers | Sort::Letters | Sort::Social));
-                let said = read(&m.subject, &body, m.received, offer);
-                self.purse.seen.insert(m.id, said);
+                if new == AT_ONCE {
+                    later.push(m);
+                    continue;
+                }
+                new += 1;
+                self.read_for_purse(&m);
             }
             if crate::money::is_bill(&m.subject)
                 && let Some(c) = self.store.body(m.id).ok().flatten().and_then(|(b, _)| crate::money::amount(&format!("{}\n{b}", m.subject))).as_deref().and_then(crate::subs::cents)
@@ -363,6 +397,7 @@ impl App {
                 things.push(Thing { mail: m.clone(), said: s.clone() });
             }
         }
+        self.purse.later = later;
         // Mail is newest first, so the first word on each is the one that counts.
         let mut seen: HashSet<String> = HashSet::new();
         things.retain(|t| {

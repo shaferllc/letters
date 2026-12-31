@@ -103,6 +103,8 @@ pub struct Logged {
 
 pub struct Store {
     db: Connection,
+    /// The words the table of hits was last filled for, how many changes there had been by then, and how many it holds.
+    last: std::cell::RefCell<(String, i64, usize)>,
 }
 
 /// The tables that go in a backup.
@@ -295,6 +297,8 @@ impl Store {
         // The background run and the app can both have it open.
         db.busy_timeout(std::time::Duration::from_secs(5)).ok();
         db.set_prepared_statement_cache_capacity(96);
+        // Pages read once are kept, up to 32 MB, so they aren't taken out of their encryption again.
+        db.pragma_update(None, "cache_size", -32_000).ok();
         let columns: i64 = db.query_row(
             "SELECT (SELECT count(*) FROM pragma_table_info('mail')) * 100
                  + (SELECT count(*) FROM pragma_table_info('mail') WHERE name = 'account')",
@@ -309,9 +313,15 @@ impl Store {
             tx.commit()?;
         }
         db.execute_batch(SCHEMA)?;
-        db.execute_batch("CREATE TEMP TABLE shut (email TEXT PRIMARY KEY)")?;
+        db.execute_batch("PRAGMA temp_store = MEMORY; CREATE TEMP TABLE shut (email TEXT PRIMARY KEY); CREATE TEMP TABLE hit (id INTEGER PRIMARY KEY)")?;
         db.execute_batch(&format!(
-            "CREATE INDEX IF NOT EXISTS mail_address ON mail (address, received);
+            "CREATE INDEX IF NOT EXISTS mail_from ON mail (address, received, account);
+             DROP INDEX IF EXISTS mail_address;
+             CREATE INDEX IF NOT EXISTS mail_received ON mail (received DESC, id DESC, account);
+             CREATE INDEX IF NOT EXISTS mail_inbox ON mail (received DESC, id DESC) WHERE inbox;
+             CREATE INDEX IF NOT EXISTS mail_known ON mail (account, id, inbox, seen);
+             CREATE INDEX IF NOT EXISTS mail_files ON mail (received DESC, id DESC) WHERE attachments != '';
+             CREATE INDEX IF NOT EXISTS mail_plus ON mail (received DESC, id DESC) WHERE instr(extra, '+') > 0;
              CREATE INDEX IF NOT EXISTS mail_thread ON mail (thread);
              CREATE INDEX IF NOT EXISTS mail_message ON mail ({CALLED});
              CREATE INDEX IF NOT EXISTS mail_leave ON mail (id) WHERE inbox AND {LEAVES};
@@ -321,7 +331,7 @@ impl Store {
         if !db.prepare("SELECT 1 FROM pragma_table_info('inside') WHERE name = 'read'")?.exists([])? {
             db.execute_batch("ALTER TABLE inside ADD COLUMN read INTEGER NOT NULL DEFAULT 0")?;
         }
-        let s = Self { db };
+        let s = Self { db, last: Default::default() };
         s.index()?;
         if s.setting("faces packed").is_none() {
             let all: Vec<(String, Vec<u8>)> = s.db.prepare("SELECT who, rgba FROM face WHERE rgba IS NOT NULL")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
@@ -376,7 +386,7 @@ impl Store {
 
     /// The inbox, newest first.
     pub fn inbox(&self) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE inbox AND {SEEN} ORDER BY received DESC, id DESC");
+        let sql = format!("SELECT {COLUMNS} FROM mail INDEXED BY mail_inbox WHERE inbox AND {SEEN} ORDER BY received DESC, id DESC");
         self.db.prepare(&sql)?.query_map([], mail)?.collect()
     }
 
@@ -562,7 +572,8 @@ impl Store {
 
     fn look(&self, l: &crate::look::Look, everywhere: bool, most: usize, short: bool) -> Result<Vec<i64>> {
         let like = |w: &str| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        let mut sql = format!("SELECT id FROM mail WHERE {SEEN} AND {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
+        let mut sql = format!("WHERE {SEEN} AND {}", if everywhere { "id NOT IN (SELECT id FROM gone)" } else { "inbox" });
+        let mut newest_first = "";
         let mut with: Vec<rusqlite::types::Value> = Vec::new();
         // The index has words by how they begin. Writing that has no spaces is looked through as it is.
         let whole = |w: &&String| w.chars().any(|c| ('\u{2E80}'..'\u{D7FF}').contains(&c) || ('\u{F900}'..'\u{FAFF}').contains(&c));
@@ -572,8 +583,22 @@ impl Store {
             format!("{few}\"{}\"*", w.replace('"', " "))
         }).collect();
         if !terms.is_empty() {
-            sql += " AND id IN (SELECT rowid FROM find WHERE find MATCH ?)";
-            with.push(terms.join(" AND ").into());
+            sql += " AND id IN (SELECT id FROM hit)";
+            let asked = terms.join(" AND ");
+            // What the index finds is put where it can be counted, so it's only asked once.
+            let changes = || self.db.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0));
+            let mut last = self.last.borrow_mut();
+            // The same words again, with nothing changed since, are still there.
+            if last.0 != asked || last.1 != changes()? {
+                self.db.execute("DELETE FROM hit", [])?;
+                let n = self.db.prepare_cached("INSERT INTO hit SELECT rowid FROM find WHERE find MATCH ?")?.execute([&asked])?;
+                *last = (asked, changes()?, n);
+            }
+            let n = last.2;
+            // Words in very many messages are looked for from the newest message back, and not all put in order first.
+            if everywhere && n > 20_000 {
+                newest_first = "INDEXED BY mail_received ";
+            }
         }
         for w in l.words.iter().filter(whole) {
             sql += " AND (name || ' ' || subject || ' ' || body || ' ' || attachments) LIKE ? ESCAPE '\\'";
@@ -604,6 +629,7 @@ impl Store {
         }
         sql += " ORDER BY received DESC, id DESC LIMIT ?";
         with.push((if l.money.is_some() { 5000 } else { most } as i64).into());
+        let sql = format!("SELECT id FROM mail {newest_first}{sql}");
         let mut found: Vec<i64> = self.db.prepare_cached(&sql)?.query_map(rusqlite::params_from_iter(with), |r| r.get(0))?.collect::<Result<_>>()?;
         if let Some(m) = &l.money {
             let mut read = self.db.prepare_cached("SELECT subject || ' ' || body FROM mail WHERE id = ?")?;
@@ -661,7 +687,7 @@ impl Store {
 
     /// Mail that came to an address with something added after its name.
     pub fn sent_to_named(&self, name: &str) -> Result<Vec<(Mail, crate::message::Extra)>> {
-        let sql = format!("SELECT {COLUMNS}, extra FROM mail WHERE {SEEN} AND instr(lower(extra), ?) > 0 ORDER BY received DESC LIMIT 2000");
+        let sql = format!("SELECT {COLUMNS}, extra FROM mail WHERE {SEEN} AND instr(extra, '+') > 0 AND instr(lower(extra), ?) > 0 ORDER BY received DESC LIMIT 2000");
         let all: Vec<(Mail, String)> = self.db.prepare_cached(&sql)?.query_map([format!("{}+", name.to_lowercase())], |r| Ok((mail(r)?, r.get(12)?)))?.collect::<Result<_>>()?;
         Ok(all.into_iter().filter_map(|(m, e)| Some((m, serde_json::from_str(&e).ok()?))).collect())
     }
@@ -681,7 +707,7 @@ impl Store {
 
     /// Mail that isn't from a list and has a link in it, newest first.
     pub fn with_links(&self) -> Result<Vec<(Mail, String)>> {
-        let sql = format!("SELECT {COLUMNS}, body FROM mail WHERE NOT bulk AND {LEFT} AND {OTHERS} AND body LIKE '%http%://%' AND NOT ({INVITES}) ORDER BY received DESC LIMIT 4000");
+        let sql = format!("SELECT {COLUMNS}, body FROM mail WHERE NOT bulk AND {LEFT} AND {OTHERS} AND id IN (SELECT rowid FROM find WHERE find MATCH 'body : (http OR https)') AND NOT ({INVITES}) ORDER BY received DESC LIMIT 4000");
         self.db.prepare_cached(&sql)?.query_map([], |r| Ok((mail(r)?, r.get(12)?)))?.collect()
     }
 
@@ -951,7 +977,7 @@ impl Store {
 
     /// People's mail that mentions a birthday or an anniversary, the newest first.
     pub fn about_days(&self) -> Result<Vec<(Mail, String)>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE NOT bulk AND {LEFT} AND (body LIKE '%birthday%' OR body LIKE '%anniversary%') ORDER BY received DESC LIMIT 300");
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE NOT bulk AND {LEFT} AND id IN (SELECT rowid FROM find WHERE find MATCH 'body : (birthday* OR anniversary*)') ORDER BY received DESC LIMIT 300");
         let all: Vec<Mail> = self.db.prepare(&sql)?.query_map([], mail)?.collect::<Result<_>>()?;
         Ok(all.into_iter().filter_map(|m| Some((self.body(m.id).ok()??.0, m))).map(|(b, m)| (m, b)).collect())
     }
@@ -1166,8 +1192,10 @@ impl Store {
     /// Mail since a time with a subject like one of these, thrown away or not. Junk isn't among it.
     pub fn about(&self, words: &[&str], since: i64) -> Result<Vec<Mail>> {
         let any = words.iter().map(|_| "subject LIKE ?").collect::<Vec<_>>().join(" OR ");
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) ORDER BY received DESC, id DESC");
-        self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words.iter().map(|w| format!("%{w}%"))), mail)?.collect()
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND received >= {since} AND id NOT IN (SELECT id FROM junk) AND ({any}) AND id IN (SELECT rowid FROM find WHERE find MATCH ?) ORDER BY received DESC, id DESC");
+        // The index says which few to look at.
+        let begins = format!("subject : ({})", words.iter().map(|w| format!("\"{}\"*", w.replace('"', " "))).collect::<Vec<_>>().join(" OR "));
+        self.db.prepare(&sql)?.query_map(rusqlite::params_from_iter(words.iter().map(|w| format!("%{w}%")).chain([begins])), mail)?.collect()
     }
 
     /// Whether everything a message says about itself was kept, which 0.1 didn't do.

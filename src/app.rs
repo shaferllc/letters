@@ -529,6 +529,9 @@ pub struct App {
     pub search: TextEdit,
     /// The search the list was last worked out for.
     pub listed: String,
+    /// How long the last search took, in seconds, and what was typed since, and when.
+    search_took: f64,
+    typing: (String, f64),
     /// The rows picked, by key, and the one picking began at.
     pub aim: crate::aim::Aim,
     /// The rows under their headings, as listed.
@@ -793,6 +796,8 @@ impl App {
             sender: None,
             search: TextEdit::new(""),
             listed: String::new(),
+            search_took: 0.0,
+            typing: Default::default(),
             aim: crate::aim::Aim::default(),
             lines: Vec::new(),
             hidden: HashSet::new(),
@@ -2460,15 +2465,34 @@ impl App {
         true
     }
 
+    /// Whether to let someone go on typing before searching. Only where searching takes long enough to be felt,
+    /// with a great deal of mail.
+    fn still_typing(&mut self, clock: f64, tx: &mut Tx) -> bool {
+        const PAUSE: f64 = 0.18;
+        if self.search_took < 0.03 || self.search.text.trim().is_empty() {
+            return false;
+        }
+        if self.typing.0 != self.search.text {
+            self.typing = (self.search.text.clone(), clock);
+        }
+        let wait = clock - self.typing.1 < PAUSE;
+        if wait {
+            tx.wake_at_unix(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) + 190);
+        }
+        wait
+    }
+
     /// Keeps the list to the search, and takes the notice down when its time is up.
     pub fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
         if let Some(code) = self.to_copy.take() {
             tx.copy(&code);
             self.say(&format!("Copied {}, which just came", crate::codes::spaced(&code)));
         }
-        let typed = self.search.text != self.listed;
+        let typed = self.search.text != self.listed && !self.still_typing(clock, tx);
         if typed {
+            let at = std::time::Instant::now();
             self.list();
+            self.search_took = at.elapsed().as_secs_f64();
             tx.scroll_to_instant(LIST, 0.0, 0.0);
         }
         if self.writing.is_some() {
@@ -2480,8 +2504,9 @@ impl App {
         let left = self.poll_flight(clock, tx);
         let toured = self.poll_tour(clock, tx);
         let swept = self.poll_sweep(clock, tx);
+        let read = self.read_later(tx);
         self.set_menus();
-        typed || ended || time || dealt || left || toured || swept
+        read || typed || ended || time || dealt || left || toured || swept
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.
