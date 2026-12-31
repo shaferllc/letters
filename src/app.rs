@@ -554,7 +554,7 @@ pub struct App {
     /// The messages each archive took, last one last.
     pub undo: Vec<Step>,
     /// When the snoozed and the waiting were last looked at.
-    looked: i64,
+    pub looked: i64,
     pub menu: Option<PopupMenuRequest>,
 }
 
@@ -584,6 +584,8 @@ impl App {
         app.look_for_crash();
         app.read_feeds();
         app.read_share();
+        // With this much mail, a search is known to take long enough to wait for a pause.
+        app.search_took = if app.store.how_many().unwrap_or(0) > 50_000 { 1.0 } else { 0.0 };
         app.here = crate::here::Here::look();
         app.here_at = Some(now());
         app.lock_at_start();
@@ -2522,7 +2524,7 @@ impl App {
     }
 
     /// Wakes the snoozed, sends what has waited, and says when to look again.
-    fn poll_time(&mut self, tx: &mut Tx) -> bool {
+    pub fn poll_time(&mut self, tx: &mut Tx) -> bool {
         let now = now();
         let mut changed = false;
         if now != self.looked {

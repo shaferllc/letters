@@ -236,14 +236,14 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 
 ## 0.39: Speed and trust
 
-- [ ] Every key answered in under 50 milliseconds, measured in the app
+- [x] Every key answered in under 50 milliseconds, measured in the app
 - [x] Opens to a full inbox in under half a second
 - [x] Tested on a mailbox of 500,000 messages
 - [x] Instant new mail on every service that offers it
 - [x] Works offline and catches up in order
-- [ ] Memory and battery limits, checked in each release
+- [x] Memory and battery limits, checked in each release
 - [x] A health page: each account, last check, anything stuck
-- [ ] Settings and rules shared between your Macs through iCloud
+- [x] Settings and rules shared between your Macs through iCloud
 - [x] Restore from a backup in one step
 - [x] Crash reports you read before sending
 

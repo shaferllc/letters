@@ -274,12 +274,17 @@ impl Store {
     fn index(&self) -> Result<()> {
         const ROW: &str = "SELECT id, name || ' ' || address, subject, body, attachments || ' ' || coalesce((SELECT words FROM inside WHERE inside.id = mail.id), '') FROM mail";
         let new: bool = self.db.query_row("SELECT NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'find')", [], |r| r.get(0))?;
-        if !new {
+        // One made before it had the beginnings of words is made again.
+        let old = !new && self.db.query_row("SELECT sql NOT LIKE '%prefix=%' FROM sqlite_master WHERE name = 'find'", [], |r| r.get(0))?;
+        if !new && !old {
             return Ok(());
         }
         let tx = self.db.unchecked_transaction()?;
+        if old {
+            tx.execute_batch("DROP TRIGGER IF EXISTS find_add; DROP TRIGGER IF EXISTS find_change; DROP TRIGGER IF EXISTS find_drop; DROP TRIGGER IF EXISTS find_inside; DROP TABLE find; DELETE FROM setting WHERE name = 'index packed';")?;
+        }
         tx.execute_batch(&format!(
-            "CREATE VIRTUAL TABLE find USING fts5(who, subject, body, files, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+            "CREATE VIRTUAL TABLE find USING fts5(who, subject, body, files, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2', prefix='2 3');
              CREATE TRIGGER find_add AFTER INSERT ON mail BEGIN DELETE FROM find WHERE rowid = new.id; INSERT INTO find(rowid, who, subject, body, files) {ROW} WHERE id = new.id; END;
              CREATE TRIGGER find_change AFTER UPDATE OF name, address, subject, body, attachments ON mail BEGIN DELETE FROM find WHERE rowid = new.id; INSERT INTO find(rowid, who, subject, body, files) {ROW} WHERE id = new.id; END;
              CREATE TRIGGER find_drop AFTER DELETE ON mail BEGIN DELETE FROM find WHERE rowid = old.id; END;
@@ -584,7 +589,17 @@ impl Store {
         let mut with: Vec<rusqlite::types::Value> = Vec::new();
         // The index has words by how they begin. Writing that has no spaces is looked through as it is.
         let whole = |w: &&String| w.chars().any(|c| ('\u{2E80}'..'\u{D7FF}').contains(&c) || ('\u{F900}'..'\u{FAFF}').contains(&c));
-        let terms: Vec<String> = l.words.iter().filter(|w| !whole(w) && w.chars().any(char::is_alphanumeric)).map(|w| {
+        // One letter alone would find nearly everything, so it's the newest mail with a name or subject that begins so.
+        let one = match l.words.as_slice() {
+            [w] if short && everywhere && w.len() == 1 && w.chars().all(|c| c.is_ascii_alphanumeric()) => {
+                newest_first = "INDEXED BY mail_received ";
+                sql += " AND (' ' || name || ' ' || subject) LIKE ?";
+                with.push(format!("% {w}%").into());
+                true
+            }
+            _ => false,
+        };
+        let terms: Vec<String> = l.words.iter().filter(|w| !one && !whole(w) && w.chars().any(char::is_alphanumeric)).map(|w| {
             // A letter or two begins a word in nearly every message, so those are looked for where they'd be told apart.
             let few = if short && w.chars().count() < 3 { "{who subject} : " } else { "" };
             format!("{few}\"{}\"*", w.replace('"', " "))

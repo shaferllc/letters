@@ -19,7 +19,7 @@ use crate::today::Soon;
 const DAY: i64 = 86_400;
 const BACK: i64 = 420 * DAY;
 /// How many messages are read before anything is shown. The rest are read a few at a time.
-const AT_ONCE: usize = 1000;
+const AT_ONCE: usize = 300;
 /// How many days ahead a trial is told of, and how many a return or a trial shows on Today.
 const WARN: i64 = 2;
 const SHOWS: i64 = 4;

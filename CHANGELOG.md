@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.39.2 - 2026-12-31
+
+- **Share settings between your Macs:** press Share in Settings, Privacy on each one, and rules, checklists, who gets in, signatures and feeds stay the same on all of them. It goes through your own iCloud Drive. [Try It](help-Share settings between your Macs)
+- **Search is quicker with years of mail:** the start of each word has its own place in the index now. The first time this version opens, it’s made once.
+- **Limits:** every release is checked for how long each key takes, what Letters does at rest and how much memory it uses, and doesn’t go out past them.
+
 ## 0.39.1 - 2026-12-31
 
 - **Feeds:** follow the sites you like and read their stories in Letters, with J, K and S. Type a site’s address and it finds the feed, or bring your list from NetNewsWire or another reader. No account, and nothing in between. [Try It](feeds)

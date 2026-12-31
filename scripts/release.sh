@@ -11,9 +11,15 @@ notes=$(awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md | sed 's/
 [ -n "${notes//[[:space:]]/}" ] || { echo "CHANGELOG.md says nothing about $version."; exit 1; }
 
 cargo test --release --locked --lib
+# What it may cost: time for each key, work at rest, and memory, with 50,000 messages.
+big=$(mktemp -d)
+LETTERS_BIG="$big" cargo test --release --locked --lib tests::limits -- --ignored --nocapture --exact
+rm -rf "$big"
 scripts/mac-app.sh
 signed=$(codesign -dvv dist/Letters.app 2>&1)
 [[ $signed == *"TeamIdentifier=4BM8GL6K74"* ]] || { echo "It isn't signed, so no Letters would take it."; exit 1; }
+size=$(stat -f %z dist/Letters.app/Contents/MacOS/Letters)
+[ "$size" -lt 32000000 ] || { echo "The app has grown to $((size / 1000000)) MB. Find out why, or raise the limit here."; exit 1; }
 [ -f dist/Letters.app/Contents/Resources/google-client.json ] || { echo "google-client.json is missing, so no one could sign in to Google."; exit 1; }
 zip="dist/Letters-$version.zip"
 rm -f "$zip"

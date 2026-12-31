@@ -5800,48 +5800,127 @@ fn the_keychain_is_asked_for_each_password_once() {
     });
 }
 
+/// A large mailbox on disk, encrypted, in the folder `LETTERS_BIG`.
+mod big {
+    use super::*;
+
+    fn creds() -> Credentials {
+        let c = Credentials::memory();
+        c.write_account("app.letters.mail", "key", "5".repeat(64).as_bytes()).unwrap();
+        c
+    }
+
+    pub fn path() -> std::path::PathBuf {
+        std::path::Path::new(&std::env::var("LETTERS_BIG").unwrap()).join("mail.db")
+    }
+
+    pub fn open() -> App {
+        let mut s = App::with(crate::seal::open_mail(&path(), &creds()).unwrap(), creds());
+        s.called = s.store.all_called().unwrap_or_default();
+        s
+    }
+
+    /// Makes it, if it isn't there.
+    pub fn fill(many: i64) {
+        if !path().exists() {
+            let mut s = crate::seal::open_mail(&path(), &creds()).unwrap();
+            let words: Vec<String> = (0..6000).map(|i| format!("{}{}", ["ka", "ro", "mi", "tel", "san", "ver", "lo", "dun"][i % 8], ["ner", "da", "vik", "po", "stam", "e", "ling", "os", "rit"][i / 8 % 9]) + &format!("{:x}", i / 72)).collect();
+            let mut n = 1_usize;
+            let mut next = || { n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407); (n >> 33) % words.len() };
+            s.set_account("a@big.test", crate::provider::Kind::Google, "a@big.test").unwrap();
+            s.set_account("b@big.test", crate::provider::Kind::Apple, "b@big.test").unwrap();
+            for part in 0..many / 5000 {
+                s.together(|st| {
+                    for i in part * 5000..(part + 1) * 5000 {
+                        let who = next() % 3000;
+                        let m = crate::message::Parsed {
+                            name: format!("Sender {who}"), address: format!("s{who}@d{}.test", who % 700), subject: format!("{} {} {}", words[next()], words[next()], words[next()]),
+                            body: (0..90).map(|_| words[next()].as_str()).collect::<Vec<_>>().join(" "), bulk: who % 4 != 0, ..Default::default()
+                        };
+                        let e = crate::imap::Entry { uid: 0, id: i + 1, key: i.to_string(), thread: i + 1 - i % 3 % 2, link: String::new(), seen: i > 400 };
+                        st.add(if i % 3 == 0 { "b@big.test" } else { "a@big.test" }, &e, crate::app::now() - i * 300, &m, i < 5000)?;
+                    }
+                    Ok(())
+                }).unwrap();
+            }
+        }
+    }
+}
+
+/// What every release has to keep to, with 50,000 messages: each key, what's done every half minute at rest, and
+/// memory. `scripts/release.sh` runs it by itself, since memory is the whole process's.
+#[test]
+#[ignore = "run alone, by release.sh"]
+fn limits() {
+    big::fill(50_000);
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = std::time::Instant::now();
+    let mut w = Window::open(big::open);
+    let opened = ms(t);
+    w.with(|s, tx| s.command("today", tx));
+    while !w.rt.state.purse.later.is_empty() {
+        w.with(|s, tx| { s.read_later(tx); });
+    }
+    w.with(|s, tx| s.command("inbox", tx));
+    let mut keys: Vec<(f64, String)> = Vec::new();
+    for k in ["j", "j", "k", "j", "u", ".", "e", "z", "j", "t", "g", "g"] {
+        // The middle one of three, so something else busy on the Mac doesn't fail a release.
+        let mut each: Vec<f64> = (0..3).map(|_| {
+            let t = std::time::Instant::now();
+            w.rt.key(KeyEvent::from(Key::Text(k.into())));
+            w.frames(1);
+            ms(t)
+        }).collect();
+        each.sort_by(f64::total_cmp);
+        keys.push((each[1], k.into()));
+        w.frames(2);
+        if k == "t" {
+            w.with(|s, tx| s.command("inbox", tx));
+        }
+    }
+    w.keys("/");
+    for c in "tel stam".chars() {
+        let t = std::time::Instant::now();
+        w.rt.key(KeyEvent::from(Key::Text(c.to_string())));
+        w.frames(1);
+        keys.push((ms(t), format!("search {c:?}")));
+        w.frames(20);
+    }
+    w.with(|s, tx| { s.search = Default::default(); s.command("inbox", tx); });
+    for page in ["today", "agenda", "money", "trips", "folk", "files", "privacy", "week", "feeds", "sent", "all", "inbox"] {
+        w.with(|s, tx| s.command(page, tx));
+        w.frames(4);
+    }
+    for _ in 0..200 {
+        w.with(|s, tx| s.step(1, tx));
+        w.frames(1);
+    }
+    let mut rest: Vec<f64> = (0..9).map(|_| {
+        w.rt.state.looked -= 30;
+        let t = std::time::Instant::now();
+        w.with(|s, tx| { s.poll_time(tx); });
+        ms(t)
+    }).collect();
+    rest.sort_by(f64::total_cmp);
+    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().unwrap();
+    let mb = String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().unwrap() / 1024.0;
+    keys.sort_by(|a, b| b.0.total_cmp(&a.0));
+    println!("opens in {opened:.0} ms. Slowest keys: {:?}. Every half minute at rest: {:.1} ms. Memory: {mb:.0} MB", keys.iter().take(4).map(|(t, k)| format!("{k} {t:.0} ms")).collect::<Vec<_>>(), rest[4]);
+    assert!(opened < 500.0, "opening took {opened:.0} ms");
+    assert!(keys[0].0 < 50.0, "{} took {:.0} ms", keys[0].1, keys[0].0);
+    assert!(rest[4] < 25.0, "resting costs {:.1} ms every half minute", rest[4]);
+    assert!(mb < 400.0, "it takes {mb:.0} MB");
+}
+
 /// Half a million messages on disk, encrypted, in the real window: how long it takes to open, and what each
 /// key costs. `LETTERS_BIG` is a folder to keep them in, so they're made once.
 /// `LETTERS_BIG=/tmp/big cargo test --profile ship --lib half_a_million -- --ignored --nocapture`
 #[test]
 #[ignore = "a measurement"]
 fn half_a_million_messages() {
-    fn creds() -> Credentials {
-        let c = Credentials::memory();
-        c.write_account("app.letters.mail", "key", "5".repeat(64).as_bytes()).unwrap();
-        c
-    }
-    fn path() -> std::path::PathBuf {
-        std::path::Path::new(&std::env::var("LETTERS_BIG").unwrap()).join("mail.db")
-    }
-    fn open() -> App {
-        let mut s = App::with(crate::seal::open_mail(&path(), &creds()).unwrap(), creds());
-        s.called = s.store.all_called().unwrap_or_default();
-        s
-    }
+    use big::{open, path};
     let many: i64 = std::env::var("LETTERS_MANY").ok().and_then(|n| n.parse().ok()).unwrap_or(500_000);
-    if !path().exists() {
-        let mut s = crate::seal::open_mail(&path(), &creds()).unwrap();
-        let words: Vec<String> = (0..6000).map(|i| format!("{}{}", ["ka", "ro", "mi", "tel", "san", "ver", "lo", "dun"][i % 8], ["ner", "da", "vik", "po", "stam", "e", "ling", "os", "rit"][i / 8 % 9]) + &format!("{:x}", i / 72)).collect();
-        let mut n = 1_usize;
-        let mut next = || { n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407); (n >> 33) % words.len() };
-        s.set_account("a@big.test", crate::provider::Kind::Google, "a@big.test").unwrap();
-        s.set_account("b@big.test", crate::provider::Kind::Apple, "b@big.test").unwrap();
-        for part in 0..many / 5000 {
-            s.together(|st| {
-                for i in part * 5000..(part + 1) * 5000 {
-                    let who = next() % 3000;
-                    let m = crate::message::Parsed {
-                        name: format!("Sender {who}"), address: format!("s{who}@d{}.test", who % 700), subject: format!("{} {} {}", words[next()], words[next()], words[next()]),
-                        body: (0..90).map(|_| words[next()].as_str()).collect::<Vec<_>>().join(" "), bulk: who % 4 != 0, ..Default::default()
-                    };
-                    let e = crate::imap::Entry { uid: 0, id: i + 1, key: i.to_string(), thread: i + 1 - i % 3 % 2, link: String::new(), seen: i > 400 };
-                    st.add(if i % 3 == 0 { "b@big.test" } else { "a@big.test" }, &e, crate::app::now() - i * 300, &m, i < 5000)?;
-                }
-                Ok(())
-            }).unwrap();
-        }
-    }
+    big::fill(many);
     println!("{many} messages, 5,000 in the inbox, {} MB on disk", path().metadata().unwrap().len() >> 20);
     let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
     let t = std::time::Instant::now();
