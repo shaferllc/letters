@@ -38,7 +38,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 impl App {
     /// Makes the day's backup if there isn't one.
     pub fn back_up_if_due(&self) {
-        if cfg!(test) {
+        if cfg!(test) || self.kept.stuck.is_some() {
             return;
         }
         if let Some(d) = dir() {

@@ -229,7 +229,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] Link check: where it really goes, before you click
 - [x] Payment change warning: new bank details from someone you know
 - [ ] Encrypted mail with S/MIME and PGP
-- [ ] Local mail encrypted on disk
+- [x] Local mail encrypted on disk
 - [x] Hide an account until Touch ID
 - [ ] Pass the full Email Privacy Tester
 

@@ -10,7 +10,6 @@ use rune::credentials::Credentials;
 
 use crate::app::{App, folder};
 use crate::imap;
-use crate::store::Store;
 use crate::sync::{self, Job};
 
 const LABEL: &str = "app.letters.background";
@@ -74,8 +73,9 @@ pub fn tend() {
     if crate::mcp::is_open() {
         return;
     }
-    let Some(store) = folder().and_then(|d| Store::open(&d.join("mail.db")).ok()) else { return };
-    let mut app = App::with(store, Credentials::system());
+    let creds = Credentials::system();
+    let Some(store) = folder().and_then(|d| crate::seal::open_quietly(&d.join("mail.db"), &creds)) else { return };
+    let mut app = App::with(store, creds);
     if app.rules.is_empty() && !app.tells() && app.store.scheduled().is_ok_and(|s| s.is_empty()) {
         return;
     }

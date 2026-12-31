@@ -759,7 +759,7 @@ An agent can list and read the inbox, search all your mail, read whole conversat
 ## Privacy
 
 ### What stays on this Mac
-Your mail is in Letters’ own folder, which other people who use this Mac can’t open. It isn’t encrypted by Letters. Passwords and Google’s keys are in the Keychain.
+Your mail is in Letters’ own folder, which other people who use this Mac can’t open. Passwords and Google’s keys are in the Keychain.
 Letters has no server of its own. It talks to:
 - your mail services
 - a company’s website, once, to get its logo. Company logos in Settings, Privacy turns that off
@@ -773,6 +773,14 @@ Letters has no server of its own. It talks to:
 ### Lock Letters
 ⌃⌘L locks the window. Touch ID or your Mac’s password opens it. It can also lock when you’ve been away, or when Letters opens. While it’s locked, the menu bar and notifications don’t say who wrote.
 Set when it locks in Settings, Privacy.
+[Show Me](settings-privacy)
+
+### Encrypt mail on this Mac
+In Settings, Privacy, press Encrypt and Reopen. Letters makes an encrypted copy of your mail, checks it against the first, and only then lets the first go. Someone who copies the file can’t read it. The key is in your Keychain, and only Letters is let in to it. On a new Mac, mail is encrypted from the start.
+FileVault already protects a Mac that’s off. This also covers copies of the file, like ones in a backup.
+- Files you open or attach are ordinary files, and so are the daily copies of your settings
+- Time Machine still has copies from before
+- If the key is ever lost, Letters says so and can fetch your mail again. Your mail service still has it
 [Show Me](settings-privacy)
 
 ### Backups

@@ -743,6 +743,10 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.open = Some(77);
         s.refresh();
     }),
+    ("stuck", |s| {
+        s.lock.on = true;
+        s.kept.stuck = Some("Your mail here is encrypted, and its key isn’t in the Keychain.".into());
+    }),
     ("breaches", |s| {
         *s = two();
         s.page = Page::Guard;

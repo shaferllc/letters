@@ -211,7 +211,8 @@ Otherwise each account needs an app password of its own, which setup walks throu
   the same account. Changing your Apple
   Account password cancels these, so Letters will ask for a new one.
 
-Passwords go in the Keychain. Mail is kept unencrypted in `~/Library/Application Support/app.letters`, in a
+Passwords go in the Keychain. Mail is kept in `~/Library/Application Support/app.letters`, encrypted
+(on a Mac that had Letters before 0.38.8, once you press Encrypt and Reopen in Settings, Privacy), in a
 folder other users of the Mac can't open. Right-click an account to sign in again or remove it.
 
 ### How archiving works on iCloud

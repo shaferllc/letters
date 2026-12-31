@@ -685,7 +685,11 @@ impl Set<'_> {
                         std::process::Command::new("/usr/bin/open").arg(f).status().ok();
                     }
                 }),
-            ), self.line("Old mail to keep here", &app.offline_told(), {
+            ), self.line("Encrypt mail on this Mac", &app.encrypt_told(), if app.kept.on {
+                text("On").font(font(13.0, 600.0)).color(self.t.soft)
+            } else {
+                button(self.t, "encrypt", "Encrypt and Reopen", false).on_press(|s: &mut App, tx: &mut Tx| s.encrypt_mail(tx))
+            }), self.line("Old mail to keep here", &app.offline_told(), {
                 let now = p.offline;
                 let name = OFFLINE.iter().find(|(n, _)| *n == now).map_or("Only New Mail", |(_, l)| l);
                 button(self.t, "offline", name, false).on_press(move |_: &mut App, tx: &mut Tx| {

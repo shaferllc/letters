@@ -417,6 +417,7 @@ pub struct App {
     pub trove: crate::trove::Trove,
     pub shut: crate::shut::Shut,
     pub guard: crate::guard::Guard,
+    pub kept: crate::seal::Kept,
     pub breaches: crate::breach::Breaches,
     pub bulky: crate::bulky::Bulky,
     /// An odd link that was pressed, and mail that asks for money somewhere new.
@@ -571,8 +572,7 @@ pub fn plural(n: usize, one: &str) -> String {
 
 impl App {
     pub fn launch() -> Self {
-        let store = folder().and_then(|d| Store::open(&d.join("mail.db")).ok());
-        let mut app = Self::with(store.unwrap_or_else(Store::memory), Credentials::system());
+        let mut app = Self::over_mail(Credentials::system());
         app.here = crate::here::Here::look();
         app.here_at = Some(now());
         app.lock_at_start();
@@ -706,6 +706,7 @@ impl App {
             trove: crate::trove::Trove::default(),
             shut: crate::shut::Shut::default(),
             guard: crate::guard::Guard::default(),
+            kept: crate::seal::Kept::default(),
             breaches: crate::breach::Breaches::default(),
             bulky: crate::bulky::Bulky::default(),
             wary: None,

@@ -185,7 +185,30 @@ fn swap(pid: u32, new: &Path, app: &Path, old: &Path, open: &str) -> Command {
     c
 }
 
+/// Waits for Letters to quit, and opens it.
+const AGAIN: &str = r#"
+i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 150 ] && exit 1; sleep 0.2; done
+/usr/bin/open "$2"
+"#;
+
 impl App {
+    /// Quits and opens again.
+    pub fn open_again(&mut self, tx: &mut Tx) -> Result<(), String> {
+        let app = here().ok_or("This copy isn’t running as an app, so it can’t open itself again.")?;
+        let soon = now() + 60;
+        if self.outbox.iter().any(|(_, at)| *at <= soon) {
+            return Err("A message is about to go. Try again in a minute.".into());
+        }
+        if self.writing.is_some() {
+            self.save_writing();
+        }
+        let mut c = Command::new("/bin/sh");
+        c.args(["-c", AGAIN, "letters-again", &std::process::id().to_string()]).arg(app);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+        tx.quit();
+        Ok(())
+    }
+
     pub fn update_if_due(&mut self, now: i64) {
         if self.prefs.updates && here().is_some() && now - self.updates.looked >= EVERY {
             self.look_for_update(false);

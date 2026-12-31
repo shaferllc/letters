@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.38.8 - 2026-12-30
+
+- **Encrypt mail on this Mac:** one press in Settings, Privacy. The copy is checked against your mail before the old one goes, and the key is in your Keychain. [Try It](help-Encrypt mail on this Mac)
+- **If your mail can’t be opened,** Letters now says why, and never shows an empty inbox instead.
+
 ## 0.38.7 - 2026-12-30
 
 - **Breaches:** see which companies that write to you have been breached, and what was lost. The list is compared on this Mac, and nothing about you is sent. [Try It](breaches)

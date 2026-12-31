@@ -284,6 +284,11 @@ impl Store {
         Connection::open_in_memory().and_then(Self::with).expect("SQLite opens in memory")
     }
 
+    /// A store over a database that's open already.
+    pub fn over(db: Connection) -> Result<Self> {
+        Self::with(db)
+    }
+
     fn with(db: Connection) -> Result<Self> {
         db.pragma_update(None, "journal_mode", "WAL").ok();
         db.pragma_update(None, "synchronous", "NORMAL").ok();

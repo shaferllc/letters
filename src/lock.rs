@@ -27,7 +27,7 @@ pub fn ask() -> bool {
 impl App {
     /// Locks as Letters starts, if someone wants that.
     pub fn lock_at_start(&mut self) {
-        if !self.prefs.lock.is_empty() {
+        if !self.prefs.lock.is_empty() || self.kept.stuck.is_some() {
             self.lock.on = true;
         }
     }
@@ -66,7 +66,7 @@ impl App {
     }
 
     pub fn unlock(&mut self) {
-        if !self.lock.on || self.lock.asking {
+        if !self.lock.on || self.lock.asking || self.kept.stuck.is_some() {
             return;
         }
         let Some(handle) = self.handle.clone() else { return };
@@ -110,6 +110,9 @@ impl App {
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.keyboard_focus_only();
     let (t, _, _) = crate::ui::look(app, cx);
+    if let Some(why) = &app.kept.stuck {
+        return col().w_full().h_full().fill(t.bg).child(el().w_full().h(crate::ui::BAR_H).window_drag()).child(col().w_full().grow(1.0).center().pb(crate::ui::BAR_H).child(crate::seal::stuck(&t, why)));
+    }
     col().w_full().h_full().fill(t.bg).child(el().w_full().h(crate::ui::BAR_H).window_drag()).child(
         col().w_full().grow(1.0).center().pb(crate::ui::BAR_H).gap(14.0)
             .child(el().size(72.0, 72.0).center().radius(36.0).fill(t.accent.alpha(if t.dark { 0.18 } else { 0.1 })).child(icon(&icons::KEY, 32.0).color(t.accent)))

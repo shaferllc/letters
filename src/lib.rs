@@ -59,6 +59,7 @@ mod guard;
 mod kin;
 mod look;
 mod seek;
+mod seal;
 mod shut;
 mod trove;
 mod visit;
