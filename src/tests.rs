@@ -6067,3 +6067,49 @@ fn real_feeds_are_read() {
         println!("{site}: {:?}", crate::feeds::find(site).map(|v| v.into_iter().take(3).collect::<Vec<_>>()));
     }
 }
+
+/// Where the time goes when Letters opens on real mail, away from the internet. Only numbers.
+/// `LETTERS_DB` is a copy.
+#[test]
+#[ignore = "needs a copy of real mail"]
+fn opening_on_real_mail() {
+    fn open() -> App {
+        App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory())
+    }
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = std::time::Instant::now();
+    let mut w = Window::open(open);
+    println!("{:>8.1} ms  open and draw", ms(t));
+    let mut job = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        let first = ms(t);
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        println!("{first:>8.1} ms, then {:>7.1}  {what}", ms(t));
+    };
+    let now = crate::app::now();
+    job("today", &mut |s, tx| s.command("today", tx));
+    job("inbox", &mut |s, tx| s.command("inbox", tx));
+    job("refresh", &mut |s, _| s.refresh());
+    job("learn_boards", &mut |s, _| s.learn_boards());
+    job("receipts", &mut |s, _| s.look_for_receipts());
+    job("suspects", &mut |s, _| s.sweep_suspects());
+    job("lists", &mut |s, _| s.find_lists_if_due());
+    job("fixed", &mut |s, _| { s.close_fixed(now); });
+    job("tidy", &mut |s, _| { s.tidy(now); });
+    job("invites", &mut |s, _| { s.clear_invites(now); });
+    job("codes", &mut |s, _| { s.clear_codes(now); });
+    job("money", &mut |s, _| s.find_money());
+    job("purse", &mut |s, _| s.read_purse());
+    job("feeds", &mut |s, _| s.read_feeds());
+    job("menu bar", &mut |s, _| { s.shown_in_menu_bar(); });
+    let emails: Vec<String> = w.rt.state.accounts.iter().map(|a| a.email.clone()).collect();
+    let t = std::time::Instant::now();
+    for e in &emails {
+        let known = w.rt.state.store.known(e).unwrap();
+        w.with(|s, _| { s.apply_rules(e, &[], now); s.junk_if_due(e, now); });
+        std::hint::black_box(known);
+    }
+    println!("{:>8.1} ms  what each of {} accounts does after a check", ms(t), emails.len());
+}

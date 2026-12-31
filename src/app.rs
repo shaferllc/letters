@@ -422,6 +422,7 @@ pub struct App {
     pub guard: crate::guard::Guard,
     pub kept: crate::seal::Kept,
     pub feeds: crate::feeds::Feeds,
+    pub share: crate::share::Share,
     pub breaches: crate::breach::Breaches,
     pub bulky: crate::bulky::Bulky,
     /// An odd link that was pressed, and mail that asks for money somewhere new.
@@ -582,6 +583,7 @@ impl App {
         let mut app = Self::over_mail(Credentials::system());
         app.look_for_crash();
         app.read_feeds();
+        app.read_share();
         app.here = crate::here::Here::look();
         app.here_at = Some(now());
         app.lock_at_start();
@@ -717,6 +719,7 @@ impl App {
             guard: crate::guard::Guard::default(),
             kept: crate::seal::Kept::default(),
             feeds: crate::feeds::Feeds::default(),
+            share: crate::share::Share::default(),
             breaches: crate::breach::Breaches::default(),
             bulky: crate::bulky::Bulky::default(),
             wary: None,
@@ -2528,6 +2531,7 @@ impl App {
                 changed = true;
             }
             self.looked = now;
+            self.share_if_due(now);
             // One of the apps Letters works with may have been put on this Mac, or taken off.
             if self.here_at.is_some_and(|at| now - at >= 60) {
                 self.here_at = Some(now);

@@ -702,6 +702,13 @@ impl Set<'_> {
                 })
             }),
             self.choose("offline-most", "Use at most", "Past this, how the oldest archived mail was laid out goes. Its text stays, and the rest comes back when you open it", &p.offline_most.to_string(), &[("500", "500 MB"), ("1000", "1 GB"), ("2000", "2 GB"), ("5000", "5 GB"), ("20000", "20 GB")], |p, v| p.offline_most = v.parse().unwrap_or(2000)),
+            self.line("Share with your other Macs", &app.share_told(), if app.share.mine.is_some() {
+                button(self.t, "share-off", "Stop Sharing", false).on_press(|s: &mut App| s.stop_sharing())
+            } else if App::can_share() {
+                button(self.t, "share-on", "Share", false).on_press(|s: &mut App| s.start_sharing())
+            } else {
+                el()
+            }),
             self.line(
                 "Backups",
                 &copies.first().map_or_else(|| "One is made each day of your settings, rules, checklists and what the junk filter learned".to_string(), |p| format!("Settings, rules, checklists and what the junk filter learned. The last is from {}, and two weeks are kept", crate::backup::day(p))),

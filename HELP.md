@@ -804,6 +804,13 @@ FileVault already protects a Mac that’s off. This also covers copies of the fi
 - If the key is ever lost, Letters says so and can fetch your mail again. Your mail service still has it
 [Show Me](settings-privacy)
 
+### Share settings between your Macs
+In Settings, Privacy, press Share on each Mac. Settings, rules, checklists, who gets in, signatures, notes on people and the feeds you follow then stay the same on all of them, within a few minutes. The first Mac you turn it on for is the one the others take after.
+- It goes through a Letters folder in your own iCloud Drive. Each Mac writes one file there, which you could read, so it’s as private as the rest of your iCloud Drive
+- When the same thing was changed on two Macs, the newest change stays
+- Mail, passwords and accounts aren’t in it, so add your accounts on each Mac. What’s about one Mac stays there too, like its menu bar, lock, shortcut and disk space, and what the junk filter learned
+[Show Me](settings-privacy)
+
 ### Backups
 Each day Letters keeps a copy of your settings, rules, checklists and what the junk filter learned, for two weeks. Mail and passwords aren’t in it. Go Back To, in Settings, Privacy, returns to one, and keeps how things were.
 [Show Me](settings-privacy)

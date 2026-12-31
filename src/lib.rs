@@ -106,6 +106,7 @@ mod scene;
 mod servers;
 mod settings;
 mod setup;
+mod share;
 mod shelf;
 mod side;
 mod slide;
