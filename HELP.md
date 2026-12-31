@@ -146,7 +146,7 @@ V, or Reader View above a long newsletter, shows a message as clean text: no pic
 
 ### Feeds: sites you follow
 Feeds, under Tools in the sidebar, brings new stories from the sites you like, in order, with nothing choosing for you. Letters asks each site itself about once an hour while it’s open. There’s no account and no service in between.
-- **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels and Reddit pages work too.
+- **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels work too. Reddit turns away most readers.
 - **Bring your list from another reader:** press Bring In a List and choose the OPML file it exports. In NetNewsWire that’s File, Export Subscriptions.
 - **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
 - **Get the Whole Story:** some feeds have only the first lines. This, or V, fetches the story’s page and keeps the main part.

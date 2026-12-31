@@ -151,11 +151,6 @@ pub fn find(typed: &str) -> Result<Vec<(String, String)>, String> {
     if !url[8..].contains('.') || url.contains(char::is_whitespace) || tls::parts(&url).is_none() {
         return Err("Type a site’s address, like example.com".into());
     }
-    // Reddit has a feed for every page, and doesn't always say so.
-    let url = match tls::parts(&url) {
-        Some((h, p)) if h.ends_with("reddit.com") && !p.contains(".rss") => format!("https://www.reddit.com{}/.rss", p.split('?').next().unwrap_or_default().trim_end_matches('/')),
-        _ => url,
-    };
     let got = tls::get_if(&url, BIG, ACCEPT, "", "").map_err(|e| why(&e))?.ok_or("Couldn’t open that.")?;
     let page = rss::decoded(&got.body);
     if let Some(d) = rss::read(&page, &got.url) {
@@ -793,7 +788,7 @@ fn sites(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let f = &app.feeds;
     let mut body = col().w_full().gap(10.0)
         .child(words(t, if f.all.is_empty() { "Follow the sites you like".to_string() } else { format!("Following {}", plural(f.all.len(), "site")) }, 21.0, 700.0))
-        .child(soft(t, "New stories come here, in order, with nothing between you and the site. Type a site’s address and Letters finds its feed. Blogs, news, podcasts, YouTube channels and Reddit all have them."))
+        .child(soft(t, "New stories come here, in order, with nothing between you and the site. Type a site’s address and Letters finds its feed. Blogs, news, podcasts and YouTube channels all have them."))
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&f.typed, font(14.0, 400.0)).key("feed-find").label("A site to follow").placeholder("example.com", t.faint)
                 .on_edit(|s: &mut App| &mut s.feeds.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().on_submit(|s: &mut App, _: &mut Tx| s.find_feed())))

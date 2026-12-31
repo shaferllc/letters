@@ -6063,7 +6063,7 @@ fn real_feeds_are_read() {
             }
         }
     }
-    for site in ["simonwillison.net", "xkcd.com", "https://www.youtube.com/@NASA", "theverge.com", "tjshafer.com", "nothing.invalid", "https://www.reddit.com/r/rust"] {
+    for site in ["simonwillison.net", "xkcd.com", "https://www.youtube.com/@NASA", "theverge.com", "tjshafer.com", "nothing.invalid"] {
         println!("{site}: {:?}", crate::feeds::find(site).map(|v| v.into_iter().take(3).collect::<Vec<_>>()));
     }
 }
