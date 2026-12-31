@@ -799,7 +799,12 @@ Letters has no server of its own. It talks to:
 - Have I Been Pwned, for its public list of breaches, once you’ve pressed Check Now
 - a list’s website, when you press Unsubscribe
 - a sender’s website, when you load pictures or open a link
-- Claude, when you ask, or if you turned on the morning brief
+- your email domain’s setup page and Mozilla’s list of mail servers, when you add an account it doesn’t know. They get the domain, never your address
+- the sites whose feeds you follow
+- a link shortener, when you press Where Does It Go?
+- a web address you put in a rule, when that rule runs
+- your own iCloud Drive, if you share settings between your Macs
+- Claude, when you ask, or if you turned on morning briefs or follow-up drafts
 [Show Me](settings-privacy)
 
 ### Lock Letters
