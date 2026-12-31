@@ -777,22 +777,6 @@ impl Set<'_> {
             1000..60_000 => format!("{:.1} s", ms as f64 / 1000.0),
             _ => format!("{} min", ms / 60_000),
         };
-        let accounts = app.in_sight().map(|a| {
-            let going = crate::wire::now(&a.email);
-            let (said, bad) = match (&a.status, &going) {
-                (Status::Denied, _) => ("Needs signing in again".into(), true),
-                (Status::Offline(why), None) => (format!("{why} Trying again soon"), true),
-                (_, Some(e)) => (format!("{} · {}", e.what, lasted(now - e.at)), false),
-                _ => ("Connected".into(), false),
-            };
-            let n = app.unsent(&a.email);
-            row().w_full().px(16.0).py(11.0).gap(12.0).items_center()
-                .child(el().size(8.0, 8.0).radius(4.0).fill(if bad { t.danger } else { t.accent }))
-                .child(col().grow(1.0).min_w(0.0).gap(1.0)
-                    .child(text(a.email.clone()).font(font(13.5, 600.0)).color(t.text).truncate())
-                    .child(text(said).font(font(12.5, 400.0)).color(if bad { t.danger } else { t.soft }).truncate().w_full()))
-                .children((n > 0).then(|| text(format!("{} to send", plural(n, "change"))).font(font(12.5, 600.0)).color(t.accent)))
-        });
         let lines = crate::wire::all().into_iter().take(150).map(|e| {
             let at = rune::LocalTime::at(e.at);
             let (end, color, said) = match &e.done {
@@ -810,7 +794,7 @@ impl Set<'_> {
         });
         let lines: Vec<El> = lines.collect();
         col().w_full().gap(8.0)
-            .child(self.card(accounts.collect()))
+            .child(crate::well::view(app, t, |l| self.card(l)))
             .child(row().w_full().items_center().mt(8.0)
                 .child(self.head("Latest").mt(0.0).grow(1.0))
                 .child(button(t, "check-now", "Check Now", false).on_press(|s: &mut App| s.check()))

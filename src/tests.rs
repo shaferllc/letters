@@ -5931,3 +5931,49 @@ fn a_great_deal_of_mail_is_read_for_money_a_little_at_a_time() {
     }
     assert!(w.rt.state.purse.later.is_empty() && w.rt.state.purse.all.iter().any(|t| t.mail.id == 51_299), "the oldest is found in the end");
 }
+
+#[test]
+fn what_needs_a_look_is_said_and_can_be_put_right() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| {
+        let now = crate::app::now();
+        for a in &mut s.accounts {
+            a.status = Status::Checked(now - 90);
+        }
+        let facts = s.how_it_goes(now);
+        assert!(facts.iter().all(|f| !f.bad), "{facts:?}");
+        assert!(facts[0].about == "Checked 1 minute ago" && facts[2].about.contains("messages"));
+        s.accounts[0].status = Status::Offline("The server didn’t answer.".into());
+        s.accounts[1].status = Status::Checked(now - 7200);
+        s.outbox.push((1, now - 900));
+        let bad: Vec<_> = s.how_it_goes(now).into_iter().filter(|f| f.bad).collect();
+        assert_eq!(bad.len(), 3, "{bad:?}");
+        assert!(bad[1].about.contains("2 hours ago") && bad[2].fix == crate::well::Fix::Outbox);
+        s.outbox.clear();
+        s.accounts[1].status = Status::Denied;
+        assert!(matches!(&s.how_it_goes(now)[1].fix, crate::well::Fix::SignIn(a) if *a == s.accounts[1].email));
+    });
+}
+
+#[test]
+fn what_is_done_offline_reaches_the_server_later_and_in_order() {
+    let g = gmail();
+    let mut w = Window::open(signed_in);
+    w.sync(&g, PASSWORD);
+    let (a, b) = (w.rt.state.rows[0].thread, w.rt.state.rows[1].thread);
+    let (ma, mb) = (w.rt.state.mail.iter().find(|m| m.thread == a).unwrap().id, w.rt.state.mail.iter().find(|m| m.thread == b).unwrap().id);
+    // Nothing is connected now.
+    w.with(|s, tx| {
+        s.archive(&[a], tx);
+        s.archive(&[b], tx);
+        s.unarchive(&[mb]);
+    });
+    assert!(w.rt.state.mail.iter().all(|m| m.id != ma) && w.rt.state.mail.iter().any(|m| m.id == mb));
+    let left = w.rt.state.store.waiting(&w.rt.state.accounts[0].email).unwrap();
+    assert!(!left.is_empty());
+    w.sync(&g, PASSWORD);
+    assert_eq!(w.rt.state.unsent(&w.rt.state.accounts[0].email), 0, "all of it went");
+    w.sync(&g, PASSWORD);
+    assert!(w.rt.state.mail.iter().all(|m| m.id != ma), "archived there too");
+    assert!(w.rt.state.mail.iter().any(|m| m.id == mb), "and the one that was brought back stayed");
+}

@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.39.0 - 2026-12-30
+
+- **How it’s going:** press the words at the bottom left. Each account, anything stuck, the mail kept here and the last copy of your settings, with a button for what needs one. [Try It](help-How it’s going)
+- **Quick with half a million messages:** Letters was tried with that many. It opens its mail in under a tenth of a second, where it took a second and a half, and pages that took seconds come up right away.
+- **Typing a search never waits:** with a great deal of mail, Letters looks once you pause.
+
 ## 0.38.10 - 2026-12-30
 
 - **Opening a message tells no one:** Letters was tried with 46 ways a message can report that it was opened, and none got out. A tag hidden inside another is now taken out too. [Try It](help-What the sender finds out)

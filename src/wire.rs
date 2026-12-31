@@ -108,7 +108,8 @@ pub fn all() -> Vec<Event> {
 }
 
 /// What an account is in the middle of.
-pub fn now(account: &str) -> Option<Event> {
+#[cfg(test)]
+fn now(account: &str) -> Option<Event> {
     log().iter().rev().find(|e| e.account == account && e.done.is_none()).cloned()
 }
 

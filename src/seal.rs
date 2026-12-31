@@ -208,6 +208,7 @@ pub struct Kept {
     pub on: bool,
     /// Why the mail here couldn't be opened. Nothing else is shown until it can be.
     pub stuck: Option<String>,
+    pub much: crate::well::Much,
 }
 
 fn mail() -> Option<PathBuf> {
@@ -223,7 +224,7 @@ impl App {
             Err(why) => (Store::memory(), Some(why)),
         };
         let mut app = Self::with(store, creds);
-        app.kept = Kept { on: is_sealed(&path), stuck };
+        app.kept = Kept { on: is_sealed(&path), stuck, ..Kept::default() };
         app
     }
 

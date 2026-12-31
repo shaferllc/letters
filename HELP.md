@@ -1090,6 +1090,10 @@ Look in these, in order:
 A filter at your mail service can also keep mail out of the inbox.
 [Show Me](activity)
 
+### How it’s going
+Press the words at the bottom left. The top says whether everything’s working, or how many things need a look. Below it is each account and when it was last checked, any message that should have gone and hasn’t, how much mail is kept here, and when your settings were last copied. What’s wrong is in red, with a button for it.
+[Show Me](live)
+
 ### An account won’t connect
 Press the line at the bottom left to see what each server answered.
 - **Sign in again:** the password stopped working. iCloud cancels app-specific passwords when you change your Apple Account password.

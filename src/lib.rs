@@ -124,6 +124,7 @@ mod tour;
 mod ui;
 mod updates;
 mod web;
+mod well;
 mod trip;
 mod tryout;
 mod sweep;
