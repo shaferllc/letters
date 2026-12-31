@@ -534,6 +534,8 @@ pub struct App {
     pub listed: String,
     /// How long the last search took, in seconds, and what was typed since, and when.
     search_took: f64,
+    /// Whether there's so much mail that searching waits for a pause.
+    much: bool,
     typing: (String, f64),
     /// The rows picked, by key, and the one picking began at.
     pub aim: crate::aim::Aim,
@@ -585,7 +587,8 @@ impl App {
         app.read_feeds();
         app.read_share();
         // With this much mail, a search is known to take long enough to wait for a pause.
-        app.search_took = if app.store.how_many().unwrap_or(0) > 50_000 { 1.0 } else { 0.0 };
+        app.much = app.store.how_many().unwrap_or(0) > 50_000;
+        app.search_took = if app.much { 1.0 } else { 0.0 };
         app.here = crate::here::Here::look();
         app.here_at = Some(now());
         app.lock_at_start();
@@ -807,6 +810,7 @@ impl App {
             search: TextEdit::new(""),
             listed: String::new(),
             search_took: 0.0,
+            much: false,
             typing: Default::default(),
             aim: crate::aim::Aim::default(),
             lines: Vec::new(),
@@ -2506,7 +2510,8 @@ impl App {
         if typed {
             let at = std::time::Instant::now();
             self.list();
-            self.search_took = at.elapsed().as_secs_f64();
+            // One quick search doesn't mean the next will be, with this much mail.
+            self.search_took = if self.much { 1.0 } else { at.elapsed().as_secs_f64() };
             tx.scroll_to_instant(LIST, 0.0, 0.0);
         }
         if self.writing.is_some() {
