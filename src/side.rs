@@ -248,7 +248,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     }
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)
-        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
+        .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
         .child(el().w_full().h(hair).fill(t.edge))
         .children(crate::practice::sign(app, t))
         .child(status(app, t))
