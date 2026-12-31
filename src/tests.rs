@@ -6340,7 +6340,7 @@ fn the_keyboard_reaches_mail_in_a_few_steps_and_works_there() {
     assert!(w.rt.state.open.is_some());
     // The menu a right-click opens.
     w.keys("x");
-    assert!(w.rt.state.menu.is_some() || w.rt.elements().iter().any(|e| e.role == "menu"));
+    assert!(w.rt.popup_menu().is_some() || w.rt.state.menu.is_some());
 }
 
 #[test]
