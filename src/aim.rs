@@ -165,10 +165,11 @@ impl App {
         // Blocking has a button of its own, so this is only for lists that can be asked.
         let list = threads.first().is_some_and(|t| self.leave_name(*t) == Some("Unsubscribe"));
         let leave = list.then_some(("leave", "Unsubscribe", "⇧U"));
+        let unread = self.rows.iter().any(|r| r.unread && threads.contains(&r.thread));
         let mut out = match self.shelf {
             Shelf::Junk => vec![("junk", "Not Junk", "N"), ("delete", "Delete", "⌫")],
             Shelf::Suspects => vec![("junk", "Not Junk", "N"), ("yes-junk", "Junk", "!"), ("delete", "Delete", "⌫")],
-            _ => vec![("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")],
+            _ => vec![("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", if unread { "Read" } else { "Unread" }, "U")],
         };
         out.extend(leave);
         out

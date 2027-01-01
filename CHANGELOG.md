@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.43.1 - 2027-01-01
+
+- **Words on the buttons:** what shows when you point at a message now says what each button does, in the inbox, in Junk and on section headings. [Try It](help-Keys on what you point at)
+
 ## 0.43.0 - 2027-01-01
 
 - **Unsubscribe from everyone at once:** one page has who sends you lists and junk, with the ones you never open together. Tick who you’re done with and press once. Real lists are asked to stop, and the ones that can’t be trusted are blocked. [Try It](help-Unsubscribe from several senders)

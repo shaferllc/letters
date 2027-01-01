@@ -294,6 +294,7 @@ Z or the left arrow goes back a step. Esc stops.
 [Try It](pass)
 
 ### Keys on what you point at
+Point at a message in the list and its buttons show, each with its name and its key. Press one, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk.
 Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, ⇧D deletes and blocks, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
 Settings, Reading can turn this off, so keys act on the open conversation.
 

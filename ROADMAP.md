@@ -6,6 +6,9 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [ ] A settings screen you can see: pictures, colors and one-press styles
+- [ ] Settings as text: a JSON editor that checks what you type, to save, share and open
+- [x] Words on the buttons that show when you point at mail
 - [x] Right-click in the calendar: events, hours, days, bills and calendars
 - [x] More in the calendar: copy, paste and undo events, find one, keys, and a week without the weekend
 - [x] An easier way to unsubscribe: everyone at once, from Junk too, with fakes blocked
