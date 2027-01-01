@@ -6741,8 +6741,8 @@ fn stumbles() -> std::collections::BTreeMap<String, usize> {
         }
         for e in rt.elements() {
             let key = e.key.unwrap_or_default();
-            // The same as keys that act on what's pointed at, drawn for the mouse.
-            let drawn = ["offer-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
+            // The same as keys that act on what's pointed at or pick a run of it, drawn for the mouse.
+            let drawn = ["offer-", "face-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
             if !drawn && matches!(e.role, "button" | "tab" | "radio" | "switch" | "checkbox" | "link" | "menuitem") && !e.focusable && !e.inert && !e.disabled && !e.exiting {
                 *all.entry(format!("unreachable | {} | {key} | {} | {name}", e.role, e.accessible_name.unwrap_or_default())).or_default() += 1;
             }
