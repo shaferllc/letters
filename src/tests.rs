@@ -6309,15 +6309,17 @@ fn limits() {
     }
     w.with(|s, tx| { s.search = Default::default(); s.command("inbox", tx); });
     // What reads from everything that's kept, which has to go by an index.
-    for what in ["bar", "write", "folk", "gate"] {
-        let t = std::time::Instant::now();
-        w.with(|s, tx| s.command(what, tx));
-        keys.push((ms(t), what.into()));
-        w.with(|s, tx| { s.bar = None; s.command("inbox", tx); });
+    for what in ["bar", "write", "folk", "gate", "a person"] {
+        let mut each: Vec<f64> = (0..3).map(|_| {
+            let t = std::time::Instant::now();
+            w.with(|s, tx| if what == "a person" { s.open_person("s3@d3.test", tx) } else { s.command(what, tx) });
+            let took = ms(t);
+            w.with(|s, tx| { s.bar = None; s.command("inbox", tx); });
+            took
+        }).collect();
+        each.sort_by(f64::total_cmp);
+        keys.push((each[1], what.into()));
     }
-    let t = std::time::Instant::now();
-    w.with(|s, tx| s.open_person("s3@d3.test", tx));
-    keys.push((ms(t), "a person".into()));
     for page in ["today", "agenda", "money", "trips", "folk", "files", "privacy", "week", "feeds", "sent", "all", "inbox"] {
         w.with(|s, tx| s.command(page, tx));
         w.frames(4);

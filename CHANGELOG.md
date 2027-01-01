@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.42.1 - 2026-12-31
+
+- **Much faster with years of mail:** starting a message, ⌘K, People, Who Gets In and a person’s card used to read through everything you have. Now they open at once. [Try It](help-Find anything)
+- **Quicker after every click:** archiving, deleting and marking as read have less to work out.
+- **Smoother Today and Calendar:** Today no longer stutters while it looks for bills, which it now does once for each message and not at every start.
+
 ## 0.42.0 - 2026-12-31
 
 - **Drag mail to your calendar:** drop a conversation on Calendar, or on a day, and it’s an event with a button back to the message. [Try It](help-Make an event from a message)

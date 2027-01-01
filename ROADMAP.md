@@ -7,6 +7,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 What people ask for lands here first, and is checked off when it ships.
 
 - [x] People with Apple Contacts: one list, a card for each, and changes saved back
+- [x] Look through the code for what’s slow, and make it faster
 - [x] Press anywhere on the calendar to add an event there
 - [x] Drag an email onto the calendar, and the event links back to it
 - [x] Bills, deliveries and follow-ups on the calendar, on their days
