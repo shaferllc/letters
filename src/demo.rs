@@ -342,9 +342,26 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("folk", |s| {
         *s = people();
+        s.contacts = s.store.contacts().unwrap();
+        s.list_book();
         s.look_for_days();
         s.look_for_lost(now());
         s.page = Page::Folk;
+    }),
+    ("contacts", |s| *s = contacts()),
+    ("contact", |s| {
+        *s = contacts();
+        s.book.picked = Some("priya@northfork.test".into());
+        s.person = s.read_person("priya@northfork.test");
+    }),
+    ("contact-edit", |s| {
+        *s = contacts();
+        s.book.picked = Some("priya@northfork.test".into());
+        s.person = s.read_person("priya@northfork.test");
+        let line = |l: &crate::book::Line| (l.clone(), rune::TextEdit::new(l.value.clone()));
+        let c = s.book.of("priya@northfork.test").unwrap().clone();
+        s.book.edit = Some(crate::book::Edit { id: c.id.clone(), given: rune::TextEdit::new(c.given), family: rune::TextEdit::new(c.family), company: rune::TextEdit::new(c.company), birthday: rune::TextEdit::new("March 3, 1988"),
+            emails: c.emails.iter().map(line).collect(), phones: c.phones.iter().map(line).collect(), ..Default::default() });
     }),
     ("friend", |s| {
         *s = people();
@@ -1153,6 +1170,35 @@ pub fn inbox() -> App {
 
 pub fn two() -> App {
     filled(&[(GMAIL, Kind::Google), (ICLOUD, Kind::Apple)])
+}
+
+/// The same people with Apple Contacts beside them, and something on the calendar with one.
+pub fn contacts() -> App {
+    use crate::book::{Born, Contact, Line, Listed};
+    let mut app = people();
+    app.store.set_setting("contacts", "on").unwrap();
+    let line = |id: &str, label: &str, value: &str| Line { id: id.into(), label: label.into(), value: value.into() };
+    let one = |id: &str, given: &str, family: &str, company: &str, title: &str, emails: Vec<Line>, phones: Vec<Line>| Contact { id: id.into(), given: given.into(), family: family.into(), company: company.into(), title: title.into(), emails, phones, ..Contact::default() };
+    let cards = vec![
+        Contact { birthday: Some(Born { month: 3, day: 3, year: 1988 }), places: vec![line("a", "work", "210 Mill Ave\nTempe AZ 85281")],
+            ..one("1", "Priya", "Raman", "Northfork Media", "", vec![line("a", "work", "priya@northfork.test"), line("b", "home", "priya.raman@example.test")], vec![line("a", "mobile", "(602) 555-0142")]) },
+        Contact { birthday: Some(Born { month: 1, day: 6, year: 0 }), ..one("2", "Dana", "Whitlock", "", "", vec![line("a", "home", "dana@whitlock.test")], vec![line("a", "mobile", "(480) 555-0177"), line("b", "home", "(480) 555-0120")]) },
+        one("3", "", "", "Saguaro Vet Clinic", "", vec![], vec![line("a", "main", "(480) 555-0101")]),
+        one("4", "Ines", "Okafor", "Okafor Roofing", "Owner", vec![line("a", "work", "ines@okaforroofing.test")], vec![line("a", "work", "(623) 555-0163")]),
+        one("5", "Theo", "Lindqvist", "", "", vec![line("a", "home", "theo@lindqvist.test")], vec![]),
+        one("6", "Aunt", "Rosa", "", "", vec![], vec![line("a", "home", "(520) 555-0190")]),
+        one("7", "Ben", "Castellano", "City Magazine", "Photo editor", vec![line("a", "work", "ben@citymagazine.test")], vec![line("a", "mobile", "(602) 555-0188")]),
+        one("8", "Lena", "Hartmann", "Hartmann & Vale", "Architect", vec![line("a", "work", "lena@hartmannvale.test")], vec![line("a", "work", "(602) 555-0115")]),
+    ];
+    app.book.take(cards, vec![Listed { name: "Neighbors".into(), emails: vec!["theo@lindqvist.test".into()] }]);
+    let guest = crate::cal::Guest { name: "Priya Raman".into(), address: "priya@northfork.test".into(), said: "yes".into(), me: false };
+    app.agenda.coming = vec![crate::cal::Busy { title: "Design review".into(), starts: now() + 2 * 86_400, ends: now() + 2 * 86_400 + 3600, color: 0x8b5cf6, people: vec![guest], ..Default::default() }];
+    app.contacts = app.store.contacts().unwrap();
+    app.list_book();
+    app.look_for_days();
+    app.look_for_lost(now());
+    app.page = Page::Folk;
+    app
 }
 
 /// Eleven mailboxes, most of them with nothing in them, and junk in five.

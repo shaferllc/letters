@@ -1,7 +1,7 @@
 //! The people behind the mail: a note on anyone, the days that matter to them, groups with a view
 //! and a sound of their own, who gets through at night, and who hasn't been heard from in a while.
 
-use rune::{El, LocalTime, PopupItem, PopupMenu, TextEdit, Tx, col, icon, row, text, text_input};
+use rune::{El, LocalTime, PopupItem, PopupMenu, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::Kit;
 use serde::{Deserialize, Serialize};
 
@@ -171,26 +171,6 @@ impl Card {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
-
-    fn told(&self) -> String {
-        [&self.title, &self.company, &self.phone, &self.place].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ")
-    }
-
-    /// The file Contacts takes a person from.
-    pub fn file(&self, name: &str, address: &str) -> String {
-        let safe = |s: &str| s.replace('\\', "\\\\").replace(['\r', '\n'], " ").replace(',', "\\,").replace(';', "\\;");
-        let (last, first) = name.rsplit_once(' ').map_or(("", name), |(f, l)| (l, f));
-        let mut out = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nN:{};{};;;\r\nFN:{}\r\nEMAIL;TYPE=INTERNET:{}\r\n", safe(last), safe(first), safe(name), safe(address));
-        for (field, value) in [("TITLE:", &self.title), ("ORG:", &self.company), ("TEL;TYPE=WORK:", &self.phone)] {
-            if !value.is_empty() {
-                out += &format!("{field}{}\r\n", safe(value));
-            }
-        }
-        if !self.place.is_empty() {
-            out += &format!("ADR;TYPE=WORK:;;{};;;;\r\n", safe(&self.place));
-        }
-        out + "END:VCARD\r\n"
-    }
 }
 
 impl Circle {
@@ -218,7 +198,7 @@ impl App {
         if kept.is_empty() { self.people.known.remove(&address) } else { self.people.known.insert(address, f) };
     }
 
-    fn keep_circles(&mut self) {
+    pub fn keep_circles(&mut self) {
         self.store.set_setting("circles", &serde_json::to_string(&self.people.circles).unwrap_or_default()).ok();
     }
 
@@ -234,6 +214,9 @@ impl App {
 
     /// What someone's called, by Contacts or their mail here, or else their address.
     pub fn called(&self, address: &str) -> String {
+        if let Some(c) = self.book.of(address) {
+            return c.name();
+        }
         let known = self.contacts.iter().find(|(_, a)| a == address).map(|(n, _)| n.clone());
         known.or_else(|| self.mail.iter().find(|m| m.address.eq_ignore_ascii_case(address)).map(|m| m.name.clone())).filter(|n| !n.is_empty()).unwrap_or_else(|| address.into())
     }
@@ -311,6 +294,12 @@ impl App {
         self.turn_to(Page::Folk, tx);
         self.look_for_days();
         self.look_for_lost(now());
+        self.contacts = self.store.contacts().unwrap_or_default();
+        self.list_book();
+        self.read_book();
+        if let Some(k) = self.book.picked.clone() {
+            self.person = self.read_person(&k);
+        }
     }
 
     /// Has the servers find older mail about birthdays, and from people who've been let in.
@@ -340,7 +329,7 @@ impl App {
                 let Some(d) = their_day(&body) else { continue };
                 (m.address.to_lowercase(), m.name.clone(), d)
             };
-            let has = self.folk(&address).days.iter().any(|d| d.what == day.what) || out.iter().any(|f| f.address == address && f.day.what == day.what);
+            let has = self.folk(&address).days.iter().any(|d| d.what == day.what) || (day.what == "Birthday" && self.has_birthday(&address)) || out.iter().any(|f| f.address == address && f.day.what == day.what);
             if !has && !self.accounts.iter().any(|a| a.email == address) && !no.contains(&format!("{address} {}", day.what)) {
                 let name = if name.is_empty() { self.called(&address) } else { name };
                 out.push(Found { address, name, day, mail: m.id });
@@ -386,14 +375,12 @@ impl App {
     /// The days coming up soon, for Today.
     pub fn days_soon(&self, now: i64) -> Vec<Soon> {
         let mut out: Vec<Soon> = Vec::new();
-        for (address, f) in &self.people.known {
-            for d in &f.days {
-                let days = until(d, now);
-                if days <= AHEAD {
-                    let who = self.store.mail_with(address, 1).ok().and_then(|m| m.into_iter().next());
-                    let name = self.called(address);
-                    out.push(Soon { id: who.map_or(0, |m| m.id), days, order: 0, title: format!("{name}’s {}", d.what.to_lowercase()), about: address.clone(), bill: false });
-                }
+        for (address, d) in self.all_days() {
+            let days = until(&d, now);
+            if days <= AHEAD {
+                let who = self.store.mail_with(&address, 1).ok().and_then(|m| m.into_iter().next());
+                let name = self.called(&address);
+                out.push(Soon { id: who.map_or(0, |m| m.id), days, order: 0, title: format!("{name}’s {}", d.what.to_lowercase()), about: address, bill: false });
             }
         }
         out
@@ -417,20 +404,6 @@ impl App {
     pub fn card_of(&self, address: &str, name: &str) -> Card {
         let theirs = self.store.mail_with(address, 60).unwrap_or_default().into_iter().filter(|m| m.address.eq_ignore_ascii_case(address) && !m.bulk).take(8);
         theirs.filter_map(|m| self.store.body(m.id).ok().flatten()).map(|(b, _)| signature(&b, name)).find(|c| !c.phone.is_empty() || !c.title.is_empty()).unwrap_or_default()
-    }
-
-    /// Opens a card in Contacts, which asks before it adds anyone.
-    pub fn add_to_contacts(&mut self) {
-        let p = &self.person;
-        let card = p.card.file(&p.name, &p.address);
-        let file = std::env::temp_dir().join(format!("letters-{:x}.vcf", crate::provider::id("card", &p.address)));
-        if std::fs::write(&file, card).is_err() {
-            return self.say("The card couldn’t be made");
-        }
-        if !cfg!(test) {
-            std::process::Command::new("/usr/bin/open").arg(&file).spawn().ok();
-        }
-        self.say("Opening it in Contacts, which asks before it adds them");
     }
 }
 
@@ -470,25 +443,27 @@ pub fn shown(app: &App, t: &Theme, address: &str) -> Option<El> {
         .on_press(move |s: &mut App, tx: &mut Tx| s.open_person(&who, tx)))
 }
 
-/// What the page about someone adds under their name.
-pub fn about(app: &App, t: &Theme, address: &str) -> Vec<El> {
+/// How someone's mail is treated, as one quiet row, with what's wanted less often behind a button.
+pub fn about(app: &App, t: &Theme, address: &str) -> El {
     let f = app.folk(address);
-    let (a, b, c) = (address.to_string(), address.to_string(), address.to_string());
-    let card = &app.person.card;
+    let (a, b, w) = (address.to_string(), address.to_string(), address.to_string());
+    let watched = app.watched.iter().any(|x| x.eq_ignore_ascii_case(address));
     let mine: Vec<&str> = app.people.circles.iter().filter(|c| c.has(address)).map(|c| c.name.as_str()).collect();
-    let mut out = vec![note(app, t, address)];
-    out.push(row().w_full().gap(8.0).flex_wrap()
+    let looking = app.gathering.contains(&app.person.address);
+    row().w_full().gap(8.0).flex_wrap()
         .child(button(t, "person-important", if f.important { "Important ✓" } else { "Mark as Important" }, false).help("Gets through quiet hours, and always makes a notification").on_press(move |s: &mut App| {
             let f = s.folk(&a);
             let on = !f.important;
             s.set_folk(&a, Folk { important: on, ..f });
             s.say(if on { "Their mail gets through quiet hours now" } else { "Quiet hours keep their mail quiet too now" });
         }))
+        .child(button(t, "person-watch", if watched { "Notifying ✓" } else { "Notify Me" }, false).help("A notification for each message from them").on_press(move |s: &mut App| s.watch(&w, !watched)))
         .child(button(t, "person-groups", &if mine.is_empty() { "Groups".to_string() } else { format!("In {}", mine.join(", ")) }, false).on_press(move |s: &mut App, tx: &mut Tx| {
             if s.people.circles.is_empty() {
                 s.open_folk(tx);
+                s.book.picked = None;
                 tx.focus("circle-name", false);
-                return s.say("Name a group first. Then add them to it from their page");
+                return s.say("Name a group first. Then add them to it from their card");
             }
             let menu = s.people.circles.iter().enumerate().fold(PopupMenu::new(), |m, (i, c)| m.item(PopupItem::new(i.to_string(), c.name.clone()).checked(c.has(&b))));
             // A client is often everyone at one place.
@@ -504,13 +479,39 @@ pub fn about(app: &App, t: &Theme, address: &str) -> Vec<El> {
                 None => {}
             });
         }))
-        .child(button(t, "person-contacts", "Add to Contacts…", false).on_press(|s: &mut App| s.add_to_contacts())));
-    if !card.is_empty() {
-        out.push(soft(t, &format!("From their signature: {}", card.told())));
-    }
-    for (i, d) in f.days.iter().enumerate() {
-        let who = c.clone();
-        out.push(row().w_full().gap(10.0).items_center()
+        .child(button(t, "person-more", if looking { "Looking…" } else { "More…" }, false).on_press(|s: &mut App, tx: &mut Tx| {
+            let a = s.person.address.clone();
+            let blocked = s.is_blocked(&a);
+            let n = s.store.ids_from(&a).map_or(0, |i| i.len());
+            let menu = PopupMenu::new().item(PopupItem::new("inbox", "Show Their Mail in the Inbox")).item(PopupItem::new("look", "Look Through All My Mail for Them")).separator();
+            let menu = if blocked { menu.item(PopupItem::new("unblock", "Unblock")) } else {
+                menu.submenu("Block", PopupMenu::new().item(PopupItem::new("block", "Block")).item(PopupItem::new("gone", "Block, and Delete What’s in the Inbox")).item(PopupItem::new("all", format!("Block, and Delete All {}", plural(n, "Message")))))
+            };
+            tx.popup_menu(menu, "person-more", move |s: &mut App, picked, tx| match picked {
+                Some("inbox") => {
+                    s.choose(None, tx);
+                    s.filter(Some(a.clone()), tx);
+                }
+                Some("look") => s.look_for_person(),
+                Some("unblock") => {
+                    s.off_the_lists(&a);
+                    s.say(&format!("Unblocked {a}"));
+                }
+                Some("all") => s.block_and_forget(&a, tx),
+                Some(what) => {
+                    s.block_now(&[a.clone()], what == "gone", tx);
+                    s.open_person(&a, tx);
+                }
+                None => {}
+            });
+        }))
+}
+
+/// The days kept for someone, each with a way to forget it.
+pub fn days_of(app: &App, t: &Theme, address: &str) -> Vec<El> {
+    app.folk(address).days.iter().enumerate().filter(|(_, d)| !(d.what == "Birthday" && app.has_birthday(address))).map(|(i, d)| {
+        let who = address.to_string();
+        row().w_full().gap(10.0).items_center()
             .child(icon(&icons::GIFT, 16.0).color(t.accent))
             .child(text(format!("{}: {} {}", d.what, crate::ui::month(d.month), d.day)).font(font(13.5, 500.0)).color(t.text).grow(1.0))
             .child(button(t, &format!("drop-day-{i}"), "Forget", false).on_press(move |s: &mut App| {
@@ -519,14 +520,23 @@ pub fn about(app: &App, t: &Theme, address: &str) -> Vec<El> {
                     f.days.remove(i);
                 }
                 s.set_folk(&who, f);
-            })));
-    }
-    out
+            }))
+    }).collect()
 }
 
+/// Everyone on the left, and on the right whoever's picked, or the groups, birthdays and who's been quiet.
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+    let right = match &app.book.edit {
+        Some(e) => wide(t, kit, "page", crate::book::form(t, e), 560.0),
+        None if app.book.picked.is_some() => wide(t, kit, "page", crate::home::person(app, t, hair), 760.0),
+        None => home(app, t, kit, hair),
+    };
+    row().w_full().h_full().grow(1.0).min_w(0.0).child(crate::book::list(app, t, kit, hair)).child(el().w(hair).h_full().fill(t.edge)).child(right)
+}
+
+fn home(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.people;
-    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "People", "Who matters, and when you last wrote"));
+    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "People", "Groups, birthdays and who’s been quiet"));
 
     body = body.child(title(t, &icons::PEOPLE, "Groups"))
         .child(row().w_full().gap(8.0).items_center()
@@ -558,7 +568,13 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         }).collect()));
     }
 
-    let mut days: Vec<(i64, String, &Day)> = p.known.iter().flat_map(|(a, f)| f.days.iter().map(move |d| (until(d, now()), a.clone(), d))).collect();
+    let left = app.lists_left();
+    if !left.is_empty() {
+        body = body.child(row().w_full().gap(12.0).items_center().child(soft(t, format!("Contacts has lists of its own: {}.", left.join(", "))).grow(1.0).flex_basis(0.0))
+            .child(button(t, "book-lists", "Make Them Groups", false).on_press(|s: &mut App| s.bring_lists())));
+    }
+
+    let mut days: Vec<(i64, String, Day)> = app.all_days().into_iter().map(|(a, d)| (until(&d, now()), a, d)).collect();
     days.sort_by_key(|(n, ..)| *n);
     if !days.is_empty() || !p.found.is_empty() {
         body = body.child(title(t, &icons::GIFT, "Birthdays and dates"));
@@ -571,7 +587,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(crate::ui::avatar(app, &address, &name, false, 30.0))
                 .child(text(format!("{name} · {}", d.what)).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
                 .child(text(when).font(font(12.5, 600.0)).color(if n < 8 { t.accent } else { t.soft }))
-                .on_press(move |s: &mut App, tx: &mut Tx| s.open_person(&address, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.pick_person(&address, tx))
         }).collect()));
     }
     if !p.found.is_empty() {
@@ -597,7 +613,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(col().key(format!("lost-open-{i}")).role("button").label(format!("Everything with {}", l.name)).focusable(true).grow(1.0).min_w(0.0).gap(1.0)
                     .child(text(l.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(format!("Last mail {} ago", plural(((now() - l.last) / DAY) as usize, "day"))).font(font(12.5, 400.0)).color(t.soft))
-                    .on_press(move |s: &mut App, tx: &mut Tx| s.open_person(&who, tx)))
+                    .on_press(move |s: &mut App, tx: &mut Tx| s.pick_person(&who, tx)))
                 .child(button(t, &format!("lost-write-{i}"), "Write", false).on_press(move |s: &mut App, tx: &mut Tx| s.write_to(&name, &to, tx)))
         }).collect()));
     }
@@ -641,8 +657,6 @@ mod tests {
     fn a_signature_says_who_someone_is() {
         let c = signature("Sounds good, see you then.\n\nThanks,\nDana Lee\nProject Manager\nNorthwind Builders\n(480) 555-0142\n120 W Main St, Mesa, AZ 85201\nwww.northwind.test\n\nOn Monday, Tom wrote:\n> Hi", "Dana Lee");
         assert_eq!(c, Card { phone: "(480) 555-0142".into(), title: "Project Manager".into(), company: "Northwind Builders".into(), place: "120 W Main St, Mesa, AZ 85201".into() });
-        let v = c.file("Dana Lee", "dana@a.test");
-        assert!(v.contains("N:Lee;Dana;;;") && v.contains("ADR;TYPE=WORK:;;120 W Main St\\, Mesa\\, AZ 85201") && !v.contains("\n\n"));
         assert!(signature("Order 4805550142 shipped", "Dana Lee").is_empty());
         assert!(signature("Yes.\nDana", "Dana Lee").is_empty());
     }

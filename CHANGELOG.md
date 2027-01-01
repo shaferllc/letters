@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.41.0 - 2026-12-31
+
+- **People has your Apple Contacts:** everyone is in one list, who’s in Contacts and who writes to you, with a search that takes names, companies and numbers. Press Show My Contacts to bring them in. [Try It](help-People and contacts)
+- **A card for everyone:** call, message, FaceTime, write or schedule from the top of it. Under that are their numbers and addresses, every conversation and file from all of their addresses, and what you’re both on in your calendar.
+- **Change cards here:** edit someone or add them, and it’s saved in Apple Contacts. When a signature has a new number, one press puts it on their card.
+- **Birthdays from Contacts** show in People and on Today.
+- **Addressing a message** finds people in Contacts who’ve never written to you.
+
 ## 0.40.4 - 2026-12-31
 
 - **One look for tabs and choices:** they sit on one quiet switch, and the one that’s on is raised and glides to the next. It’s the same over your inbox, on every page, in Settings and when you write. [Try It](help-The tabs)

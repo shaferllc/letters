@@ -134,7 +134,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Pass => crate::home::pass(app, &t, &kit, hair),
             Page::Files => crate::home::files(app, &t, &kit, hair),
             Page::News => crate::home::news(app, &t, &kit, hair),
-            Page::Person => crate::home::person(app, &t, &kit, hair),
+            Page::Person => crate::home::wide(&t, &kit, "page", crate::home::person(app, &t, hair), 760.0),
             Page::Subs => crate::home::subs(app, &t, &kit, hair),
             Page::Ai => crate::home::ai(app, &t, &kit, hair),
             Page::Road => crate::road::page(app, &t, &kit, hair),

@@ -6,6 +6,8 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] People with Apple Contacts: one list, a card for each, and changes saved back
+- [ ] A better calendar: a panel for each event, changing it there, a small month, and which calendars show
 - [x] One look for every row of tabs and choices
 - [x] Mailboxes over Junk and Today on one line, with the fullest first
 - [x] A look over every screen: one kind of tab, headings and widths that match, and room for small windows
@@ -21,8 +23,6 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] When each package comes, whether it’s late and how it got there, from the mail about it
 - [x] A REST API, so other apps and scripts can use Letters
 - [x] A fuller MCP server for agents, on top of the one Letters has
-- [ ] A web app written in Laravel Rust, embedded in Letters
-- [ ] Later, Letters on the web too, from any phone or computer, with a sign-in
 - [x] An online tour of Letters, with a picture of everything in it
 - [x] One accent color per account
 - [x] A sidebar organized the way Spark’s is

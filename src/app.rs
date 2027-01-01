@@ -474,6 +474,8 @@ pub struct App {
     /// A code to copy by itself.
     pub to_copy: Option<String>,
     pub contacts: Vec<(String, String)>,
+    /// Apple Contacts, and the list of everyone.
+    pub book: crate::book::Book,
     /// Drafts on their way out, and when each goes.
     pub outbox: Vec<(i64, i64)>,
     /// The picture being marked up, and the pictures that go with what's being written.
@@ -766,6 +768,7 @@ impl App {
             shown: crate::menubar::Shown::default(),
             to_copy: None,
             contacts: Vec::new(),
+            book: crate::book::Book::default(),
             outbox: Vec::new(),
             batch: None,
             ink: None,
@@ -2320,6 +2323,7 @@ impl App {
             }
             "snooze" => crate::ui::ask_when(self, tx),
             "photos" => self.use_photos(!self.has_photos()),
+            "contacts-on" => self.use_contacts(!self.uses_contacts()),
             "send-later" => crate::ui::ask_when_to_send(self, tx),
             "own-window" => self.open_desk(tx),
             "attach" => self.attach(tx),
@@ -2431,6 +2435,19 @@ impl App {
         }
         if self.page == Page::Gate {
             return self.gate_key(e, tx);
+        }
+        if self.page == Page::Folk && !e.mods.shift && self.book.edit.is_none() {
+            match &e.key {
+                Key::Down => return { self.step_person(1, tx); true },
+                Key::Up => return { self.step_person(-1, tx); true },
+                Key::Text(t) if t == "j" => return { self.step_person(1, tx); true },
+                Key::Text(t) if t == "k" => return { self.step_person(-1, tx); true },
+                Key::Escape if self.book.picked.is_some() => return { self.book.picked = None; true },
+                _ => {}
+            }
+        }
+        if self.page == Page::Folk && e.key == Key::Escape && self.book.edit.take().is_some() {
+            return true;
         }
         if self.page == Page::Feeds && self.story_key(e, tx) {
             return true;
@@ -2591,6 +2608,9 @@ impl App {
                 self.offline_if_due(now);
                 self.breaches_if_due(now);
                 self.feeds_if_due();
+                if self.handle.is_some() && !self.book.read {
+                    self.read_book();
+                }
             }
             if now % 60 == 0 || self.looked == 0 {
                 self.spotlight_if_due();

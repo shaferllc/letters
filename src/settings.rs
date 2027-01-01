@@ -681,6 +681,7 @@ impl Set<'_> {
                     let on = !s.uses_calendar();
                     s.use_calendar(on);
                 })),
+                self.line("Apple Contacts", "Shown in People and when you address a message. macOS asks you first, and they stay on this Mac", self.switch("contacts-on", "Apple Contacts", app.uses_contacts(), |s, tx| s.command("contacts-on", tx))),
                 self.line("Photos from Contacts", "macOS asks you first. They stay on this Mac", self.switch("photos", "Photos from Contacts", app.has_photos(), |s, tx| s.command("photos", tx))),
             ]))
             .child(self.head("What’s kept"))

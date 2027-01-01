@@ -541,13 +541,23 @@ Receipts and invoices are saved as PDFs in a Receipts folder in your home folder
 ### Add mail to Manifest
 B puts a message on a board in the Manifest app as something to do. Letters picks the board its subject names, or where that sender’s last one went, and asks when it can’t tell. Manifest has to be on this Mac.
 
-### People
-People, in the Go menu and under Tools, has your groups, birthdays and who’s been quiet.
-- **Groups:** name one, such as Family or a client. Then open someone’s page and press Groups to add them, or everyone at their company. A group has its own place on the left, and can have its own sound and get through quiet hours.
-- **Birthdays and dates:** Letters finds ones people mention, and days you wished someone a happy birthday. Keep the right ones. Today shows them a week ahead, and you get a notification on the day.
-- **It’s been a while:** people you’ve written with who used to write and have stopped.
+### People and contacts
+People, on the left under Tools and in the Go menu, lists everyone: who’s in Apple Contacts, and who writes to you. Type a name, an address, a company or part of a number to find someone. J and K, or the arrows, go through the list, and Esc goes back to the overview.
+- **Show My Contacts** brings in Apple Contacts. macOS asks you first, and they stay on this Mac. It’s also in Settings, Privacy
+- **Everyone, Contacts** and **Only in Mail** say who’s listed. Right-click someone to write to them, copy their address or change their card
+- **Groups:** people you name together, with a place on the left and a sound of their own. Lists in Contacts can become groups with one press
+- **Birthdays and dates:** from Contacts, and ones Letters finds in mail. Keep the right ones. Today shows them a week ahead, and you’re told on the day
+- **It’s been a while:** people you’ve written with who used to write and have stopped
+Look Through Older Mail, at the bottom, asks your mail services for more.
+[Show Me](folk)
 
-Birthdays and people who’ve stopped come from the mail kept on this Mac. Look Through Older Mail, at the bottom, asks your mail services for more.
+### Someone’s card
+Press someone in People, or their name in a message. Their card has every conversation, file and promise, from all of their addresses, and what you’re both on in your calendar.
+- **Write, Call, Message, FaceTime** and **Schedule** are at the top. Calls go through FaceTime or your iPhone, as they do from Contacts
+- Press a number to call it, an address to write to it, or a street address for Maps. Right-click copies it
+- **Edit** and **Add to Contacts** change their card here and save it in Apple Contacts, so it’s on your other devices too. Nothing is saved until you press Save
+- When their signature has a number, a title or a company the card doesn’t, **Add to Card** puts it there
+- To delete a card, or change its picture or street address, press Edit, then Open in Contacts
 [Show Me](folk)
 
 ### Projects
@@ -562,7 +572,7 @@ When three or more people are in a conversation, or that has changed, their name
 
 ### Notes on a person
 Press someone’s name in a message, or I, then Add a note. Only you see it, and it shows above their mail whenever they write.
-Mark as Important, on the same page, lets their mail through quiet hours. Add to Contacts opens a card in Contacts with the phone number, title and address from their signature. Contacts asks before it adds them.
+Mark as Important, on the same page, lets their mail through quiet hours.
 [Show Me](folk)
 
 ### Calendar

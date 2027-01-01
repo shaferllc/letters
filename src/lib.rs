@@ -11,6 +11,7 @@ mod app;
 mod background;
 mod backup;
 mod bar;
+mod book;
 mod bridge;
 mod alike;
 mod board;

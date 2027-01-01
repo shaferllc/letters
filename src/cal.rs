@@ -28,6 +28,23 @@ pub struct Busy {
     pub words: String,
     /// Only yours, so it can be moved or deleted here.
     pub alone: bool,
+    pub notes: String,
+    pub link: String,
+    pub repeats: bool,
+    /// The id of its calendar.
+    pub list: String,
+    pub people: Vec<Guest>,
+}
+
+/// Someone on an event.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Guest {
+    pub name: String,
+    pub address: String,
+    /// yes, no, maybe, or nothing yet.
+    pub said: String,
+    pub me: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

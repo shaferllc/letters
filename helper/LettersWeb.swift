@@ -49,15 +49,7 @@ func shrink(_ from: String, _ to: String, _ size: Int) -> Int32 {
 
 /// LettersWeb faces <folder> <size>: the photos in Contacts, and a list of whose they are.
 func faces(_ folder: String, _ size: Int) -> Int32 {
-    let store = CNContactStore()
-    let wait = DispatchSemaphore(value: 0)
-    var allowed = false
-    store.requestAccess(for: .contacts) { yes, _ in
-        allowed = yes
-        wait.signal()
-    }
-    wait.wait()
-    if !allowed { return 7 }
+    guard let store = contacts() else { return 7 }
     var out: [[String: Any]] = []
     let keys = [CNContactEmailAddressesKey, CNContactThumbnailImageDataKey] as [CNKeyDescriptor]
     try? store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { contact, stop in
@@ -74,6 +66,96 @@ func faces(_ folder: String, _ size: Int) -> Int32 {
     guard let said = try? JSONSerialization.data(withJSONObject: out) else { return 8 }
     FileHandle.standardOutput.write(said)
     return 0
+}
+
+/// The Contacts on this Mac, once the person has let Letters see them.
+func contacts() -> CNContactStore? {
+    let store = CNContactStore()
+    let wait = DispatchSemaphore(value: 0)
+    var allowed = false
+    store.requestAccess(for: .contacts) { yes, _ in
+        allowed = yes
+        wait.signal()
+    }
+    wait.wait()
+    return allowed ? store : nil
+}
+
+let cardKeys = [CNContactIdentifierKey, CNContactGivenNameKey, CNContactFamilyNameKey, CNContactNicknameKey, CNContactOrganizationNameKey, CNContactJobTitleKey,
+                CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactPostalAddressesKey, CNContactBirthdayKey] as [CNKeyDescriptor]
+
+/// A card as Letters reads it. Each line has an id, so a change can say which one it's to.
+func card(_ c: CNContact) -> [String: Any] {
+    let label = { (l: String?) -> String in l.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? "" }
+    var out: [String: Any] = [
+        "id": c.identifier, "given": c.givenName, "family": c.familyName, "nick": c.nickname, "company": c.organizationName, "title": c.jobTitle,
+        "emails": c.emailAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": $0.value as String] },
+        "phones": c.phoneNumbers.map { ["id": $0.identifier, "label": label($0.label), "value": $0.value.stringValue] },
+        "places": c.postalAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress)] },
+    ]
+    if let b = c.birthday, let month = b.month, let day = b.day { out["birthday"] = ["month": month, "day": day, "year": b.year ?? 0] }
+    return out
+}
+
+/// LettersWeb contacts: everyone in Contacts, and the lists they're in. Only looks.
+func book() -> Int32 {
+    guard let store = contacts() else { return 7 }
+    var all: [[String: Any]] = []
+    do {
+        try store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: cardKeys)) { c, stop in
+            if all.count >= 20_000 { stop.pointee = true }
+            all.append(card(c))
+        }
+    } catch { return 9 }
+    let lists: [[String: Any]] = ((try? store.groups(matching: nil)) ?? []).map { g in
+        let some = (try? store.unifiedContacts(matching: CNContact.predicateForContactsInGroup(withIdentifier: g.identifier), keysToFetch: [CNContactEmailAddressesKey] as [CNKeyDescriptor])) ?? []
+        return ["name": g.name, "emails": some.compactMap { $0.emailAddresses.first.map { String($0.value).lowercased() } }]
+    }
+    return tell(["cards": all, "lists": lists])
+}
+
+/// LettersWeb contact, with a card as JSON on the way in: adds it, or changes the one it's for. Only what's named
+/// changes, and nothing is ever deleted but a line that was taken off.
+func keep() -> Int32 {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any] else { return 2 }
+    guard let store = contacts() else { return 7 }
+    let id = said["id"] as? String ?? ""
+    let c: CNMutableContact
+    if id.isEmpty { c = CNMutableContact() } else {
+        guard let old = try? store.unifiedContact(withIdentifier: id, keysToFetch: cardKeys), let copy = old.mutableCopy() as? CNMutableContact else { return 11 }
+        c = copy
+    }
+    if let v = said["given"] as? String { c.givenName = v }
+    if let v = said["family"] as? String { c.familyName = v }
+    if let v = said["company"] as? String { c.organizationName = v }
+    if let v = said["title"] as? String { c.jobTitle = v }
+    if let lines = said["emails"] as? [[String: Any]] {
+        c.emailAddresses = lines.compactMap { l in
+            guard let v = l["value"] as? String, !v.isEmpty else { return nil }
+            if let old = c.emailAddresses.first(where: { $0.identifier == l["id"] as? String }) { return old.value as String == v ? old : old.settingValue(v as NSString) }
+            return CNLabeledValue(label: CNLabelWork, value: v as NSString)
+        }
+    }
+    if let lines = said["phones"] as? [[String: Any]] {
+        c.phoneNumbers = lines.compactMap { l in
+            guard let v = l["value"] as? String, !v.isEmpty else { return nil }
+            let n = CNPhoneNumber(stringValue: v)
+            if let old = c.phoneNumbers.first(where: { $0.identifier == l["id"] as? String }) { return old.value.stringValue == v ? old : old.settingValue(n) }
+            return CNLabeledValue(label: CNLabelPhoneNumberMobile, value: n)
+        }
+    }
+    if let b = said["birthday"] as? [String: Any], let month = b["month"] as? Int, let day = b["day"] as? Int {
+        if month == 0 { c.birthday = nil } else {
+            var d = DateComponents()
+            (d.month, d.day) = (month, day)
+            if let y = b["year"] as? Int, y > 0 { d.year = y }
+            c.birthday = d
+        }
+    }
+    let ask = CNSaveRequest()
+    if id.isEmpty { ask.add(c, toContainerWithIdentifier: nil) } else { ask.update(c) }
+    do { try store.execute(ask) } catch { return 9 }
+    return tell(["id": c.identifier])
 }
 
 /// The calendars on this Mac, once the person has let Letters see them.
@@ -107,6 +189,20 @@ func alone(_ e: EKEvent) -> Bool {
     (e.calendar?.allowsContentModifications ?? false) && !e.hasAttendees && !e.hasRecurrenceRules
 }
 
+/// Someone on an event: what they're called, their address, and what they said.
+func who(_ p: EKParticipant) -> [String: Any] {
+    let said: String
+    switch p.participantStatus {
+    case .accepted: said = "yes"
+    case .declined: said = "no"
+    case .tentative: said = "maybe"
+    default: said = ""
+    }
+    let at = p.url.absoluteString
+    let address = at.lowercased().hasPrefix("mailto:") ? (String(at.dropFirst(7)).removingPercentEncoding ?? "") : ""
+    return ["name": p.name ?? "", "address": address.lowercased(), "said": said, "me": p.isCurrentUser]
+}
+
 /// LettersWeb day <from> <to>: what's on the calendars between two moments. Only looks.
 func day(_ from: Double, _ to: Double) -> Int32 {
     guard to > from, to - from < 64 * 86_400 else { return 2 }
@@ -118,7 +214,9 @@ func day(_ from: Double, _ to: Double) -> Int32 {
         let words = [e.url?.absoluteString ?? "", e.location ?? "", String((e.notes ?? "").prefix(6000))].joined(separator: "\n")
         return ["title": e.title ?? "Busy", "starts": Int(e.startDate.timeIntervalSince1970), "ends": Int(e.endDate.timeIntervalSince1970),
                 "whole": e.isAllDay, "free": e.availability == .free, "calendar": e.calendar?.title ?? "", "color": shade(e.calendar),
-                "id": e.eventIdentifier ?? "", "place": e.location ?? "", "words": words, "alone": alone(e)]
+                "id": e.eventIdentifier ?? "", "place": e.location ?? "", "words": words, "alone": alone(e),
+                "notes": String((e.notes ?? "").prefix(6000)), "link": e.url?.absoluteString ?? "", "repeats": e.hasRecurrenceRules, "list": e.calendar?.calendarIdentifier ?? "",
+                "people": (e.attendees ?? []).prefix(60).map { who($0) } as [[String: Any]]] as [String: Any]
     }
     return tell(all)
 }
@@ -511,6 +609,8 @@ if args.count == 5 && args[1] == "show" { show(args[2], Int(args[3]) ?? 1, args[
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "calendars" { exit(places()) }
+if args.count == 2 && args[1] == "contacts" { exit(book()) }
+if args.count == 2 && args[1] == "contact" { exit(keep()) }
 if args.count == 2 && args[1] == "change" { exit(change()) }
 if args.count == 2 && args[1] == "remind" { exit(remind()) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {

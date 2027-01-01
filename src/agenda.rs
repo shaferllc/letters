@@ -646,7 +646,7 @@ pub fn said(starts: i64, ends: i64, whole: bool) -> String {
     if whole { format!("{day}, all day") } else { format!("{day}, {} – {}", clock(&t), clock(&LocalTime::at(ends * 1000))) }
 }
 
-fn hue(b: &Busy) -> Color {
+pub fn hue(b: &Busy) -> Color {
     Color::srgb(if b.color == 0 { 0x3b82f6 } else { b.color })
 }
 

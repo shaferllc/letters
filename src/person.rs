@@ -18,13 +18,20 @@ pub struct Talk {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Person {
+    /// What was asked for: an address, or a card in Contacts that has none.
+    pub key: String,
+    /// The address to write to, or empty.
     pub address: String,
+    /// Every address that's theirs.
+    pub addresses: Vec<String>,
     pub name: String,
     pub talks: Vec<Talk>,
     pub files: Vec<Filed>,
     pub promises: Vec<Promise>,
     /// Events they're part of: the message, what it is, and when.
     pub events: Vec<(i64, String, i64)>,
+    /// And what they're on in the calendar.
+    pub dates: Vec<crate::cal::Busy>,
     pub theirs: usize,
     pub yours: usize,
     pub first: i64,
@@ -40,13 +47,28 @@ impl App {
         tx.scroll_to_instant("page", 0.0, 0.0);
     }
 
-    pub fn read_person(&self, address: &str) -> Person {
-        let address = address.to_lowercase();
-        let mut p = Person { address: address.clone(), ..Person::default() };
+    /// Everything with someone, from all the addresses on their card.
+    pub fn read_person(&self, key: &str) -> Person {
+        let key = if key.starts_with("card ") { key.to_string() } else { key.to_lowercase() };
+        let card = self.book.of(&key);
+        let mut addresses: Vec<String> = if key.starts_with("card ") { Vec::new() } else { vec![key.clone()] };
+        for e in card.iter().flat_map(|c| &c.emails) {
+            let e = e.value.to_lowercase();
+            if !addresses.contains(&e) {
+                addresses.push(e);
+            }
+        }
+        let address = addresses.first().cloned().unwrap_or_default();
+        let mut p = Person { key, address: address.clone(), name: card.map(crate::book::Contact::name).unwrap_or_default(), ..Person::default() };
         let mut threads: Vec<i64> = Vec::new();
-        for m in self.store.mail_with(&address, 1000).unwrap_or_default() {
+        let mut mail: Vec<Mail> = addresses.iter().flat_map(|a| self.store.mail_with(a, 1000).unwrap_or_default()).collect();
+        if addresses.len() > 1 {
+            mail.sort_by_key(|m| (std::cmp::Reverse(m.received), std::cmp::Reverse(m.id)));
+            mail.dedup_by_key(|m| m.id);
+        }
+        for m in mail {
             let mine = self.is_mine(&m.account, &m.address);
-            let theirs = m.address.eq_ignore_ascii_case(&address);
+            let theirs = addresses.iter().any(|a| m.address.eq_ignore_ascii_case(a));
             if !theirs && !mine {
                 continue;
             }
@@ -81,12 +103,14 @@ impl App {
         if p.name.is_empty() {
             p.name = self.contacts.iter().find(|(_, a)| *a == address).map_or_else(|| address.clone(), |(n, _)| n.clone());
         }
-        p.card = self.card_of(&address, &p.name);
+        p.card = if address.is_empty() { crate::folk::Card::default() } else { self.card_of(&address, &p.name) };
+        p.dates = self.events_with(&addresses);
         let now = crate::app::now();
         p.events.retain(|(_, _, at)| *at > now);
         p.events.sort_by_key(|(_, _, at)| *at);
-        let to = |x: &Promise| x.to.to_lowercase().contains(&address) || (!p.name.contains('@') && x.to.eq_ignore_ascii_case(&p.name));
+        let to = |x: &Promise| addresses.iter().any(|a| x.to.to_lowercase().contains(a)) || (!p.name.contains('@') && x.to.eq_ignore_ascii_case(&p.name));
         p.promises = self.promises.iter().filter(|x| to(x)).cloned().collect();
+        p.addresses = addresses;
         p
     }
 
@@ -118,7 +142,7 @@ impl App {
             self.gathering.swap_remove(i);
         }
         match self.page {
-            Page::Person => self.person = self.read_person(&self.person.address.clone()),
+            Page::Person => self.person = self.read_person(&self.person.key.clone()),
             Page::Subs => self.read_subs(),
             Page::Trips => self.read_trips(),
             Page::Purse => {
@@ -126,6 +150,9 @@ impl App {
                 self.read_purse();
             }
             Page::Folk => {
+                if self.book.picked.is_some() {
+                    self.person = self.read_person(&self.person.key.clone());
+                }
                 self.look_for_days();
                 self.look_for_lost(crate::app::now());
             }

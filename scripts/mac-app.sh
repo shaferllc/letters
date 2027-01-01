@@ -74,7 +74,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>Writes down what you say when you press Dictate or Talk to Letters. Your voice stays on this Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Turns what you say into words, on this Mac.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Asks the AI model you chose, when it’s on another computer at home.</string>
-  <key>NSContactsUsageDescription</key><string>Shows your contacts’ photos beside their mail. They stay on this Mac.</string>
+  <key>NSContactsUsageDescription</key><string>Shows your contacts beside their mail, and saves a card when you change one there. They stay on this Mac.</string>
 </dict>
 </plist>
 PLIST

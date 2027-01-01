@@ -4543,6 +4543,84 @@ fn people_have_notes_groups_days_and_a_way_through_the_night() {
 }
 
 #[test]
+fn contacts_and_the_people_in_the_mail_are_one_list() {
+    use crate::book::{Row, Which};
+    let mut w = Window::open(demo::contacts);
+    w.with(|s, tx| s.command("folk", tx));
+    let names = |w: &Window| w.rt.state.book.people.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    let all = names(&w);
+    // Someone in both is there once, by the name on their card, and nobody's own address is listed.
+    assert_eq!(all.iter().filter(|n| *n == "Priya Raman").count(), 1);
+    assert!(all.contains(&"Marcus Hale".to_string()) && all.contains(&"Aunt Rosa".to_string()) && !all.iter().any(|n| n.contains("Alex Morgan")), "{all:?}");
+    assert!(matches!(w.rt.state.book.rows[0], Row::Letter('A')));
+    let find = |w: &mut Window, words: &str| {
+        let words = words.to_string();
+        w.with(move |s, _| {
+            s.book.query = rune::TextEdit::new(words.clone());
+            s.list_book();
+        });
+        names(w)
+    };
+    assert_eq!(find(&mut w, "roof"), ["Ines Okafor"]);
+    assert_eq!(find(&mut w, "555-0177"), ["Dana Whitlock"]);
+    assert!(find(&mut w, "nobody at all").is_empty());
+    find(&mut w, "");
+    w.with(|s, _| {
+        s.book.which = Which::Mail;
+        s.list_book();
+        assert!(s.book.people.iter().all(|e| !e.card) && !s.book.people.is_empty());
+        s.book.which = Which::Everyone;
+        s.list_book();
+    });
+    // A card says how to reach someone, and the keys go through the list.
+    w.frames(4);
+    w.click("who-ben@citymagazine.test");
+    assert_eq!(w.rt.state.person.name, "Ben Castellano");
+    w.with(|s, tx| s.pick_person("priya@northfork.test", tx));
+    w.frames(3);
+    assert!(w.rt.find("person-call").is_some() && w.rt.find("card-phone-0").is_some() && w.rt.find("card-add-found").is_some() && w.rt.find("person-date-0").is_some());
+    assert_eq!(w.rt.state.person.addresses, ["priya@northfork.test", "priya.raman@example.test"]);
+    w.keys("k");
+    assert_ne!(w.rt.state.book.picked.as_deref(), Some("priya@northfork.test"));
+    w.with(|s, tx| s.pick_person("card 6", tx));
+    w.frames(3);
+    assert!(w.rt.find("person-call").is_some() && w.rt.find("person-write").is_none(), "there's no address to write to");
+    // Changing one: what can't be saved says so, and nothing leaves until it can.
+    w.click("person-contacts");
+    w.with(|s, _| {
+        s.book.edit.as_mut().unwrap().birthday = rune::TextEdit::new("soon");
+        s.save_card();
+        assert!(s.book.edit.as_ref().unwrap().trouble.as_ref().unwrap().contains("birthday"));
+        s.book.edit.as_mut().unwrap().emails[0].1 = rune::TextEdit::new("not an address");
+        s.save_card();
+        assert!(s.book.edit.as_ref().unwrap().trouble.as_ref().unwrap().contains("isn’t an email"));
+    });
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    if w.rt.state.book.edit.is_some() {
+        w.click("card-cancel");
+    }
+    // Someone who only writes here starts with what their mail says.
+    w.with(|s, tx| s.pick_person("marcus@halefamily.test", tx));
+    w.frames(3);
+    w.click("person-contacts");
+    let e = w.rt.state.book.edit.as_ref().unwrap();
+    assert_eq!((e.id.as_str(), &*e.given.text, &*e.family.text, &*e.emails[0].1.text), ("", "Marcus", "Hale", "marcus@halefamily.test"));
+    // Birthdays in Contacts are on the list of days, and lists there can be groups.
+    w.with(|s, tx| {
+        assert!(s.all_days().iter().any(|(k, d)| k == "dana@whitlock.test" && (d.month, d.day) == (1, 6)));
+        assert!(s.all_days().iter().filter(|(k, _)| k == "priya@northfork.test").all(|(_, d)| (d.month, d.day) == (3, 3)));
+        s.bring_lists();
+        assert!(s.people.circles.iter().any(|c| c.name == "Neighbors" && c.who == ["theo@lindqvist.test"]) && s.lists_left().is_empty());
+        s.book.edit = None;
+        // And a message can be addressed to someone who's never written.
+        s.write_new(tx);
+        s.writing.as_mut().unwrap().to = rune::TextEdit::new("lena");
+        assert_eq!(s.suggested(), [("Lena Hartmann".to_string(), "lena@hartmannvale.test".to_string())]);
+    });
+}
+
+#[test]
 fn projects_hold_conversations_at_their_steps() {
     let mut w = Window::open(demo::projects);
     w.with(|s, tx| {

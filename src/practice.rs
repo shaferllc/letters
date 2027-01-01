@@ -11,8 +11,8 @@ use crate::theme::{Theme, font, leaded};
 pub const WORD: &str = "practice";
 
 /// What needs an account, a mail service or this Mac.
-const OFF: [&str; 17] = [
-    "add-account", "check", "look-for-update", "put-in-update", "update", "news", "be-default", "logos", "photos", "scripts", "lock", "hidden", "breaches", "everywhere", "dev-mail", "own-window", "jot",
+const OFF: [&str; 18] = [
+    "add-account", "check", "look-for-update", "put-in-update", "update", "news", "be-default", "logos", "photos", "contacts-on", "scripts", "lock", "hidden", "breaches", "everywhere", "dev-mail", "own-window", "jot",
 ];
 
 /// Where Settings would change this Mac or an account, rather than how the practice inbox looks and works.

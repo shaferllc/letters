@@ -560,14 +560,22 @@ impl App {
 
     pub fn suggest_for(&self, w: &Writing) -> Vec<(String, String)> {
         let last = w.to.text.rsplit(',').next().unwrap_or_default().trim().to_lowercase();
-        if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| *a == last) {
+        if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| *a == last) || self.book.of(&last).is_some() {
             return Vec::new();
         }
-        (self.contacts.iter())
-            .filter(|(n, a)| a.starts_with(&last) || n.to_lowercase().split(' ').any(|w| w.starts_with(&last)))
-            .take(4)
-            .cloned()
-            .collect()
+        let fits = |n: &str, a: &str| a.starts_with(&last) || n.to_lowercase().split(' ').any(|w| w.starts_with(&last));
+        let mut out: Vec<(String, String)> = self.contacts.iter().filter(|(n, a)| fits(n, a)).take(4).cloned().collect();
+        // Then those in Contacts who haven't written.
+        for c in &self.book.all {
+            let name = c.name();
+            for e in &c.emails {
+                let a = e.value.to_lowercase();
+                if out.len() < 4 && fits(&name, &a) && !out.iter().any(|(_, x)| x.eq_ignore_ascii_case(&a)) {
+                    out.push((name.clone(), a));
+                }
+            }
+        }
+        out
     }
 
     pub fn take_suggestion(&mut self, address: &str, tx: &mut Tx) {

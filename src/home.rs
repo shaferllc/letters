@@ -464,64 +464,43 @@ pub fn news(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 }
 
 /// Everything with one person.
-pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
+/// Someone's card, and everything with them.
+pub fn person(app: &App, t: &Theme, hair: f32) -> El {
     let p = &app.person;
-    let (write, show) = (p.clone(), p.address.clone());
-    let watched = app.watched.contains(&p.address);
-    let watch = p.address.clone();
-    let looking = app.gathering.contains(&p.address);
+    let card = app.book.of(&p.key);
     let told = if p.first == 0 {
-        "Nothing from them is kept on this Mac".to_string()
+        if p.address.is_empty() { String::new() } else { "No mail from them is kept on this Mac".to_string() }
     } else {
         let yours = if p.yours > 0 { format!(", {} from you", p.yours) } else { String::new() };
-        {
-            let since = when(p.first);
-            format!("{} from them{yours}, since {}", plural(p.theirs, "message"), if since.contains(':') { "today".into() } else { since })
-        }
+        let since = when(p.first);
+        format!("{} from them{yours}, since {}", plural(p.theirs, "message"), if since.contains(':') { "today".into() } else { since })
     };
-    // The note comes first, so everything there is to press is together.
-    let mut rest = crate::folk::about(app, t, &p.address);
-    let note = rest.remove(0);
-    let mut body = col().gap(8.0)
-        .child(row().w_full().gap(16.0).items_center().mb(6.0)
-            .child(avatar(app, &p.address, &p.name, false, 56.0))
+    let work = card.map(crate::book::Contact::work).filter(|w| !w.is_empty()).unwrap_or_else(|| [p.card.title.as_str(), p.card.company.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "));
+    let small = |s: String, selectable: bool| (!s.is_empty()).then(|| text(s).font(font(13.5, 400.0)).color(t.soft).truncate().w_full().selectable(selectable));
+    let key = p.key.clone();
+    let has = card.is_some();
+    let mut body = col().gap(10.0)
+        .child(row().w_full().gap(16.0).items_center().mb(4.0)
+            .child(avatar(app, if p.address.is_empty() { &p.key } else { &p.address }, &p.name, false, 64.0))
             .child(col().grow(1.0).min_w(0.0).gap(1.0)
-                .child(text(p.name.clone()).font(font(21.0, 700.0)).color(t.text).truncate().w_full())
-                .child(text(p.address.clone()).font(font(13.5, 400.0)).color(t.soft).truncate().w_full().selectable(true))
-                .child(text(told).font(font(12.5, 400.0)).color(t.soft))))
-        .child(note)
-        .child(row().w_full().gap(8.0).flex_wrap()
-            .child(button(t, "person-write", "Write", true).on_press(move |s: &mut App, tx: &mut Tx| s.write_to(&write.name, &write.address, tx)))
-            .child(button(t, "person-inbox", "In the Inbox", false).on_press(move |s: &mut App, tx: &mut Tx| {
-                s.choose(None, tx);
-                s.filter(Some(show.clone()), tx);
-            }))
-            .child(button(t, "person-watch", if watched { "Stop Notifying Me" } else { "Notify Me" }, false).on_press(move |s: &mut App| s.watch(&watch, !watched)))
-            .child({
-                let (a, blocked) = (p.address.clone(), app.is_blocked(&p.address));
-                button(t, "person-block", if blocked { "Unblock" } else { "Block…" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
-                    if blocked {
-                        s.off_the_lists(&a);
-                        return s.say(&format!("Unblocked {a}"));
-                    }
-                    let a = a.clone();
-                    let n = s.store.ids_from(&a).map_or(0, |i| i.len());
-                    let menu = rune::PopupMenu::new()
-                        .item(rune::PopupItem::new("block", "Block"))
-                        .item(rune::PopupItem::new("gone", "Block, and Delete What’s in the Inbox"))
-                        .item(rune::PopupItem::new("all", format!("Block, and Delete All {}", plural(n, "Message"))));
-                    tx.popup_menu(menu, "person-block", move |s: &mut App, picked, tx| match picked {
-                        Some("all") => s.block_and_forget(&a, tx),
-                        Some(what) => {
-                            s.block_now(&[a.clone()], what == "gone", tx);
-                            s.open_person(&a, tx);
-                        }
-                        None => {}
-                    });
-                })
-            })
-            .child(button(t, "person-look", if looking { "Looking…" } else { "Look Through All My Mail" }, false).on_press(|s: &mut App| s.look_for_person())))
-        .children(rest);
+                .child(text(p.name.clone()).role("heading").font(font(22.0, 700.0)).color(t.text).truncate().w_full())
+                .children(small(work, true))
+                .children(small(if has { String::new() } else { p.address.clone() }, true))
+                .children((!told.is_empty()).then(|| text(told).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())))
+            .child(button(t, "person-contacts", if has { "Edit" } else { "Add to Contacts" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
+                if s.page != crate::app::Page::Folk {
+                    s.book.picked = Some(key.clone());
+                    s.open_folk(tx);
+                }
+                s.edit_card(Some(&key), tx);
+            })))
+        .child(crate::book::doings(app, t))
+        .children(crate::book::found(app, t))
+        .children(crate::book::lines(app, t, hair));
+    if !p.address.is_empty() {
+        let phone = if has || p.card.phone.is_empty() { None } else { Some(soft(t, format!("From their signature: {}", [&p.card.phone, &p.card.place].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ")))) };
+        body = body.children(phone).child(crate::folk::note(app, t, &p.address)).child(crate::folk::about(app, t, &p.address)).children(crate::folk::days_of(app, t, &p.address));
+    }
     if !p.promises.is_empty() {
         let lines = p.promises.iter().map(|x| {
             let n = x.n;
@@ -530,6 +509,20 @@ pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(text(when(x.due)).font(font(12.5, 600.0)).color(t.soft))
         }).collect();
         body = body.child(title(t, &icons::TICK, "You said you would")).child(group(t, hair, lines));
+    }
+    if !p.dates.is_empty() {
+        let lines = p.dates.iter().enumerate().map(|(i, b)| {
+            let at = b.starts;
+            row().key(format!("person-date-{i}")).role("button").label(b.title.clone()).focusable(true).w_full().px(14.0).py(11.0).gap(12.0).items_center().hover(t.hover).press(t.press)
+                .child(el().w(3.0).h(22.0).radius(2.0).fill(crate::agenda::hue(b)))
+                .child(text(b.title.clone()).font(font(13.5, 600.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+                .child(text(crate::agenda::said(b.starts, b.ends, b.whole)).font(font(12.5, 500.0)).color(t.soft))
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    s.open_agenda(tx);
+                    s.turn_agenda(crate::agenda::View::Day, at);
+                })
+        }).collect();
+        body = body.child(title(t, &icons::CALENDAR, "On your calendar")).child(group(t, hair, lines));
     }
     if !p.events.is_empty() {
         let lines = p.events.iter().enumerate().map(|(i, (id, name, at))| {
@@ -566,7 +559,7 @@ pub fn person(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         }).collect();
         body = body.child(title(t, &icons::CLIP, "Files")).child(group(t, hair, lines));
     }
-    wide(t, kit, "page", body, 760.0)
+    body
 }
 
 /// What renews, when, and what it costs a year.
