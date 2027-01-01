@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.41.2 - 2026-12-31
+
+- **Your inbox is in sections:** mail sorts itself as it comes in, and each kind has its own color, from people and bills to newsletters and offers. A section shows a few lines, and the rest wait behind a button. Letters opens on All now, where they are. [Try It](help-Sections in the inbox)
+- **Less to scroll past:** a sender with several messages is one line, and newsletters, offers and social begin shut. Fold what you like, and it stays that way.
+- **Clear a whole section:** point at its heading and press E or Delete.
+- **Folders in Junk:** scams, dating, loans, cures, sales pitches, mailing lists and blocked senders each have their own, on the left and in the list. Delete All can empty just one.
+
 ## 0.41.1 - 2026-12-31
 
 - **Press an event to see all of it:** when and where, its notes, who’s coming, and Join. Edit changes it right there, and nothing is saved until you press Save. [Try It](help-An event’s panel)

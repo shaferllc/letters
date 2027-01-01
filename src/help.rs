@@ -281,7 +281,7 @@ mod tests {
             "privacy", "company-addresses",
             "links",
             "folders", "breaches", "settings-accounts",            "dev", "dev-mail", "dev-terminal", "tune",
-            "inbox", "tutorials", "add-account", "tab-people", "tab-invites", "files", "activity", "pass", "snoozed", "search", "write", "drafts", "jot", "today", "subs", "gate", "junk",
+            "inbox", "tutorials", "add-account", "tab-people", "tab-invites", "tab-all", "files", "activity", "pass", "snoozed", "search", "write", "drafts", "jot", "today", "subs", "gate", "junk",
             "suspects", "new-rule", "new-list", "ai", "news", "keys", "rules", "live", "issue", "clips", "settings", "week", "room", "pins", "folk", "projects", "agenda", "trips", "money",
         ];
         let app = include_str!("app.rs");

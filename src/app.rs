@@ -345,7 +345,7 @@ pub struct App {
     /// How many conversations are in junk.
     pub junk_count: usize,
     /// How many are in each folder in Junk, which one is listed, and the senders someone has put in one.
-    pub mess_counts: [usize; 6],
+    pub mess_counts: [usize; 8],
     pub mess: Option<crate::mess::Mess>,
     pub messes: HashMap<String, String>,
     pub mess_known: std::cell::RefCell<HashMap<i64, Option<crate::mess::Mess>>>,
@@ -690,7 +690,7 @@ impl App {
             wired: (0, 0),
             junk: Vec::new(),
             junk_count: 0,
-            mess_counts: [0; 6],
+            mess_counts: [0; 8],
             mess: None,
             messes: Self::kept_messes(&store),
             mess_known: Default::default(),

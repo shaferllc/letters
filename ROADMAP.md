@@ -7,8 +7,8 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 What people ask for lands here first, and is checked off when it ships.
 
 - [x] People with Apple Contacts: one list, a card for each, and changes saved back
-- [ ] An inbox sorted into colored sections as mail comes in, instead of one long list
-- [ ] Folders inside Junk, by kind
+- [x] An inbox sorted into colored sections as mail comes in, instead of one long list
+- [x] Folders inside Junk, by kind
 - [x] A better calendar: a panel for each event, changing it there, a small month, and which calendars show
 - [x] One look for every row of tabs and choices
 - [x] Mailboxes over Junk and Today on one line, with the fullest first

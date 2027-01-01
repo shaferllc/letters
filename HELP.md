@@ -139,11 +139,19 @@ Remove Account takes away the copy of its mail on this Mac and its password. The
 ### The tabs
 - **People** (⌘1) is mail a person wrote.
 - **Invites** (⌘2) is calendar invitations.
-- **Other** (⌘3) is what companies, lists and programs send, grouped by category.
-- **All** (⌘4) is all of it.
+- **Other** (⌘3) is what companies, lists and programs send, in sections by category.
+- **All** (⌘4) is all of it, in sections.
 If someone is in the wrong tab, right-click their mail, choose From, then Show In. Settings, Junk and New Senders lists the ones you moved.
 The ⋯ beside the tabs, or a right-click on one, archives, deletes or marks read everything in it, or everything in it from one sender.
 [Show Me](tab-people)
+
+### Sections in the inbox
+Mail is sorted as it comes in. Each kind has its own section and color: people first, then invitations, your own categories, sign-ins, bills, orders, deliveries, travel, systems, updates, social, newsletters and offers. The stripe beside a message is its section’s color.
+A section shows a few lines, and a button for the rest. A sender with several is one line: press it to open it. Social, Newsletters and Offers begin shut, with who’s in them beside the name.
+Press a heading to fold it, and it stays that way. Point at one and press E to archive all of it, or Delete to delete it.
+If something is in the wrong section, press L on it and choose where that sender belongs.
+To have one list again, press the button beside the search box and choose Group By, Nothing. Sections by Kind brings them back. Settings, General has the tab to begin on.
+[Show Me](tab-all)
 
 ### Read a conversation
 Press one in the list, or use J and K or the arrows. Opening it marks it read, unless you turn that off in Settings.
@@ -372,7 +380,7 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
 
 ### Group and sort
-G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Other keeps an arrangement of its own.
+G groups the list by sender, or stops. The button beside the search box groups by kind, sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Other keeps an arrangement of its own.
 Press a heading to fold it. Fold All Groups and Open All Groups are in the View menu.
 Effort puts what takes seconds first, then minutes, then what needs a sit-down. It’s a guess from how long a message is, whether it asks something and whether it has files.
 
@@ -701,7 +709,14 @@ Under Settings, Junk and New Senders, type a phrase of six letters or more, such
 ### Junk
 Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. Not Junk puts mail back and trusts its sender.
 With more than one mailbox, the bar at the top shows how much is in which, and under it are the fullest ones. Press one to see only its junk. The button at the end has the rest.
-Letters moves mail there by itself only when it’s sure. Delete All moves what’s there to the trash. When the folder holds more than is listed, it asks whether to empty all of it.
+Letters moves mail there by itself only when it’s sure.
+[Show Me](junk)
+
+### Folders in Junk
+What’s in Junk is sorted into folders: Scams and Fakes, Dating, Loans and Money, Cures and Diets, Sales Pitches, Mailing Lists, Blocked Senders and Everything Else. They’re under Junk on the left when there’s more than one kind, with how many are in each. Press one to see only that, and Delete All deletes only that.
+Right-click a message in Junk and choose Folder in Junk to put its sender somewhere else from now on.
+The folders are only in Letters. Your mail service still has one junk folder.
+Delete All, with all of Junk showing, moves what’s there to the trash. When the folder holds more than is listed, it asks whether to empty all of it.
 [Show Me](junk)
 
 ### Maybe Junk

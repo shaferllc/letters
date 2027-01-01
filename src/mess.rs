@@ -14,6 +14,8 @@ use crate::theme::{Theme, icons};
 pub enum Mess {
     Scams,
     Dating,
+    Money,
+    Health,
     Selling,
     Lists,
     Blocked,
@@ -28,18 +30,28 @@ const SCAMS: [&str; 34] = [
 const DATING: [&str; 16] = [
     "she's looking", "she is looking", "near you", "nearby", "singles", "wants to meet", "meet tonight", "hookup", "hook up", "naughty", "private photos", "dating", "lonely", "flirt", "real conversation", "adult",
 ];
-const SELLING: [&str; 30] = [
-    "first page of", "backlink", "seo", "rank", "web design", "your website", "leads", "quote for", "loan", "funding", "line of credit", "insurance", "warranty", "medicare", "solar", "roof", "windows",
-    "lose weight", "miracle", "keto", "supplement", "pills", "casino", "free spins", "bonus", "% off", "discount", "deal", "sale", "offer",
+const MONEY: [&str; 24] = [
+    "loan", "funding", "line of credit", "credit score", "credit card", "insurance", "mortgage", "refinance", "debt", "interest rate", "retirement", "annuity", "invest", "stocks", "trading", "wealth", "cash advance", "payday",
+    "pre-approved", "preapproved", "you qualify", "tax relief", "coverage", "premiums",
+];
+const HEALTH: [&str; 24] = [
+    "lose weight", "weight loss", "miracle", "keto", "supplement", "pills", "blood sugar", "blood pressure", "diabetes", "joint pain", "back pain", "knee", "neuropathy", "hearing", "vision", "memory loss", "prostate", "testosterone",
+    "belly fat", "doctors", "remedy", "cure", "detox", "medicare",
+];
+const SELLING: [&str; 33] = [
+    "first page of", "backlink", "seo", "rank", "web design", "your website", "leads", "quote for", "warranty", "solar", "roof", "windows", "gutter", "bath", "free gift", "save", "clearance", "last chance", "ends tonight",
+    "limited time", "exclusive", "free shipping", "hurry", "shop", "casino", "free spins", "bonus", "% off", "discount", "deal", "sale", "offer",
 ];
 
 impl Mess {
-    pub const EACH: [Self; 6] = [Self::Scams, Self::Dating, Self::Selling, Self::Lists, Self::Blocked, Self::Rest];
+    pub const EACH: [Self; 8] = [Self::Scams, Self::Dating, Self::Money, Self::Health, Self::Selling, Self::Lists, Self::Blocked, Self::Rest];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Scams => "Scams and Fakes",
             Self::Dating => "Dating",
+            Self::Money => "Loans and Money",
+            Self::Health => "Cures and Diets",
             Self::Selling => "Sales Pitches",
             Self::Lists => "Mailing Lists",
             Self::Blocked => "Blocked Senders",
@@ -51,6 +63,8 @@ impl Mess {
         match self {
             Self::Scams => "scams",
             Self::Dating => "dating",
+            Self::Money => "money",
+            Self::Health => "health",
             Self::Selling => "selling",
             Self::Lists => "lists",
             Self::Blocked => "blocked",
@@ -76,6 +90,10 @@ impl Mess {
             Self::Scams
         } else if why.contains("dating") || says(&DATING) {
             Self::Dating
+        } else if says(&HEALTH) {
+            Self::Health
+        } else if says(&MONEY) {
+            Self::Money
         } else if says(&SELLING) {
             Self::Selling
         } else if m.bulk {
@@ -140,8 +158,8 @@ impl Kind {
         let (light, dark) = match self {
             Self::People => (0x1d4ed8, 0x7fb0ff),
             Self::Invites => (0x7c3aed, 0xb99cff),
-            Self::Sort(Sort::SignIns) => (0x0e7490, 0x5cc8dc),
-            Self::Sort(Sort::Bills) => (0x15803d, 0x6bcb8b),
+            Self::Sort(Sort::SignIns) | Self::Mess(Mess::Health) => (0x0e7490, 0x5cc8dc),
+            Self::Sort(Sort::Bills) | Self::Mess(Mess::Money) => (0x15803d, 0x6bcb8b),
             Self::Sort(Sort::Orders) => (0x854d0e, 0xe3bf4f),
             Self::Sort(Sort::Deliveries) | Self::Mess(Mess::Selling) => (0xc2410c, 0xfb9a6b),
             Self::Sort(Sort::Travel) => (0x0369a1, 0x67bdf0),
@@ -164,6 +182,8 @@ impl Kind {
             Self::Sort(s) => crate::ui::sort_icon(s),
             Self::Mess(Mess::Scams) => &icons::SHIELD,
             Self::Mess(Mess::Dating) => &icons::CHAT,
+            Self::Mess(Mess::Money) => &icons::MONEY,
+            Self::Mess(Mess::Health) => &icons::SUN,
             Self::Mess(Mess::Selling) => &icons::TAG,
             Self::Mess(Mess::Lists) => &icons::NEWS,
             Self::Mess(Mess::Blocked) => &icons::BLOCK,

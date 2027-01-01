@@ -2490,17 +2490,17 @@ fn the_inbox_is_in_sections_and_junk_in_folders() {
         s.refresh();
         s.open_junk(tx);
     });
-    assert_eq!((w.rt.state.mess_counts, heads(&w)), ([2, 0, 1, 0, 0, 1], vec![Kind::Mess(Mess::Scams), Kind::Mess(Mess::Selling), Kind::Mess(Mess::Rest)]));
+    assert_eq!((w.rt.state.mess_counts, heads(&w)), ([2, 0, 0, 0, 1, 0, 0, 1], vec![Kind::Mess(Mess::Scams), Kind::Mess(Mess::Selling), Kind::Mess(Mess::Rest)]));
     w.with(|s, tx| s.open_mess(Some(Mess::Scams), tx));
     assert_eq!(w.rt.state.rows.len(), 2);
     w.with(|s, tx| s.ask_to_empty(tx));
-    assert_eq!((w.rt.state.mess_counts, w.rt.state.junk.len()), ([0, 0, 1, 0, 0, 1], 2));
+    assert_eq!((w.rt.state.mess_counts, w.rt.state.junk.len()), ([0, 0, 0, 0, 1, 0, 0, 1], 2));
     w.with(|s, tx| {
         s.open_mess(None, tx);
         let t = s.junk.iter().find(|m| m.address == "d@x.test").unwrap().thread;
         s.put_mess(&[t], Mess::Dating);
     });
-    assert_eq!(w.rt.state.mess_counts, [0, 1, 1, 0, 0, 0]);
+    assert_eq!(w.rt.state.mess_counts, [0, 1, 0, 0, 1, 0, 0, 0]);
 }
 
 #[test]
