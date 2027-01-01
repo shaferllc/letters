@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.40.4 - 2026-12-31
+
+- **One look for tabs and choices:** they sit on one quiet switch, and the one that’s on is raised and glides to the next. It’s the same over your inbox, on every page, in Settings and when you write. [Try It](help-The tabs)
+- **Over the inbox:** People, Invites, Other and All share the width evenly, with their counts in small badges. Everything Else is now called Other.
+- **Many mailboxes:** picking one for a rule, a label, old mail or a company address is one button with a list, not a wall of addresses.
+- **Money and Home** keeps its tabs on one line, with the rest under More.
+
 ## 0.40.3 - 2026-12-31
 
 - **Choose who answers:** briefs, summaries, drafts and questions about your mail can go to Claude, to the model that comes with your Mac, or to one you run in Ollama or LM Studio, here or on another Mac at home. It’s in Settings, AI. [Try It](help-Choose who answers)

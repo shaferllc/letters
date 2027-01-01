@@ -241,7 +241,7 @@ fn mailboxes(app: &App, t: &Theme) -> Option<El> {
     let each = app.accounts.iter().filter(|a| app.shows(None, &a.email)).map(|a| (a.email.clone(), app.count(Some(&a.email)))).collect();
     Some(row().w_full().mb(6.0).child(crate::whose::line(app, t, crate::whose::Whose {
         id: "today", room: 740.0_f32.min(app.space.get().0 - crate::ui::SIDE_W - 90.0), all: app.profile().map_or("All".into(), |p| p.name.clone()),
-        now: app.today_of.as_deref(), each, news: |app, e| app.brief_of(e).is_some(), pick: App::today_for,
+        now: app.today_of.as_deref(), each, fill: false, news: |app, e| app.brief_of(e).is_some(), pick: App::today_for,
     })))
 }
 

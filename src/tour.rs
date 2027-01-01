@@ -78,7 +78,7 @@ fn wrote(s: &App, what: fn(&crate::compose::Writing) -> &rune::TextEdit) -> bool
 pub const TOURS: [Tour; 9] = [
     Tour { id: "first", name: "The first five minutes", about: "Getting around, and where things are", steps: &[
         Step { what: "Open Today", key: "T", about: "Today is who’s waiting on you, what’s due and what broke. It’s at the top left, and Letters opens on it.", done: |s, _| s.page == Page::Today },
-        Step { what: "Go to your inbox", key: "⌘1", about: "People has mail that people wrote. Everything Else, beside it, has what companies and programs send.", done: |s, _| reads_inbox(s) },
+        Step { what: "Go to your inbox", key: "⌘1", about: "People has mail that people wrote. Other, beside it, has what companies and programs send.", done: |s, _| reads_inbox(s) },
         Step { what: "Open a conversation", key: "", about: "Press one in the list. If this tab is empty, try All.", done: |s, _| s.page == Page::Read && s.open.is_some() },
         Step { what: "Go to the next one", key: "J", about: "K goes back up. The arrows work too.", done: |s, b| s.open.is_some() && s.open != b.open },
         Step { what: "Find anything", key: "⌘K", about: "Type part of a command, a name or a question. Esc closes it.", done: |s, _| s.bar.is_some() },

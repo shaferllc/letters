@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] One look for every row of tabs and choices
 - [x] Mailboxes over Junk and Today on one line, with the fullest first
 - [x] A look over every screen: one kind of tab, headings and widths that match, and room for small windows
 - [x] Ask for a feature or a change from any screen, as a GitHub issue
@@ -260,7 +261,6 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [x] Works without Claude, and with other AI services
 - [x] Everything from the keyboard, and contrast that meets the guidelines in every look
 - [ ] VoiceOver, listened to on a Mac by someone who uses it
-- [ ] Spanish, then other languages
 - [x] Help inside the app
 - [ ] Free or paid, decided
 - [ ] A beta group of 10, then 50

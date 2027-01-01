@@ -4735,7 +4735,20 @@ fn money_and_home_come_from_mail_and_stay_dealt_with() {
     w.click("refund-0-do");
     assert!(!w.rt.state.purse.all.iter().any(|t| t.said.kind == Kind::Refund));
     for i in 0..9 {
-        w.click(&format!("purse-{i}"));
+        if w.rt.find(&format!("purse-{i}")).is_some() {
+            w.click(&format!("purse-{i}"));
+        } else {
+            // The rest are behind More, and the one picked there joins the line.
+            w.click("purse-more");
+            let id = i.to_string();
+            if w.rt.state.menu.take().is_some() {
+                w.with(move |_, tx| tx.resolve_popup_menu(Some(id.as_str())));
+            } else {
+                w.rt.resolve_popup(Some(&id)).unwrap();
+            }
+            w.frames(3);
+            assert!(w.rt.find(&format!("purse-{i}")).is_some());
+        }
     }
     w.click("purse-subs");
     assert!(w.rt.state.page == crate::app::Page::Subs && w.rt.find("purse-0").is_some());

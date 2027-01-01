@@ -24,7 +24,7 @@ impl Tab {
         match self {
             Self::People => "People",
             Self::Invites => "Invites",
-            Self::Rest => "Everything Else",
+            Self::Rest => "Other",
             Self::All => "All",
         }
     }

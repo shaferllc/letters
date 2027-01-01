@@ -699,7 +699,7 @@ fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 s.feeds.sites = !s.feeds.sites;
                 tx.focus("feed-find", false);
             })))
-        .child(row().gap(2.0).ml(-6.0).child(tab("feeds-new", &if f.new > 0 { format!("New {}", f.new) } else { "New".into() }, Tab::New)).child(tab("feeds-all", "All", Tab::All)).child(tab("feeds-saved", "Saved", Tab::Saved)));
+        .child(crate::pages::track(t, "tablist", vec![tab("feeds-new", "New", Tab::New).children((f.new > 0).then(|| crate::pages::badge(t, f.new, f.tab == Tab::New).ml(5.0))), tab("feeds-all", "All", Tab::All), tab("feeds-saved", "Saved", Tab::Saved)].into_iter().map(|e| e.grow(1.0)).collect()).w_full());
     let th = *t;
     let body = if f.stories.is_empty() {
         let why = match f.tab {

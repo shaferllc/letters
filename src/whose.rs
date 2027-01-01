@@ -20,6 +20,8 @@ pub struct Whose<'a> {
     pub now: Option<&'a str>,
     /// The mailboxes, and how many each has.
     pub each: Vec<(String, usize)>,
+    /// Whether it goes all the way across.
+    pub fill: bool,
     /// Whether one has something new to read.
     pub news: fn(&App, Option<&str>) -> bool,
     pub pick: fn(&mut App, Option<String>, &mut Tx),
@@ -59,13 +61,13 @@ pub fn line(app: &App, t: &Theme, w: Whose) -> El {
         let on = w.now == email.as_deref();
         let e = row().key(format!("{id}-{}", email.as_deref().unwrap_or("all"))).role("tab").checked(on).focus_selected(on)
             .label(if n > 0 { format!("{name}, {n}") } else { name.to_string() }).help(email.clone().unwrap_or_default()).focusable(true)
-            .h(26.0).px(8.0).gap(6.0).items_center().radius(13.0).press(t.press)
+            .h(26.0).px(8.0).gap(6.0).center().radius(7.0)
             .children(email.as_ref().map(|a| el().size(7.0, 7.0).radius(3.5).fill(app.color_of(a))))
-            .child(text(name.to_string()).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }))
+            .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }))
             .children((n > 0).then(|| text(n.to_string()).font(font(11.5, 400.0)).color(if on { t.accent } else { t.soft })))
             .children(news(app, email.as_deref()).then(|| icon(&icons::ASK, 11.0).color(t.accent)))
             .on_press(move |s: &mut App, tx: &mut Tx| pick(s, email.clone(), tx));
-        if on { e.fill(crate::pages::tint(t)) } else { e.hover(t.hover) }
+        crate::pages::raise(t, if w.fill { e.grow(1.0) } else { e }, id, on)
     };
     let more = (!rest.is_empty()).then(|| {
         let menu: Vec<(String, String, bool)> = rest.iter().map(|i| {
@@ -75,8 +77,8 @@ pub fn line(app: &App, t: &Theme, w: Whose) -> El {
         let anchor = format!("{id}-more");
         let some = menu.iter().filter(|x| x.2).count();
         let name = if some > 0 { format!("{some} more") } else { "More".into() };
-        row().key(anchor.clone()).role("button").label(format!("{} other mailboxes", rest.len())).focusable(true).h(26.0).pl(8.0).pr(6.0).gap(3.0).items_center().radius(13.0).hover(t.hover).press(t.press)
-            .child(text(name).font(font(12.5, 500.0)).color(t.soft))
+        row().key(anchor.clone()).role("button").label(format!("{} other mailboxes", rest.len())).focusable(true).h(26.0).pl(8.0).pr(6.0).gap(3.0).center().radius(7.0).hover(t.hover)
+            .child(text(name).font(font(12.5, 600.0)).color(t.soft))
             .child(icon(&icons::DOWN, 11.0).color(t.soft))
             .on_press(move |_: &mut App, tx: &mut Tx| {
                 // The ones with something in them, then the empty ones.
@@ -90,10 +92,30 @@ pub fn line(app: &App, t: &Theme, w: Whose) -> El {
                 });
             })
     });
-    row().key(format!("{id}-mailboxes")).role("tablist").focus_group().w_full().gap(1.0).items_center()
-        .child(one(&w.all, 0, None))
-        .children(shown.iter().map(|i| one(&names[*i].0, names[*i].1, Some(w.each[*i].0.clone()))))
-        .children(more)
+    let more = more.map(|e| if w.fill { e.grow(1.0) } else { e });
+    let all = std::iter::once(one(&w.all, 0, None)).chain(shown.iter().map(|i| one(&names[*i].0, names[*i].1, Some(w.each[*i].0.clone())))).chain(more).collect();
+    let e = crate::pages::track(t, "tablist", all).key(format!("{id}-mailboxes"));
+    if w.fill { e.w_full() } else { row().w_full().child(e) }
+}
+
+/// The mailbox something is from, as a button with a list behind it. `all` is what picking none of them is called, where that's a choice.
+pub fn picker(app: &App, t: &Theme, id: &'static str, now: Option<String>, all: Option<&'static str>, pick: fn(&mut App, Option<String>, &mut Tx)) -> El {
+    let shown = now.clone().unwrap_or_else(|| all.unwrap_or("Choose").into());
+    let menu: Vec<String> = app.in_sight().map(|a| a.email.clone()).collect();
+    row().key(id).role("button").label(format!("Mailbox: {shown}. Change it")).focusable(true).h(30.0).pl(12.0).pr(9.0).gap(7.0).items_center().radius(8.0).fill(t.field).hover(t.hover)
+        .children(now.as_ref().map(|a| el().size(8.0, 8.0).radius(4.0).fill(app.color_of(a))))
+        .child(text(shown).font(font(13.0, 600.0)).color(t.text).truncate())
+        .child(icon(&icons::DOWN, 11.0).color(t.soft))
+        .on_press(move |_: &mut App, tx: &mut Tx| {
+            let m = PopupMenu::new();
+            let m = all.map_or(m.clone(), |a| m.item(PopupItem::new("=", a).checked(now.is_none())).separator());
+            let m = menu.iter().fold(m, |m, e| m.item(PopupItem::new(format!("={e}"), e.clone()).checked(now.as_ref() == Some(e))));
+            tx.popup_menu(m, id, move |s: &mut App, picked, tx| {
+                if let Some(e) = picked.and_then(|p| p.strip_prefix('=')) {
+                    pick(s, (!e.is_empty()).then(|| e.into()), tx);
+                }
+            });
+        })
 }
 
 /// How much is whose, as one bar. Only worth it when it's shared.

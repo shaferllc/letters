@@ -349,12 +349,6 @@ impl App {
     }
 }
 
-fn chip(t: &Theme, key: String, name: &str, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    el().key(key).role("radio").label(name.to_string()).checked(on).focusable(true).h(28.0).px(12.0).center().radius(14.0)
-        .fill(if on { crate::pages::tint(t) } else { t.field.alpha(if t.dark { 0.08 } else { 0.06 }) }).press(t.press)
-        .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.accent } else { t.text })).on_press(go)
-}
-
 fn tick(t: &Theme, key: String, label: String, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     el().key(key).role("checkbox").label(label).checked(on).focusable(true).size(30.0, 30.0).center().press(t.press).radius(8.0)
         .child(el().size(18.0, 18.0).radius(5.0).center().fill(if on { t.accent } else { t.field }).children(on.then(|| icon(&icons::TICK, 13.0).color(t.on_accent))))
@@ -380,29 +374,26 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
         },
     };
     body = body.child(words(t, line, 21.0, 700.0))
-        .child(row().gap(6.0).flex_wrap().mb(6.0).children(tabs.into_iter().enumerate().map(|(i, (tab, name))| chip(t, format!("room-tab-{i}"), name, r.tab == tab, move |s: &mut App, _: &mut Tx| s.turn_room(tab)))));
+        .child(crate::pages::tabs(t, tabs.into_iter().enumerate().map(|(i, (tab, name))| crate::pages::tab(t, &format!("room-tab-{i}"), name, r.tab == tab).on_press(move |s: &mut App| s.turn_room(tab))).collect()));
     body = match r.tab {
         Tab::Twice => twice(app, t, hair, body),
         Tab::Large => found(app, t, hair, body),
         Tab::Trash => found(app, t, hair, body.child(soft(t, "What you put back goes to Sent if you sent it, and to your archive if you didn’t. Your mail service empties the trash itself, after about a month."))),
         Tab::Old => {
-            let set = |name: &str, all: Vec<El>| row().w_full().gap(6.0).flex_wrap().items_center().child(text(name.to_string()).font(font(13.0, 500.0)).color(t.soft).w(66.0)).children(all);
+            let set = |name: &str, all: Vec<El>| row().w_full().gap(6.0).flex_wrap().items_center().child(text(name.to_string()).font(font(13.0, 500.0)).color(t.soft).w(72.0)).child(crate::pages::choices(t, all));
             let mine = app.room_account();
             if app.accounts.len() > 1 {
-                body = body.child(set("From", app.in_sight().enumerate().map(|(i, a)| {
-                    let who = a.email.clone();
-                    chip(t, format!("room-from-{i}"), &a.email, a.email == mine, move |s: &mut App, _: &mut Tx| {
-                        s.forget_room();
-                        s.room.account = Some(who.clone());
-                    })
-                }).collect()));
+                body = body.child(row().w_full().gap(6.0).items_center().child(text("From").font(font(13.0, 500.0)).color(t.soft).w(72.0)).child(crate::whose::picker(app, t, "room-from", Some(mine), None, |s, who, _| {
+                    s.forget_room();
+                    s.room.account = who;
+                })));
             }
             let kinds = [(Kinds::Offers, "Offers"), (Kinds::Social, "Social updates"), (Kinds::Lists, "Mailing lists")];
-            body = body.child(set("What", kinds.into_iter().enumerate().map(|(i, (k, name))| chip(t, format!("room-kind-{i}"), name, r.kinds == k, move |s: &mut App, _: &mut Tx| {
+            body = body.child(set("What", kinds.into_iter().enumerate().map(|(i, (k, name))| crate::pages::choice(t, format!("room-kind-{i}"), "radio", name.into(), name, r.kinds == k).on_press(move |s: &mut App| {
                 s.forget_room();
                 s.room.kinds = k;
             })).collect()));
-            body = body.child(set("Older than", [(1, "6 months"), (2, "1 year"), (4, "2 years"), (10, "5 years")].into_iter().map(|(n, name)| chip(t, format!("room-age-{n}"), name, r.halves == n, move |s: &mut App, _: &mut Tx| {
+            body = body.child(set("Older than", [(1, "6 months"), (2, "1 year"), (4, "2 years"), (10, "5 years")].into_iter().map(|(n, name)| crate::pages::choice(t, format!("room-age-{n}"), "radio", name.into(), name, r.halves == n).on_press(move |s: &mut App| {
                 s.forget_room();
                 s.room.halves = n;
             })).collect()));

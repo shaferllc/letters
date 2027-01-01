@@ -744,40 +744,32 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
     if now.is_none() && each.iter().filter(|(_, n)| *n > 0).count() < 2 {
         return None;
     }
-    let bar = crate::whose::bar(app, t, &each, now).map(|b| row().w_full().px(8.0).child(b));
-    Some(col().w_full().px(10.0).pt(10.0).pb(7.0).gap(8.0).children(bar).child(crate::whose::line(app, t, crate::whose::Whose {
-        id: "junk", room: LIST_W - 19.0, all: "All".into(), now, each, news: |_, _| false, pick: App::junk_of,
+    let bar = crate::whose::bar(app, t, &each, now).map(|b| row().w_full().px(2.0).child(b));
+    Some(col().w_full().px(12.0).pt(10.0).pb(8.0).gap(9.0).children(bar).child(crate::whose::line(app, t, crate::whose::Whose {
+        id: "junk", room: LIST_W - 32.0, all: "All".into(), now, each, fill: true, news: |_, _| false, pick: App::junk_of,
     })))
 }
 
-/// People, invitations, newsletters, alerts, or everything.
+/// People, invitations, everything else, or all of it: one switch across the top of the list.
 fn tabs(app: &App, t: &Theme) -> El {
-    let list = row().key("tabs").role("tablist").focus_group().grow(1.0).min_w(0.0).items_center().children(Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
+    let all = Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
         let on = app.tab == tab;
-        let e = row()
-            .key(tab.word())
-            .role("tab")
-            .checked(on)
-            .focus_selected(on)
-            .label(format!("{}, {n}", tab.name()))
-            .focusable(true)
-            .h(26.0)
-            .px(7.0)
-            .gap(4.0)
-            .items_center()
-            .radius(7.0)
-            .child(text(tab.name()).font(font(12.5, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }))
-            .children((n > 0 && tab != Tab::All).then(|| crate::scene::rolling(n, font(11.5, 400.0), if on { t.accent } else { t.soft })))
+        let e = row().key(tab.word()).role("tab").checked(on).focus_selected(on).label(format!("{}, {n}", tab.name())).focusable(true)
+            .grow(1.0).h(28.0).px(8.0).gap(6.0).center().radius(7.0)
+            .child(text(tab.name()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }))
+            .children((n > 0 && tab != Tab::All).then(|| pages::badge(t, n, on)))
             .on_press(move |s: &mut App, tx: &mut Tx| s.turn_tab(tab, tx))
             .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
                 s.turn_tab(tab, tx);
                 clear_menu(s, at, tx);
             });
-        if on { behind(e, "tab", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) }
-    }));
-    row().w_full().h(34.0).pl(10.0).pr(8.0).items_center().child(list).children((!app.rows.is_empty()).then(|| {
-        icon_button(t, "clear", "Clear This Tab", &icons::MORE).size(26.0, 26.0).on_press(|s: &mut App, tx: &mut Tx| clear_menu(s, "clear", tx))
-    }))
+        pages::raise(t, e, "tab", on)
+    }).collect();
+    row().w_full().h(46.0).pl(12.0).pr(8.0).gap(4.0).items_center()
+        .child(pages::track(t, "tablist", all).key("tabs").grow(1.0).min_w(0.0))
+        .child(if app.rows.is_empty() { el().size(26.0, 26.0) } else {
+            icon_button(t, "clear", "Clear This Tab", &icons::MORE).size(26.0, 26.0).on_press(|s: &mut App, tx: &mut Tx| clear_menu(s, "clear", tx))
+        })
 }
 
 /// Ways to deal with everything listed at once, or with everything listed from one sender.

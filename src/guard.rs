@@ -218,7 +218,7 @@ impl App {
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let g = &app.guard;
-    let tabs = crate::pages::tabs(vec![
+    let tabs = crate::pages::tabs(t, vec![
         crate::pages::tab(t, "guard-trackers", "Trackers", g.tab == Tab::Trackers).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Trackers, tx)),
         crate::pages::tab(t, "guard-addresses", "Company Addresses", g.tab == Tab::Addresses).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Addresses, tx)),
         crate::pages::tab(t, "guard-breaches", "Breaches", g.tab == Tab::Breaches).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Breaches, tx)),
@@ -254,10 +254,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .on_edit(|s: &mut App| &mut s.guard.company).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, tx: &mut Tx| s.make_address(tx))))
         .child(button(t, "company-make", "Make and Copy", true).on_press(|s: &mut App, tx: &mut Tx| s.make_address(tx))));
     if app.in_sight().count() > 1 {
-        body = body.child(row().w_full().gap(6.0).flex_wrap().children(app.in_sight().enumerate().map(|(i, a)| {
-            let e = a.email.clone();
-            button(t, &format!("company-from-{i}"), &a.email, a.email == account).h(26.0).on_press(move |s: &mut App| s.guard.account = Some(e.clone()))
-        })));
+        body = body.child(row().child(crate::whose::picker(app, t, "company-from", Some(account.clone()), None, |s, who, _| s.guard.account = who)));
     }
     let lines: Vec<El> = g.used.iter().enumerate().map(|(i, u)| {
         let leaks = u.leaks();

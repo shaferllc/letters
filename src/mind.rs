@@ -366,7 +366,7 @@ pub fn tabs(app: &App, t: &Theme) -> El {
     if app.mind.table.is_some() || app.mind.comparing {
         all.push((Tab::Table, "Comparison"));
     }
-    crate::pages::tabs(all.into_iter().enumerate().map(|(i, (tab, name))| {
+    crate::pages::tabs(t, all.into_iter().enumerate().map(|(i, (tab, name))| {
         crate::pages::tab(t, &format!("mind-{i}"), name, app.mind.tab == tab).on_press(move |s: &mut App| {
             s.mind.tab = tab;
             if tab == Tab::Groups && s.mind.group.is_empty() && let Some(n) = s.own_sorts.first().cloned() {
@@ -420,10 +420,10 @@ pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
     if app.own_sorts.is_empty() {
         return body.child(soft(t, app.named("Make a category of your own first: press the category under a sender’s name, then New Category. Then describe it here, and Claude finds who belongs in it.")));
     }
-    let body = body.child(row().w_full().gap(6.0).flex_wrap().children(app.own_sorts.iter().enumerate().map(|(i, n)| {
+    let body = body.child(crate::pages::tabs(t, app.own_sorts.iter().enumerate().map(|(i, n)| {
         let name = n.clone();
-        button(t, &format!("group-of-{i}"), n, *n == m.group).on_press(move |s: &mut App| s.describe_group(&name))
-    })))
+        crate::pages::choice(t, format!("group-of-{i}"), "radio", n.clone(), n, *n == m.group).on_press(move |s: &mut App| s.describe_group(&name))
+    }).collect()))
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&m.about, font(14.0, 400.0)).key("group-about").label("What belongs in it").placeholder("Anything about the house: permits, contractors, the HOA", t.faint)
                 .on_edit(|s: &mut App| &mut s.mind.about).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.find_for_group())))

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{El, LocalTime, Tx, col, row, text};
+use rune::{El, LocalTime, PopupItem, PopupMenu, Tx, col, icon, row, text};
 use rune_kit::Kit;
 
 use crate::app::{App, Page, now, plural};
@@ -505,16 +505,29 @@ impl App {
     }
 }
 
-/// The parts of the page, with subscriptions among them, which have a page of their own.
+/// The parts of the page, with subscriptions among them, which have a page of their own. The first few are always
+/// there, and the rest are behind a button, except the one that's open.
 pub fn tabs(app: &App, t: &Theme) -> El {
     use crate::pages::tab as tab_;
+    let few = if app.space.get().0 < 960.0 { 3 } else { 4 };
     let on = (app.page == Page::Purse).then_some(app.purse.tab);
-    let mut all: Vec<El> = TABS.iter().enumerate().map(|(i, (tab, name))| {
-        let tab = *tab;
+    let one = |i: usize| {
+        let (tab, name) = TABS[i];
         tab_(t, &format!("purse-{i}"), name, on == Some(tab)).on_press(move |s: &mut App, tx: &mut Tx| s.open_purse(tab, tx))
-    }).collect();
+    };
+    let mut all: Vec<El> = (0..TABS.len()).filter(|i| *i < few || on == Some(TABS[*i].0)).map(one).collect();
     all.insert(3, tab_(t, "purse-subs", "Subscriptions", on.is_none()).on_press(|s: &mut App, tx: &mut Tx| s.open_subs(tx)));
-    crate::pages::tabs(all)
+    all.push(row().key("purse-more").role("button").label("More kinds").focusable(true).h(28.0).pl(13.0).pr(9.0).gap(4.0).center().radius(7.0).hover(t.hover)
+        .child(text("More").font(font(13.0, 600.0)).color(t.soft)).child(icon(&icons::DOWN, 11.0).color(t.soft))
+        .on_press(move |_: &mut App, tx: &mut Tx| {
+            let menu = TABS.iter().enumerate().skip(few).fold(PopupMenu::new(), |m, (i, (tab, name))| m.item(PopupItem::new(i.to_string(), *name).checked(on == Some(*tab))));
+            tx.popup_menu(menu, "purse-more", |s: &mut App, picked, tx| {
+                if let Some((tab, _)) = picked.and_then(|p| p.parse::<usize>().ok()).and_then(|i| TABS.get(i)) {
+                    s.open_purse(*tab, tx);
+                }
+            });
+        }));
+    crate::pages::tabs(t, all)
 }
 
 /// A line about a message, with what it comes to and something to do.

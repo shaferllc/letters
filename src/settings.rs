@@ -296,7 +296,7 @@ impl Set<'_> {
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
-                self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Everything Else"), ("tab-all", "All")], |p, v| p.tab = v.into()),
+                self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Other"), ("tab-all", "All")], |p, v| p.tab = v.into()),
             ]))
             .child(self.head("Menu bar and Dock"))
             .child(self.card(vec![

@@ -272,12 +272,12 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         return wide(t, kit, "page", body, 760.0);
     }
     if p.all.len() > 1 {
-        body = body.child(row().w_full().gap(8.0).flex_wrap().children(p.all.iter().enumerate().map(|(i, x)| {
+        body = body.child(crate::pages::tabs(t, p.all.iter().enumerate().map(|(i, x)| {
             crate::pages::tab(t, &format!("project-{i}"), &x.name, i == p.open).on_press(move |s: &mut App| {
                 s.plans.open = i;
                 s.read_project();
             })
-        })));
+        }).collect()));
     }
     let Some(open) = p.all.get(p.open) else { return wide(t, kit, "page", body, 760.0) };
     body = body.child(row().w_full().mt(12.0).gap(10.0).items_center()

@@ -524,10 +524,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     body = body.child(words(t, if google { "Your labels" } else { "Your folders" }, 21.0, 700.0));
     if app.accounts.len() > 1 {
-        body = body.child(row().w_full().gap(6.0).flex_wrap().children(app.in_sight().enumerate().map(|(i, a)| {
-            let email = a.email.clone();
-            button(t, &format!("places-{i}"), &a.email, a.email == p.account).on_press(move |s: &mut App, tx: &mut Tx| s.open_places(Some(email.clone()), tx))
-        })));
+        body = body.child(row().child(crate::whose::picker(app, t, "places-of", Some(p.account.clone()), None, |s, who, tx| s.open_places(who, tx))));
     }
     let Some(all) = p.folders.get(&p.account) else {
         return wide(t, kit, "page", body.child(soft(t, "Asking the server…")), 760.0);

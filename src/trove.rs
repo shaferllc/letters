@@ -120,7 +120,7 @@ pub fn switch(app: &App, t: &Theme) -> El {
         crate::pages::tab(t, id, name, on).on_press(move |s: &mut App| s.show_links(links))
     };
     let said = if app.trove.on { plural(app.found_links().len(), "link") } else { plural(app.found_files().len(), "file") };
-    col().w_full().gap(8.0).child(crate::pages::top(t, "Files and Links", said)).child(crate::pages::tabs(vec![one("show-files", "Files", false), one("show-links", "Links", true)]).mb(0.0))
+    col().w_full().gap(8.0).child(crate::pages::top(t, "Files and Links", said)).child(crate::pages::tabs(t, vec![one("show-files", "Files", false), one("show-links", "Links", true)]).mb(0.0))
 }
 
 pub fn body(app: &App, t: &Theme, hair: f32) -> El {

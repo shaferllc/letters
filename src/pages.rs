@@ -75,31 +75,52 @@ pub fn top(t: &Theme, name: &str, said: impl Into<String>) -> El {
         .child(text(said.into()).role("heading").font(leaded(21.0, 700.0, 30.0)).color(t.text).wrap().w_full())
 }
 
-/// A part of a page to turn to. The one that's open is tinted, so what's solid is always something to do.
+/// What everything that's picked one of a few sits on: a switch, with the one that's on raised.
+pub fn track(t: &Theme, role: &'static str, all: Vec<El>) -> El {
+    row().role(role).focus_group().px(2.0).py(2.0).gap(2.0).radius(9.0).fill(t.field).items_center().children(all)
+}
+
+/// Raises the one that's on. With the same name, it glides there from the last one.
+pub fn raise(t: &Theme, e: El, name: &str, on: bool) -> El {
+    if !on {
+        return e.hover(t.hover);
+    }
+    let fill = if t.dark { t.text.alpha(0.17) } else { t.bg };
+    e.child(crate::scene::glide(name, fill, 7.0).shadow(1.0, 3.0, t.shadow.alpha(if t.dark { 0.2 } else { 0.14 })).paint_order(-1))
+}
+
+/// How many, beside a name in a switch.
+pub fn badge(t: &Theme, n: usize, on: bool) -> El {
+    row().h(16.0).min_w(16.0).px(5.0).center().radius(8.0).fill(if on { tint(t) } else { t.text.alpha(if t.dark { 0.1 } else { 0.06 }) })
+        .child(crate::scene::rolling(n, font(11.0, 600.0), if on { t.accent } else { t.soft }))
+}
+
+/// A part of a page to turn to.
 pub fn tab(t: &Theme, key: &str, name: &str, on: bool) -> El {
-    let e = el().key(key.to_string()).role("tab").checked(on).focus_selected(on).label(name.to_string()).focusable(true).h(28.0).px(11.0).center().radius(7.0).press(t.press)
-        .child(text(name.to_string()).font(font(13.0, if on { 650.0 } else { 500.0 })).color(if on { t.accent } else { t.text }));
-    if on { e.fill(tint(t)) } else { e.hover(t.hover) }
+    let e = el().key(key.to_string()).role("tab").checked(on).focus_selected(on).label(name.to_string()).focusable(true).h(28.0).px(13.0).center().radius(7.0)
+        .child(text(name.to_string()).font(font(13.0, 600.0)).color(if on { t.text } else { t.soft }));
+    raise(t, e, key.rsplit_once('-').map_or(key, |(a, _)| a), on)
 }
 
-pub fn tabs(all: Vec<El>) -> El {
-    row().role("tablist").focus_group().w_full().gap(2.0).flex_wrap().mb(6.0).children(all)
+pub fn tabs(t: &Theme, all: Vec<El>) -> El {
+    row().w_full().mb(6.0).child(track(t, "tablist", all).flex_wrap().max_w_full())
 }
 
-/// What marks the one that's picked.
+/// What marks the one that's picked in a list.
 pub fn tint(t: &Theme) -> rune::Color {
     t.accent.alpha(if t.dark { 0.2 } else { 0.11 })
 }
 
 /// One of a few choices side by side, for `choices`.
 pub fn choice(t: &Theme, key: String, role: &'static str, label: String, name: &str, on: bool) -> El {
-    let e = el().key(key).role(role).checked(on).focus_selected(on).label(label).focusable(true).h(26.0).px(12.0).center().radius(6.5)
+    let group = key.rsplit_once('-').map_or(key.clone(), |(a, _)| a.to_string());
+    let e = el().key(key).role(role).checked(on).focus_selected(on).label(label).focusable(true).h(26.0).px(12.0).center().radius(7.0)
         .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }));
-    if on { e.fill(if t.dark { t.text.alpha(0.16) } else { t.bg }).shadow(1.0, 3.0, t.shadow.alpha(0.12)) } else { e.hover(t.hover) }
+    raise(t, e, &group, on)
 }
 
 pub fn choices(t: &Theme, all: Vec<El>) -> El {
-    row().role("radiogroup").focus_group().px(2.0).py(2.0).gap(2.0).radius(8.5).fill(t.field).children(all)
+    track(t, "radiogroup", all)
 }
 
 pub fn go(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
@@ -325,15 +346,15 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     body = body.child(
         row().w_full().gap(6.0).mt(18.0).items_center()
             .child(text("Tell me if no one answers in").font(font(12.5, 400.0)).color(t.soft))
-            .children([(0, "Off"), (2, "2 days"), (4, "4 days"), (7, "A week")].into_iter().map(|(n, name)| {
-                chip(t, format!("remind-{n}"), name, w.draft.remind == n).on_press(move |s: &mut App| {
+            .child(choices(t, [(0, "Off"), (2, "2 days"), (4, "4 days"), (7, "A week")].into_iter().map(|(n, name)| {
+                choice(t, format!("remind-{n}"), "radio", name.into(), name, w.draft.remind == n).on_press(move |s: &mut App| {
                     writing(s).draft.remind = n;
                     if s.writing.as_ref().is_some_and(|w| w.draft.id != 0) {
                         let d = s.writing.as_ref().map(|w| w.draft.clone()).unwrap_or_default();
                         s.store.set_draft(&d, None).ok();
                     }
                 })
-            })),
+            }).collect())),
     );
     if !w.draft.quoted.is_empty() {
         let quoted: String = w.draft.quoted.chars().take(4000).collect();
@@ -634,11 +655,7 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(12.0);
     let mut body = col().gap(6.0);
     if app.accounts.len() > 1 {
-        body = body.child(label("In")).child(row().w_full().gap(8.0).wrap().children(app.in_sight().map(|a| {
-            let email = a.email.clone();
-            chip(t, format!("rule-in-{email}"), &a.email, a.email == f.account)
-                .on_press(move |s: &mut App| s.rule.account.clone_from(&email))
-        })));
+        body = body.child(label("In")).child(row().child(crate::whose::picker(app, t, "rule-in", Some(f.account.clone()), None, |s, who, _| s.rule.account = who.unwrap_or_default())));
     }
     let takes = app.rule_takes().len();
     let whole = !f.address.text.trim().is_empty() || !f.says.text.trim().is_empty();
@@ -655,15 +672,15 @@ pub fn rule(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(label("Unless it says any of"))
         .child(boxed(field(t, "rule-unless", "Words that keep it", "Such as: error, failed", &f.unless, |s| &mut s.rule.unless, "rule-says")))
         .child(label("Then"))
-        .child(row().w_full().gap(6.0).children([(false, "Archive It"), (true, "Leave It in the Inbox")].into_iter().map(|(on, name)| chip(t, format!("rule-stay-{on}"), name, f.stay == on).on_press(move |s: &mut App| s.rule.stay = on))))
+        .child(row().child(choices(t, [(false, "Archive It"), (true, "Leave It in the Inbox")].into_iter().map(|(on, name)| choice(t, format!("rule-stay-{on}"), "radio", name.into(), name, f.stay == on).on_press(move |s: &mut App| s.rule.stay = on)).collect())))
         .child(label("And tell a web address, if you like"))
         .child(boxed(field(t, "rule-hook", "Web address to tell", "https://hooks.slack.com/…", &f.hook, |s| &mut s.rule.hook, "rule-address")))
         .children((!f.hook.text.trim().is_empty()).then(|| soft(t, "It’s sent the sender, subject and time of each new message, never what it says.")))
         .children((!f.stay).then(|| label("When")))
-        .children((!f.stay).then(|| row().w_full().gap(6.0).wrap().children(DAYS.iter().map(|(n, name)| {
+        .children((!f.stay).then(|| row().child(choices(t, DAYS.iter().map(|(n, name)| {
             let n = *n;
-            chip(t, format!("rule-days-{n}"), name, f.days == n).on_press(move |s: &mut App| s.rule.days = n)
-        }))))
+            choice(t, format!("rule-days-{n}"), "radio", (*name).into(), name, f.days == n).on_press(move |s: &mut App| s.rule.days = n)
+        }).collect()))))
         .children(f.trouble.as_ref().map(|e| {
             text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(12.0)
         }))

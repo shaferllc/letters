@@ -554,7 +554,7 @@ pub fn strip(app: &App, t: &Theme, m: &Mail, body: &str) -> Option<El> {
 
 fn tabs(app: &App, t: &Theme) -> El {
     let all = [(Tab::Errors, "Errors"), (Tab::Apps, "Your Apps"), (Tab::Domains, "Mail Setup"), (Tab::Terminal, "Automation")];
-    crate::pages::tabs(all.into_iter().enumerate().map(|(i, (tab, name))| crate::pages::tab(t, &format!("dev-{i}"), name, app.dev.tab == tab).on_press(move |s: &mut App, tx: &mut Tx| s.open_dev(tab, tx))).collect())
+    crate::pages::tabs(t, all.into_iter().enumerate().map(|(i, (tab, name))| crate::pages::tab(t, &format!("dev-{i}"), name, app.dev.tab == tab).on_press(move |s: &mut App, tx: &mut Tx| s.open_dev(tab, tx))).collect())
 }
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {

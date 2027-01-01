@@ -139,7 +139,7 @@ Remove Account takes away the copy of its mail on this Mac and its password. The
 ### The tabs
 - **People** (⌘1) is mail a person wrote.
 - **Invites** (⌘2) is calendar invitations.
-- **Everything Else** (⌘3) is what companies, lists and programs send, grouped by category.
+- **Other** (⌘3) is what companies, lists and programs send, grouped by category.
 - **All** (⌘4) is all of it.
 If someone is in the wrong tab, right-click their mail, choose From, then Show In. Settings, Junk and New Senders lists the ones you moved.
 The ⋯ beside the tabs, or a right-click on one, archives, deletes or marks read everything in it, or everything in it from one sender.
@@ -372,7 +372,7 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
 
 ### Group and sort
-G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Everything Else keeps an arrangement of its own.
+G groups the list by sender, or stops. The button beside the search box groups by sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Other keeps an arrangement of its own.
 Press a heading to fold it. Fold All Groups and Open All Groups are in the View menu.
 Effort puts what takes seconds first, then minutes, then what needs a sit-down. It’s a guess from how long a message is, whether it asks something and whether it has files.
 
@@ -1105,7 +1105,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Check for Mail:** looks now.
 - **Copy Sign-In Code:** copies the newest.
 - **All Mail:** your inboxes, all together.
-- **People, Invites, Everything Else** and **All:** the tabs.
+- **People, Invites, Other** and **All:** the tabs.
 - **Group by Sender:** or stops.
 - **Snoozed, Maybe Junk, Junk** and **Drafts:** where mail is kept apart.
 - **Feeds: Sites You Follow, Today, Files, Subscriptions, AI Activity** and **Who Gets In:** their pages.
@@ -1125,7 +1125,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
-- **View:** the tabs (People, Invites, Everything Else and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
+- **View:** the tabs (People, Invites, Other and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.

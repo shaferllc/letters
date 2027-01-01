@@ -243,7 +243,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Edit", "Talk to Letters", "talk", "cmd+shift+k"),
         item!("View", "People", "tab-people", "cmd+1"),
         item!("View", "Invites", "tab-invites", "cmd+2"),
-        item!("View", "Everything Else", "tab-rest", "cmd+3"),
+        item!("View", "Other", "tab-rest", "cmd+3"),
         item!("View", "All", "tab-all", "cmd+4"),
         gap("View"),
         item!("View", "Group by Sender, or Don’t", "group", "cmd+g"),

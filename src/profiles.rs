@@ -168,10 +168,9 @@ pub fn switch(app: &App, t: &Theme) -> Option<El> {
         let e = el().key(i.map_or("profile-all".into(), |i| format!("profile-{i}"))).role("tab").checked(on).focus_selected(on).label(name.to_string()).focusable(true).grow(1.0).min_w(0.0).h(26.0).px(6.0).center().radius(6.0)
             .child(text(name.to_string()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }).truncate())
             .on_press(move |s: &mut App, tx: &mut Tx| s.pick_profile(i, tx));
-        if on { e.fill(t.bg) } else { e.hover(t.hover) }
+        crate::pages::raise(t, e, "profile", on)
     };
-    Some(row().role("tablist").focus_group().w_full().px(2.0).py(2.0).mb(8.0).gap(2.0).radius(8.0).fill(t.field)
-        .child(one(None, "All")).children(app.profiles.all.iter().enumerate().take(4).map(|(i, p)| one(Some(i), &p.name))))
+    Some(crate::pages::track(t, "tablist", std::iter::once(one(None, "All")).chain(app.profiles.all.iter().enumerate().take(4).map(|(i, p)| one(Some(i), &p.name))).collect()).w_full().mb(8.0))
 }
 
 /// The lines of the settings card.
