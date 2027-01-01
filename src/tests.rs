@@ -4805,14 +4805,14 @@ fn an_event_is_read_and_changed_in_its_panel() {
     w.frames(3);
     assert!(w.rt.find("date-name").is_some() && w.rt.find("date-place").is_some());
     w.click("date-edit");
-    w.with(|s, _| {
+    w.with(|s, tx| {
         let e = s.agenda.edit.as_mut().unwrap();
         (e.title, e.when) = (rune::TextEdit::new("Dinner"), rune::TextEdit::new("no idea"));
-        s.save_event(false);
+        s.save_event(false, tx);
         assert!(s.agenda.edit.as_ref().unwrap().trouble.is_some(), "a time it can't read isn't saved");
         s.agenda.edit.as_mut().unwrap().when = rune::TextEdit::new("7pm");
         let was = s.agenda.open.clone().unwrap();
-        s.save_event(false);
+        s.save_event(false, tx);
         let b = s.agenda.open.as_ref().unwrap();
         assert_eq!((b.title.as_str(), b.starts, b.ends - b.starts), ("Dinner", crate::cal::midnight(was.starts) + 19 * 3600, was.ends - was.starts));
     });
@@ -4849,6 +4849,118 @@ fn an_event_is_read_and_changed_in_its_panel() {
     assert_eq!(w.rt.state.agenda.all.len(), n);
     w.click("agenda-list");
     assert_eq!(w.rt.state.agenda.view, crate::agenda::View::List);
+}
+
+#[test]
+fn time_is_found_and_what_was_offered_is_held() {
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("find-time", tx));
+    w.frames(3);
+    w.keys("2 hours for taxes next week");
+    w.frames(2);
+    w.click("spot-0");
+    let d = w.rt.state.drafted().expect("a draft there");
+    assert_eq!((d.title.as_str(), d.ends - d.starts, w.rt.state.agenda.finding.is_none()), ("Taxes", 7200, true));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    // Offered in a message, hours are held until it's settled.
+    let day = crate::agenda::plus(crate::cal::midnight(crate::app::now()), 2);
+    let times = [day + 10 * 3600, crate::agenda::plus(day, 1) + 14 * 3600];
+    w.with(|s, tx| {
+        s.command("write", tx);
+        let w = s.writing.as_mut().unwrap();
+        (w.to, w.subject) = (rune::TextEdit::new("Priya Raman <priya@northfork.test>"), rune::TextEdit::new("Re: Listing pages for January"));
+        s.put_times(&times);
+        assert_eq!(s.held_hours().iter().map(|b| (b.title.as_str(), b.starts)).collect::<Vec<_>>(), [("Maybe: Priya Raman", times[0]), ("Maybe: Priya Raman", times[1])]);
+        // It went, and an answer picks one.
+        s.holds[0].draft = 0;
+        s.keep_holds();
+        s.read_holds();
+        let day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][crate::agenda::weekday(times[1]) as usize];
+        s.command("inbox", tx);
+        let m = crate::message::Parsed { name: "Priya Raman".into(), address: "priya@northfork.test".into(), subject: "Re: Listing pages for January".into(), body: format!("{day} works for me."), ..Default::default() };
+        s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id: 990, key: "990".into(), thread: 990, link: String::new(), seen: false }, crate::app::now(), &m, true).unwrap();
+        s.refresh();
+        s.show(990, tx);
+        assert_eq!(s.offer_taken(), Some((0, times[1])));
+    });
+    w.frames(3);
+    w.click("picked-add");
+    let s = &w.rt.state;
+    assert!(s.holds.is_empty() && s.held_hours().is_empty(), "the other one is free again");
+    assert_eq!((s.drafted().unwrap().starts, s.agenda.edit.as_ref().unwrap().about.as_slice()), (times[1], &["priya@northfork.test".to_string()][..]));
+}
+
+#[test]
+fn a_conversation_is_dragged_to_a_time() {
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("agenda", tx));
+    w.frames(4);
+    let (x, y) = w.rt.find("wait-0").expect("something to make time for");
+    let (to_x, to_y) = w.rt.find("col-5").unwrap();
+    w.rt.pointer_move(x, y);
+    w.rt.pointer_down(x, y);
+    for i in 1..=10 {
+        let f = i as f32 / 10.0;
+        w.rt.pointer_move(x + (to_x - x) * f, y + (to_y - y) * f);
+        w.frames(1);
+    }
+    assert!(w.rt.state.agenda.drawing.is_some(), "it shows where it would go");
+    w.rt.pointer_up(to_x, to_y);
+    w.frames(3);
+    let d = w.rt.state.drafted().expect("an event there");
+    assert!(d.title.starts_with("Listing pages") && w.rt.state.agenda.drawing.is_none() && !d.whole);
+}
+
+#[test]
+fn mail_and_the_calendar_work_together() {
+    use crate::diary::Kind;
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("agenda", tx));
+    w.frames(3);
+    let day = crate::cal::midnight(crate::app::now());
+    // Bills, parcels, reminders on their days, each of which can be left out.
+    let kinds = |s: &App| s.marks(day - 86_400 * 3, day + 86_400 * 4).iter().map(|m| m.kind).collect::<Vec<_>>();
+    let all = kinds(&w.rt.state);
+    assert!([Kind::Bills, Kind::Boxes, Kind::Todo].iter().all(|k| all.contains(k)), "{all:?}");
+    w.with(|s, _| s.flip_marks(Kind::Bills));
+    assert!(!kinds(&w.rt.state).contains(&Kind::Bills));
+    w.with(|s, _| {
+        s.agenda.todo = vec![crate::diary::Todo { id: "r1".into(), title: "Water".into(), due: day, done: false }];
+        s.check_todo("r1");
+        assert!(s.agenda.todo[0].done);
+        s.flip_marks(Kind::Todo);
+        assert!(s.agenda.todo.is_empty());
+    });
+    // A conversation dropped on a time becomes an event there, with the way back to it.
+    let thread = w.rt.state.mail.iter().find(|m| m.address == "priya@northfork.test").unwrap().thread;
+    let at = day + 14 * 3600;
+    w.with(|s, tx| s.plan_mail(thread, Some((at, false)), tx));
+    let (b, e) = (w.rt.state.agenda.open.clone().unwrap(), w.rt.state.agenda.edit.as_ref().unwrap());
+    assert_eq!((b.id.as_str(), b.starts, e.title.text.as_str()), ("", at, "Listing pages for January"));
+    assert!(e.link.starts_with("letters://message/") && e.about.contains(&"priya@northfork.test".to_string()));
+    w.frames(3);
+    w.click("guest-0");
+    assert_eq!(crate::date::invited(&w.rt.state.agenda.edit.as_ref().unwrap().guests.text).len(), 1);
+    // Kept as a template, it fills in another.
+    w.with(|s, tx| {
+        s.redraft(at, at + 5400);
+        s.save_template();
+        s.leave_event();
+        s.draft_event(day + 86_400, day + 2 * 86_400, true, tx);
+        s.use_event(0);
+        let d = s.drafted().unwrap();
+        assert_eq!((d.title.as_str(), d.whole, d.starts, d.ends - d.starts), ("Listing pages for January", false, day + 86_400 + 9 * 3600, 5400));
+        s.leave_event();
+    });
+    // What's known about the people on a meeting is in its panel.
+    w.with(|s, _| {
+        let b = s.agenda.all.iter().find(|b| b.title == "Design review").cloned().unwrap();
+        s.look_at_event(&crate::cal::Busy { starts: crate::app::now() + 3600, ends: crate::app::now() + 7200, ..b });
+        assert!(s.agenda.prep.talks.iter().any(|t| t.newest.thread == thread));
+    });
+    w.frames(3);
+    assert!(w.rt.find("event-prep").is_some());
 }
 
 #[test]
@@ -4905,12 +5017,11 @@ fn trips_and_events_come_from_mail() {
         s.store.set_setting("calendar", "on").unwrap();
         s.show(1001, tx);
         s.command("to-event", tx);
-        let a = s.agenda.about.clone().unwrap();
-        assert_eq!((a.guests.as_slice(), a.invite), (&["priya@northfork.test".to_string(), "dana@whitlock.test".into()][..], false));
-        assert!(s.agenda.adding.as_ref().unwrap().0.text.starts_with("Listing"));
-        s.agenda.adding = Some((rune::TextEdit::new("Review tomorrow at 2pm"), None));
-        s.agenda.about = Some(crate::agenda::About { invite: true, ..a });
-        s.add_event(tx);
+        let e = s.agenda.edit.as_mut().unwrap();
+        assert_eq!((e.about.as_slice(), e.guests.text.as_str()), (&["priya@northfork.test".to_string(), "dana@whitlock.test".into()][..], ""), "nobody's invited until someone says so");
+        assert!(e.title.text.starts_with("Listing") && e.link.starts_with("letters://message/"));
+        (e.title, e.when, e.guests) = (rune::TextEdit::new("Review"), rune::TextEdit::new("tomorrow 2pm"), rune::TextEdit::new("priya@northfork.test, dana@whitlock.test"));
+        s.save_event(false, tx);
         let w = s.writing.as_ref().expect("an invitation to look over");
         assert_eq!((w.to.text.as_str(), w.subject.text.as_str()), ("priya@northfork.test, dana@whitlock.test", "Invitation: Review"));
         assert!(s.outbox.is_empty(), "nothing goes by itself");

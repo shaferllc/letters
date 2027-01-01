@@ -168,7 +168,9 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
             all.push(place(t, id, glyph, name, n, on(shelf)));
         }
     }
-    all.push(place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda));
+    all.push(place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda).radius(7.0).fill(if app.agenda.held { t.accent.alpha(0.18) } else { Color::TRANSPARENT })
+        .on_payload_hover(|s: &mut App, h: &rune::PayloadHover, _: &mut Tx| s.agenda.held = h.over())
+        .on_payload_drop_as(|s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, None, tx)));
     all.push(place(t, "drafts", &icons::DRAFT, "Drafts", app.drafts.len() + app.scheduled.len(), app.page == Page::Drafts));
     all.push(place(t, "sent", &icons::SENT, "Sent", 0, on(Shelf::Sent)));
     let trash = app.page == Page::Room && app.room.tab == crate::room::Tab::Trash;

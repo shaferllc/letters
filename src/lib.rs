@@ -32,6 +32,7 @@ mod codes;
 mod compose;
 // What ships uses a little of it, for the practice inbox.
 mod date;
+mod diary;
 mod mess;
 #[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
 mod demo;
@@ -120,6 +121,7 @@ mod smtp;
 mod snips;
 mod sorts;
 mod spam;
+mod spare;
 mod store;
 mod sync;
 mod tabs;

@@ -82,6 +82,7 @@ pub fn find(body: &str, now: i64) -> Option<(String, i64)> {
 impl App {
     /// Says a message went, and offers to bring up what it promised.
     pub fn sent_with_promise(&mut self, d: &Draft) {
+        self.sent_holds(d);
         let found = (self.prefs.promises && d.calendar.is_empty()).then(|| find(&d.body, now())).flatten();
         let Some((said, due)) = found else { return self.say("Sent") };
         let short: String = if said.chars().count() > 60 { said.chars().take(58).collect::<String>() + "…" } else { said.clone() };

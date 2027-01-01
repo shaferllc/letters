@@ -8,16 +8,16 @@ What people ask for lands here first, and is checked off when it ships.
 
 - [x] People with Apple Contacts: one list, a card for each, and changes saved back
 - [x] Press anywhere on the calendar to add an event there
-- [ ] Drag an email onto the calendar, and the event links back to it
-- [ ] Bills, deliveries and follow-ups on the calendar, on their days
-- [ ] Reminders on the calendar, with a box to check
-- [ ] Get ready for a meeting: the last mail, files and notes with the people coming
-- [ ] Time to leave: the drive to an event, an alert for it, and the drive blocked off
-- [ ] Find time for something: say how long and by when, and pick from open spots
-- [ ] Times offered in a message are held until one is picked
-- [ ] Warnings when events run into each other or leave no break
-- [ ] Invite people from an event, with when they’re free
-- [ ] Templates for events made again and again
+- [x] Drag an email onto the calendar, and the event links back to it
+- [x] Bills, deliveries and follow-ups on the calendar, on their days
+- [x] Reminders on the calendar, with a box to check
+- [x] Get ready for a meeting: the last mail, files and notes with the people coming
+- [x] Time to leave: the drive to an event, an alert for it, and the drive blocked off
+- [x] Find time for something: say how long and by when, and pick from open spots
+- [x] Times offered in a message are held until one is picked
+- [x] Warnings when events run into each other or leave no break
+- [x] Invite people from an event, with when they’re free
+- [x] Templates for events made again and again
 - [x] An inbox sorted into colored sections as mail comes in, instead of one long list
 - [x] Folders inside Junk, by kind
 - [x] A better calendar: a panel for each event, changing it there, a small month, and which calendars show

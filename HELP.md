@@ -481,6 +481,7 @@ Reply to someone who asked more than one thing, and a box above the message says
 
 ### Offer times you’re free
 The calendar button at the top of a message puts in three hours that are free on your calendar, on working days in the next two weeks, between 9 and 5. Check them before you send: they’re in this Mac’s time.
+They’re held on your calendar as Maybe, only in Letters, so you don’t offer them twice. When an answer picks one, it says so above the message, and Make the Event lets go of the others. Press a held hour to do either yourself.
 [Try It](write)
 
 ### Templates
@@ -596,6 +597,39 @@ Edit changes its name, time, place, notes, calendar, reminder, and how often it 
 For an event that repeats, Letters asks whether you mean only this one, or this and all later ones. A new rhythm is always for this and later ones.
 Events with other people on them are changed in the Calendar app, which tells everyone.
 
+### Invite people to an event
+Type names or addresses under Invite, or press one of the people the message is with. When you press Add or Save, Letters opens an invitation to them, and it goes when you press Send.
+If someone shares their calendar with you and it’s on this Mac, under their name or address, Letters says whether they’re free then.
+[Show Me](agenda)
+
+### Before you meet
+Press a meeting with other people on it. Under who’s coming are your notes about them, what you promised them, and your last conversations and files. It’s all from mail on this Mac.
+[Show Me](agenda)
+
+### Events that run into each other
+An event’s panel says what it runs into, or that it leaves no break. For one of yours, a button moves it to the next time that’s free. It says so while you’re making a new one too.
+[Show Me](agenda)
+
+### When to leave
+For an event with an address, press When to Leave and type where you leave from. From then on, its panel says when to leave and how long the drive is. Remind Me puts it in Apple’s Reminders, 10 minutes ahead. Block the Drive puts the drive on your calendar.
+Apple Maps works it out, so your address and the event’s place go to Apple. Nothing is asked until you’ve typed one.
+[Show Me](agenda)
+
+### Find time for something
+Press Find Time in Calendar, and say it in a line: 3 hours for the magazine site this week, mornings. Or press how long, by when and what part of the day. Press an open spot to put it there. Something long can be an hour a day instead, all added at once.
+It looks between 8 and 6, and keeps clear of what’s on your calendar.
+[Show Me](find-time)
+
+### Templates for events
+In a new event, press Templates, then Save This as a Template. It keeps the name, length, place, notes, calendar, reminder and how often it comes. Next time, press a day, then Templates, and pick it.
+[Show Me](agenda)
+
+### Bills, deliveries and reminders on your days
+Calendar shows bills and trials, deliveries, and follow-ups on their days, in outline. Follow-ups are snoozed mail coming back and things you promised. Press one to open its message.
+Turn on Reminders to see Apple’s too, and check them off right there. macOS asks you the first time. All four are under your calendars on the right.
+Below them, Make Time For lists mail you’re answering later or have pinned. Drag one to a time.
+[Show Me](agenda)
+
 ### Which calendars show
 In a wide window, a small month is on the right, with your calendars under it. A dot marks a day with something on. Press a day to go there, and a calendar to hide or show it. A hidden one is left out of Today and the menu bar too. It’s only hidden here, not in your other apps.
 List shows four weeks as a plain list, without the empty days.
@@ -605,7 +639,7 @@ When a message confirms an appointment, a reservation or a booking and says the 
 
 ### Make an event from a message
 Right-click a conversation and choose Keep, Make an Event. Its subject and the first time it names are filled in. Change what you like, then press Add.
-Press Invite to write to the people on it too. Letters opens the invitation as a message, and it goes when you press Send.
+Or drag the conversation to Calendar on the left, or to a day in your week beside the mail. The event keeps a button that opens the message again.
 [Show Me](agenda)
 
 ### Your week beside your mail
@@ -848,6 +882,7 @@ Letters has no server of its own. It talks to:
 - a company’s website, once, to get its logo. Company logos in Settings, Privacy turns that off
 - GitHub, to look for a new version
 - Have I Been Pwned, for its public list of breaches, once you’ve pressed Check Now
+- Apple Maps, for how long a drive is, once you’ve typed where you leave from
 - a list’s website, when you press Unsubscribe
 - a sender’s website, when you load pictures or open a link
 - your email domain’s setup page and Mozilla’s list of mail servers, when you add an account it doesn’t know. They get the domain, never your address
@@ -1109,6 +1144,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
+- **Find Time for Something:** open spots for it on your calendar.
 - **Trips**
 - **What AI Remembers**
 - **Next Profile:** work, home and the like, one after another.

@@ -69,8 +69,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Shows your calendar in Letters and beside invitations, and adds, moves or deletes an event when you do that there. It stays on this Mac.</string>
   <key>NSCalendarsUsageDescription</key><string>Shows your calendar in Letters and beside invitations, and adds, moves or deletes an event when you do that there. It stays on this Mac.</string>
-  <key>NSRemindersFullAccessUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
-  <key>NSRemindersUsageDescription</key><string>Adds a reminder about a message when you ask for one.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Adds a reminder when you ask for one, and shows yours on the calendar when you turn that on.</string>
+  <key>NSRemindersUsageDescription</key><string>Adds a reminder when you ask for one, and shows yours on the calendar when you turn that on.</string>
   <key>NSMicrophoneUsageDescription</key><string>Writes down what you say when you press Dictate or Talk to Letters. Your voice stays on this Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Turns what you say into words, on this Mac.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Asks the AI model you chose, when it’s on another computer at home.</string>

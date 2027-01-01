@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.42.0 - 2026-12-31
+
+- **Drag mail to your calendar:** drop a conversation on Calendar, or on a day, and it’s an event with a button back to the message. [Try It](help-Make an event from a message)
+- **Your days show more:** bills, deliveries and follow-ups are on theirs, and Apple’s Reminders too, with a box to check.
+- **Before you meet:** a meeting’s panel has your notes, last conversations and files with the people on it.
+- **When to leave:** for an event with an address, see how long the drive is, get a reminder, or block the time.
+- **Find Time:** say 3 hours for the site this week, and pick from what’s open.
+- **Offered times are held** until someone picks one. Then the others clear.
+- **Run into something?** The event says so, and one press moves it to the next free time.
+- **Invite people** from any event, and save ones you make often as templates.
+
 ## 0.41.3 - 2026-12-31
 
 - **Press the calendar to add an event:** it appears right where you press, in Day, Week and Month, with its details beside it. Draw down a day for a longer one. Press somewhere else to move it. [Try It](help-Calendar)

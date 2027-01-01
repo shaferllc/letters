@@ -7,6 +7,7 @@ import EventKit
 import FoundationModels
 import ImageIO
 import LocalAuthentication
+import MapKit
 import NaturalLanguage
 import PDFKit
 import Speech
@@ -288,6 +289,7 @@ func change() -> Int32 {
             e.isAllDay = said["whole"] as? Bool ?? false
             e.endDate = last(from, to, e.isAllDay)
             if let p = said["place"] as? String, !p.isEmpty { e.location = p }
+            if let l = said["link"] as? String, let u = URL(string: l) { e.url = u }
             if let n = said["notes"] as? String, !n.isEmpty { e.notes = n }
             let picked = (said["calendar"] as? String).flatMap { store.calendar(withIdentifier: $0) }
             guard let c = picked ?? store.defaultCalendarForNewEvents, c.allowsContentModifications else { return 10 }
@@ -328,10 +330,8 @@ func change() -> Int32 {
     } catch { return 9 }
 }
 
-/// LettersWeb remind, with a title, notes and when as JSON on the way in: adds one to Apple's Reminders.
-func remind() -> Int32 {
-    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
-          let title = said["title"] as? String, let at = (said["starts"] as? NSNumber)?.doubleValue else { return 2 }
+/// Apple's Reminders, once the person has said yes.
+func reminders() -> EKEventStore? {
     let store = EKEventStore()
     let wait = DispatchSemaphore(value: 0)
     var allowed = false
@@ -341,7 +341,70 @@ func remind() -> Int32 {
     }
     if #available(macOS 14.0, *) { store.requestFullAccessToReminders(completion: done) } else { store.requestAccess(to: .reminder, completion: done) }
     wait.wait()
-    if !allowed { return 7 }
+    return allowed ? store : nil
+}
+
+/// LettersWeb reminders <from> <to>: what's due between two moments and isn't done. Only looks.
+func due(_ from: Double, _ to: Double) -> Int32 {
+    guard let store = reminders() else { return 7 }
+    let wait = DispatchSemaphore(value: 0)
+    var all: [[String: Any]] = []
+    let open = store.predicateForIncompleteReminders(withDueDateStarting: Date(timeIntervalSince1970: from - 1), ending: Date(timeIntervalSince1970: to), calendars: nil)
+    store.fetchReminders(matching: open) { found in
+        all = (found ?? []).prefix(500).compactMap { r in
+            guard let c = r.dueDateComponents, let at = Calendar.current.date(from: c) else { return nil }
+            return ["id": r.calendarItemIdentifier, "title": r.title ?? "", "due": Int(at.timeIntervalSince1970), "done": false]
+        }
+        wait.signal()
+    }
+    wait.wait()
+    return tell(all)
+}
+
+/// LettersWeb drive, with from, to and arrive as JSON on the way in: minutes by car, as Apple Maps reckons it.
+func drive() {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let from = said["from"] as? String, let to = said["to"] as? String, let arrive = (said["arrive"] as? NSNumber)?.doubleValue else { exit(2) }
+    func place(_ words: String, near: MKMapItem?, then: @escaping (MKMapItem) -> Void) {
+        let ask = MKLocalSearch.Request()
+        ask.naturalLanguageQuery = words
+        if let c = near?.placemark.coordinate { ask.region = MKCoordinateRegion(center: c, latitudinalMeters: 200_000, longitudinalMeters: 200_000) }
+        MKLocalSearch(request: ask).start { got, _ in
+            guard let found = got?.mapItems.first else { exit(9) }
+            then(found)
+        }
+    }
+    place(from, near: nil) { home in
+        place(to, near: home) { there in
+            let way = MKDirections.Request()
+            way.source = home
+            way.destination = there
+            way.transportType = .automobile
+            way.arrivalDate = Date(timeIntervalSince1970: arrive)
+            MKDirections(request: way).calculateETA { got, _ in
+                guard let t = got?.expectedTravelTime else { exit(9) }
+                exit(tell(["minutes": Int((t / 60).rounded(.up))]))
+            }
+        }
+    }
+    // It answers on the main queue. Nobody waits longer than this.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(9) }
+    dispatchMain()
+}
+
+/// LettersWeb check <id> done|open: checks one reminder off, or puts it back.
+func check(_ id: String, _ done: Bool) -> Int32 {
+    guard let store = reminders() else { return 7 }
+    guard let r = store.calendarItem(withIdentifier: id) as? EKReminder else { return 11 }
+    r.isCompleted = done
+    return (try? store.save(r, commit: true)) == nil ? 9 : tell(["id": id])
+}
+
+/// LettersWeb remind, with a title, notes and when as JSON on the way in: adds one to Apple's Reminders.
+func remind() -> Int32 {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let title = said["title"] as? String, let at = (said["starts"] as? NSNumber)?.doubleValue else { return 2 }
+    guard let store = reminders() else { return 7 }
     guard let list = store.defaultCalendarForNewReminders() else { return 10 }
     let r = EKReminder(eventStore: store)
     let when = Date(timeIntervalSince1970: at)
@@ -674,6 +737,9 @@ if args.count == 2 && args[1] == "contacts" { exit(book()) }
 if args.count == 2 && args[1] == "contact" { exit(keep()) }
 if args.count == 2 && args[1] == "change" { exit(change()) }
 if args.count == 2 && args[1] == "remind" { exit(remind()) }
+if args.count == 4 && args[1] == "reminders" { exit(due(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
+if args.count == 2 && args[1] == "drive" { drive() }
+if args.count == 4 && args[1] == "check" { exit(check(args[2], args[3] == "done")) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {
     quick = args.count == 5
     exit(words(args[2], args[3]))

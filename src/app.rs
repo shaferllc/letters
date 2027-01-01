@@ -374,6 +374,8 @@ pub struct App {
     pub people: crate::folk::People,
     pub plans: crate::plan::Plans,
     pub agenda: crate::agenda::Agenda,
+    /// Times offered to people, until they pick.
+    pub holds: Vec<crate::spare::Hold>,
     pub hours: crate::hours::Hours,
     pub purse: crate::purse::Purse,
     pub dev: crate::dev::Dev,
@@ -709,6 +711,7 @@ impl App {
             people: crate::folk::People::default(),
             plans: crate::plan::Plans::default(),
             agenda: crate::agenda::Agenda::default(),
+            holds: Vec::new(),
             hours: crate::hours::Hours::default(),
             purse: crate::purse::Purse::default(),
             dev: crate::dev::Dev::default(),
@@ -864,6 +867,7 @@ impl App {
         app.refresh();
         app.feed_lists();
         app.look_for_unanswered();
+        app.read_holds();
         app
     }
 
@@ -2233,6 +2237,7 @@ impl App {
             "projects" => self.open_projects(tx),
             "agenda" => self.open_agenda(tx),
             "offer-times" => self.offer_times(),
+            "find-time" => self.find_time(tx),
             "to-event" => self.event_from_mail(tx),
             "trips" => self.open_trips(tx),
             "feeds" => self.open_feeds(tx),
@@ -2449,7 +2454,7 @@ impl App {
             tx.blur();
             return true;
         }
-        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && self.leave_event() {
+        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && (self.agenda.finding.take().is_some() || self.leave_event()) {
             tx.blur();
             return true;
         }

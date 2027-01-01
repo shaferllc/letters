@@ -536,6 +536,7 @@ impl App {
     }
 
     pub fn discard(&mut self, id: i64, tx: &mut Tx) {
+        self.drop_holds(id);
         if let Some(d) = self.store.draft(id) {
             crate::files::forget(&d.files);
         }
@@ -559,11 +560,15 @@ impl App {
     }
 
     pub fn suggest_for(&self, w: &Writing) -> Vec<(String, String)> {
-        let last = w.to.text.rsplit(',').next().unwrap_or_default().trim().to_lowercase();
-        if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| *a == last) || self.book.of(&last).is_some() {
+        self.fitting(&w.to.text.rsplit(',').next().unwrap_or_default().trim().to_lowercase())
+    }
+
+    /// People whose name or address begins with what's typed.
+    pub fn fitting(&self, last: &str) -> Vec<(String, String)> {
+        if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| a == last) || self.book.of(last).is_some() {
             return Vec::new();
         }
-        let fits = |n: &str, a: &str| a.starts_with(&last) || n.to_lowercase().split(' ').any(|w| w.starts_with(&last));
+        let fits = |n: &str, a: &str| a.starts_with(last) || n.to_lowercase().split(' ').any(|w| w.starts_with(last));
         let mut out: Vec<(String, String)> = self.contacts.iter().filter(|(n, a)| fits(n, a)).take(4).cloned().collect();
         // Then those in Contacts who haven't written.
         for c in &self.book.all {

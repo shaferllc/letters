@@ -187,10 +187,10 @@ impl App {
     /// Opens the calendar's own line for it, to change before it's added.
     fn change_visit(&mut self, tx: &mut Tx) {
         let Some(v) = self.visit.clone() else { return };
-        self.event_from_mail(tx);
-        self.agenda.at = v.starts;
-        self.agenda.adding = Some((rune::TextEdit::new(&v.title), Some(v.starts)));
-        self.read_agenda();
+        let m = self.letters.last().map(|l| l.mail.clone());
+        let (notes, account) = m.map(|m| (format!("From mail with {}: {}", m.address, m.subject), m.account)).unwrap_or_default();
+        self.plan(crate::diary::Seed { title: v.title, notes, link: format!("letters://message/{}", v.id), account, place: v.place, guests: Vec::new() }, Some((v.starts, false)), tx);
+        self.redraft(v.starts, v.ends);
     }
 }
 

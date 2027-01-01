@@ -1052,6 +1052,8 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 pick_for_row(s, &threads, &account, &address, picked, tx);
             });
         })
+        // Dragged to Calendar, or to a day beside a message, it becomes an event.
+        .draggable(move |s: &App| (s.shelf != Shelf::Junk && !s.is_aslide()).then(|| crate::diary::drag(thread)).flatten())
         // Held down, the wheel opens, and letting go toward something does it.
         .long_press_delay(std::time::Duration::from_millis(300))
         .on_long_press_drag(move |s: &mut App, d: &mut rune::Drag, tx: &mut Tx| {
@@ -1633,7 +1635,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         })
         .children(crate::reading::timeline(app, t, shown))
         .children(crate::plan::circle(app, t, shown))
-        .children(crate::visit::card(app, t))
+        .children(crate::spare::card(app, t).or_else(|| crate::visit::card(app, t)))
         .children(shown.last().and_then(|l| crate::dev::strip(app, t, &l.mail, &l.body)))
         .children(crate::reading::note(app, t, last.mail.thread))
         .children(app.gists.get(&last.mail.thread).filter(|g| g.messages == app.letters.len()).map(|g| gist(t, g)))

@@ -517,12 +517,8 @@ impl App {
     pub fn meet(&mut self, tx: &mut Tx) {
         let (name, address) = (self.person.name.clone(), self.person.address.clone());
         let account = self.account_for(&address);
-        self.open_agenda(tx);
         let first = if name.contains('@') { name.as_str() } else { name.split_whitespace().next().unwrap_or(&name) };
-        self.new_event(&format!("Meet with {first} "), None, tx);
-        if !address.is_empty() {
-            self.agenda.about = Some(crate::agenda::About { account, guests: vec![address], notes: String::new(), invite: false });
-        }
+        self.plan(crate::diary::Seed { title: format!("Meet with {first}"), account, guests: Some(address).filter(|a| !a.is_empty()).into_iter().collect(), ..Default::default() }, None, tx);
     }
 }
 

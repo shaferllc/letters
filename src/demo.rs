@@ -402,6 +402,22 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         e.title = rune::TextEdit::new("Coffee with Ann");
         (s.agenda.open, s.agenda.edit) = (Some(b), Some(e));
     }),
+    ("find-time", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        s.agenda.finding = Some(crate::spare::Finding { what: rune::TextEdit::new("3 hours for the magazine site next week"), long: None, by: None, part: None, split: false, all: Some(s.agenda.all.clone()) });
+    }),
+    ("agenda-drive", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        let at = crate::agenda::plus(crate::cal::midnight(now()), 1) + 12 * 3600;
+        let mut b = s.agenda.all.iter().find(|b| b.title == "Lunch with Priya").cloned().unwrap();
+        (b.starts, b.ends) = (at, at + 5400);
+        s.agenda.all.push(crate::cal::Busy { title: "Call the roofer".into(), starts: at + 3600, ends: at + 7200, ..b.clone() });
+        b.people = vec![crate::cal::Guest { name: "Priya Raman".into(), address: "priya@northfork.test".into(), said: "yes".into(), me: false }];
+        b.alone = true;
+        s.holds = vec![crate::spare::Hold { to: "Ann Reyes <ann@example.test>".into(), subject: "Catching up".into(), times: vec![at - 2 * 3600], ..Default::default() }];
+        s.agenda.prep = s.prepare(&b);
+        (s.agenda.drive, s.agenda.open) = (Some(crate::spare::Drive::Is(35)), Some(b));
+    }),
     ("agenda-list", |s| {
         (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
         s.agenda.view = crate::agenda::View::List;
@@ -439,9 +455,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     }),
     ("event-mail", |s| {
         *s = week_ahead();
-        let slot = crate::agenda::plus(crate::cal::midnight(now()), 1) + 14 * 3600;
-        s.agenda.adding = Some((rune::TextEdit::new("Listing pages for January"), Some(slot)));
-        s.agenda.about = Some(crate::agenda::About { account: GMAIL.into(), guests: vec!["priya@northfork.test".into()], notes: String::new(), invite: true });
+        let at = crate::cal::midnight(now()) + 15 * 3600;
+        let b = crate::cal::Busy { starts: at, ends: at + 3600, alone: true, alert: -1, list: "w".into(), color: 0x3b82f6, ..Default::default() };
+        let mut e = crate::date::Edit::of(&b);
+        (e.title, e.notes, e.about) = (rune::TextEdit::new("Listing pages for January"), rune::TextEdit::new("From mail with priya@northfork.test: Listing pages for January"), vec!["priya@northfork.test".into(), "ben@citymagazine.test".into()]);
+        (s.agenda.open, s.agenda.edit) = (Some(b), Some(e));
     }),
     ("seek", |s| {
         *s = two();
@@ -1334,6 +1352,12 @@ pub fn week_ahead() -> App {
         crate::cal::Busy { whole: true, ends: crate::agenda::plus(first, 6), ..b("New Year’s trip", 4, 0.0, 24.0, 0x22c55e) },
     ];
     app.agenda.places = vec![crate::agenda::Place { id: "h".into(), name: "Home".into(), from: "iCloud".into(), color: 0xf97316, can: true }, crate::agenda::Place { id: "w".into(), name: "Work".into(), from: "Google".into(), color: 0x3b82f6, can: true }, crate::agenda::Place { id: "us".into(), name: "US Holidays".into(), from: "Google".into(), color: 0x22c55e, can: false }];
+    let day = crate::cal::midnight(now());
+    app.bills = vec![crate::money::Bill { id: 5001, name: "City Water".into(), amount: Some("$64.12".into()), due: Some(crate::agenda::plus(day, 1)) }];
+    app.boxes = vec![crate::money::Delivery { id: 5002, name: "Saguaro Hardware".into(), subject: "On its way".into(), state: "Shipped", tracking: None, arrives: Some(day), steps: Vec::new() }];
+    app.agenda.todo = vec![crate::diary::Todo { id: "r1".into(), title: "Water the plants".into(), due: crate::agenda::plus(day, 1) + 9 * 3600, done: false }, crate::diary::Todo { id: "r2".into(), title: "Renew the parking pass".into(), due: crate::agenda::plus(day, -1) + 9 * 3600, done: true }];
+    app.store.set_setting("calendar marks", r#"["bills","boxes","follow","todo"]"#).unwrap();
+    app.pins.push(1001);
     app.agenda.every = app.agenda.all.clone();
     app
 }

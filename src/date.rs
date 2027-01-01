@@ -28,7 +28,18 @@ pub struct Edit {
     pub calendar: String,
     pub every: String,
     pub alert: i64,
+    /// Who to invite, as typed, and who the mail it's from is with.
+    pub guests: TextEdit,
+    pub about: Vec<String>,
+    /// The account an invitation goes from, and the message it came from.
+    pub account: String,
+    pub link: String,
     pub trouble: Option<String>,
+}
+
+/// The addresses in what's typed.
+pub fn invited(typed: &str) -> Vec<String> {
+    typed.split([',', ';', ' ', '\n']).map(|a| a.trim().trim_matches(['<', '>']).to_lowercase()).filter(|a| crate::provider::is_address(a)).collect()
 }
 
 /// When an event is, in words that `read` understands.
@@ -43,7 +54,7 @@ impl Edit {
         let was = spoken(b);
         Self {
             title: TextEdit::new(b.title.clone()), when: TextEdit::new(was.clone()), was, place: TextEdit::new(b.place.clone()), notes: TextEdit::new(b.notes.clone()),
-            calendar: b.list.clone(), every: b.every.clone(), alert: b.alert, trouble: None,
+            calendar: b.list.clone(), every: b.every.clone(), alert: b.alert, guests: TextEdit::default(), about: Vec::new(), account: String::new(), link: b.link.clone(), trouble: None,
         }
     }
 
@@ -84,7 +95,7 @@ impl App {
     /// Works out what to show from what was read, and keeps the panel on the same event.
     pub fn sift_agenda(&mut self) {
         self.agenda.all = crate::agenda::once(self.unhidden(self.agenda.every.clone()));
-        if let Some(o) = self.agenda.open.as_ref().filter(|o| !o.id.is_empty()) {
+        if let Some(o) = self.agenda.open.as_ref().filter(|o| !o.id.is_empty() && !o.id.starts_with(crate::spare::HELD)) {
             // One that was moved is the one nearest to where it was.
             let near = self.agenda.all.iter().filter(|b| b.id == o.id).min_by_key(|b| (b.starts - o.starts).abs()).cloned();
             self.agenda.open = near;
@@ -109,7 +120,10 @@ impl App {
             return;
         }
         self.agenda.edit = None;
+        self.agenda.prep = self.prepare(b);
         self.agenda.open = Some(b.clone());
+        (self.agenda.finding, self.agenda.home) = (None, None);
+        self.look_at_drive();
     }
 
     /// Starts an event where a day was pressed. It's on the day at once, with its details beside it, and
@@ -119,7 +133,7 @@ impl App {
         if self.agenda.edit.is_some() && !new {
             return self.say("Save or cancel the event you’re changing first");
         }
-        self.agenda.adding = None;
+        (self.agenda.adding, self.agenda.finding) = (None, None);
         if new && self.agenda.edit.is_some() {
             // Pressing somewhere else moves it, with what's been typed.
             let Some(o) = &mut self.agenda.open else { return };
@@ -133,6 +147,9 @@ impl App {
             };
             self.agenda.edit = Some(Edit::of(&b));
             self.agenda.open = Some(b);
+        }
+        if self.contacts.is_empty() {
+            self.contacts = self.store.contacts().unwrap_or_default();
         }
         tx.focus("date-title", false);
     }
@@ -166,11 +183,14 @@ impl App {
     pub fn edit_event(&mut self, tx: &mut Tx) {
         let Some(b) = &self.agenda.open else { return };
         self.agenda.edit = Some(Edit::of(b));
+        if self.contacts.is_empty() {
+            self.contacts = self.store.contacts().unwrap_or_default();
+        }
         tx.focus("date-title", false);
     }
 
     /// Saves what was changed, for this one or for every one after it too.
-    pub fn save_event(&mut self, later: bool) {
+    pub fn save_event(&mut self, later: bool, tx: &mut Tx) {
         let (Some(b), Some(e)) = (self.agenda.open.clone(), &mut self.agenda.edit) else { return };
         let title = e.title.text.trim().to_string();
         if title.is_empty() {
@@ -181,9 +201,11 @@ impl App {
             e.trouble = Some("That time wasn’t understood. Try Friday 1 PM to 2:30 PM, or Jan 5 for all day.".into());
             return;
         };
+        let (guests, account) = (invited(&e.guests.text), if e.account.is_empty() { self.prefs.from.clone() } else { e.account.clone() });
+        let account = if self.accounts.iter().any(|a| a.email == account) { account } else { self.accounts.first().map(|a| a.email.clone()).unwrap_or_default() };
         if b.id.is_empty() {
             let c = Change {
-                what: "add", title: title.clone(), starts, ends, whole, calendar: e.calendar.clone(), place: e.place.text.trim().into(), notes: e.notes.text.trim_end().into(), alert: Some(e.alert), every: Some(e.every.clone()), ..Change::default()
+                link: e.link.clone(), what: "add", title: title.clone(), starts, ends, whole, calendar: e.calendar.clone(), place: e.place.text.trim().into(), notes: e.notes.text.trim_end().into(), alert: Some(e.alert), every: Some(e.every.clone()), ..Change::default()
             };
             if c.calendar != self.agenda.into && !c.calendar.is_empty() {
                 self.agenda.into = c.calendar.clone();
@@ -192,16 +214,23 @@ impl App {
             // It stays where it is while the calendar takes it.
             self.agenda.all.extend(self.drafted().map(|d| Busy { id: "new".into(), alone: false, ..d }));
             (self.agenda.open, self.agenda.edit) = (None, None);
-            return self.change_agenda(c, format!("Added {title}, {}", said(starts, ends, whole)));
+            self.change_agenda(c, format!("Added {title}, {}", said(starts, ends, whole)));
+            if !guests.is_empty() {
+                self.write_invitation(&account, &guests, &title, starts, ends, whole, tx);
+            }
+            return;
         }
         let c = Change {
-            what: "edit", id: b.id.clone(), at: Some(b.starts), later, title: title.clone(), starts, ends, whole, calendar: if e.calendar == b.list { String::new() } else { e.calendar.clone() },
+            link: String::new(), what: "edit", id: b.id.clone(), at: Some(b.starts), later, title: title.clone(), starts, ends, whole, calendar: if e.calendar == b.list { String::new() } else { e.calendar.clone() },
             place: e.place.text.trim().into(), notes: e.notes.text.trim_end().into(), alert: (e.alert != b.alert).then_some(e.alert), every: (e.every != b.every).then(|| e.every.clone()),
         };
         // It shows as it will be, and is read again once it's there.
         self.agenda.open = Some(Busy { title: title.clone(), starts, ends, whole, place: c.place.clone(), notes: c.notes.clone(), alert: e.alert, every: e.every.clone(), list: e.calendar.clone(), ..b });
         self.agenda.edit = None;
         self.change_agenda(c, format!("Saved {title}"));
+        if !guests.is_empty() {
+            self.write_invitation(&account, &guests, &title, starts, ends, whole, tx);
+        }
     }
 }
 
@@ -265,7 +294,11 @@ fn reading(app: &App, t: &Theme, hair: f32, b: &Busy) -> El {
             .children(b.alone.then(|| button(t, "date-edit", "Edit", false).h(28.0).on_press(|s: &mut App, tx: &mut Tx| s.edit_event(tx))))
             .child(crate::ui::icon_button(t, "date-close", "Close (Esc)", &icons::CLOSE).on_press(|s: &mut App| (s.agenda.open, s.agenda.edit) = (None, None))))
         .child(text(b.title.clone()).key("date-name").role("heading").font(leaded(20.0, 700.0, 26.0)).color(t.text).wrap().w_full().selectable(true))
-        .child(line(&icons::CLOCK, words(&said(b.starts, b.ends, b.whole))));
+        .child(line(&icons::CLOCK, words(&said(b.starts, b.ends, b.whole))))
+        .children(crate::diary::clashes(app, t, b));
+    if let Some(h) = crate::spare::held(t, b) {
+        return body.child(h);
+    }
     if !b.every.is_empty() {
         body = body.child(line(&icons::REFRESH, words(repeat_told(&b.every))));
     }
@@ -278,7 +311,7 @@ fn reading(app: &App, t: &Theme, hair: f32, b: &Busy) -> El {
     if !b.place.trim().is_empty() && !b.place.contains("://") {
         let place = b.place.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
         let q: String = place.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
-        body = body.child(line(&icons::MAP, text(place.clone()).key("date-place").role("button").focusable(true).label(format!("{place}. Open in Maps")).help("Open in Maps").font(leaded(13.5, 500.0, 20.0)).color(t.accent).wrap().on_press(move |_: &mut App| open_with(&format!("maps://?q={q}")))));
+        body = body.child(line(&icons::MAP, text(place.clone()).key("date-place").role("button").focusable(true).label(format!("{place}. Open in Maps")).help("Open in Maps").font(leaded(13.5, 500.0, 20.0)).color(t.accent).wrap().on_press(move |_: &mut App| open_with(&format!("maps://?q={q}"))))).children(crate::spare::leaving(app, t, b));
     }
     let others: Vec<&crate::cal::Guest> = b.people.iter().filter(|p| !p.me).collect();
     if !others.is_empty() {
@@ -306,9 +339,13 @@ fn reading(app: &App, t: &Theme, hair: f32, b: &Busy) -> El {
                     .on_press(move |s: &mut App, tx: &mut Tx| if !who.is_empty() { s.open_person(&who, tx) })
             }).collect()));
     }
+    if let Some(id) = b.link.strip_prefix("letters://message/").and_then(|i| i.parse::<i64>().ok()).filter(|i| app.store.get(*i).ok().flatten().is_some()) {
+        body = body.child(row().child(button(t, "date-mail", "Open the Message", false).on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))));
+    }
     if !b.notes.trim().is_empty() {
         body = body.child(text("Notes").font(font(13.5, 700.0)).color(t.text).mt(8.0)).child(words(b.notes.trim()).w_full());
     }
+    body = body.children(crate::diary::ready(app, t, hair, &app.agenda.prep));
     if !b.alone {
         body = body.child(soft(t, if b.people.is_empty() { "This calendar can only be looked at." } else { "Other people are on this, so it’s changed in Calendar, which tells them." }).mt(6.0));
     }
@@ -326,14 +363,15 @@ fn editing(app: &App, t: &Theme, b: &Busy, e: &Edit) -> El {
         let (Some(b), Some(e)) = (&s.agenda.open, &s.agenda.edit) else { return };
         // How often it comes can only change for it and the ones after it.
         if b.every.is_empty() || e.every != b.every {
-            return s.save_event(!b.every.is_empty());
+            let later = !b.every.is_empty();
+            return s.save_event(later, tx);
         }
         let menu = PopupMenu::new().item(PopupItem::new("one", "Change Only This One")).item(PopupItem::new("later", "Change This and All Later Ones"));
-        tx.popup_menu(menu, "date-save", |s: &mut App, picked, _| if let Some(p) = picked { s.save_event(p == "later") });
+        tx.popup_menu(menu, "date-save", |s: &mut App, picked, tx| if let Some(p) = picked { s.save_event(p == "later", tx) });
     };
     let boxed = |inside: El| row().w_full().px(12.0).radius(8.0).fill(t.field).child(inside.color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full());
     let one = |edit: &TextEdit, key: &'static str, name: &'static str, hint: &'static str, of: Of| boxed(text_input(edit, font(14.0, 400.0)).key(key).label(name).placeholder(hint, t.faint).single_line().align_y(Align::Center).on_edit_opt(move |s: &mut App| s.agenda.edit.as_mut().map(of)).h_full().on_submit(save)).h(36.0).items_center();
-    let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(8.0);
+    let label = |s: &str| text(s.to_string()).font(font(12.5, 600.0)).color(t.soft).mt(6.0);
     let told = match e.times(b, now()) {
         Some((from, to, whole)) => (said(from, to, whole), t.soft),
         None => ("Try Friday 1 PM to 2:30 PM, or Jan 5 for all day".to_string(), t.danger),
@@ -342,14 +380,23 @@ fn editing(app: &App, t: &Theme, b: &Busy, e: &Edit) -> El {
     let places = app.agenda.places.iter().filter(|p| p.can).count();
     let new = b.id.is_empty();
     col().w_full().gap(6.0)
-        .children(new.then(|| text("New event").key("date-new").role("heading").font(font(20.0, 700.0)).color(t.text)))
+        // Above the fields, so it's there however long they get.
+        .child(row().w_full().h(40.0).gap(6.0).items_center()
+            .child(text(if new { "New event" } else { "Change event" }).key("date-new").role("heading").font(font(18.0, 700.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
+            .child(button(t, "date-cancel", "Cancel", false).on_press(|s: &mut App| { s.leave_event(); }))
+            .child(button(t, "date-save", if new { "Add" } else { "Save" }, true).on_press(save)))
+        .children(e.trouble.as_ref().map(|w| text(w.clone()).key("date-trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full()))
         .child(label("What")).child(one(&e.title, "date-title", "What it’s called", "What it’s called", |e| &mut e.title))
         .child(label("When")).child(one(&e.when, "date-when", "When it is", "Friday 1 PM to 2:30 PM", |e| &mut e.when))
         .child(text(told.0).font(font(12.5, 400.0)).color(told.1).wrap().w_full())
+        .children(e.times(b, now()).and_then(|(starts, ends, whole)| crate::diary::clashes(app, t, &Busy { starts, ends, whole, alone: new, ..b.clone() })))
         .child(row().w_full().gap(6.0).flex_wrap().mt(4.0)
             .child(repeats(t, "date-repeat", &e.every, |s, w| if let Some(e) = &mut s.agenda.edit { e.every = w.into() }))
-            .child(alerts(t, "date-alert", e.alert, |s, n| if let Some(e) = &mut s.agenda.edit { e.alert = n })))
+            .child(alerts(t, "date-alert", e.alert, |s, n| if let Some(e) = &mut s.agenda.edit { e.alert = n }))
+            .child(crate::diary::template_button(app, t)))
         .child(label("Where")).child(one(&e.place, "date-where", "Where it is", "An address, or a link", |e| &mut e.place))
+        .child(label("Invite")).child(one(&e.guests, "date-guests", "Who to invite", "Names or addresses", |e| &mut e.guests))
+        .child(crate::diary::guests(app, t, e, e.times(b, now())))
         .children((places > 1).then(|| label("Calendar")))
         .children((places > 1).then(|| row().child(button(t, "date-calendar", on.map_or(b.calendar.as_str(), |p| &p.name), false).on_press(|s: &mut App, tx: &mut Tx| {
             let now = s.agenda.edit.as_ref().map(|e| e.calendar.clone()).unwrap_or_default();
@@ -357,10 +404,6 @@ fn editing(app: &App, t: &Theme, b: &Busy, e: &Edit) -> El {
             tx.popup_menu(menu, "date-calendar", |s: &mut App, picked, _| if let (Some(p), Some(e)) = (picked, &mut s.agenda.edit) { e.calendar = p.into() });
         }))))
         .child(label("Notes")).child(boxed(text_input(&e.notes, leaded(13.5, 400.0, 20.0)).key("date-notes").label("Notes").placeholder("Anything to remember", t.faint).on_edit_opt(|s: &mut App| s.agenda.edit.as_mut().map(|e| &mut e.notes)).min_h(70.0)).py(9.0))
-        .children(e.trouble.as_ref().map(|w| text(w.clone()).key("date-trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(6.0)))
-        .child(row().gap(8.0).mt(14.0)
-            .child(button(t, "date-save", if new { "Add" } else { "Save" }, true).on_press(save))
-            .child(button(t, "date-cancel", "Cancel", false).on_press(|s: &mut App| { s.leave_event(); })))
 }
 
 // The small month, and the calendars
@@ -373,11 +416,12 @@ pub fn rail(app: &App, t: &Theme, kit: &Kit) -> El {
     let to = plus(from, n);
     let each = (RAIL - 28.0) / 7.0;
     let heads = row().w_full().children(["S", "M", "T", "W", "T", "F", "S"].map(|w| text(w).font(font(10.5, 600.0)).color(t.faint).w(each).align(Align::Center)));
+    let marked = crate::diary::days_marked(app, first, plus(first, 42));
     let weeks = (0..6).map(|w| row().w_full().children((0..7).map(|i| {
         let day = plus(first, w * 7 + i);
         let l = LocalTime::at(day * 1000);
         let (whole, some) = on(&a.all, day);
-        let (now, busy) = (day == today, !whole.is_empty() || !some.is_empty());
+        let (now, busy) = (day == today, !whole.is_empty() || !some.is_empty() || marked.contains(&day));
         let inside = a.view != View::Month && a.view != View::List && day >= from && day < to;
         let ink = if now { t.on_accent } else if l.month == shown.month { t.text } else { t.faint };
         row().key(format!("small-{w}-{i}")).role("button").label(format!("{} {}{}", month(l.month), l.day, if busy { ", something on" } else { "" })).focusable(true).w(each).h(27.0).center()
@@ -408,7 +452,7 @@ pub fn rail(app: &App, t: &Theme, kit: &Kit) -> El {
     });
     col().fill(t.list).child(col().key("rail-in").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().px(14.0).pt(8.0).pb(20.0)
         .child(row().w_full().h(28.0).items_center().child(text(name).font(font(12.5, 700.0)).color(t.text).px(4.0).grow(1.0)).child(turn("small-back", "The month before", "‹", -1)).child(turn("small-next", "The month after", "›", 1)))
-        .child(heads).child(col().w_full().mt(2.0).children(weeks)).children(calendars)).scroll_bar(kit))
+        .child(heads).child(col().w_full().mt(2.0).children(weeks)).children(calendars).children(crate::diary::rail(app, t))).scroll_bar(kit))
 }
 
 // The list
@@ -420,9 +464,11 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let (now, today) = (now(), midnight(now()));
     let mut body = col().w_full().gap(6.0);
     let mut any = false;
+    let mut marks = crate::diary::by_day(app.marks(first, plus(first, n)));
     for day in (0..n).map(|i| plus(first, i)) {
         let (whole, some) = on(&a.all, day);
-        if whole.is_empty() && some.is_empty() && day != today {
+        let here = marks.remove(&day).unwrap_or_default();
+        if whole.is_empty() && some.is_empty() && here.is_empty() && day != today {
             continue;
         }
         any = true;
@@ -449,7 +495,8 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .on_press(move |s: &mut App| s.look_at_event(&b2))
                 .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
         }).collect();
-        body = if lines.is_empty() { body.child(soft(t, "Nothing on")) } else { body.child(group(t, hair, lines)) };
+        body = if lines.is_empty() { if here.is_empty() { body.child(soft(t, "Nothing on")) } else { body } } else { body.child(group(t, hair, lines)) };
+        body = body.children(here.iter().enumerate().map(|(i, m)| crate::diary::chip(t, m, format!("mark-{day}-{i}")).h(26.0)));
     }
     if !any {
         body = body.child(soft(t, "Nothing in these four weeks."));
