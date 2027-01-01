@@ -87,10 +87,9 @@ fn heading(app: &App, t: &Theme, part: &'static str, name: &str, end: Option<El>
 }
 
 /// An account under the inbox, with its color.
-fn account(app: &App, t: &Theme, email: &str, denied: bool, about: String) -> El {
+fn account(app: &App, t: &Theme, email: &str, count: usize, denied: bool, about: String) -> El {
     let on = app.only.as_deref() == Some(email) && app.sender.is_none() && app.shelf == Shelf::Inbox && app.page == Page::Read;
     let (pick, menu) = (email.to_string(), email.to_string());
-    let count = app.count(Some(email));
     let color = app.color_of(email);
     let e = row().key(format!("account-{email}")).role("button").label(if count > 0 { format!("{email}, {count}") } else { email.to_string() }).focusable(true).help(about)
         .w_full().h(28.0).pl(12.0).pr(10.0).gap(10.0).items_center().radius(7.0)
@@ -131,8 +130,9 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let on = |s: Shelf| listing && app.shelf == s;
     let gap = || el().w_full().h(12.0);
 
+    let (every, each) = app.counts();
     let whole = app.sender.is_none() && app.only.is_none() && app.sort.is_none() && on(Shelf::Inbox);
-    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, app.count(None), whole)
+    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, every, whole)
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
             tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
@@ -149,7 +149,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
                 Status::Offline(why) => format!("{}: {why}", a.email),
                 _ => format!("{}, {}", a.email, a.kind.web()),
             };
-            account(app, t, &a.email, a.status == Status::Denied, about)
+            account(app, t, &a.email, each.get(a.email.as_str()).copied().unwrap_or_default(), a.status == Status::Denied, about)
         }));
     }
     let callers = app.callers(None).len();

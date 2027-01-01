@@ -23,9 +23,12 @@ const AT_ONCE: usize = 300;
 /// How many days ahead a trial is told of, and how many a return or a trial shows on Today.
 const WARN: i64 = 2;
 const SHOWS: i64 = 4;
+/// Which way mail is read for this. A change to `read` needs another number, or what's kept stays as it was.
+const READER: &str = "1";
+
 const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     Refund,
     Return,
@@ -40,7 +43,7 @@ pub enum Kind {
 }
 
 /// Something one message says.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Said {
     pub kind: Kind,
     /// A sum, or how many points.
@@ -80,8 +83,11 @@ const TABS: [(Tab, &str); 9] = [
 #[derive(Default)]
 pub struct Purse {
     pub tab: Tab,
-    /// What each message said. A message doesn't change, so it's read once.
+    /// What each message said. A message doesn't change, so it's read once, and kept.
     seen: HashMap<i64, Vec<Said>>,
+    loaded: bool,
+    /// Just read, and not kept yet.
+    fresh: Vec<(i64, String)>,
     /// Older mail that hasn't been read yet.
     pub later: Vec<Mail>,
     pub all: Vec<Thing>,
@@ -343,7 +349,15 @@ impl App {
         let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
         let offer = matches!(self.sort_of(m), Some(Sort::Offers | Sort::Letters | Sort::Social));
         let said = read(&m.subject, &body, m.received, offer);
+        self.purse.fresh.push((m.id, if said.is_empty() { String::new() } else { serde_json::to_string(&said).unwrap_or_default() }));
         self.purse.seen.insert(m.id, said);
+    }
+
+    fn keep_read(&mut self) {
+        let fresh = std::mem::take(&mut self.purse.fresh);
+        if !fresh.is_empty() {
+            self.store.keep_purse(&fresh).ok();
+        }
     }
 
     /// Reads some of the older mail that was left for later, and works everything out again after the last of it.
@@ -352,9 +366,10 @@ impl App {
             return false;
         }
         let from = std::time::Instant::now();
-        while from.elapsed().as_millis() < 12 && let Some(m) = self.purse.later.pop() {
+        while from.elapsed().as_millis() < 5 && let Some(m) = self.purse.later.pop() {
             self.read_for_purse(&m);
         }
+        self.keep_read();
         let done = self.purse.later.is_empty();
         if done {
             self.read_purse();
@@ -370,6 +385,11 @@ impl App {
     pub fn read_purse(&mut self) {
         let now = now();
         let done = self.purse_done();
+        if !self.purse.loaded {
+            self.purse.loaded = true;
+            self.purse.seen = self.store.purse_read(READER).unwrap_or_default().into_iter().map(|(id, s)| (id, if s.is_empty() { Vec::new() } else { serde_json::from_str(&s).unwrap_or_default() })).collect();
+        }
+        let own = self.all_own();
         let mut things: Vec<Thing> = Vec::new();
         let mut bills: HashMap<String, Vec<i64>> = HashMap::new();
         let (mut new, mut later) = (0, Vec::new());
@@ -377,7 +397,7 @@ impl App {
             if m.received < now - BACK {
                 break;
             }
-            if self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || self.is_mine(&m.account, &m.address) {
+            if self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || own.has(&m.account, &m.address) {
                 continue;
             }
             if !self.purse.seen.contains_key(&m.id) {
@@ -397,6 +417,7 @@ impl App {
                 things.push(Thing { mail: m.clone(), said: s.clone() });
             }
         }
+        self.keep_read();
         self.purse.later = later;
         // Mail is newest first, so the first word on each is the one that counts.
         let mut seen: HashSet<String> = HashSet::new();

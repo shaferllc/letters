@@ -21,6 +21,9 @@ impl App {
     }
 
     pub fn in_pile(&self, pile: Pile) -> usize {
+        if self.piles.is_empty() {
+            return 0;
+        }
         self.mail.iter().filter(|m| self.pile_of(m) == Some(pile)).map(|m| m.thread).collect::<HashSet<_>>().len()
     }
 

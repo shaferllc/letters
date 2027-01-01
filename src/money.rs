@@ -150,8 +150,9 @@ impl App {
         let mut settled = std::collections::HashSet::new();
         let done: std::collections::HashSet<String> = self.store.setting("money done").and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
         let (mut bills, mut boxes): (Vec<Bill>, Vec<Delivery>) = (Vec::new(), Vec::new());
+        let own = self.all_own();
         for m in self.store.lately(1500).unwrap_or_default() {
-            if m.received < now - BACK || self.suspects.contains_key(&m.id) || self.is_mine(&m.account, &m.address) {
+            if m.received < now - BACK || self.suspects.contains_key(&m.id) || own.has(&m.account, &m.address) {
                 continue;
             }
             let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();

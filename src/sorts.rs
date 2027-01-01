@@ -233,7 +233,20 @@ impl App {
         if let Some(s) = self.sorted.get(&m.address).and_then(|w| Sort::of(w)) {
             return Some(s);
         }
-        (self.tab_of(m) == Tab::Rest).then(|| guess(&m.subject, &m.snippet, &m.address, self.leavable.contains(&m.id)))
+        (self.tab_of(m) == Tab::Rest).then(|| {
+            // Read once for each message, since every list asks.
+            let list = self.leavable.contains(&m.id);
+            let key = (list, m.subject.len(), m.snippet.len());
+            let mut kept = self.guessed.borrow_mut();
+            match kept.get(&m.id) {
+                Some((k, s)) if *k == key => *s,
+                _ => {
+                    let s = guess(&m.subject, &m.snippet, &m.address, list);
+                    kept.insert(m.id, (key, s));
+                    s
+                }
+            }
+        })
     }
 
     /// The categories there are: one's own first, then the ones Letters knows.
@@ -315,6 +328,7 @@ impl App {
                 self.missed("category", &m, was, to.name());
             }
         }
+        self.store.read_again(address);
         match sort {
             Some(s) => self.sorted.insert(address.into(), s.word().into()),
             None => self.sorted.remove(address),

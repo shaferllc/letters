@@ -242,6 +242,7 @@ impl App {
         let Some(sort) = Sort::of(&self.mind.group) else { return };
         let found = std::mem::take(&mut self.mind.found);
         for (a, _) in &found {
+            self.store.read_again(a);
             self.sorted.insert(a.clone(), sort.word().into());
         }
         self.keep_sorts();

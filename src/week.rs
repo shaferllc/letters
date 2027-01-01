@@ -79,7 +79,8 @@ impl App {
         let all = self.store.since(now - 30 * DAY).unwrap_or_default();
         let start = midnight(now) - 6 * DAY;
         let mut w = Week::default();
-        let came = |m: &&Mail| !self.is_mine(&m.account, &m.address);
+        let own = self.all_own();
+        let came = |m: &&Mail| !own.has(&m.account, &m.address);
         for m in all.iter().filter(|m| m.received >= start) {
             if !came(&m) {
                 w.answered += 1;

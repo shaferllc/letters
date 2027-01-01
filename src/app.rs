@@ -348,6 +348,8 @@ pub struct App {
     pub mess_counts: [usize; 8],
     pub mess: Option<crate::mess::Mess>,
     pub messes: HashMap<String, String>,
+    /// What each message was taken to be about, and what that went by.
+    pub guessed: std::cell::RefCell<HashMap<i64, ((bool, usize, usize), crate::sorts::Sort)>>,
     pub mess_known: std::cell::RefCell<HashMap<i64, Option<crate::mess::Mess>>>,
     /// How many messages each account's junk folder holds, when that's more than are listed.
     pub junk_all: HashMap<String, usize>,
@@ -696,6 +698,7 @@ impl App {
             mess: None,
             messes: Self::kept_messes(&store),
             mess_known: Default::default(),
+            guessed: Default::default(),
             junk_all: HashMap::new(),
             junk_at: HashMap::new(),
             blocked: crate::junk::blocked(&store),
@@ -1458,9 +1461,7 @@ impl App {
             .into_iter()
             .map(|(address, (count, name))| Correspondent { address: address.into(), name: name.into(), count })
             .collect();
-        senders.sort_by(|a, b| {
-            (b.count.cmp(&a.count)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
+        senders.sort_by_cached_key(|s| (std::cmp::Reverse(s.count), s.name.to_lowercase()));
         senders
     }
 
@@ -1477,6 +1478,18 @@ impl App {
     pub fn count(&self, account: Option<&str>) -> usize {
         let now = now();
         (self.mail.iter()).filter(|m| self.shows(account, &m.account) && !self.is_aside(m, now)).count()
+    }
+
+    /// The same for every account at once, and the accounts on screen together.
+    pub fn counts(&self) -> (usize, HashMap<&str, usize>) {
+        let now = now();
+        let mut each: HashMap<&str, usize> = self.accounts.iter().filter(|a| self.shows(None, &a.email)).map(|a| (a.email.as_str(), 0)).collect();
+        for m in self.mail.iter().filter(|m| !self.is_aside(m, now)) {
+            if let Some(n) = each.get_mut(m.account.as_str()) {
+                *n += 1;
+            }
+        }
+        (each.values().sum(), each)
     }
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
@@ -1917,8 +1930,7 @@ impl App {
     /// Archives everything listed.
     /// The conversations listed that are still in the inbox. A search lists others too.
     pub fn listed_in_inbox(&self) -> Vec<i64> {
-        let here: HashSet<i64> = self.mail.iter().map(|m| m.thread).collect();
-        self.rows.iter().map(|r| r.thread).filter(|t| here.contains(t)).collect()
+        self.rows.iter().map(|r| r.thread).filter(|t| self.newest.contains_key(t)).collect()
     }
 
     pub fn archive_listed(&mut self, tx: &mut Tx) {
@@ -2082,7 +2094,8 @@ impl App {
             "look" => reading && self.letters.iter().any(|l| !l.attachments.is_empty()),
             "copy-code" => self.code.is_some() || (reading && self.letters.iter().any(|l| l.code.is_some())),
             "attach" | "dictate" | "send" | "send-later" => self.writing.is_some(),
-            "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && !self.listed_in_inbox().is_empty(),
+            // Asked at every frame, so it stops at the first that is.
+            "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && self.rows.iter().any(|r| self.newest.contains_key(&r.thread)),
             "undo-archive" => !self.undo.is_empty(),
             "together" => self.picked.len() > 1,
             "copy-table" => reading && self.has_table,

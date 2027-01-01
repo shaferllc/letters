@@ -181,10 +181,24 @@ impl App {
         self.look_for_bridge();
     }
 
+    /// Every account's own addresses, for going through a lot of mail.
+    pub fn all_own(&self) -> Own {
+        Own(self.accounts.iter().map(|a| (a.email.clone(), [a.email.clone(), a.login.clone()].into_iter().chain(self.aliases(&a.email)).collect())).collect())
+    }
+
     /// Other addresses of an account's, which mail may come to and go from.
     pub fn aliases(&self, account: &str) -> Vec<String> {
         let kept = self.store.setting(&format!("aliases {account}")).unwrap_or_default();
         kept.split_whitespace().map(Into::into).collect()
+    }
+}
+
+/// Each account's own addresses.
+pub struct Own(std::collections::HashMap<String, Vec<String>>);
+
+impl Own {
+    pub fn has(&self, account: &str, address: &str) -> bool {
+        self.0.get(account).is_some_and(|all| all.iter().any(|a| a.eq_ignore_ascii_case(address)))
     }
 }
 

@@ -131,6 +131,7 @@ impl App {
 
     fn parts(&self, p: &Layout, by: &str, rows: &[Row], of: &[usize], now: i64) -> Vec<Part> {
         let mut out: Vec<Part> = Vec::new();
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         for &i in of {
             let r = &rows[i];
             let mut rank = 0;
@@ -163,9 +164,12 @@ impl App {
                 }
                 _ => (r.account.clone(), r.account.clone()),
             };
-            match out.iter_mut().find(|p| p.id == id) {
-                Some(o) => o.rows.push(i),
-                None => out.push(Part { address: (by == "sender").then(|| r.address.clone()), kind: self.kind_of(r).filter(|_| by == "sections"), sort: r.sort.filter(|_| by == "category"), id, name, rank, rows: vec![i] }),
+            match at.get(&id) {
+                Some(o) => out[*o].rows.push(i),
+                None => {
+                    at.insert(id.clone(), out.len());
+                    out.push(Part { address: (by == "sender").then(|| r.address.clone()), kind: self.kind_of(r).filter(|_| by == "sections"), sort: r.sort.filter(|_| by == "category"), id, name, rank, rows: vec![i] });
+                }
             }
         }
         if by == "day" {

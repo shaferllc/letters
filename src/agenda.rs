@@ -921,7 +921,6 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     (day, top, top + HOUR)
                 });
             })
-            .children((0..24).map(|h| el().pin(Some(0.0), Some(h as f32 * HOUR), None, None).size(each, hair).fill(t.edge)))
             .child(el().pin(Some(0.0), Some(0.0), None, None).size(hair, tall).fill(t.edge));
         for (j, (b, (lane, of))) in some.iter().zip(lanes).enumerate() {
             let (top, mut end) = (y(b.starts), if b.ends >= plus(day, 1) { tall } else { y(b.ends) });
@@ -985,7 +984,8 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         c
     });
     out.child(heads).children(alls).child(el().w_full().h(hair).fill(t.edge))
-        .child(col().key(GRID).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(row().w_full().pt(8.0).pb(12.0).child(hours).children(columns)).scroll_bar(kit))
+        .child(col().key(GRID).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(row().w_full().pt(8.0).pb(12.0).child(hours).children(columns)
+            .children((0..24).map(|h| el().pin(Some(SIDE), Some(8.0 + h as f32 * HOUR), None, None).size(wide, hair).fill(t.edge)))).scroll_bar(kit))
 }
 
 /// The next seven days, narrow enough to stand beside a message.

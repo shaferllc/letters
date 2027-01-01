@@ -119,7 +119,6 @@ const SCHEMA: &str = "
         bulk INTEGER NOT NULL, inbox INTEGER NOT NULL, body TEXT NOT NULL, attachments TEXT NOT NULL,
         extra TEXT NOT NULL DEFAULT ''
     );
-    CREATE INDEX IF NOT EXISTS mail_inbox ON mail (inbox, received);
     CREATE TABLE IF NOT EXISTS waiting (n INTEGER PRIMARY KEY, id INTEGER NOT NULL, change INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS rule (n INTEGER PRIMARY KEY, what TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS asleep (thread INTEGER PRIMARY KEY, until INTEGER NOT NULL);
@@ -163,6 +162,7 @@ const SCHEMA: &str = "
     CREATE INDEX IF NOT EXISTS story_new ON story (at DESC, id DESC) WHERE NOT read;
     CREATE INDEX IF NOT EXISTS story_at ON story (at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS story_feed ON story (feed, read);
+    CREATE TABLE IF NOT EXISTS purse (id INTEGER PRIMARY KEY, said TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
@@ -327,10 +327,11 @@ impl Store {
         db.execute_batch(SCHEMA)?;
         db.execute_batch("PRAGMA temp_store = MEMORY; CREATE TEMP TABLE shut (email TEXT PRIMARY KEY); CREATE TEMP TABLE hit (id INTEGER PRIMARY KEY)")?;
         db.execute_batch(&format!(
-            "CREATE INDEX IF NOT EXISTS mail_from ON mail (address, received, account);
-             DROP INDEX IF EXISTS mail_address;
+            "CREATE INDEX IF NOT EXISTS mail_who ON mail (address, received, account, bulk, seen, name);
+             DROP INDEX IF EXISTS mail_address; DROP INDEX IF EXISTS mail_from;
              CREATE INDEX IF NOT EXISTS mail_received ON mail (received DESC, id DESC, account);
-             CREATE INDEX IF NOT EXISTS mail_inbox ON mail (received DESC, id DESC) WHERE inbox;
+             DROP INDEX IF EXISTS mail_inbox;
+             CREATE INDEX IF NOT EXISTS mail_now ON mail (received DESC, id DESC) WHERE inbox;
              CREATE INDEX IF NOT EXISTS mail_known ON mail (account, id, inbox, seen);
              CREATE INDEX IF NOT EXISTS mail_files ON mail (received DESC, id DESC) WHERE attachments != '';
              CREATE INDEX IF NOT EXISTS mail_plus ON mail (received DESC, id DESC) WHERE instr(extra, '+') > 0;
@@ -339,6 +340,20 @@ impl Store {
              CREATE INDEX IF NOT EXISTS mail_leave ON mail (id) WHERE inbox AND {LEAVES};
              CREATE INDEX IF NOT EXISTS mail_event ON mail (id) WHERE inbox AND {INVITES};"
         ))?;
+        // Who each message is to, so everything with someone is found without reading every message.
+        if !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'sent_with'")?.exists([])? {
+            let tx = db.unchecked_transaction()?;
+            let who = |row: &str| format!("INSERT OR IGNORE INTO sent_with SELECT lower(j.value), {row}.id FROM json_each(json_array(json_extract({row}.extra, '$.to'), json_extract({row}.extra, '$.cc'), json_array(json_extract({row}.extra, '$.reply_to')))) l, json_each(l.value) j WHERE j.value != ''");
+            tx.execute_batch(&format!(
+                "CREATE TABLE sent_with (who TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (who, id)) WITHOUT ROWID;
+                 CREATE INDEX sent_with_id ON sent_with (id);
+                 CREATE TRIGGER with_add AFTER INSERT ON mail WHEN NOT new.bulk AND json_valid(new.extra) BEGIN DELETE FROM sent_with WHERE id = new.id; {}; END;
+                 CREATE TRIGGER with_change AFTER UPDATE OF extra ON mail WHEN NOT new.bulk AND json_valid(new.extra) BEGIN DELETE FROM sent_with WHERE id = new.id; {}; END;
+                 CREATE TRIGGER with_drop AFTER DELETE ON mail BEGIN DELETE FROM sent_with WHERE id = old.id; END;
+                 INSERT OR IGNORE INTO sent_with SELECT lower(j.value), mail.id FROM mail, json_each(json_array(json_extract(extra, '$.to'), json_extract(extra, '$.cc'), json_array(json_extract(extra, '$.reply_to')))) l, json_each(l.value) j WHERE NOT mail.bulk AND json_valid(extra) AND j.value != '';", who("new"), who("new")
+            ))?;
+            tx.commit()?;
+        }
         // Before 0.37.1 files were read without their pages, and pictures without what's in them.
         if !db.prepare("SELECT 1 FROM pragma_table_info('inside') WHERE name = 'read'")?.exists([])? {
             db.execute_batch("ALTER TABLE inside ADD COLUMN read INTEGER NOT NULL DEFAULT 0")?;
@@ -398,8 +413,8 @@ impl Store {
 
     /// The inbox, newest first.
     pub fn inbox(&self) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail INDEXED BY mail_inbox WHERE inbox AND {SEEN} ORDER BY received DESC, id DESC");
-        self.db.prepare(&sql)?.query_map([], mail)?.collect()
+        let sql = format!("SELECT {COLUMNS} FROM mail INDEXED BY mail_now WHERE inbox AND {SEEN} ORDER BY received DESC, id DESC");
+        self.db.prepare_cached(&sql)?.query_map([], mail)?.collect()
     }
 
     /// What's in the junk folders, newest first.
@@ -469,6 +484,35 @@ impl Store {
                 Ok((r.get(0)?, names.lines().map(Into::into).collect()))
             })
             .optional()
+    }
+
+    /// The names of what's attached to a message, and its invitation, without reading the rest.
+    pub fn held_in(&self, id: i64) -> (Vec<String>, Option<crate::event::Event>) {
+        let got: Result<(String, String)> = self.db.prepare_cached(&format!("SELECT attachments, CASE WHEN {INVITES} THEN extra ELSE '' END FROM mail WHERE id = ?")).and_then(|mut q| q.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))));
+        let (names, extra) = got.unwrap_or_default();
+        (names.lines().map(Into::into).collect(), if extra.is_empty() { None } else { serde_json::from_str::<Extra>(&extra).ok().and_then(|e| e.event) })
+    }
+
+    /// What's been read in mail about money and home, by message. Another version's reading is let go.
+    pub fn purse_read(&self, version: &str) -> Result<Vec<(i64, String)>> {
+        if self.setting("purse read").as_deref() != Some(version) {
+            self.db.execute_batch("DELETE FROM purse")?;
+            self.set_setting("purse read", version)?;
+        }
+        self.db.prepare("SELECT id, said FROM purse")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    /// Lets go of what was read in a sender's mail, which was sorted another way then.
+    pub fn read_again(&self, address: &str) {
+        self.db.execute("DELETE FROM purse WHERE id IN (SELECT id FROM mail WHERE address = ?)", [address]).ok();
+    }
+
+    pub fn keep_purse(&self, all: &[(i64, String)]) -> Result<()> {
+        let tx = self.db.unchecked_transaction()?;
+        for (id, said) in all {
+            tx.prepare_cached("INSERT OR REPLACE INTO purse VALUES (?, ?)")?.execute(params![id, said])?;
+        }
+        tx.commit()
     }
 
     /// How many bytes of the file are in use.
@@ -1012,7 +1056,7 @@ impl Store {
 
     /// When something was last sent to someone.
     pub fn last_to(&self, address: &str) -> Option<i64> {
-        self.db.prepare_cached("SELECT max(received) FROM mail WHERE address IN (SELECT email FROM accounts) AND instr(lower(sent_to), ?) > 0").ok()?.query_row([address], |r| r.get(0)).ok()?
+        self.db.prepare_cached("SELECT max(received) FROM mail WHERE id IN (SELECT id FROM sent_with WHERE who = ?) AND address IN (SELECT email FROM accounts)").ok()?.query_row([address], |r| r.get(0)).ok()?
     }
 
     /// The conversations with the newest mail from some people, or from anyone at a domain.
@@ -1206,9 +1250,8 @@ impl Store {
 
     /// Mail from an address, and mail that has it among who it's to, newest first.
     pub fn mail_with(&self, address: &str, most: usize) -> Result<Vec<Mail>> {
-        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND id NOT IN (SELECT id FROM gone) AND (address = ?1 COLLATE NOCASE OR extra LIKE ?2 ESCAPE '\\') ORDER BY received DESC, id DESC LIMIT ?3");
-        let like = format!("%\"{}\"%", address.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        self.db.prepare(&sql)?.query_map(params![address, like, most as i64], mail)?.collect()
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE id IN (SELECT id FROM mail WHERE address = ?1 UNION SELECT id FROM sent_with WHERE who = ?1) AND {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC, id DESC LIMIT ?2");
+        self.db.prepare_cached(&sql)?.query_map(params![address.to_lowercase(), most as i64], mail)?.collect()
     }
 
     /// Mail since a time with a subject like one of these, thrown away or not. Junk isn't among it.
@@ -1228,6 +1271,7 @@ impl Store {
     /// Keeps what a message says after reading it once more. Where it is and whether it's read stay as they are.
     pub fn reread(&self, id: i64, m: &Parsed) -> Result<()> {
         self.db.execute("UPDATE mail SET body = ?, snippet = ?, bulk = ?, attachments = ?, extra = ? WHERE id = ?", params![m.body, snippet(&m.body), m.bulk, m.attachments.join("\n"), json(&m.extra), id])?;
+        self.db.execute("DELETE FROM purse WHERE id = ?", [id])?;
         self.db.execute("DELETE FROM lean WHERE id = ?", [id])?;
         if !m.html.is_empty() {
             self.db.execute("INSERT OR REPLACE INTO html VALUES (?, ?)", params![id, packed(&m.html)])?;

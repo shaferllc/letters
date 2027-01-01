@@ -66,8 +66,9 @@ impl App {
             mail.sort_by_key(|m| (std::cmp::Reverse(m.received), std::cmp::Reverse(m.id)));
             mail.dedup_by_key(|m| m.id);
         }
+        let own = self.all_own();
         for m in mail {
-            let mine = self.is_mine(&m.account, &m.address);
+            let mine = own.has(&m.account, &m.address);
             let theirs = addresses.iter().any(|a| m.address.eq_ignore_ascii_case(a));
             if !theirs && !mine {
                 continue;
@@ -81,12 +82,13 @@ impl App {
                 p.yours += 1;
             }
             p.first = m.received;
-            if let Some((names, true)) = self.store.body(m.id).ok().flatten().map(|(_, n)| (n, theirs)) {
+            let (names, event) = if theirs { self.store.held_in(m.id) } else { Default::default() };
+            if !names.is_empty() {
                 p.files.extend(names.into_iter().filter(|n| crate::shelf::is_worth(n, m.bulk)).map(|name| Filed {
                     id: m.id, name, who: m.name.clone(), address: m.address.clone(), subject: m.subject.clone(), received: m.received,
                 }));
             }
-            if let Some(e) = self.store.extra(m.id).event.filter(|e| theirs && !e.cancelled)
+            if let Some(e) = event.filter(|e| !e.cancelled)
                 && let Some(at) = e.starts.as_ref().map(crate::event::Time::moment)
                 && p.events.iter().all(|(_, n, _)| *n != e.title)
             {

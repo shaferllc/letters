@@ -4852,6 +4852,35 @@ fn an_event_is_read_and_changed_in_its_panel() {
 }
 
 #[test]
+fn what_is_read_in_mail_is_kept_and_people_are_found_by_who_it_went_to() {
+    let mut w = Window::open(demo::purse);
+    w.with(|s, tx| {
+        s.command("money", tx);
+        while s.read_later(tx) || !s.purse.later.is_empty() {}
+        let all = s.purse.all.clone();
+        // Another start takes up what was read, without reading it again.
+        s.purse = Default::default();
+        s.store.keep_purse(&[(711, String::new())]).unwrap();
+        s.read_purse();
+        assert_eq!(s.purse.all.len(), all.len() - all.iter().filter(|t| t.mail.id == 711).count(), "711 was kept as saying nothing");
+        // Someone in Cc, and where answers go, count as being in it. Trash doesn't.
+        let add = |id: i64, from: &str, extra: crate::message::Extra| {
+            let m = crate::message::Parsed { name: "X".into(), address: from.into(), subject: "Hi".into(), extra, ..Default::default() };
+            s.store.add(demo::GMAIL, &crate::imap::Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true }, 1000 + id, &m, false).unwrap();
+        };
+        add(9001, demo::GMAIL, crate::message::Extra { to: vec!["a@b.test".into()], cc: vec!["Zed@Far.test".into()], ..Default::default() });
+        add(9002, "z2@far.test", crate::message::Extra { reply_to: "zed@far.test".into(), ..Default::default() });
+        add(9003, "zed@far.test", Default::default());
+        add(9004, demo::GMAIL, crate::message::Extra { to: vec!["zedd@far.test".into()], ..Default::default() });
+        let with = |s: &App| s.store.mail_with("zed@far.test", 10).unwrap().iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(with(s), [9003, 9002, 9001]);
+        assert_eq!(s.store.last_to("zed@far.test"), Some(1000 + 9001));
+        s.change(&[9003], Change::Trash);
+        assert_eq!(with(s), [9002, 9001]);
+    });
+}
+
+#[test]
 fn time_is_found_and_what_was_offered_is_held() {
     let mut w = Window::open(demo::week_ahead);
     w.with(|s, tx| s.command("find-time", tx));
@@ -6279,6 +6308,16 @@ fn limits() {
         w.frames(20);
     }
     w.with(|s, tx| { s.search = Default::default(); s.command("inbox", tx); });
+    // What reads from everything that's kept, which has to go by an index.
+    for what in ["bar", "write", "folk", "gate"] {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| s.command(what, tx));
+        keys.push((ms(t), what.into()));
+        w.with(|s, tx| { s.bar = None; s.command("inbox", tx); });
+    }
+    let t = std::time::Instant::now();
+    w.with(|s, tx| s.open_person("s3@d3.test", tx));
+    keys.push((ms(t), "a person".into()));
     for page in ["today", "agenda", "money", "trips", "folk", "files", "privacy", "week", "feeds", "sent", "all", "inbox"] {
         w.with(|s, tx| s.command(page, tx));
         w.frames(4);
@@ -6563,6 +6602,20 @@ fn opening_on_real_mail() {
     job("today", &mut |s, tx| s.command("today", tx));
     job("inbox", &mut |s, tx| s.command("inbox", tx));
     job("refresh", &mut |s, _| s.refresh());
+    job("new message", &mut |s, tx| { s.command("write", tx); s.command("inbox", tx); });
+    job("find anything", &mut |s, tx| { s.command("bar", tx); s.bar = None; });
+    job("people", &mut |s, tx| s.command("folk", tx));
+    job("who gets in", &mut |s, tx| s.command("gate", tx));
+    let who = w.rt.state.store.contacts().unwrap().first().map(|c| c.1.clone()).unwrap_or_default();
+    let mut job = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        let first = ms(t);
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        println!("{first:>8.1} ms, then {:>7.1}  {what}", ms(t));
+    };
+    job("a person", &mut |s, tx| s.open_person(&who, tx));
     job("learn_boards", &mut |s, _| s.learn_boards());
     job("receipts", &mut |s, _| s.look_for_receipts());
     job("suspects", &mut |s, _| s.sweep_suspects());
@@ -6766,3 +6819,57 @@ fn a_card_over_everything_keeps_the_keyboard_and_esc_closes_it() {
     w.frames(3);
     assert!(w.rt.state.wish.is_none());
 }
+
+/// How long a frame takes on each page, and each thing that's done often, with a large mailbox.
+#[test]
+#[ignore = "a measurement"]
+fn where_the_time_goes() {
+    big::fill(50_000);
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = std::time::Instant::now();
+    let mut w = Window::open(big::open);
+    println!("open {:.1}", ms(t));
+    w.with(|s, tx| {
+        crate::mess::begin(&s.store);
+        s.read_choices();
+        s.turn_tab(crate::tabs::Tab::All, tx);
+        s.store.set_setting("calendar", "on").unwrap();
+        s.agenda.at = crate::app::now();
+        let day = crate::cal::midnight(crate::app::now());
+        s.agenda.every = (0..400).map(|i| crate::cal::Busy { id: i.to_string(), title: format!("Event {i}"), starts: day + (i - 200) * 9000, ends: day + (i - 200) * 9000 + 3600, alone: true, ..Default::default() }).collect();
+        s.sift_agenda();
+    });
+    for page in ["inbox", "today", "agenda", "money", "trips", "folk", "files", "privacy", "week", "feeds", "sent", "all", "junk", "pins", "gate", "subs", "ai", "help"] {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| s.command(page, tx));
+        w.frames(1);
+        let first = ms(t);
+        w.frames(12);
+        let t = std::time::Instant::now();
+        for _ in 0..20 {
+            // Something changed, so the page is built again.
+            w.with(|_, _| {});
+            w.frames(1);
+        }
+        println!("{page:>8}: opens {first:6.1}  frame {:6.2}", ms(t) / 20.0);
+    }
+    let mut time = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
+        let mut all: Vec<f64> = (0..9).map(|_| { let t = std::time::Instant::now(); w.with(|s, tx| f(s, tx)); ms(t) }).collect();
+        all.sort_by(f64::total_cmp);
+        println!("{what:>14}: {:.2}", all[4]);
+    };
+    time("refresh", &mut |s, _| s.refresh());
+    time("list", &mut |s, _| s.list());
+    time("find_money", &mut |s, _| s.find_money());
+    time("read_today", &mut |s, _| s.look_at_today());
+    time("poll", &mut |s, tx| { s.looked -= 30; s.poll_time(tx); });
+    time("callers", &mut |s, _| { std::hint::black_box(s.callers(None).len()); });
+    time("marks", &mut |s, _| { std::hint::black_box(s.marks(0, i64::MAX).len()); });
+    time("read_person", &mut |s, _| { std::hint::black_box(s.read_person("s3@d3.test")); });
+    time("list_book", &mut |s, _| s.list_book());
+    time("new message", &mut |s, tx| s.command("write", tx));
+    time("find anything", &mut |s, tx| { s.command("bar", tx); s.bar = None; });
+    time("names", &mut |s, _| { std::hint::black_box(s.store.names().unwrap()); });
+    time("tiring", &mut |s, _| { std::hint::black_box(s.store.tiring(crate::app::now() - 45 * 86_400).unwrap()); });
+}
+

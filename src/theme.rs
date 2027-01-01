@@ -87,6 +87,20 @@ pub const ACCENTS: [(&str, &str, u32, u32); 8] = [
 
 /// The colours for a look and an accent.
 pub fn theme_of(dark: bool, look: &str, accent: &str) -> Theme {
+    // Asked for at every frame, and the same until someone changes it.
+    type Kept = (bool, String, String, Theme);
+    thread_local!(static LAST: std::cell::RefCell<Option<Kept>> = const { std::cell::RefCell::new(None) });
+    LAST.with_borrow_mut(|last| match last {
+        Some((d, l, a, t)) if *d == dark && l == look && a == accent => *t,
+        _ => {
+            let t = made(dark, look, accent);
+            *last = Some((dark, look.into(), accent.into(), t));
+            t
+        }
+    })
+}
+
+fn made(dark: bool, look: &str, accent: &str) -> Theme {
     let c = Color::srgb;
     let mut t = theme(dark);
     let (bg, side, list, field, edge) = match (look, dark) {
@@ -145,7 +159,14 @@ impl Theme {
     }
 
     /// A color moved only as far as it takes to be read there.
-    pub fn readable(&self, mut c: Color) -> Color {
+    pub fn readable(&self, c: Color) -> Color {
+        // There are few of these, on few grounds, and each is asked for on every row.
+        let key = [c.r, c.g, c.b, self.list.r, self.list.g, self.list.b, self.bg.r, self.soft.r].map(f32::to_bits);
+        thread_local!(static KEPT: std::cell::RefCell<std::collections::HashMap<[u32; 8], Color>> = std::cell::RefCell::default());
+        KEPT.with_borrow_mut(|k| *k.entry(key).or_insert_with(|| self.moved(c)))
+    }
+
+    fn moved(&self, mut c: Color) -> Color {
         let to = if self.dark { 1.0 } else { 0.0 };
         let least = if apart(seen(self.soft), seen(self.list)) >= 7.0 { 7.0 } else { 4.5 };
         for _ in 0..60 {
