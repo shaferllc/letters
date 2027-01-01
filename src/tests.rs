@@ -7032,6 +7032,9 @@ fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
     let t = w.rt.state.rows.iter().find(|r| r.address == "offers@bigsavings.test").unwrap().thread;
     w.with(|s, _| s.point(crate::aim::Target::Row(t)));
     assert!(w.rt.find("offer-junk").is_some() && w.rt.find("offer-leave").is_some());
+    // The middle of a row opens it, so what's offered stays below that.
+    let row = w.rt.state.rows.iter().find(|r| r.thread == t).unwrap().key.clone();
+    assert!(w.rt.find("offer-junk").unwrap().1 - 15.0 > w.rt.find(&row).unwrap().1, "the buttons cover the middle of the row");
     w.keys("n");
     let here = |w: &Window| w.rt.state.mail.iter().any(|m| m.thread == t);
     assert!(here(&w) && w.rt.state.store.is_trusted("offers@bigsavings.test"));

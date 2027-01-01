@@ -1785,8 +1785,8 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target) -> El {
-    // Its picture and its key, over what it's called.
-    row().key("offers").a11y_hidden().pin(None, matches!(target, Target::Group(_)).then_some(0.0), Some(5.0), matches!(target, Target::Row(_)).then_some(5.0)).h(40.0).px(2.0).gap(0.0).items_center().radius(9.0).fill(t.bg).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow)
+    // Its picture and its key, over what it's called. Low in the row, so its middle still opens the message.
+    row().key("offers").a11y_hidden().pin(None, matches!(target, Target::Group(_)).then_some(3.0), Some(5.0), matches!(target, Target::Row(_)).then_some(1.0)).h(34.0).px(2.0).gap(0.0).items_center().radius(9.0).fill(t.bg).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow)
         .children(app.aim_offers(target).into_iter().map(|(id, name, key)| {
             let target = target.clone();
             let glyph = match id {
@@ -1805,9 +1805,9 @@ fn offers(app: &App, t: &Theme, target: &Target) -> El {
                 other => other,
             };
             col().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name} ({key})"))
-                .h(36.0).min_w(40.0).px(5.0).gap(1.0).center().radius(7.0).hover(t.hover).press(t.press)
+                .h(30.0).min_w(40.0).px(5.0).gap(0.0).center().radius(7.0).hover(t.hover).press(t.press)
                 .child(row().gap(3.0).items_center()
-                    .child(icon(glyph, 15.0).color(t.text))
+                    .child(icon(glyph, 14.0).color(t.text))
                     .child(text(key).font(font(10.5, 650.0)).color(t.soft)))
                 .child(text(word).font(font(10.5, 600.0)).color(t.text))
                 .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(&target, id, tx))
