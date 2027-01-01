@@ -22,23 +22,23 @@ pub enum Mess {
     Rest,
 }
 
-const SCAMS: [&str; 34] = [
+const SCAMS: &[&str] = &[
     "verify your", "account has been", "account will be", "unusual activity", "confirm your identity", "you have won", "you've won", "you won", "claim your", "claim it", "winner", "wire transfer",
     "gift card", "bitcoin", "crypto", "final warning", "final notice", "payment declined", "update your payment", "call us immediately", "remote access", "parcel is waiting", "package is waiting",
     "delivery failed", "storage is full", "account suspended", "suspended", "inheritance", "beneficiary", "lottery", "toll", "unpaid", "refund is ready", "password expires",
 ];
-const DATING: [&str; 16] = [
+const DATING: &[&str] = &[
     "she's looking", "she is looking", "near you", "nearby", "singles", "wants to meet", "meet tonight", "hookup", "hook up", "naughty", "private photos", "dating", "lonely", "flirt", "real conversation", "adult",
 ];
-const MONEY: [&str; 24] = [
+const MONEY: &[&str] = &[
     "loan", "funding", "line of credit", "credit score", "credit card", "insurance", "mortgage", "refinance", "debt", "interest rate", "retirement", "annuity", "invest", "stocks", "trading", "wealth", "cash advance", "payday",
     "pre-approved", "preapproved", "you qualify", "tax relief", "coverage", "premiums",
 ];
-const HEALTH: [&str; 24] = [
+const HEALTH: &[&str] = &[
     "lose weight", "weight loss", "miracle", "keto", "supplement", "pills", "blood sugar", "blood pressure", "diabetes", "joint pain", "back pain", "knee", "neuropathy", "hearing", "vision", "memory loss", "prostate", "testosterone",
     "belly fat", "doctors", "remedy", "cure", "detox", "medicare",
 ];
-const SELLING: [&str; 33] = [
+const SELLING: &[&str] = &[
     "first page of", "backlink", "seo", "rank", "web design", "your website", "leads", "quote for", "warranty", "solar", "roof", "windows", "gutter", "bath", "free gift", "save", "clearance", "last chance", "ends tonight",
     "limited time", "exclusive", "free shipping", "hurry", "shop", "casino", "free spins", "bonus", "% off", "discount", "deal", "sale", "offer",
 ];
@@ -86,15 +86,15 @@ impl Mess {
             (edge(text[..i].chars().next_back()) || w.starts_with('%')) && (w.len() > 4 || edge(text[i + w.len()..].chars().next()))
         }));
         let why = why.to_lowercase();
-        Some(if ["calls itself", "its name says", "may not really be"].iter().any(|w| why.contains(w)) || says(&SCAMS) {
+        Some(if ["calls itself", "its name says", "may not really be"].iter().any(|w| why.contains(w)) || says(SCAMS) {
             Self::Scams
-        } else if why.contains("dating") || says(&DATING) {
+        } else if why.contains("dating") || says(DATING) {
             Self::Dating
-        } else if says(&HEALTH) {
+        } else if says(HEALTH) {
             Self::Health
-        } else if says(&MONEY) {
+        } else if says(MONEY) {
             Self::Money
-        } else if says(&SELLING) {
+        } else if says(SELLING) {
             Self::Selling
         } else if m.bulk {
             Self::Lists
