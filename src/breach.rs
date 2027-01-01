@@ -7,7 +7,7 @@ use rune::{El, Tx, col, icon, row, text};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Page, now, plural};
-use crate::pages::{button, group, soft, words};
+use crate::pages::{button, group, soft};
 use crate::theme::{Theme, font, icons};
 use crate::wary::owner;
 
@@ -159,7 +159,7 @@ pub fn view(app: &App, t: &Theme, hair: f32, body: El, tabs: El) -> El {
         (_, 1) => "1 breach to look at".into(),
         (_, n) => format!("{n} breaches to look at"),
     };
-    let mut out = body.child(words(t, head, 21.0, 700.0)).child(tabs)
+    let mut out = body.child(crate::hero::top(app, crate::hero::Scene::Privacy, "Privacy", head)).child(tabs)
         .child(soft(t, "Letters gets the public list of known breaches and compares it, on this Mac, with who writes to you. It sends nothing about you. A company on it may not have lost your details, but it’s a good reason to change your password there."));
     out = out.child(row().w_full().gap(8.0).flex_wrap().items_center()
         .child(button(t, "breach-check", if b.busy { "Checking…" } else { "Check Now" }, b.checked.is_none()).on_press(|s: &mut App| s.check_breaches()))

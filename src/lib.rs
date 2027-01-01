@@ -49,6 +49,7 @@ mod gist;
 mod groups;
 mod google;
 mod heads;
+mod hero;
 mod help;
 mod health;
 mod here;

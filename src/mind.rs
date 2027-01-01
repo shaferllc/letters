@@ -394,7 +394,7 @@ pub fn rule_box(app: &App, t: &Theme) -> El {
 
 pub fn facts(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let all = app.facts();
-    let body = body.child(words(t, if all.is_empty() { "Nothing to go by yet".into() } else { app.named(&format!("{} Claude drafts by", plural(all.len(), "fact"))) }, 21.0, 700.0)).child(tabs(app, t))
+    let body = body.child(crate::hero::top(app, crate::hero::Scene::Mind, "AI Activity", if all.is_empty() { "Nothing to go by yet".into() } else { app.named(&format!("{} Claude drafts by", plural(all.len(), "fact"))) })).child(tabs(app, t))
         .child(row().w_full().gap(8.0).items_center()
             .child(boxed(t, text_input(&app.mind.fact, font(14.0, 400.0)).key("fact").label("Something to remember").placeholder("My assistant is Dana. I don’t take calls before 10.", t.faint)
                 .on_edit(|s: &mut App| &mut s.mind.fact).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| add(s))))
@@ -417,7 +417,7 @@ fn add(s: &mut App) {
 
 pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let m = &app.mind;
-    let body = body.child(words(t, "Categories by description", 21.0, 700.0)).child(tabs(app, t));
+    let body = body.child(crate::hero::top(app, crate::hero::Scene::Mind, "AI Activity", "Categories by description")).child(tabs(app, t));
     if app.own_sorts.is_empty() {
         return body.child(soft(t, app.named("Make a category of your own first: press the category under a sender’s name, then New Category. Then describe it here, and Claude finds who belongs in it.")));
     }
@@ -446,7 +446,7 @@ pub fn groups(app: &App, t: &Theme, hair: f32, body: El) -> El {
 pub fn cost(app: &App, t: &Theme, hair: f32, body: El) -> El {
     let all = spent(&app.uses, now());
     let whole: f64 = all.iter().map(|x| x.2).sum();
-    let body = body.child(words(t, if all.is_empty() { "Nothing in 30 days".into() } else { format!("{} in 30 days", crate::ai::dollars(whole)) }, 21.0, 700.0)).child(tabs(app, t));
+    let body = body.child(crate::hero::top(app, crate::hero::Scene::Mind, "AI Activity", if all.is_empty() { "Nothing in 30 days".into() } else { format!("{} in 30 days", crate::ai::dollars(whole)) })).child(tabs(app, t));
     let top = all.first().map_or(0.0, |x| x.2).max(0.000_001);
     let body = if all.is_empty() { body } else {
         body.child(group(t, hair, all.iter().enumerate().map(|(i, (what, n, d))| {
@@ -462,7 +462,7 @@ pub fn cost(app: &App, t: &Theme, hair: f32, body: El) -> El {
 }
 
 pub fn table(app: &App, t: &Theme, hair: f32, body: El) -> El {
-    let body = body.child(words(t, if app.mind.comparing { "Comparing…" } else { "Side by side" }, 21.0, 700.0)).child(tabs(app, t));
+    let body = body.child(crate::hero::top(app, crate::hero::Scene::Mind, "AI Activity", if app.mind.comparing { "Comparing…" } else { "Side by side" })).child(tabs(app, t));
     let Some(x) = &app.mind.table else {
         return body.child(soft(t, app.named(if app.mind.comparing { "Claude is reading them. This takes a few seconds." } else { "Pick two or more conversations in the list, right-click, and choose Compare With Claude." })));
     };

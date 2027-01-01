@@ -259,7 +259,7 @@ pub fn circle(app: &App, t: &Theme, shown: &[Letter]) -> Option<El> {
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.plans;
-    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "Projects", match p.all.len() { 0 => "Start a project".to_string(), n => plural(n, "project") }))
+    let mut body = col().w_full().gap(10.0).child(crate::hero::top(app, crate::hero::Scene::Plans, "Projects", match p.all.len() { 0 => "Start a project".to_string(), n => plural(n, "project") }))
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&p.naming, font(14.0, 400.0)).key("project-name").label("Name of a new project").placeholder("Kitchen quotes, a new job, a client’s site", t.faint)
                 .on_edit(|s: &mut App| &mut s.plans.naming).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.new_project("work"))))

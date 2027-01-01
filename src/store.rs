@@ -1506,6 +1506,12 @@ impl Store {
         self.db.prepare(&sql)?.query_map([most as i64], mail)?.collect()
     }
 
+    /// The same messages by number alone, with when each came.
+    pub fn lately_ids(&self, most: usize) -> Result<Vec<(i64, i64)>> {
+        let sql = format!("SELECT id, received FROM mail WHERE {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
+        self.db.prepare(&sql)?.query_map([most as i64], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
     /// Waits for an answer to something sent, until a time.
     pub fn follow(&self, message: &str, sent: &Draft, due: i64) -> Result<()> {
         self.db.execute("INSERT OR REPLACE INTO follow VALUES (?, ?, ?)", params![message, json(sent), due])?;

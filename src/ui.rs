@@ -85,6 +85,13 @@ impl App {
         tx.scroll_to_instant(LIST, 0.0, at);
     }
 
+    /// How much width a message has.
+    pub fn reading_room(&self) -> f32 {
+        let alone = (self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write);
+        let rest = self.space.get().0 - if alone { 0.0 } else { SIDE_W } - if self.shows_list() { LIST_W } else { 0.0 } - if self.prefs.strip && self.uses_calendar() && self.beside().is_none() && matches!(self.page, Page::Read | Page::Write) && self.space.get().0 >= crate::agenda::ROOM { 226.0 } else { 0.0 };
+        if self.beside().is_some() { rest / 2.0 } else { rest }
+    }
+
     /// Whether the list, and the search box over it, are on screen.
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
@@ -206,6 +213,17 @@ pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ico
         .press_scale(0.9)
         .hover_group()
         .child(icon(glyph, 18.0).color(t.soft).group_color(t.text).group_scale(1.14).group_motion(rune::Spring::new(0.26, 0.42), rune::Spring::new(0.2, 0.0)))
+        .on_press(command(id))
+}
+
+/// A button in a bar with its name under it. Without room for names, only its picture shows.
+pub fn named_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon, name: &str, roomy: bool) -> El {
+    if !roomy {
+        return icon_button(t, id, label, glyph);
+    }
+    col().key(id).role("button").label(label.to_string()).help(label.to_string()).focusable(true).h(42.0).min_w(44.0).px(6.0).gap(1.0).center().radius(8.0).hover(t.hover).press(t.press).press_scale(0.94).hover_group()
+        .child(icon(glyph, 18.0).color(t.soft).group_color(t.text))
+        .child(text(name.to_string()).font(font(10.5, 550.0)).color(t.soft))
         .on_press(command(id))
 }
 
@@ -1556,6 +1574,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             col().w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
                 .child(picture(t, &icons::LETTER))
                 .child(text("Choose a conversation to read").font(font(14.0, 400.0)).color(t.soft))
+                .children(crate::hero::next(app, t))
                 .children(crate::tour::offer(app, t).map(|o| o.w(420.0).mt(16.0))),
         );
     };
@@ -1566,6 +1585,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let leave = app.leave_name(last.mail.thread);
     let list = leave.is_some();
     let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
+    let sums = app.fits("gist") && !(list && app.space.get().0 < 1190.0) && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len());
+    let roomy = app.reading_room() >= 560.0 + if list { 120.0 } else { 0.0 } + if sums { 80.0 } else { 0.0 };
     let bar = row()
         .role("toolbar")
         .label("This conversation")
@@ -1577,20 +1598,20 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .items_center()
         .window_drag()
         .children(app.is_tucked().then(|| back(t).mr(6.0)))
-        .child(icon_button(t, "reply", "Reply (R)", &icons::REPLY))
-        .child(icon_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL))
-        .child(icon_button(t, "forward", "Forward (F)", &icons::FORWARD))
-        .children(here.then(|| icon_button(t, "archive", "Archive (E)", &icons::ARCHIVE)))
-        .child(icon_button(t, "delete", "Delete (Delete)", &icons::TRASH))
-        .children((here && !own).then(|| icon_button(t, "block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK)))
+        .child(named_button(t, "reply", "Reply (R)", &icons::REPLY, "Reply", roomy))
+        .child(named_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL, "All", roomy))
+        .child(named_button(t, "forward", "Forward (F)", &icons::FORWARD, "Forward", roomy))
+        .children(here.then(|| named_button(t, "archive", "Archive (E)", &icons::ARCHIVE, "Archive", roomy)))
+        .child(named_button(t, "delete", "Delete (Delete)", &icons::TRASH, "Delete", roomy))
+        .children((here && !own).then(|| named_button(t, "block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK, "Block", roomy)))
         .children(here.then(|| {
-            icon_button(t, "snooze", "Snooze (S)", &icons::CLOCK).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
+            named_button(t, "snooze", "Snooze (S)", &icons::CLOCK, "Snooze", roomy).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
         }))
-        .children(here.then(|| icon_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD)))
-        .children((!here && !own).then(|| icon_button(t, "to-inbox", "Move to Inbox", &icons::INBOX)))
-        .child(icon_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT))
+        .children(here.then(|| named_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD, "Unread", roomy)))
+        .children((!here && !own).then(|| named_button(t, "to-inbox", "Move to Inbox", &icons::INBOX, "To Inbox", roomy)))
+        .child(named_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT, "Web", roomy))
         .child(el().grow(1.0))
-        .children((app.fits("gist") && !(list && app.space.get().0 < 1190.0) && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len())).then(|| {
+        .children(sums.then(|| {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Sums up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {

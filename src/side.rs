@@ -15,6 +15,10 @@ use crate::ui::{BAR_H, SIDE_W, account_menu, box_menu, command, icon_button, lis
 /// One for each account, told apart in light and dark.
 const COLORS: [u32; 12] = [0x3B82F6, 0xF97316, 0x10B981, 0xA855F7, 0xEC4899, 0xEAB308, 0x14B8A6, 0xEF4444, 0x6366F1, 0x84CC16, 0x92400E, 0x64748B];
 
+/// With more mailboxes than this, the ones with nothing new fold away, unless they've all been asked for.
+const MANY: usize = 5;
+const QUIET: &str = "quiet-accounts";
+
 const NAMES: [&str; 12] = ["Blue", "Orange", "Green", "Purple", "Pink", "Yellow", "Teal", "Red", "Indigo", "Lime", "Brown", "Gray"];
 
 impl App {
@@ -143,7 +147,21 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         row().w_full().child(arrow(t, "inbox", "Accounts", open("inbox"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(inbox)),
     ]);
     if open("inbox") {
-        all.extend(app.accounts.iter().filter(|a| app.shows(None, &a.email)).map(|a| {
+        // With many, the ones with nothing new fold away.
+        let shown: Vec<_> = app.accounts.iter().filter(|a| app.shows(None, &a.email)).collect();
+        let quiet = |a: &&&crate::app::Account| each.get(a.email.as_str()).copied().unwrap_or_default() == 0 && a.status != Status::Denied && app.only.as_deref() != Some(a.email.as_str());
+        let hidden: Vec<_> = if shown.len() > MANY { shown.iter().filter(quiet).collect() } else { Vec::new() };
+        let whole_list = app.prefs.shut.iter().any(|p| p == QUIET);
+        let more = (hidden.len() > 1).then(|| {
+            let n = hidden.len();
+            let name = if whole_list { "Show Fewer".to_string() } else { format!("{n} More") };
+            row().w_full().pl(30.0).child(row().key("quiet-accounts").role("button").expanded(whole_list).label(if whole_list { name.clone() } else { format!("{n} more mailboxes, with nothing new") }).focusable(true).w_full().h(28.0).pl(12.0).pr(10.0).gap(8.0).items_center().radius(7.0).hover(t.hover)
+                .children((!whole_list).then(|| row().children(hidden.iter().take(4).enumerate().map(|(i, a)| el().size(9.0, 9.0).radius(4.5).ml(if i == 0 { 0.0 } else { -3.0 }).fill(app.color_of(&a.email)).border(1.0, t.side)))))
+                .child(text(name).font(font(12.5, 500.0)).color(t.soft))
+                .on_press(|s: &mut App, tx: &mut Tx| s.fold_side(QUIET, tx)))
+        });
+        let fold = more.is_some() && !whole_list;
+        all.extend(shown.iter().filter(|a| !fold || !quiet(a)).map(|a| {
             let about = match &a.status {
                 Status::Denied => format!("{} needs signing in again", a.email),
                 Status::Offline(why) => format!("{}: {why}", a.email),
@@ -151,6 +169,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
             };
             account(app, t, &a.email, each.get(a.email.as_str()).copied().unwrap_or_default(), a.status == Status::Denied, about)
         }));
+        all.extend(more);
     }
     let callers = app.callers(None).len();
     if callers > 0 || app.page == Page::Gate || on(Shelf::Door) {
@@ -180,7 +199,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     if open("folders") {
         all.push(place(t, "folders", &icons::BOX, "All Folders", 0, app.page == Page::Places));
         all.push(place(t, "kept", &icons::ARCHIVE, "Archive", 0, on(Shelf::Archive)));
-        let bundled = app.mail.iter().filter(|m| app.is_digested(&m.address)).count();
+        let bundled = if app.digest.is_empty() { 0 } else { app.mail.iter().filter(|m| app.is_digested(&m.address)).count() };
         if bundled > 0 || app.shelf == Shelf::Digest {
             all.push(place(t, "digest", &icons::NEWS, "Digest", bundled, on(Shelf::Digest)));
         }

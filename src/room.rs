@@ -8,7 +8,7 @@ use rune::{El, Tx, col, el, icon, row, text};
 use crate::app::{App, Page, now, plural};
 use crate::home::wide;
 use crate::imap::{Kinds, Light, Want};
-use crate::pages::{button, group, soft, title, words};
+use crate::pages::{button, group, soft, title};
 use crate::sorts::Sort;
 use crate::store::{Change, Mail};
 use crate::sync::Job;
@@ -358,8 +358,7 @@ fn tick(t: &Theme, key: String, label: String, on: bool, go: impl Fn(&mut App, &
 pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
     let r = &app.room;
     let tabs = [(Tab::Large, "Large mail"), (Tab::Old, "Old mail"), (Tab::Twice, "Duplicates"), (Tab::Trash, "In the trash")];
-    let mut body = col().w_full().gap(10.0)
-        .child(text("Make room").font(font(13.0, 600.0)).color(t.soft));
+    let mut body = col().w_full().gap(10.0);
     let line = match r.tab {
         Tab::Large => {
             let whole: u64 = r.found.iter().map(|l| l.size).sum();
@@ -373,7 +372,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
             n => format!("{n} messages came more than once"),
         },
     };
-    body = body.child(words(t, line, 21.0, 700.0))
+    body = body.child(crate::hero::top(app, crate::hero::Scene::Room, "Make Room", line))
         .child(crate::pages::tabs(t, tabs.into_iter().enumerate().map(|(i, (tab, name))| crate::pages::tab(t, &format!("room-tab-{i}"), name, r.tab == tab).on_press(move |s: &mut App| s.turn_room(tab))).collect()));
     body = match r.tab {
         Tab::Twice => twice(app, t, hair, body),

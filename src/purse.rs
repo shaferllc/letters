@@ -10,7 +10,7 @@ use rune_kit::Kit;
 use crate::app::{App, Page, now, plural};
 use crate::home::wide;
 use crate::imap::days;
-use crate::pages::{button, group, opens, soft, title, words};
+use crate::pages::{button, group, opens, soft, title};
 use crate::sorts::Sort;
 use crate::store::Mail;
 use crate::theme::{Theme, font, icons};
@@ -86,6 +86,9 @@ pub struct Purse {
     /// What each message said. A message doesn't change, so it's read once, and kept.
     seen: HashMap<i64, Vec<Said>>,
     loaded: bool,
+    /// Messages that say nothing about money, which needn't be fetched again, and what each bill came to.
+    dull: HashSet<i64>,
+    sums: HashMap<i64, Option<i64>>,
     /// Just read, and not kept yet.
     fresh: Vec<(i64, String)>,
     /// Older mail that hasn't been read yet.
@@ -393,7 +396,11 @@ impl App {
         let mut things: Vec<Thing> = Vec::new();
         let mut bills: HashMap<String, Vec<i64>> = HashMap::new();
         let (mut new, mut later) = (0, Vec::new());
-        for m in self.store.lately(20_000).unwrap_or_default() {
+        // All of it the first time. After that, only what's new and what had something to say.
+        let all = if self.purse.dull.is_empty() { self.store.lately(20_000).unwrap_or_default() } else {
+            self.store.lately_ids(20_000).unwrap_or_default().into_iter().take_while(|(_, at)| *at >= now - BACK).filter(|(id, _)| !self.purse.dull.contains(id)).filter_map(|(id, _)| self.store.get(id).ok().flatten()).collect()
+        };
+        for m in all {
             if m.received < now - BACK {
                 break;
             }
@@ -408,10 +415,15 @@ impl App {
                 new += 1;
                 self.read_for_purse(&m);
             }
-            if crate::money::is_bill(&m.subject)
-                && let Some(c) = self.store.body(m.id).ok().flatten().and_then(|(b, _)| crate::money::amount(&format!("{}\n{b}", m.subject))).as_deref().and_then(crate::subs::cents)
-            {
-                bills.entry(m.name.clone()).or_default().push(c);
+            if crate::money::is_bill(&m.subject) {
+                let store = &self.store;
+                let sum = *self.purse.sums.entry(m.id).or_insert_with(|| store.body(m.id).ok().flatten().and_then(|(b, _)| crate::money::amount(&format!("{}\n{b}", m.subject))).as_deref().and_then(crate::subs::cents));
+                if let Some(c) = sum {
+                    bills.entry(m.name.clone()).or_default().push(c);
+                }
+            } else if self.purse.seen[&m.id].is_empty() {
+                self.purse.dull.insert(m.id);
+                continue;
             }
             for s in &self.purse.seen[&m.id] {
                 things.push(Thing { mail: m.clone(), said: s.clone() });
@@ -551,6 +563,19 @@ pub fn tabs(app: &App, t: &Theme) -> El {
     crate::pages::tabs(t, all)
 }
 
+impl App {
+    /// What's due and what renews, by the day it will be.
+    pub fn money_ahead(&self) -> Vec<crate::hero::Due> {
+        let here = crate::cal::midnight(now());
+        let bills = self.bills.iter().filter_map(|b| {
+            let n = b.due?.div_euclid(DAY) - today();
+            (n >= 0).then(|| crate::hero::Due { at: crate::agenda::plus(here, n), cents: b.amount.as_deref().and_then(crate::subs::cents).unwrap_or(0), name: b.name.clone(), renews: false })
+        });
+        let subs = self.subs.iter().filter(|s| !s.stopped && s.next >= here).map(|s| crate::hero::Due { at: s.next, cents: s.cents, name: s.name.clone(), renews: true });
+        bills.chain(subs).collect()
+    }
+}
+
 /// A line about a message, with what it comes to and something to do.
 fn line(app: &App, t: &Theme, key: String, m: &Mail, about: String, aside: (String, bool), then: Option<(&'static str, &'static str, bool)>) -> El {
     let id = m.id;
@@ -573,13 +598,13 @@ fn left(by: i64, about: bool) -> (String, bool) {
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.purse;
     let of = |k: Kind| p.all.iter().filter(move |x| x.said.kind == k).collect::<Vec<&Thing>>();
-    let mut body = col().w_full().gap(8.0).child(text("Money and Home").font(font(13.0, 600.0)).color(t.soft));
+    let mut body = col().w_full().gap(8.0);
     let empty = |b: El, s: &str| b.child(soft(t, s));
     match p.tab {
         Tab::Bills => {
             let due: Vec<&crate::money::Bill> = app.bills.iter().collect();
             let whole: i64 = due.iter().filter_map(|b| b.amount.as_deref().and_then(crate::subs::cents)).sum();
-            body = body.child(words(t, if due.is_empty() { "No bills are waiting".into() } else { format!("{} waiting, {} in all", plural(due.len(), "bill"), crate::subs::dollars(whole)) }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if due.is_empty() { "No bills are waiting".into() } else { format!("{} waiting, {} in all", plural(due.len(), "bill"), crate::subs::dollars(whole)) })).child(tabs(app, t));
             let lines: Vec<El> = due.iter().enumerate().filter_map(|(i, b)| {
                 let m = app.store.get(b.id).ok().flatten()?;
                 let more = p.history.get(&b.name).and_then(|h| usual(h)).map(|u| format!(" · more than the usual {}", crate::subs::dollars(u))).unwrap_or_default();
@@ -587,12 +612,13 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 let when = match days { None => "No date given".to_string(), Some(n) if n < 0 => format!("{} late", plural(n.unsigned_abs() as usize, "day")), Some(0) => "Due today".into(), Some(1) => "Due tomorrow".into(), Some(_) => format!("Due {}", day_name(b.due.unwrap_or(0).div_euclid(DAY))) };
                 Some(line(app, t, format!("bill-{i}"), &m, format!("{when}{more}"), (b.amount.clone().unwrap_or_default(), !more.is_empty() || days.is_some_and(|n| n < 0)), Some(("Bill", "Paid", false))))
             }).collect();
+            body = body.children(crate::hero::month_ahead(app, t, hair, &app.money_ahead()));
             body = if lines.is_empty() { empty(body, "Bills show here when mail says what’s due. Paid takes one off, and so does a message saying the payment came.") } else { body.child(group(t, hair, lines)) };
         }
         Tab::Owed => {
             let (back, returns) = (of(Kind::Refund), of(Kind::Return));
             let whole: i64 = back.iter().filter_map(|x| crate::subs::cents(&x.said.sum)).sum();
-            body = body.child(words(t, if back.is_empty() { "No refunds are on their way".into() } else if whole > 0 { format!("{} on its way back to you", crate::subs::dollars(whole)) } else { format!("{} on the way", plural(back.len(), "refund")) }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if back.is_empty() { "No refunds are on their way".into() } else if whole > 0 { format!("{} on its way back to you", crate::subs::dollars(whole)) } else { format!("{} on the way", plural(back.len(), "refund")) })).child(tabs(app, t));
             if !back.is_empty() {
                 body = body.child(group(t, hair, back.iter().enumerate().map(|(i, x)| {
                     let days = (now() - x.mail.received) / DAY;
@@ -612,14 +638,14 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         Tab::Trials => {
             let mut all = of(Kind::Trial);
             all.sort_by_key(|x| x.said.by);
-            body = body.child(words(t, if all.is_empty() { "No trials are running".into() } else { format!("{} running", plural(all.len(), "trial")) }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if all.is_empty() { "No trials are running".into() } else { format!("{} running", plural(all.len(), "trial")) })).child(tabs(app, t));
             body = if all.is_empty() { empty(body, "A trial shows here once mail says when it ends. You’re told two days before.") } else {
                 body.child(group(t, hair, all.iter().enumerate().map(|(i, x)| line(app, t, format!("trial-{i}"), &x.mail, if x.said.sum.is_empty() { x.mail.subject.clone() } else { format!("Then {}", x.said.sum) }, left(x.said.by.unwrap_or(0), x.said.about), Some(("Trial", "Done", false)))).collect()))
             };
         }
         Tab::Boxes => {
             let coming = app.boxes.iter().filter(|b| b.state != "Delivered").count();
-            body = body.child(words(t, if coming == 0 { "Nothing is on its way".into() } else { format!("{} on the way", plural(coming, "package")) }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if coming == 0 { "Nothing is on its way".into() } else { format!("{} on the way", plural(coming, "package")) })).child(tabs(app, t));
             let lines: Vec<El> = app.boxes.iter().enumerate().filter_map(|(i, b)| {
                 let m = app.store.get(b.id).ok().flatten()?;
                 let id = b.id;
@@ -627,6 +653,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     .child(crate::ui::avatar(app, &m.address, &m.name, true, 32.0))
                     .child(col().grow(1.0).min_w(0.0).gap(1.0)
                         .child(text(b.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
+                        .child(row().w_full().py(4.0).child(crate::hero::way(t, b.state).max_w(300.0)))
                         .child(text(if b.steps.len() > 1 { b.steps.iter().map(|(at, s)| format!("{s} {}", crate::ui::when(*at))).collect::<Vec<_>>().join("  →  ") } else { format!("{} · {}", b.subject, crate::ui::when(m.received)) }).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
                     .child(text(b.going(now())).font(font(13.0, 600.0)).color(if b.is_here() { t.soft } else { t.accent }))
                     .children(b.tracking.clone().map(|(number, url)| button(t, &format!("package-{i}-track"), "Track", false).help(number).on_press(move |_: &mut App, tx: &mut Tx| {
@@ -638,14 +665,14 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         }
         Tab::Cards => {
             let all = of(Kind::Card);
-            body = body.child(words(t, if all.is_empty() { "No balances found" } else { "What you have to spend" }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if all.is_empty() { "No balances found" } else { "What you have to spend" })).child(tabs(app, t));
             body = if all.is_empty() { empty(body, "Points, miles and gift cards show here when a shop’s mail says how much you have.") } else {
                 body.child(group(t, hair, all.iter().enumerate().map(|(i, x)| line(app, t, format!("card-{i}"), &x.mail, format!("As of {}", crate::ui::when(x.mail.received)), (x.said.sum.clone(), false), Some(("Card", "Leave Out", false)))).collect()))
             };
         }
         Tab::Warranties => {
             let all = of(Kind::Warranty);
-            body = body.child(words(t, if all.is_empty() { "No warranties found".into() } else { plural(all.len(), "warranty").replace("warrantys", "warranties") }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if all.is_empty() { "No warranties found".into() } else { plural(all.len(), "warranty").replace("warrantys", "warranties") })).child(tabs(app, t));
             body = if all.is_empty() { empty(body, "Receipts that say how long something is covered show here, and mail about a warranty.") } else {
                 body.child(group(t, hair, all.iter().enumerate().map(|(i, x)| {
                     let until = match x.said.by { Some(d) if d < today() => ("Over".to_string(), false), Some(d) => (format!("{}{}", if x.said.about { "To about " } else { "To " }, day_name(d)), false), None => (x.said.sum.clone(), false) };
@@ -656,7 +683,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         Tab::House | Tab::Car => {
             let house = p.tab == Tab::House;
             let all = of(if house { Kind::House } else { Kind::Car });
-            body = body.child(words(t, if house { "House papers" } else { "Vehicle papers" }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", if house { "House papers" } else { "Vehicle papers" })).child(tabs(app, t));
             body = if all.is_empty() { empty(body, if house { "Contractors, permits, the mortgage, insurance and repairs gather here." } else { "Service, registration, insurance and recalls gather here." }) } else {
                 let what = if house { "House" } else { "Car" };
                 body.child(group(t, hair, all.iter().take(60).enumerate().map(|(i, x)| line(app, t, format!("paper-{i}"), &x.mail, x.mail.subject.clone(), (crate::ui::when(x.mail.received), false), Some((what, "Leave Out", false)))).collect()))
@@ -667,7 +694,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             let mut years: Vec<i32> = all.iter().map(|x| tax_year(x.mail.received)).collect();
             years.sort_unstable_by_key(|y| std::cmp::Reverse(*y));
             years.dedup();
-            body = body.child(words(t, "Tax papers", 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Money, "Money and Home", "Tax papers")).child(tabs(app, t));
             if years.is_empty() {
                 body = empty(body, "W-2s, 1099s, 1098s and receipts for gifts gather here by year, ready to save in one folder.");
             }

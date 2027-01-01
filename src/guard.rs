@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Page, now, plural};
 use crate::home::wide;
-use crate::pages::{button, group, soft, words};
+use crate::pages::{button, group, soft};
 use crate::provider::domain;
 use crate::store::{Change, Mail};
 use crate::theme::{Theme, font, icons};
@@ -223,13 +223,13 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         crate::pages::tab(t, "guard-addresses", "Company Addresses", g.tab == Tab::Addresses).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Addresses, tx)),
         crate::pages::tab(t, "guard-breaches", "Breaches", g.tab == Tab::Breaches).on_press(|s: &mut App, tx: &mut Tx| s.open_guard(Tab::Breaches, tx)),
     ]);
-    let mut body = col().w_full().gap(8.0).child(text("Privacy").font(font(13.0, 600.0)).color(t.soft));
+    let mut body = col().w_full().gap(8.0);
     if g.tab == Tab::Breaches {
         return wide(t, kit, "page", crate::breach::view(app, t, hair, body, tabs), 760.0);
     }
     if g.tab == Tab::Trackers {
         let all: usize = g.trackers.iter().map(|x| x.2).sum();
-        body = body.child(words(t, if all == 0 { "No trackers found".into() } else { format!("{} stopped", plural(all, "tracker")) }, 21.0, 700.0)).child(tabs);
+        body = body.child(crate::hero::top(app, crate::hero::Scene::Privacy, "Privacy", if all == 0 { "No trackers found".into() } else { format!("{} stopped", plural(all, "tracker")) })).child(tabs);
         let most = g.trackers.first().map_or(1, |x| x.2).max(1) as f32;
         let lines: Vec<El> = g.trackers.iter().take(60).enumerate().map(|(i, (address, name, n, mail))| {
             let who = address.clone();
@@ -247,7 +247,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         return wide(t, kit, "page", body, 760.0);
     }
     let leaked = g.used.iter().filter(|u| !u.leaks().is_empty()).count();
-    body = body.child(words(t, if leaked > 0 { format!("{} passed on", plural(leaked, "address")) } else { "An address for each company".into() }, 21.0, 700.0)).child(tabs);
+    body = body.child(crate::hero::top(app, crate::hero::Scene::Privacy, "Privacy", if leaked > 0 { format!("{} passed on", plural(leaked, "address")) } else { "An address for each company".into() })).child(tabs);
     let account = g.account.clone().filter(|a| app.in_sight().any(|x| x.email == *a)).or_else(|| app.in_sight().next().map(|a| a.email.clone())).unwrap_or_default();
     body = body.child(row().w_full().gap(8.0).items_center()
         .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&g.company, font(14.0, 400.0)).key("company").label("Who it’s for").placeholder("Who it’s for, such as REI", t.faint)

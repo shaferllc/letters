@@ -28,8 +28,11 @@ pub fn welcome(app: &App, t: &Theme) -> El {
         Step::Password(Kind::Google) if s.browser => browser(app, t),
         Step::Password(kind) => password(app, t, *kind),
     };
-    col()
+    let wide = app.space.get().0;
+    let side = (wide >= 860.0).then(|| crate::hero::greeting(app, t, (wide * 0.44).clamp(380.0, 620.0)));
+    row().grow(1.0).h_full().children(side).child(col()
         .grow(1.0)
+        .min_w(0.0)
         .h_full()
         .child(el().w_full().h(BAR_H).window_drag())
         .child(
@@ -45,7 +48,7 @@ pub fn welcome(app: &App, t: &Theme) -> El {
                 .child(col().w(WIDE).child(form))
                 .child(el().h(BAR_H))
                 .child(el().grow(1.0)),
-        )
+        ))
 }
 
 fn title(t: &Theme, what: &str) -> El {
@@ -53,8 +56,8 @@ fn title(t: &Theme, what: &str) -> El {
         .w_full()
         .gap(10.0)
         .items_center()
-        .child(icon(&icons::LETTER, 26.0).color(t.accent))
-        .child(text(what.to_string()).key("title").role("heading").font(font(22.0, 700.0)).color(t.text).truncate())
+        .child(el().size(38.0, 38.0).radius(11.0).center().fill(t.accent).child(icon(&icons::LETTER, 24.0).color(t.on_accent)))
+        .child(text(what.to_string()).key("title").role("heading").font(font(23.0, 750.0)).color(t.text).truncate())
 }
 
 fn para(t: &Theme, what: &str) -> El {
@@ -80,8 +83,8 @@ fn input(
     edit: fn(&mut App) -> &mut TextEdit,
     submit: fn(&mut App, &mut Tx),
 ) -> El {
-    row().w_full().h(38.0).px(12.0).items_center().radius(8.0).fill(t.field).child(
-        text_input(value, font(14.0, 400.0))
+    row().w_full().h(44.0).px(14.0).items_center().radius(11.0).fill(t.field).border(1.0, t.edge).child(
+        text_input(value, font(15.0, 400.0))
             .key(key)
             .label(name.to_string())
             .test_id(crate::shy::PICTURE).placeholder(hint.to_string(), t.faint)
@@ -104,11 +107,12 @@ fn main_button(t: &Theme, key: &'static str, name: &str, busy: bool, go: fn(&mut
         .label(name.to_string())
         .focusable(true)
         .w_full()
-        .h(38.0)
+        .h(44.0)
         .center()
-        .radius(8.0)
+        .radius(11.0)
+        .press_scale(0.985)
         .fill(if busy { t.accent.alpha(0.6) } else { t.accent })
-        .child(text(name.to_string()).font(font(14.0, 600.0)).color(t.on_accent))
+        .child(text(name.to_string()).font(font(15.0, 650.0)).color(t.on_accent))
         .on_press(go)
 }
 

@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::app::{App, Page, now, plural};
 use crate::home::wide;
-use crate::pages::{button, group, soft, title, words};
+use crate::pages::{button, group, soft, title};
 use crate::store::Mail;
 use crate::theme::{Theme, font, icons, leaded};
 
@@ -559,11 +559,11 @@ fn tabs(app: &App, t: &Theme) -> El {
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let d = &app.dev;
-    let mut body = col().w_full().gap(8.0).child(text("Developer").font(font(13.0, 600.0)).color(t.soft));
+    let mut body = col().w_full().gap(8.0);
     match d.tab {
         Tab::Errors => {
             let n = d.errors.len();
-            body = body.child(words(t, if n == 0 { "Nothing broke in 30 days".into() } else { format!("{} broke in 30 days", plural(n, "thing")) }, 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Dev, "Developer", if n == 0 { "Nothing broke in 30 days".into() } else { format!("{} broke in 30 days", plural(n, "thing")) })).child(tabs(app, t));
             if n == 0 {
                 body = body.child(soft(t, "Alerts about errors and failed runs gather here, one line for each thing that broke."));
             } else {
@@ -584,7 +584,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             }
         }
         Tab::Apps => {
-            body = body.child(words(t, "The last 30 days", 21.0, 700.0)).child(tabs(app, t));
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Dev, "Developer", "The last 30 days")).child(tabs(app, t));
             if d.history.is_empty() {
                 body = body.child(soft(t, "Apps show here once their alerts say both when something went down and when it came back."));
             } else {
@@ -603,7 +603,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             }
         }
         Tab::Domains => {
-            body = body.child(words(t, "Can your mail be trusted?", 21.0, 700.0)).child(tabs(app, t))
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Dev, "Developer", "Can your mail be trusted?")).child(tabs(app, t))
                 .child(row().w_full().gap(8.0).items_center()
                     .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&d.domain, font(14.0, 400.0)).key("domain").label("A domain to check").placeholder("example.com", t.faint)
                         .on_edit(|s: &mut App| &mut s.dev.domain).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.check_typed())))
@@ -624,7 +624,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             body = body.child(crate::dmarc::part(app, t, hair)).child(soft(t, "Asks this Mac’s DNS for each domain’s MX, SPF, DKIM and DMARC records. Red should be fixed, gray is worth a look."));
         }
         Tab::Terminal => {
-            body = body.child(words(t, "Letters from elsewhere", 21.0, 700.0)).child(tabs(app, t))
+            body = body.child(crate::hero::top(app, crate::hero::Scene::Dev, "Developer", "Letters from elsewhere")).child(tabs(app, t))
                 .child(row().child(button(t, "put-in-terminal", "Add the letters Command", true).on_press(|s: &mut App| s.put_in_terminal())))
                 .child(group(t, hair, COMMANDS.iter().enumerate().map(|(i, (cmd, about))| {
                     row().key(format!("cli-{i}")).w_full().px(14.0).py(9.0).gap(14.0).items_center()

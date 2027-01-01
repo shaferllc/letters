@@ -314,7 +314,7 @@ impl App {
                 "find" => s.find_time(tx),
                 "day" => {
                     s.turn_agenda(View::Day, day);
-                    tx.scroll_to_instant(GRID, 0.0, 340.0);
+                    tx.scroll_to_instant(GRID, 0.0, s.grid_at(7.4));
                 }
                 "copy" => {
                     tx.copy(&day_told(&s.agenda.all, day));
@@ -493,7 +493,7 @@ impl App {
         self.look_at_event(b);
         if !b.whole {
             let t = LocalTime::at(b.starts * 1000);
-            tx.scroll_to_instant(GRID, 0.0, ((t.hour as f32 - 2.0) * 46.0).max(0.0));
+            tx.scroll_to_instant(GRID, 0.0, self.grid_at(t.hour as f32 - 2.0));
         }
     }
 }

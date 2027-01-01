@@ -2,7 +2,7 @@
 //! confirm in a form for programs to read inside their mail, and that's what this goes by. Times are
 //! the ones on the ticket, by the clock where each thing happens.
 
-use rune::{El, LocalTime, Tx, col, icon, row, text};
+use rune::{Color, El, LocalTime, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
@@ -183,7 +183,7 @@ impl App {
 }
 
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
-    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "Trips", match app.trips.len() { 0 => "No trips coming up".to_string(), 1 => "1 trip coming up".into(), n => format!("{n} trips coming up") }));
+    let mut body = col().w_full().gap(10.0).child(crate::hero::top(app, crate::hero::Scene::Trips, "Trips", match app.trips.len() { 0 => "No trips coming up".to_string(), 1 => "1 trip coming up".into(), n => format!("{n} trips coming up") }));
     if app.trips.is_empty() {
         body = body.child(soft(t, "No trip is coming up in the mail kept here. Flights, hotels and cars show here in order once an airline or hotel confirms them."));
     }
@@ -195,37 +195,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         let away = (from - now).div_euclid(DAY);
         let soon = if now >= from { "Now".to_string() } else if away == 0 { "Within a day".into() } else { format!("In {}", plural(away as usize, "day")) };
         body = body.child(title(t, &icons::PLANE, &format!("{place}, {} – {}", day(from), day(to))).child(text(soon).font(font(12.5, 600.0)).color(t.accent)))
-            .child(group(t, hair, trip.iter().enumerate().map(|(i, p)| {
-                let (glyph, what) = match p.kind {
-                    Kind::Flight => (&icons::PLANE, format!("{}{}", day(p.starts), clock(p.starts))),
-                    Kind::Train => (&icons::PLANE, format!("{}{}", day(p.starts), clock(p.starts))),
-                    Kind::Hotel => (&icons::BOX, format!("{} – {}", day(p.starts), day(p.ends))),
-                    Kind::Car => (&icons::KEY, format!("{}{}", day(p.starts), clock(p.starts))),
-                };
-                let more = match p.kind {
-                    // Most airlines open check-in a day before.
-                    Kind::Flight if p.starts > now => format!("Check in from {}{}", day(p.starts - DAY), clock(p.starts - DAY)),
-                    Kind::Hotel => {
-                        let (a, b) = (clock(p.starts), clock(p.ends));
-                        [(!a.is_empty()).then(|| format!("Check in from{}", a.trim_start_matches(','))), (!b.is_empty()).then(|| format!("out by{}", b.trim_start_matches(',')))].into_iter().flatten().collect::<Vec<_>>().join(", ")
-                    }
-                    Kind::Car if p.ends > p.starts => format!("Back by {}{}", day(p.ends), clock(p.ends)),
-                    _ => String::new(),
-                };
-                let about = [&p.place, &more].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
-                let code = p.code.clone();
-                let l = row().key(format!("trip-{n}-{i}")).w_full().px(14.0).py(11.0).gap(14.0).items_center()
-                    .child(el_round(t, glyph))
-                    .child(col().grow(1.0).min_w(0.0).gap(1.0)
-                        .child(text(p.name.clone()).font(font(13.5, 600.0)).color(t.text).truncate().w_full())
-                        .child(text(about).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
-                    .children((!code.is_empty()).then(|| button(t, &format!("trip-code-{n}-{i}"), &code.clone(), false).help("Copy the booking code").on_press(move |s: &mut App, tx: &mut Tx| {
-                        tx.copy(code.clone());
-                        s.say("Copied the booking code");
-                    })))
-                    .child(text(what).font(font(13.0, 600.0)).color(t.text));
-                opens(t, l, p.mail, format!("{}, {}", p.name, p.place))
-            }).collect()));
+            .children(trip.iter().enumerate().map(|(i, p)| ticket(t, &format!("trip-{n}-{i}"), p, now)));
     }
     if !app.travel.is_empty() {
         body = body.child(title(t, &icons::LETTER, "Other travel mail")).child(group(t, hair, app.travel.iter().enumerate().map(|(i, m)| {
@@ -244,8 +214,64 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     wide(t, kit, "page", body, 760.0)
 }
 
-fn el_round(t: &Theme, glyph: &'static rune::Icon) -> El {
-    rune::el().size(32.0, 32.0).center().radius(9.0).fill(t.accent.alpha(if t.dark { 0.18 } else { 0.1 })).child(icon(glyph, 17.0).color(t.accent))
+/// One leg or stay as a ticket: where and when on the big part, and the booking code on the stub.
+fn ticket(t: &Theme, key: &str, p: &Part, now: i64) -> El {
+    let (glyph, c, what) = match p.kind {
+        Kind::Flight => (&icons::PLANE, 0x2468B8, "Flight"),
+        Kind::Train => (&icons::PLANE, 0x1B7A5C, "Train"),
+        Kind::Hotel => (&icons::KEY, 0x8A3FB5, "Stay"),
+        Kind::Car => (&icons::KEY, 0xA8540F, "Car"),
+    };
+    let c = Color::srgb(c);
+    let small = |s: String| text(s).font(font(12.0, 500.0)).color(t.soft).truncate();
+    let big = |s: String| text(s).font(font(24.0, 750.0)).color(t.text).truncate();
+    let at = |s: i64| format!("{}{}", day(s), clock(s));
+    let moves = matches!(p.kind, Kind::Flight | Kind::Train);
+    let about = match p.kind {
+        // Most airlines open check-in a day before.
+        Kind::Flight if p.starts > now => format!("Check in from {}", at(p.starts - DAY)),
+        Kind::Hotel => p.place.clone(),
+        Kind::Car if !p.place.is_empty() => format!("Pick up at {}", p.place),
+        _ => String::new(),
+    };
+    let ends = |from: String, to: String, a: String, b: String| {
+        row().w_full().gap(14.0).items_center()
+            .child(col().min_w(0.0).gap(1.0).child(big(from)).child(small(a)))
+            .child(row().grow(1.0).min_w(40.0).gap(6.0).items_center().a11y_hidden()
+                .child(el().grow(1.0).h(2.0).radius(1.0).fill(t.edge)).child(icon(glyph, 20.0).color(t.readable(c))).child(el().grow(1.0).h(2.0).radius(1.0).fill(t.edge)))
+            .child(col().min_w(0.0).gap(1.0).items_end().child(big(to)).child(small(b)))
+    };
+    let (from, to) = p.place.split_once(" to ").unwrap_or((&p.place, ""));
+    let main = if moves && !to.is_empty() {
+        ends(from.into(), to.into(), at(p.starts), at(p.ends))
+    } else {
+        let nights = (p.ends.div_euclid(DAY) - p.starts.div_euclid(DAY)).max(0) as usize;
+        let hour = |s: i64, or: &str| { let c = clock(s); if c.is_empty() { or.to_string() } else { format!("{or}{}", c.replacen(',', " at", 1)) } };
+        col().w_full().gap(8.0).child(big(p.name.clone()).w_full()).child(row().w_full().gap(28.0)
+            .child(col().gap(1.0).child(text(day(p.starts)).font(font(15.0, 650.0)).color(t.text)).child(small(hour(p.starts, if p.kind == Kind::Car { "Pick up" } else { "Check in" }))))
+            .children((p.ends > p.starts).then(|| col().gap(1.0).child(text(day(p.ends)).font(font(15.0, 650.0)).color(t.text)).child(small(hour(p.ends, if p.kind == Kind::Car { "Back" } else { "Out" })))))
+            .children((p.kind == Kind::Hotel && nights > 0).then(|| col().gap(1.0).child(text(nights.to_string()).font(font(15.0, 650.0)).color(t.text)).child(small(if nights == 1 { "night" } else { "nights" }.into())))))
+    };
+    let code = p.code.clone();
+    let id = p.mail;
+    // A bite out of the top and the bottom, where the stub tears off.
+    let bite = |top: bool| el().pin(Some(-9.0), top.then_some(-9.0), None, (!top).then_some(-9.0)).size(18.0, 18.0).radius(9.0).fill(t.bg).border(1.0, t.edge);
+    let stub = (!code.is_empty()).then(|| {
+        let (key, code) = (format!("{key}-code"), code.clone());
+        row().w(142.0).h_full()
+            .child(el().w(1.0).h_full().child(bite(true)).child(bite(false)).child(col().pin(Some(-0.5), Some(16.0), None, Some(16.0)).w(1.5).gap(5.0).clip_rounded(0.0).children((0..14).map(|_| el().size(1.5, 5.0).fill(t.edge)))))
+            .child(col().grow(1.0).h_full().center().gap(6.0).child(small("Booking code".into())).child(button(t, &key, &code.clone(), false).help("Copy the booking code").on_press(move |s: &mut App, tx: &mut Tx| {
+                tx.copy(code.clone());
+                s.say("Copied the booking code");
+            })))
+    });
+    row().key(key.to_string()).role("button").label(format!("{}, {}, {}", p.name, p.place, at(p.starts))).focusable(true).w_full().radius(14.0).clip_rounded(14.0).fill(t.bg).border(1.0, t.edge).hover(t.hover).press_scale(0.995)
+        .child(el().w(6.0).h_full().fill(c))
+        .child(col().grow(1.0).min_w(0.0).px(18.0).py(14.0).gap(9.0)
+            .child(row().w_full().gap(7.0).items_center().child(icon(glyph, 15.0).color(t.readable(c))).child(text(if moves { format!("{what} {}", p.name.trim_start_matches(what).trim()) } else { what.into() }).font(font(12.5, 650.0)).color(t.readable(c))).children((!about.is_empty()).then(|| small(format!("· {about}")).grow(1.0).min_w(0.0))))
+            .child(main))
+        .children(stub)
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open_task(id, tx))
 }
 
 /// Mail from an airline and a hotel, for the sample and the tests.

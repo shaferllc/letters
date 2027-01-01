@@ -6,6 +6,14 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] A welcome worth opening
+- [x] Today with a sky, cards and colors
+- [x] A calendar that folds the night away and gives events more room
+- [x] Money as a chart, trips as tickets, files as pages, and a picture on every tool
+- [x] Quiet mailboxes fold up in the sidebar
+- [x] Names on the buttons for reading and writing, and quotes without marks
+- [x] What’s up next, when nothing is open
+- [x] More speed: Money, and Today after new mail
 - [x] Unsubscribe deletes what the list sent
 - [x] A settings screen you can see: pictures, colors and one-press styles
 - [x] Settings as text: a JSON editor in groups with descriptions, that checks what you type, to save, share and open

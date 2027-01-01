@@ -1,5 +1,16 @@
 # What's new in Letters
 
+## 0.45.0 - 2027-01-01
+
+- **A new Today:** the top keeps the hour, from morning to stars. Bills and events are cards with their day on them, packages show how far they've come, and each part has its own color. [Try It](help-What’s on Today)
+- **A proper welcome:** setting up shows what Letters is, in the colors it will have.
+- **Your calendar without the night:** hours with nothing on before 6 and after 10 fold away. Names wrap, and events at the same time get more room. [Try It](help-Calendar)
+- **Money, Trips, Files, Privacy and Developer have pictures:** a chart of the month ahead, flights as tickets, and files as pages. [Try It](help-Money and Home)
+- **Names on the buttons:** over a message you're reading, and one you're writing. Quoted words have a line beside them instead of > marks.
+- **Many mailboxes, short list:** past five, the ones with nothing new fold into one line. [Try It](help-Many mailboxes in the sidebar)
+- **Up next:** with nothing open, the inbox shows your next event, what's due and who's waiting.
+- **Faster:** with 50,000 messages, Money opens about six times as fast, and Today about three times as fast after new mail.
+
 ## 0.44.1 - 2027-01-01
 
 - **Unsubscribe deletes too:** what that list sent goes to the trash the moment you press it, in your inbox and in Junk. Undo brings back what was in your inbox. [Try It](help-Unsubscribe)

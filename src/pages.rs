@@ -185,16 +185,21 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!app.at_desk() && app.can_ask()).then(|| button(t, "write-for-me", &if app.ghost { "Writing…".to_string() } else { app.named("Write With Claude") }, false)
                 .help(app.named("Sends this conversation, what you’ve typed and a few emails you’ve sent to Claude"))
                 .on_press(go("write-for-me"))))
-        .child(crate::ui::icon_button(t, "attach", "Attach Files (⌘⇧A)", &icons::CLIP))
-        // The longer button takes the room of two that matter less by then.
-        .children(w.notes.is_empty().then(|| crate::ui::icon_button(t, "offer-times", "Offer Times You’re Free", &icons::CALENDAR)))
-        .children(w.notes.is_empty().then(|| crate::ui::icon_button(t, "templates", "Templates", &icons::BOX)))
-        .child(crate::ui::icon_button(t, "earlier", "Earlier Versions", &icons::HOURGLASS))
-        .children((!app.at_desk()).then(|| crate::ui::icon_button(t, "own-window", "Open in Its Own Window (⌃⌘O)", &icons::OUT)))
-        .child(crate::ui::icon_button(t, "discard", "Throw Away This Draft", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)))
         .child(button(t, "stop-writing", "Close", false).help("Keeps it in Drafts").on_press(go("stop-writing")))
-        .child(crate::ui::icon_button(t, "send-later", "Send Later (⌘⇧Return)", &icons::CLOCK))
+        .child(crate::ui::named_button(t, "send-later", "Send Later (⌘⇧Return)", &icons::CLOCK, "Later", true))
         .child(button(t, "send", if w.notes.is_empty() { "Send" } else { "Send Anyway" }, true).help("Send (⌘Return)").on_press(go("send")));
+    // What can go in it or be done with it, each with its name.
+    let does = |id: &'static str, help: &str, glyph: &'static rune::Icon, name: &'static str| {
+        row().key(id).role("button").label(help.to_string()).help(help.to_string()).focusable(true).h(28.0).px(8.0).gap(5.0).items_center().radius(7.0).hover(t.hover).press(t.press).press_scale(0.96).hover_group()
+            .child(icon(glyph, 16.0).color(t.soft).group_color(t.text)).child(text(name).font(font(12.5, 550.0)).color(t.text)).on_press(go(id))
+    };
+    let kit_row = row().role("toolbar").label("This message").focus_group().w_full().ml(-8.0).mt(-12.0).mb(4.0).flex_wrap()
+        .child(does("attach", "Attach Files (⌘⇧A)", &icons::CLIP, "Attach"))
+        .child(does("offer-times", "Offer Times You’re Free", &icons::CALENDAR, "Offer Times"))
+        .child(does("templates", "Templates", &icons::DRAFT, "Templates"))
+        .child(does("earlier", "Earlier Versions", &icons::HOURGLASS, "Versions"))
+        .children((!app.at_desk()).then(|| does("own-window", "Open in Its Own Window (⌃⌘O)", &icons::OUT, "Window")))
+        .child(does("discard", "Throw Away This Draft", &icons::TRASH, "Discard").on_press(move |s: &mut App, tx: &mut Tx| s.discard(id, tx)));
     let line = |label: &str, inside: Vec<El>| {
         col()
             .w_full()
@@ -235,6 +240,7 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             });
     }
     let mut body = col()
+        .child(kit_row)
         .child(line("To", vec![field(t, "to", "To", "name@example.com, another@example.com", &w.to, |s| &mut writing(s).to, "cc")]));
     for (name, address) in app.suggested() {
         let pick = address.clone();
@@ -357,12 +363,41 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             }).collect())),
     );
     if !w.draft.quoted.is_empty() {
-        let quoted: String = w.draft.quoted.chars().take(4000).collect();
+        let said: String = w.draft.quoted.chars().take(4000).collect();
         body = body
             .child(el().w_full().h(hair).fill(t.edge).mt(16.0).mb(14.0))
-            .child(text(quoted).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap().w_full());
+            .child(quoted(t, &said));
     }
     page(t, kit, hair, bar, body).on_drop_files(|s: &mut App, files, _| s.drop_in(files))
+}
+
+/// What a reply answers, with a line beside each person's words in place of the marks a message carries.
+fn quoted(t: &Theme, said: &str) -> El {
+    col().key("quoted").w_full().gap(6.0).children(depths(said).into_iter().map(|(deep, words)| {
+        let words = text(words).font(leaded(13.0, 400.0, 20.0)).color(t.soft).wrap_anywhere().grow(1.0).min_w(0.0);
+        row().w_full().children((0..deep.min(4)).map(|i| el().w(3.0).h_full().radius(2.0).mr(11.0).fill(if i == 0 { t.accent.alpha(0.55) } else { t.edge }))).child(words)
+    }))
+}
+
+/// Runs of lines quoted as many times over, without their marks.
+fn depths(said: &str) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::new();
+    for l in said.lines() {
+        let (mut deep, mut rest) = (0, l);
+        while let Some(r) = rest.strip_prefix('>') {
+            deep += 1;
+            rest = r.strip_prefix(' ').unwrap_or(r);
+        }
+        match out.last_mut() {
+            Some((d, s)) if *d == deep => { s.push('\n'); s.push_str(rest); }
+            _ => out.push((deep, rest.to_string())),
+        }
+    }
+    for (_, s) in &mut out {
+        *s = s.trim_matches('\n').to_string();
+    }
+    out.retain(|(_, s)| !s.trim().is_empty());
+    out
 }
 
 /// An attached picture: press it to mark it up, and the button to put it in the text.
@@ -993,4 +1028,16 @@ pub fn bar(app: &App, t: &Theme) -> El {
         out = out.child(if i == at { line.fill(t.accent.alpha(if t.dark { 0.25 } else { 0.12 })) } else { line.hover(t.hover) });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quoted_message_loses_its_marks_and_keeps_who_said_what() {
+        let got = depths("On Jan 1, Ann wrote:\n> Hi,\n>\n> > Are you in?\n> > Say so.\n> Yes\n\n");
+        assert_eq!(got, [(0, "On Jan 1, Ann wrote:".to_string()), (1, "Hi,".into()), (2, "Are you in?\nSay so.".into()), (1, "Yes".into())]);
+        assert!(depths("").is_empty() && depths(">\n>").is_empty());
+    }
 }

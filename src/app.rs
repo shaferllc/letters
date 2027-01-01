@@ -308,6 +308,8 @@ pub struct App {
     /// Whether Claude is writing the draft on screen.
     pub ghost: bool,
     pub bills: Vec<crate::money::Bill>,
+    /// What each message said about money, as it was read.
+    pub tells: HashMap<i64, crate::money::Tells>,
     pub boxes: Vec<crate::money::Delivery>,
     /// Sent messages nobody answered in time, by Message-ID, and when the next one is due.
     pub unanswered: Vec<(String, Draft)>,
@@ -680,6 +682,7 @@ impl App {
             asking: crate::claude::Asking::default(),
             ghost: false,
             bills: Vec::new(),
+            tells: HashMap::new(),
             boxes: Vec::new(),
             unanswered: Vec::new(),
             next_unanswered: None,
@@ -1502,13 +1505,17 @@ impl App {
     /// The same for every account at once, and the accounts on screen together.
     pub fn counts(&self) -> (usize, HashMap<&str, usize>) {
         let now = now();
-        let mut each: HashMap<&str, usize> = self.accounts.iter().filter(|a| self.shows(None, &a.email)).map(|a| (a.email.as_str(), 0)).collect();
-        for m in self.mail.iter().filter(|m| !self.is_aside(m, now)) {
-            if let Some(n) = each.get_mut(m.account.as_str()) {
-                *n += 1;
+        // Asked at every frame. There are few accounts, and one message is often from the same one as the last.
+        let mut each: Vec<(&str, usize)> = self.accounts.iter().filter(|a| self.shows(None, &a.email)).map(|a| (a.email.as_str(), 0)).collect();
+        let mut last = 0;
+        for m in &self.mail {
+            if each.get(last).is_none_or(|(a, _)| *a != m.account) {
+                let Some(i) = each.iter().position(|(a, _)| *a == m.account) else { continue };
+                last = i;
             }
+            each[last].1 += usize::from(!self.is_aside(m, now));
         }
-        (each.values().sum(), each)
+        (each.iter().map(|(_, n)| n).sum(), each.into_iter().collect())
     }
 
     /// Whether a message is kept out of the inbox's list, snoozed or suspected.
@@ -1517,10 +1524,13 @@ impl App {
     }
 
     pub fn suspected(&self) -> usize {
-        self.mail.iter().filter(|m| self.suspects.contains_key(&m.id)).count()
+        if self.suspects.is_empty() { 0 } else { self.mail.iter().filter(|m| self.suspects.contains_key(&m.id)).count() }
     }
 
     pub fn snoozed(&self) -> usize {
+        if self.asleep.is_empty() {
+            return 0;
+        }
         let now = now();
         let threads: HashSet<i64> = self.mail.iter().map(|m| m.thread).filter(|t| self.is_asleep(*t, now)).collect();
         threads.len()
@@ -2702,6 +2712,10 @@ impl App {
                 self.tell_trials();
                 self.follow_up_if_wanted();
                 self.look_ahead(now);
+                // What's next shows while nothing is open, so it's kept up with new mail.
+                if self.page == Page::Read && self.open.is_none() && self.shelf == Shelf::Inbox && self.today.looked == 0 {
+                    self.look_at_today();
+                }
                 self.tell_promises(now);
                 self.brief_if_due(now);
                 self.update_if_due(now);

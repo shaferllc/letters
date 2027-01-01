@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use rune::{El, Tx, col, row, text};
 
 use crate::app::{App, plural};
-use crate::pages::{button, group, soft, words};
+use crate::pages::{button, group, soft};
 use crate::sorts::{Sort, guess};
 use crate::theme::{Theme, font, leaded};
 
@@ -124,7 +124,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, body: El) -> El {
         (0, _) => "Nothing to change".into(),
         (k, _) => format!("{} from your corrections", plural(k, "idea")),
     };
-    let body = body.child(words(t, head, 21.0, 700.0)).child(crate::mind::tabs(app, t));
+    let body = body.child(crate::hero::top(app, crate::hero::Scene::Mind, "AI Activity", head)).child(crate::mind::tabs(app, t));
     let body = if all.is_empty() { body } else {
         body.child(group(t, hair, all.into_iter().enumerate().map(|(k, i)| {
             let (yes, no) = (i.clone(), i.clone());

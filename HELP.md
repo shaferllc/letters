@@ -94,6 +94,9 @@ Letters finds the servers from your address. It knows the common services, and f
 Some services want a password made for apps, and Letters says so when it knows. Your password only goes over an encrypted connection to a server that proves its name, and it’s kept in your Mac’s Keychain.
 [Try It](add-account)
 
+### Many mailboxes in the sidebar
+With more than five mailboxes, the ones with nothing new fold into one line under All Inboxes, such as 7 More. Press it to see them all, and Show Fewer to fold them again. One you’ve picked stays, and so does one that needs signing in.
+
 ### Folders and labels
 All Folders, in the sidebar under Folders, shows each account’s folders, or Gmail’s labels, as they are on the server. Press one to see its newest 200 messages. Type a name and press Make It for a new one.
 To move a conversation, right-click it, then Organize, Move to Folder. It leaves the inbox. Undo brings it back.
@@ -156,7 +159,7 @@ To have one list again, press the button beside the search box and choose Group 
 ### Read a conversation
 Press one in the list, or use J and K or the arrows. Opening it marks it read, unless you turn that off in Settings.
 In a conversation of three or more messages, the ones you’ve read shrink to a line. Press a line to open it. A rule marks where the new ones start, and text that only repeats an earlier message is put away.
-The buttons along the top are reply, reply all, forward, archive, delete, snooze, mark as unread and open on the web. Sum Up and Unsubscribe show when they fit. The ⋯ has more for that sender.
+The buttons along the top are Reply, All, Forward, Archive, Delete, Block, Snooze, Unread and Web. Their names go when there isn’t room, and show when you point at one. With nothing open in the inbox, that side shows what’s up next: your next event, what’s due, and who’s waiting on you. Sum Up and Unsubscribe show when they fit. The ⋯ has more for that sender.
 
 ### Formatting and pictures
 Newsletters, receipts and notices are shown as they were designed. Mail from people is plain text. Show Formatting and Show as Text switch between the two. When Letters is dark, designed mail is darkened too and its pictures stay close to their own colors. Original Colors above a message shows it as it came, and Darken designed mail in Settings, Reading turns that off for all of it.
@@ -452,7 +455,7 @@ Select words and use the buttons above the message, ⌘B or ⌘I. Or type the ma
 A message with no formatting goes as plain text. Settings, Writing turns formatting off.
 
 ### Attach files
-The paper clip or ⌘⇧A chooses files, up to 18 MB in all. ⌘V attaches a screenshot or files you copied. Letters keeps its own copies until the message goes, so you can move the originals.
+Attach, at the top of a message, or ⌘⇧A chooses files, up to 18 MB in all. ⌘V attaches a screenshot or files you copied. Letters keeps its own copies until the message goes, so you can move the originals.
 
 ### Files too large for mail
 Mail services take about 18 MB. Letters can send a link to anything larger, if you have a folder that’s on the web, on your own server or through a sync service. In Settings, Writing, choose the folder and type its web address. Then attach the file as usual and press Send as a Link. It’s copied there under a name nobody could guess, and the link goes in your message. Anyone with the link can get the file until you delete it from the folder.
@@ -474,7 +477,7 @@ Type a colon and the start of a word, such as :tada or :thumbs, and choose with 
 After you press Send, a note stays at the bottom for as long as you can stop it. Press Undo in it, or Z when you aren’t typing. The message opens again as you left it.
 
 ### Send later
-⌘⇧Return, or the clock beside Send, picks a time. It waits in Drafts under Going later, where Don’t Send takes it back.
+⌘⇧Return, or Later beside Send, picks a time. It waits in Drafts under Going later, where Don’t Send takes it back.
 When the message is to one person who’s written to you at least six times, the first choice is the hour they usually write, worked out on this Mac.
 It goes while Letters is open. To have it go when Letters is closed, turn on Look in every 5 minutes in Settings, General. Otherwise it goes the next time you open Letters.
 [Show Me](drafts)
@@ -483,13 +486,13 @@ It goes while Letters is open. To have it go when Letters is closed, turn on Loo
 When you press Send, Letters looks for a file you mentioned and didn’t attach, an account that person doesn’t know you by, a misspelled name, or a question you left open. It also mentions a message that may sound sharp, runs long, or says it has a question and doesn’t ask it. If it finds something it says so, and pressing Send again sends it anyway. Settings, Writing can turn off the part about tone. It asks about a missing subject too. The checks are made on this Mac.
 
 ### Go back to an earlier version
-The hourglass at the top of a message lists how it was before. One is kept every couple of minutes, and whenever you cut a lot at once.
+Versions, at the top of a message, lists how it was before. One is kept every couple of minutes, and whenever you cut a lot at once.
 
 ### Answer what they asked, one by one
 Reply to someone who asked more than one thing, and a box above the message says how many. Answer One by One lists each question with a line for your answer. Return goes to the next. Put in the Message writes each question with your answer under it, and leaves out any you skipped. The questions are found on this Mac.
 
 ### Offer times you’re free
-The calendar button at the top of a message puts in three hours that are free on your calendar, on working days in the next two weeks, between 9 and 5. Check them before you send: they’re in this Mac’s time.
+Offer Times, at the top of a message, puts in three hours that are free on your calendar, on working days in the next two weeks, between 9 and 5. Check them before you send: they’re in this Mac’s time.
 They’re held on your calendar as Maybe, only in Letters, so you don’t offer them twice. When an answer picks one, it says so above the message, and Make the Event lets go of the others. Press a held hour to do either yourself.
 [Try It](write)
 
@@ -531,7 +534,7 @@ A message to one person offers Another for them, beside the signature. What you 
 ## Today
 
 ### What’s on Today
-Today opens first. T or ⌘T goes there. It’s worked out on this Mac, and what has nothing to say doesn’t show.
+Today opens first. T or ⌘T goes there. The top keeps the hour: morning, day, sunset or stars. It’s worked out on this Mac, and what has nothing to say doesn’t show.
 - **Waiting on you:** people whose last message you haven’t answered, from the last three weeks. Reply answers right there.
 - **Still waiting for an answer:** people who asked you something up to two months ago, in mail that has left the inbox. Answers from other apps count. Done takes one off.
 - **Waiting to get in:** new senders, with Let In and Block.
@@ -598,6 +601,7 @@ Calendar, on the left, shows the calendars this Mac has, by day, week or month. 
 Press an empty spot on any day and an event starts there, with its details beside it. Draw down a day for a longer one, press the row at the top for all day, or press another spot to move it. In Month, press a day, or its number to see only that day. Nothing’s on your calendar until you press Add.
 New Event takes a line instead. Type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The buttons beside it say which calendar it goes on, whether it repeats, and when to remind you.
 Drag an event to move it, or its bottom edge to make it longer.
+The hours before 6 in the morning and after 10 at night fold away when nothing’s on then. Press Midnight to 6 AM to show them, and again to fold them.
 [Show Me](agenda)
 
 ### Right-click in your calendar
@@ -720,7 +724,7 @@ Spending, on the AI Activity page, adds up 30 days by kind. It’s Claude Code�
 
 ### Money and Home
 Money and Home, under Tools, gathers what mail says about these. Adverts don’t count, except for balances.
-- **Bills:** what’s waiting and when it’s due. One that’s well above that sender’s usual says so. Paid takes it off, and so does a message saying the payment came.
+- **Bills:** what’s waiting and when it’s due, with a chart of what goes out on each of the next 31 days. Point at a day for what it is. One that’s well above that sender’s usual says so. Paid takes it off, and so does a message saying the payment came.
 - **Owed Back:** refunds a shop promised, in red after two weeks, and how long you have to send things back. Letters can’t see your bank, so press Got It once the money’s there.
 - **Trials:** when each one ends and what it costs then. You’re told two days before.
 - **Subscriptions,** which have a page of their own.
@@ -734,7 +738,7 @@ Look Through a Year of Mail asks your mail services for more about the part that
 [Show Me](money)
 
 ### Trips
-Trips, under Tools, puts flights, hotels and cars in order, with booking codes to copy and when check-in opens. It reads what airlines and hotels put in their mail for programs. Mail without that is listed under it. Times are the ones on the ticket.
+Trips, under Tools, puts flights, hotels and cars in order as tickets, with booking codes to copy and when check-in opens. It reads what airlines and hotels put in their mail for programs. Mail without that is listed under it. Times are the ones on the ticket.
 [Show Me](trips)
 
 ### Focus hours

@@ -11,13 +11,16 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Page, now};
 use crate::cal::{Asked, Busy, midnight};
 use crate::pages::{button, soft};
-use crate::theme::{Theme, font, icons};
+use crate::theme::{Theme, font, icons, leaded};
 use crate::ui::{BAR_H, SIDE_W, clock, month};
 
 pub const DAY: i64 = 86_400;
 /// How tall an hour is, and how wide the hours are written.
 const HOUR: f32 = 46.0;
 const SIDE: f32 = 58.0;
+/// The hours that show even with nothing on. The rest fold away.
+const MORNING: i64 = 6;
+const EVENING: i64 = 22;
 /// What moves and new events snap to.
 const SNAP: i64 = 900;
 /// How often what's next is looked at.
@@ -100,6 +103,8 @@ pub struct Agenda {
     /// An event that was copied, and the change that takes the last one back with what it says.
     pub kept: Option<Busy>,
     pub back: Option<(Change, String)>,
+    /// Whether the hours before morning and late at night show with nothing in them.
+    pub night: bool,
     /// Whether a week is shown without its weekend.
     pub short: bool,
     pub seek: Option<crate::slate::Seek>,
@@ -414,6 +419,7 @@ impl App {
             self.agenda.view = View::of(&self.store.setting("calendar view").unwrap_or_default());
             self.agenda.hidden = self.hidden_calendars();
             self.agenda.into = self.store.setting("calendar into").unwrap_or_default();
+            self.agenda.night = self.store.setting("calendar night").as_deref() == Some("shown");
             self.agenda.short = self.store.setting("calendar weekends").as_deref() == Some("hidden");
         }
         self.read_agenda();
@@ -426,7 +432,12 @@ impl App {
         let now = now();
         let t = LocalTime::at(now * 1000);
         let at = if (first..plus(first, n)).contains(&now) { (t.hour as f32 + t.minute as f32 / 60.0 - 2.0).clamp(0.0, 14.0) } else { 7.4 };
-        tx.scroll_to_instant(GRID, 0.0, at * HOUR);
+        tx.scroll_to_instant(GRID, 0.0, self.grid_at(at));
+    }
+
+    /// How far down the days an hour is, past the night that's folded away.
+    pub fn grid_at(&self, hour: f32) -> f32 {
+        ((hour - if self.agenda.night { 0.0 } else { MORNING as f32 }) * HOUR).max(0.0)
     }
 
     pub fn read_agenda(&mut self) {
@@ -758,7 +769,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         return main.child(el().w_full().h(BAR_H).window_drag()).child(col().w_full().grow(1.0).center().gap(14.0)
             .child(icon(&icons::CALENDAR, 40.0).color(t.accent))
             .child(text("Your calendar, beside your mail").font(font(17.0, 700.0)).color(t.text))
-            .child(text("Letters shows the calendars this Mac has. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on.").font(crate::theme::leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().align(rune::Align::Center).max_w(420.0))
+            .child(text("Letters shows the calendars this Mac has. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on.").font(leaded(13.5, 400.0, 20.0)).color(t.soft).wrap().align(rune::Align::Center).max_w(420.0))
             .child(button(t, "agenda-on", "Show My Calendar", true).on_press(|s: &mut App| {
                 s.use_calendar(true);
                 s.read_agenda();
@@ -798,6 +809,23 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let side_el = panel.map(|p| p.w(side)).or_else(|| (side > 0.0).then(|| crate::date::rail(app, t, kit).w(side)));
     let days = days_shown(app, t, kit, hair, side);
     out.child(row().w_full().grow(1.0).min_h(0.0).child(days).children(side_el.map(|e| row().h_full().child(el().w(hair).h_full().fill(t.edge)).child(e.h_full()))))
+}
+
+/// The first hour to show and the one after the last, so nothing that's on is folded away.
+pub fn hours(all: &[Busy], days: &[i64], now: i64) -> (i64, i64) {
+    let (mut from, mut to) = (MORNING, EVENING);
+    for day in days {
+        let end = plus(*day, 1);
+        let hour = |at: i64| i64::from(LocalTime::at(at * 1000).hour);
+        for b in on(all, *day).1 {
+            from = from.min(if b.starts < *day { 0 } else { hour(b.starts) });
+            to = to.max(if b.ends >= end { 24 } else { hour((b.ends - 1).max(b.starts.max(*day))) + 1 });
+        }
+        if (*day..end).contains(&now) {
+            (from, to) = (from.min(hour(now)), to.max(hour(now) + 1));
+        }
+    }
+    (from, to)
 }
 
 /// The days themselves, in the room beside what's `side` wide.
@@ -841,7 +869,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     .child(text(l.day.to_string()).font(font(12.0, 600.0)).color(if day == today { t.on_accent } else if l.month == shown { t.text } else { t.faint }))
                     .on_press(move |s: &mut App, tx: &mut Tx| {
                         s.turn_agenda(View::Day, day);
-                        tx.scroll_to_instant(GRID, 0.0, 7.4 * HOUR);
+                        tx.scroll_to_instant(GRID, 0.0, s.grid_at(7.4));
                     })))
                 .children(lines).children(small)
                 .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, Some((day, true)), tx))
@@ -879,8 +907,12 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         .children(marks.get(&day).into_iter().flatten().take(4).enumerate().map(|(j, m)| crate::diary::chip(t, m, format!("mark-{i}-{j}"))))
         .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, Some((day, true)), tx))
     })));
-    let tall = 24.0 * HOUR;
-    let hours = col().w(SIDE).h(tall).children((0..24).map(|h| el().w_full().h(HOUR).px(8.0).child(text(if h == 0 { String::new() } else { format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) }).font(font(11.0, 500.0)).color(t.soft).offset(0.0, -7.0))));
+    let folds = hours(&all, &days, now());
+    let (from_h, to_h) = if a.night { (0, 24) } else { folds };
+    // Where the first hour shown would be if the night weren't folded away.
+    let up = from_h as f32;
+    let tall = (to_h - from_h) as f32 * HOUR;
+    let hours = col().w(SIDE).h(tall).children((from_h..to_h).map(|h| el().w_full().h(HOUR).px(8.0).child(text(if h == from_h { String::new() } else { format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) }).font(font(11.0, 500.0)).color(t.soft).offset(0.0, -7.0))));
     let columns = days.iter().enumerate().map(|(i, day)| {
         let day = *day;
         let (_, some) = on(&all, day);
@@ -888,13 +920,13 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         let lanes = lanes(&spans);
         let y = |at: i64| {
             let l = LocalTime::at(at.clamp(day, plus(day, 1) - 1) * 1000);
-            (l.hour as f32 + l.minute as f32 / 60.0) * HOUR
+            (l.hour as f32 + l.minute as f32 / 60.0 - up) * HOUR
         };
         let mut c = el().key(format!("col-{i}")).label(format!("{} {}", WEEK[weekday(day) as usize], LocalTime::at(day * 1000).day)).w(each).h(tall)
             .fill(if matches!(weekday(day), 0 | 6) { t.field.alpha(if t.dark { 0.03 } else { 0.025 }) } else { t.bg })
             .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
                 // Drawn from where it was pressed to where it is, a quarter of an hour at a time.
-                let snap = |y: f32| (y / HOUR * 4.0).round().clamp(0.0, 96.0) * HOUR / 4.0;
+                let snap = |y: f32| (y / HOUR * 4.0).round().clamp(0.0, tall / HOUR * 4.0) * HOUR / 4.0;
                 let (from, to) = (snap(d.y - d.dy), snap(d.y));
                 if d.phase != Phase::Up {
                     s.agenda.drawing = (d.dy.abs() >= 8.0).then_some((day, from.min(to), from.max(to)));
@@ -905,30 +937,33 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     return;
                 }
                 if d.dx.abs() + d.dy.abs() < 5.0 {
-                    let half = (d.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
+                    let half = ((d.y / HOUR + up) * 2.0).floor().clamp(0.0, 47.0) as i64;
                     s.draft_event(day + half * 1800, day + half * 1800 + 3600, false, tx);
                 } else if (to - from).abs() >= HOUR / 4.0 {
-                    let at = |y: f32| day + (y / HOUR * 3600.0).round() as i64;
+                    let at = |y: f32| day + ((y / HOUR + up) * 3600.0).round() as i64;
                     s.draft_event(at(from.min(to)), at(from.max(to)), false, tx);
                 }
             })
             .on_secondary_press_local(move |s: &mut App, p: rune::PointerEvent, tx: &mut Tx| {
-                let half = (p.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
+                let half = ((p.y / HOUR + up) * 2.0).floor().clamp(0.0, 47.0) as i64;
                 s.time_menu(day + half * 1800, false, p.window(), tx);
             })
             // Mail held over a day shows where it would go.
             .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, p: rune::PointerEvent, tx: &mut Tx| {
                 s.agenda.drawing = None;
-                s.plan_mail(d.0, Some((day + (p.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64 * 1800, false)), tx);
+                s.plan_mail(d.0, Some((day + ((p.y / HOUR + up) * 2.0).floor().clamp(0.0, 47.0) as i64 * 1800, false)), tx);
             })
             .on_payload_hover(move |s: &mut App, h: &rune::PayloadHover, _: &mut Tx| {
                 s.agenda.drawing = h.point().filter(|_| h.over()).map(|p| {
-                    let top = (p.y / HOUR * 2.0).floor().clamp(0.0, 46.0) * HOUR / 2.0;
+                    let top = (p.y / HOUR * 2.0).floor().clamp(0.0, tall / HOUR * 2.0 - 2.0) * HOUR / 2.0;
                     (day, top, top + HOUR)
                 });
             })
             .child(el().pin(Some(0.0), Some(0.0), None, None).size(hair, tall).fill(t.edge));
-        for (j, (b, (lane, of))) in some.iter().zip(lanes).enumerate() {
+        // The ones after go over the ones before, so each name has the most room there is.
+        let over = |j: usize| some.iter().zip(&spans).enumerate().any(|(k, (b, _))| k != j && b.starts < some[j].ends && some[j].starts < b.ends && (b.starts - some[j].starts).abs() < 1800);
+        for (j, (b, (lane, of))) in some.iter().zip(&lanes).enumerate() {
+            let (lane, of) = (*lane, *of);
             let (top, mut end) = (y(b.starts), if b.ends >= plus(day, 1) { tall } else { y(b.ends) });
             end = end.max(top + 20.0);
             if let Some((_, _, by)) = a.pulling.as_ref().filter(|(id, at, _)| *id == b.id && *at == b.starts) {
@@ -936,18 +971,21 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
             }
             let picked = a.open.as_ref().is_some_and(|o| o.id == b.id && o.starts == b.starts);
             let w = (each - 6.0) / of as f32;
+            let broad = if lane + 1 < of && !over(j) { (w * 1.7).min(each - 6.0 - lane as f32 * w) } else { w };
+            let high = end - top - 2.0;
+            let (tells, lines) = (high > 32.0, ((high - if high > 32.0 { 18.0 } else { 2.0 }) / 15.0).floor().clamp(1.0, 3.0) as usize);
             let pulled = a.moving.as_ref().filter(|(id, at, ..)| *id == b.id && *at == b.starts).map_or((0.0, 0.0), |(_, _, x, y)| (*x, *y));
             let key = format!("event-{i}-{j}");
             let (b2, b3, b4, c2) = ((*b).clone(), (*b).clone(), (*b).clone(), hue(b));
             let pull = format!("{key}-end");
             let l = LocalTime::at(b.starts * 1000);
             c = c.child(row().key(key).role("button").label(format!("{}, {}", b.title, clock(&l))).focusable(true)
-                .pin(Some(3.0 + lane as f32 * w), Some(top + 1.0), None, None).size(w - 2.0, end - top - 2.0).offset(pulled.0, pulled.1).clip_rounded(6.0).radius(6.0)
-                .fill(t.bg).child(row().w_full().h_full().fill(c2.alpha(if picked { 0.5 } else if t.dark { 0.34 } else { 0.18 }))
+                .pin(Some(3.0 + lane as f32 * w), Some(top + 1.0), None, None).size(broad - 2.0, high).offset(pulled.0, pulled.1).clip_rounded(6.0).radius(6.0)
+                .fill(t.bg).border(if of > 1 { 1.0 } else { 0.0 }, t.bg).paint_order(lane as i16).child(row().w_full().h_full().fill(c2.alpha(if picked { 0.5 } else if t.dark { 0.34 } else { 0.18 }))
                     .child(el().w(3.0).h_full().fill(c2))
-                    .child(col().grow(1.0).min_w(0.0).px(6.0).pt(2.0)
-                        .child(text(b.title.clone()).font(font(12.0, 600.0)).color(t.text).truncate().w_full())
-                        .children((end - top > 34.0).then(|| text(if b.place.is_empty() || b.place.contains("://") { clock(&l) } else { format!("{} · {}", clock(&l), b.place.lines().next().unwrap_or_default()) }).font(font(11.0, 400.0)).color(t.soft).truncate().w_full()))))
+                    .child(col().grow(1.0).min_w(0.0).px(if broad < 60.0 { 4.0 } else { 6.0 }).pt(2.0)
+                        .child(text(b.title.clone()).font(leaded(if broad < 60.0 { 11.0 } else { 12.0 }, 600.0, 15.0)).color(t.text).wrap().max_lines(lines).w_full())
+                        .children(tells.then(|| text(if b.place.is_empty() || b.place.contains("://") { clock(&l) } else { format!("{} · {}", clock(&l), b.place.lines().next().unwrap_or_default()) }).font(font(11.0, 400.0)).color(t.soft).truncate().w_full()))))
                 .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.event_menu(&b3, at, tx))
                 .on_drag(move |s: &mut App, d: &mut Drag, _: &mut Tx| {
                     let far = d.dx.abs() + d.dy.abs() >= 5.0;
@@ -990,8 +1028,25 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         c
     });
     out.child(heads).children(alls).child(el().w_full().h(hair).fill(t.edge))
-        .child(col().key(GRID).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(row().w_full().pt(8.0).pb(12.0).child(hours).children(columns)
-            .children((0..24).map(|h| el().pin(Some(SIDE), Some(8.0 + h as f32 * HOUR), None, None).size(wide, hair).fill(t.edge)))).scroll_bar(kit))
+        .child(col().key(GRID).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(band(t, "night-before", from_h > 0 || a.night && folds.0 > 0, a.night, 0, if a.night { folds.0 } else { from_h }))
+            .child(row().w_full().pt(8.0).pb(8.0).child(hours).children(columns)
+            .children((0..=to_h - from_h).map(|h| el().pin(Some(SIDE), Some(8.0 + h as f32 * HOUR), None, None).size(wide, hair).fill(t.edge))))
+            .children(band(t, "night-after", to_h < 24 || a.night && folds.1 < 24, a.night, if a.night { folds.1 } else { to_h }, 24)).scroll_bar(kit))
+}
+
+/// A thin line where hours with nothing on are folded away, and the way to fold them again.
+fn band(t: &Theme, key: &'static str, there: bool, open: bool, from: i64, to: i64) -> Option<El> {
+    let said = |h: i64| match h { 0 | 24 => "Midnight".to_string(), h => format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) };
+    there.then(|| {
+        let name = format!("{} to {}", said(from), said(to).replace("Midnight", "midnight"));
+        row().key(key).role("button").expanded(open).label(format!("{}: {name}", if open { "Fold" } else { "Show" })).focusable(true).w_full().h(24.0).pl(SIDE).gap(6.0).items_center().fill(t.field.alpha(if t.dark { 0.04 } else { 0.03 })).hover(t.hover)
+            .child(icon(if open { &icons::DOWN } else { &icons::CHEVRON }, 12.0).color(t.soft))
+            .child(text(if open { format!("Fold {name}") } else { name }).font(font(11.5, 550.0)).color(t.soft))
+            .on_press(move |s: &mut App| {
+                s.agenda.night = !open;
+                s.store.set_setting("calendar night", if open { "" } else { "shown" }).ok();
+            })
+    })
 }
 
 /// The next seven days, narrow enough to stand beside a message.
@@ -1121,6 +1176,21 @@ mod tests {
         let h = |a: i64, b: i64| (a * 3600, b * 3600);
         assert_eq!(lanes(&[h(9, 10), h(9, 11), h(10, 11), h(12, 13)]), [(1, 2), (0, 2), (1, 2), (0, 1)]);
         assert!(lanes(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_night_folds_away_around_what_is_on() {
+        let day = midnight(noon());
+        let b = |from: i64, to: i64| Busy { starts: day + from * 1800, ends: day + to * 1800, ..Busy::default() };
+        let of = |all: &[Busy]| hours(all, &[day], day + 40 * DAY);
+        assert_eq!(of(&[]), (6, 22));
+        assert_eq!(of(&[b(18, 20)]), (6, 22));
+        assert_eq!(of(&[b(9, 11)]), (4, 22), "one at 4:30 opens from 4");
+        assert_eq!(of(&[b(42, 46)]), (6, 23), "one that ends at 11 needs no more");
+        assert_eq!(of(&[b(42, 47)]), (6, 24));
+        assert_eq!(of(&[b(44, 60)]), (6, 24), "one into the next day");
+        assert_eq!(of(&[b(-4, 3)]), (0, 22), "one from the day before");
+        assert_eq!(hours(&[], &[day], day + 3 * 3600), (3, 22), "the line for now is never hidden");
     }
 
     #[test]

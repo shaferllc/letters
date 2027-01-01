@@ -144,6 +144,32 @@ fn state(text: &str) -> Option<&'static str> {
     }
 }
 
+/// What a message says about money and packages. It doesn't change, so it's read once.
+#[derive(Clone, Debug)]
+pub struct Tells {
+    paid: bool,
+    /// What it asks for, and by when.
+    owes: Option<(Option<String>, Option<i64>)>,
+    ships: Option<(Option<(String, String)>, &'static str, Option<i64>)>,
+}
+
+impl Tells {
+    fn of(m: &crate::store::Mail, body: &str) -> Self {
+        let start: String = body.chars().take(4000).collect();
+        let text = format!("{}\n{start}", m.subject);
+        let (low, subject) = (text.to_lowercase(), m.subject.to_lowercase());
+        let any = |s: &str, words: &[&str]| words.iter().any(|w| s.contains(w));
+        if any(&subject, &PAID) {
+            return Self { paid: true, owes: None, ships: None };
+        }
+        let owes = (is_bill(&m.subject) || any(&low, &["amount due", "payment due date", "balance due"]))
+            && !any(&low, &["thank you for your payment", "payment received", "you paid", "receipt", "payment was successful"]);
+        let number = tracking(&text);
+        let ships = (number.is_some() || (m.bulk && any(&subject, &["ship", "deliver", "package", "on its way", "arriv"]))).then(|| state(&low)).flatten();
+        Self { paid: false, owes: owes.then(|| (amount(&text), due(&text, m.received))), ships: ships.map(|s| (number, s, arrives(&low, m.received))) }
+    }
+}
+
 impl App {
     pub fn find_money(&mut self) {
         let now = now();
@@ -155,32 +181,25 @@ impl App {
             if m.received < now - BACK || self.suspects.contains_key(&m.id) || own.has(&m.account, &m.address) {
                 continue;
             }
-            let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
-            let start: String = body.chars().take(4000).collect();
-            let text = format!("{}\n{start}", m.subject);
-            let low = text.to_lowercase();
-            let subject = m.subject.to_lowercase();
-            let paid = ["thank you for your payment", "payment received", "you paid", "receipt", "payment was successful"];
+            if !self.tells.contains_key(&m.id) {
+                let body = self.store.body(m.id).ok().flatten().map(|(b, _)| b).unwrap_or_default();
+                self.tells.insert(m.id, Tells::of(&m, &body));
+            }
+            let tells = &self.tells[&m.id];
             // Word that a payment came answers whatever was asked before it.
-            if PAID.iter().any(|w| subject.contains(w)) {
+            if tells.paid {
                 settled.insert(m.name.clone());
                 continue;
             }
-            let owes = is_bill(&m.subject) || ["amount due", "payment due date", "balance due"].iter().any(|w| low.contains(w));
-            if owes && !paid.iter().any(|w| low.contains(w)) && bills.iter().all(|b| b.name != m.name) && !settled.contains(&m.name) && !done.contains(&format!("Bill {}", m.id)) {
-                let (sum, day) = (amount(&text), due(&text, m.received));
+            if let Some((sum, day)) = &tells.owes
+                && bills.iter().all(|b| b.name != m.name) && !settled.contains(&m.name) && !done.contains(&format!("Bill {}", m.id))
                 // Without either there's nothing to go by.
-                if (sum.is_some() || day.is_some()) && day.is_none_or(|d| d > now - 14 * 86_400) {
-                    bills.push(Bill { id: m.id, name: m.name.clone(), amount: sum, due: day });
-                    continue;
-                }
-            }
-            let number = tracking(&text);
-            let ships = ["ship", "deliver", "package", "on its way", "arriv"].iter().any(|w| subject.contains(w));
-            if (number.is_some() || (ships && m.bulk))
-                && let Some(state) = state(&low)
+                && (sum.is_some() || day.is_some()) && day.is_none_or(|d| d > now - 14 * 86_400)
             {
-                let day = arrives(&low, m.received);
+                bills.push(Bill { id: m.id, name: m.name.clone(), amount: sum.clone(), due: *day });
+                continue;
+            }
+            if let Some((number, state, day)) = tells.ships.clone() {
                 // Newest first, so what's there already is the latest word, and this is how it got there.
                 match boxes.iter_mut().find(|b| b.tracking == number && (number.is_some() || b.name == m.name)) {
                     Some(b) => {

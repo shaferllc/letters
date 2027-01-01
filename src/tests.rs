@@ -6880,6 +6880,9 @@ fn where_the_time_goes() {
     time("list", &mut |s, _| s.list());
     time("find_money", &mut |s, _| s.find_money());
     time("read_today", &mut |s, _| s.look_at_today());
+    time("after new mail", &mut |s, _| { s.today.looked = 0; s.look_at_today(); });
+    time("purse", &mut |s, tx| s.open_purse(crate::purse::Tab::Bills, tx));
+    time("counts", &mut |s, _| for _ in 0..100 { std::hint::black_box(s.counts().0); });
     time("poll", &mut |s, tx| { s.looked -= 30; s.poll_time(tx); });
     time("callers", &mut |s, _| { std::hint::black_box(s.callers(None).len()); });
     time("marks", &mut |s, _| { std::hint::black_box(s.marks(0, i64::MAX).len()); });
@@ -7119,4 +7122,39 @@ fn a_style_is_tried_and_taken_off() {
     w.frames(40);
     w.click("tile-reading");
     assert!(w.rt.state.pane == crate::settings::Pane::Reading && w.rt.find("swipe-picture").is_some());
+}
+
+#[test]
+fn mailboxes_with_nothing_new_fold_away_when_there_are_many() {
+    let mut w = Window::open(|| {
+        let mut s = App::with(Store::memory(), Credentials::memory());
+        demo::SCENES.iter().find(|(n, _)| *n == "mailboxes").unwrap().1(&mut s);
+        s
+    });
+    let shows = |w: &Window, a: &str| w.rt.find(&format!("account-{a}")).is_some();
+    let quiet: Vec<String> = { let s = &w.rt.state; let n = s.counts().1; s.accounts.iter().map(|a| a.email.clone()).filter(|a| n.get(a.as_str()).copied().unwrap_or_default() == 0).collect() };
+    assert!(quiet.len() > 1 && quiet.iter().all(|a| !shows(&w, a)), "{quiet:?}");
+    w.click("quiet-accounts");
+    w.frames(30);
+    assert!(quiet.iter().take(3).all(|a| shows(&w, a)));
+    w.click("quiet-accounts");
+    w.frames(30);
+    // The one that's picked stays.
+    let one = quiet[0].clone();
+    w.with(|s, tx| s.choose(Some(one.clone()), tx));
+    w.frames(4);
+    assert!(shows(&w, &one) && !shows(&w, &quiet[1]));
+}
+
+#[test]
+fn what_is_next_shows_until_something_is_open() {
+    let mut w = Window::open(|| {
+        let mut s = App::with(Store::memory(), Credentials::memory());
+        demo::SCENES.iter().find(|(n, _)| *n == "next").unwrap().1(&mut s);
+        s
+    });
+    assert!(w.rt.find("next-event").is_some() && w.rt.find("next-soon-0").is_some());
+    w.click("next-soon-0");
+    w.frames(4);
+    assert!(w.rt.state.open.is_some() && w.rt.find("next-event").is_none());
 }

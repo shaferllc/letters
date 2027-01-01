@@ -54,6 +54,13 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.setup.trouble = Some("Apple didn’t accept am@morganhouse.test with that password. Add the @icloud.com address on the same account above, and try again.".into());
     }),
     ("inbox", |s| *s = inbox()),
+    ("next", |s| {
+        *s = two();
+        s.look_at_today();
+        let b = |n: i64| now() + n * 60;
+        s.agenda.coming = vec![crate::cal::Busy { id: "next".into(), title: "Design review".into(), starts: b(50), ends: b(110), color: 0x8A3FB5, ..crate::cal::Busy::default() }];
+    }),
+    ("mailboxes", |s| *s = many()),
     ("write", |s| {
         *s = two();
         s.open = Some(1001);
