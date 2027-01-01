@@ -6880,14 +6880,27 @@ fn where_the_time_goes() {
 }
 
 
+/// What the menu that's open says, which has to be one a Mac would open.
+fn menu_told(w: &Window) -> String {
+    let menu = w.rt.popup_menu().cloned().or_else(|| w.rt.state.menu.as_ref().map(|r| r.menu().clone())).expect("no menu opened");
+    assert_eq!(menu.validate(&mut Default::default()), Ok(()));
+    format!("{menu:?}")
+}
+
+fn pick_in_menu(w: &mut Window, id: Option<&str>) {
+    menu_told(w);
+    if w.rt.state.menu.take().is_some() {
+        let id = id.map(String::from);
+        w.with(move |_, tx| tx.resolve_popup_menu(id.as_deref()));
+    } else {
+        w.rt.resolve_popup(id).unwrap();
+    }
+    w.frames(3);
+}
+
 #[test]
 fn a_right_click_on_the_calendar_copies_moves_and_takes_back() {
-    let pick = |w: &mut Window, id: &str| {
-        let id = id.to_string();
-        assert!(w.rt.state.menu.take().is_some(), "no menu for {id}");
-        w.with(|_, tx| tx.resolve_popup_menu(Some(&id)));
-        w.frames(2);
-    };
+    let pick = |w: &mut Window, id: &str| pick_in_menu(w, Some(id));
     let right = |w: &mut Window, key: &str| {
         let (x, y) = w.rt.find(key).unwrap();
         w.rt.pointer_move(x, y);
@@ -6925,7 +6938,7 @@ fn a_right_click_on_the_calendar_copies_moves_and_takes_back() {
     // One with other people on it can be copied, not moved.
     let review = find(&w, "Design review")[0].clone();
     w.with(|s, tx| s.event_menu(&review, (100.0, 100.0), tx));
-    let told = format!("{:?}", w.rt.state.menu);
+    let told = menu_told(&w);
     assert!(told.contains("Duplicate") && told.contains("Write to Everyone") && !told.contains("To the Day Before") && !told.contains("Delete"), "{told}");
     pick(&mut w, "twin 7");
     assert!(find(&w, "Design review")[1].people.is_empty(), "nobody is invited to a copy");
@@ -6975,13 +6988,10 @@ fn the_calendar_has_keys_and_menus_for_everything_on_it() {
         let m = s.marks(0, i64::MAX / 2).into_iter().find(|m| m.kind == crate::diary::Kind::Todo && !m.done).unwrap();
         s.mark_menu(&m, (9.0, 9.0), tx);
     });
-    assert!(format!("{:?}", w.rt.state.menu).contains("Mark as Done"));
-    w.rt.state.menu = None;
-    w.with(|_, tx| tx.resolve_popup_menu(None::<&str>));
+    assert!(menu_told(&w).contains("Mark as Done"));
+    pick_in_menu(&mut w, None);
     w.with(|s, tx| s.calendar_menu("h", (9.0, 9.0), tx));
-    w.rt.state.menu = None;
-    w.with(|_, tx| tx.resolve_popup_menu(Some("only")));
-    w.frames(2);
+    pick_in_menu(&mut w, Some("only"));
     assert!(w.rt.state.agenda.all.iter().all(|b| b.list == "h" || b.list.is_empty()) && w.rt.state.agenda.hidden.contains(&"w".to_string()));
 }
 
