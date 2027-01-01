@@ -42,6 +42,8 @@ impl App {
         match l {
             Line::Row(i) => Target::Row(self.rows[*i].thread),
             Line::Group(g) => Target::Group(g.key.clone()),
+            // A button, not something a key acts on.
+            Line::More(k, _) => Target::Group(format!("{k} more")),
         }
     }
 

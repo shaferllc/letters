@@ -117,7 +117,7 @@ impl App {
     }
 
     fn is_narrowed_junk(&self) -> bool {
-        !self.listed.trim().is_empty() || self.sender.is_some() || self.sort.is_some()
+        !self.listed.trim().is_empty() || self.sender.is_some() || self.sort.is_some() || self.mess.is_some()
     }
 
     /// Has each service move its whole junk folder to its trash.

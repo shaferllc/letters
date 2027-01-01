@@ -138,6 +138,26 @@ fn apart(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 impl Theme {
+    /// How well a color reads in a list, on it and on a tint of itself.
+    pub fn reads(&self, c: Color) -> f32 {
+        let tint = if self.dark { 0.22 } else { 0.13 };
+        [self.list, self.side, self.bg].iter().map(|g| seen(*g)).flat_map(|g| [g, laid(c, tint, g)]).map(|g| apart(seen(c), g)).fold(21.0, f32::min)
+    }
+
+    /// A color moved only as far as it takes to be read there.
+    pub fn readable(&self, mut c: Color) -> Color {
+        let to = if self.dark { 1.0 } else { 0.0 };
+        let least = if apart(seen(self.soft), seen(self.list)) >= 7.0 { 7.0 } else { 4.5 };
+        for _ in 0..60 {
+            if self.reads(c) >= least + 0.02 {
+                break;
+            }
+            let step = |v: f32| v + (to - v) * 0.03;
+            c = Color { r: step(c.r), g: step(c.g), b: step(c.b), a: c.a };
+        }
+        c
+    }
+
     /// Everything words are set on.
     fn grounds(&self) -> [[f32; 3]; 6] {
         let bg = seen(self.bg);

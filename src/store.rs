@@ -13,7 +13,7 @@ use crate::rules::Rule;
 use crate::provider::{self, Kind};
 
 /// A message in the list. Its body stays on disk until it's read.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Mail {
     pub id: i64,
     /// The address of the account it's in.

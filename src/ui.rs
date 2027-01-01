@@ -11,6 +11,7 @@ use rune_kit::{Kit, Menu, ScrollBar};
 use crate::tabs::Tab;
 use crate::aim::Target;
 use crate::groups::{Group, Line};
+use crate::mess::Kind as Part;
 use crate::sorts::Sort;
 use crate::app::{App, LIST, Letter, Page, READER, Row, Shelf, Status, Undo, now, plural};
 use crate::event::{Answer, Event};
@@ -210,7 +211,7 @@ pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ico
 // Who the mail is from
 
 
-fn sort_icon(s: Sort) -> &'static Icon {
+pub fn sort_icon(s: Sort) -> &'static Icon {
     match s {
         Sort::Orders => &icons::BAG,
         Sort::Deliveries => &icons::BOX,
@@ -575,7 +576,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         icon_button(t, "arrange", "Group and Sort (G groups by sender)", &icons::ARRANGE).ml(4.0).on_press(|s: &mut App, tx: &mut Tx| crate::groups::open_menu(s, tx)),
     );
 
-    let title = if !app.search.text.trim().is_empty() && app.shelf != Shelf::Junk { "Found" } else if app.shelf == Shelf::Group { app.people.circles.get(app.people.open).map_or("Group", |c| c.name.as_str()) } else if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { "Junk" } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
+    let title = if !app.search.text.trim().is_empty() && app.shelf != Shelf::Junk { "Found" } else if app.shelf == Shelf::Group { app.people.circles.get(app.people.open).map_or("Group", |c| c.name.as_str()) } else if app.shelf == Shelf::Pins { "Pins" } else if app.shelf == Shelf::Sent { "Sent" } else if app.shelf == Shelf::Archive { "Archive" } else if app.shelf == Shelf::Snoozed { "Snoozed" } else if app.shelf == Shelf::Coming { "Coming Later" } else if app.shelf == Shelf::Aside { "Set Aside" } else if app.shelf == Shelf::Later { "Reply Later" } else if app.shelf == Shelf::Suspects { "Maybe Junk" } else if app.shelf == Shelf::Junk { app.mess.map_or("Junk", crate::mess::Mess::name) } else if app.shelf == Shelf::Door { "Waiting" } else if app.shelf == Shelf::Digest { "Digest" } else if let Some(s) = app.sort { s.name() } else { match &app.sender {
         Some(a) => app.senders.iter().find(|s| s.address == *a).map_or(a.as_str(), |s| &s.name),
         None => app.only.as_deref().unwrap_or("Everyone"),
     } };
@@ -698,10 +699,12 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 |s: &App, i| Cow::Borrowed(match &s.lines[i] {
                     Line::Row(r) => s.rows[*r].key.as_str(),
                     Line::Group(g) => g.key.as_str(),
+                    Line::More(k, _) => return Cow::Owned(format!("{k} more")),
                 }),
                 move |s: &App, i| match &s.lines[i] {
                     Line::Row(r) => conversation(s, &th, &s.rows[*r]),
                     Line::Group(g) => heading(s, &th, g),
+                    Line::More(k, n) => more(&th, k, *n, s.lines.iter().find_map(|l| match l { Line::Group(g) if g.key == *k => g.kind, _ => None })),
                 },
             ))
             .scroll_bar(kit)
@@ -890,19 +893,22 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
     let threads = g.threads.clone();
     let face = match (&g.address, g.sort) {
         (Some(a), _) => Some(avatar(app, a, &g.name, !app.rows.iter().any(|r| r.address == *a && r.tab == Tab::People), 22.0)),
-        (None, Some(s)) => Some(icon(sort_icon(s), 17.0).color(t.accent)),
+        (None, Some(s)) => Some(icon(sort_icon(s), 17.0).color(Part::Sort(s).color(t))),
         _ => None,
     };
+    let ink = g.kind.map(|k| k.color(t));
+    let face = g.kind.zip(ink).map(|(k, c)| el().size(22.0, 22.0).radius(6.5).center().fill(c.alpha(if t.dark { 0.22 } else { 0.13 })).child(icon(k.icon(), 14.0).color(c))).or(face);
     let e = row().role("button").expanded(!g.folded).label(format!("{}, {}", g.name, plural(n, "conversation"))).focusable(true)
         .w_full().h(if g.inside { 30.0 } else { 40.0 }).pl(if g.inside { 20.0 } else { 6.0 }).pr(10.0).gap(8.0).items_center().radius(8.0).hover(t.hover)
         .child(icon(if g.folded { &icons::CHEVRON } else { &icons::DOWN }, 14.0).color(t.soft))
         .children(face)
-        .child(text(g.name.clone()).font(font(size, if g.inside { 550.0 } else { 700.0 })).color(t.text).truncate())
+        .child(text(g.name.clone()).font(font(size, if g.inside { 550.0 } else { 700.0 })).color(ink.unwrap_or(t.text)).truncate())
         .child(text(n.to_string()).font(font(12.0, 500.0)).color(t.soft))
         .children((g.unread > 0).then(|| {
-            row().h(17.0).px(6.0).items_center().radius(8.5).fill(t.accent.alpha(if t.dark { 0.22 } else { 0.13 }))
-                .child(text(format!("{} new", g.unread)).font(font(11.0, 600.0)).color(t.accent))
+            row().h(17.0).px(6.0).items_center().radius(8.5).fill(ink.unwrap_or(t.accent).alpha(if t.dark { 0.22 } else { 0.13 }))
+                .child(text(format!("{} new", g.unread)).font(font(11.0, 600.0)).color(ink.unwrap_or(t.accent)))
         }))
+        .children((g.kind.is_some() && g.folded).then(|| text(g.who.clone()).font(font(12.0, 400.0)).color(t.soft).truncate().grow(1.0).flex_basis(0.0).min_w(0.0)))
         .on_press(move |s: &mut App| s.fold(&key))
         .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
             let threads = threads.clone();
@@ -935,7 +941,17 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
         .children(app.aims_at(&target).then(|| offers(app, t, &target)))
 }
 
+/// The button under a section that has more than it shows.
+fn more(t: &Theme, key: &str, n: usize, kind: Option<Part>) -> El {
+    let key = key.to_string();
+    let name = if n > 0 { format!("{n} more") } else { "Show fewer".to_string() };
+    el().w_full().h(34.0).pl(28.0).pt(2.0).child(row().role("button").label(format!("{name}, {}", kind.map_or("", Part::name))).focusable(true).h(26.0).px(10.0).items_center().radius(7.0).hover(t.hover)
+        .child(text(name).font(font(12.5, 600.0)).color(kind.map_or(t.accent, |k| k.color(t))))
+        .on_press(move |s: &mut App| s.show_more(&key)))
+}
+
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
+    let ink = app.kind_of(r).map(|k| k.color(t));
     let thread = r.thread;
     let picked = app.picked.contains(&r.key);
     let on = picked || (app.open == Some(thread));
@@ -945,7 +961,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let own = r.under.sender;
     let tag = (app.accounts.len() > 1 && app.only.is_none() && !r.under.account)
         .then(|| row().gap(5.0).items_center().child(el().size(7.0, 7.0).radius(3.5).fill(app.color_of(&r.account))).child(text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft)));
-    let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(t.accent));
+    let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(Part::Sort(s).color(t)));
     let (menu_address, account) = (r.address.clone(), r.account.clone());
     let (key, menu_key) = (r.key.clone(), r.key.clone());
     let dot = el().size(7.0, 7.0).radius(3.5);
@@ -962,6 +978,8 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         .pr(10.0)
         .items_center()
         .radius(8.0)
+        // Its section's color, down the side.
+        .children(ink.filter(|_| r.under.category).map(|c| el().pin(Some(0.0), Some(8.0), None, Some(8.0)).w(3.0).radius(1.5).fill(c.alpha(if r.unread { 1.0 } else { 0.45 }))))
         .child(if own { el().w(18.0).h_full().justify_center().pt(if app.prefs.compact { 14.5 } else { 16.0 }).child(dot) } else { el().w(18.0).h_full().center().child(dot) })
         .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
         .child(
@@ -1149,7 +1167,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
         menu = mark_and_snooze(app, menu, &[thread]);
         menu = menu.item(PopupItem::new("pin", if app.pins.contains(&thread) { "Unpin" } else { "Pin to the Top" }));
     } else if app.junk.iter().any(|m| m.thread == thread) {
-        menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete"));
+        menu = menu.item(PopupItem::new("not-spam", "Not Junk")).item(PopupItem::new("delete", "Delete")).submenu("Folder in Junk", crate::mess::menu(app.junk.iter().find(|m| m.thread == thread).map(|m| app.mess_of(m))));
     } else {
         menu = menu.item(PopupItem::new("to-inbox", "Move to Inbox"));
     }
@@ -1405,6 +1423,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "aside" => s.to_pile(threads, Pile::Aside, tx),
         "later" => s.to_pile(threads, Pile::Later, tx),
         "turn-away" => s.turn_away(address, tx),
+        f if f.starts_with("mess ") => if let Some(to) = crate::mess::Mess::of(&f[5..]) { s.put_mess(threads, to) },
         b if b.starts_with("board ") => {
             let newest = first.and_then(|t| s.mail.iter().chain(&s.results).find(|m| m.thread == t).map(|m| m.id));
             if let Some(id) = newest {

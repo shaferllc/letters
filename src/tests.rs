@@ -2433,9 +2433,74 @@ fn the_list_is_grouped_and_sorted_inside_and_groups_are_dealt_with_whole() {
     w.keys("z");
     assert_eq!(w.rt.state.rows.len(), n);
     w.with(|s, tx| s.fold_all(true, tx));
-    assert!(w.rt.state.lines.iter().all(|l| match l { Line::Group(_) => true, Line::Row(i) => !w.rt.state.rows[*i].under.sender }), "only senders with one message show");
+    assert!(w.rt.state.lines.iter().all(|l| match l { Line::Group(_) | Line::More(..) => true, Line::Row(i) => !w.rt.state.rows[*i].under.sender }), "only senders with one message show");
     w.with(|s, tx| s.command("group", tx));
     assert_eq!(w.rt.state.lines.len(), n);
+}
+
+#[test]
+fn the_inbox_is_in_sections_and_junk_in_folders() {
+    use crate::{groups::Line, mess::{Kind, Mess}, sorts::Sort};
+    let mut w = Window::open(demo::inbox);
+    let heads = |w: &Window| -> Vec<Kind> { w.rt.state.lines.iter().filter_map(|l| if let Line::Group(g) = l { g.kind } else { None }).collect() };
+    w.with(|s, tx| {
+        crate::mess::begin(&s.store);
+        s.read_choices();
+        for i in 0..7 {
+            put(s, 400 + i, &format!("no-reply@shop{i}.test"), "Your bill is ready", 60 + i, false);
+        }
+        s.refresh();
+        s.turn_tab(crate::tabs::Tab::All, tx);
+    });
+    let n = w.rt.state.rows.len();
+    let all = heads(&w);
+    assert_eq!(all[0], Kind::People);
+    assert!(all.windows(2).all(|k| k[0].rank() < k[1].rank()), "{all:?}");
+    // What's only selling begins shut. A long section shows a few, and the rest when asked.
+    let of = |w: &Window, key: &str| w.rt.state.group_of(key).cloned().unwrap();
+    assert!(of(&w, "g:Offers").folded && !of(&w, "g:Bills").folded);
+    let more = |w: &Window| w.rt.state.lines.iter().find_map(|l| if let Line::More(k, n) = l { (k == "g:Bills").then_some(*n) } else { None });
+    let extra = of(&w, "g:Bills").threads.len() - Kind::Sort(Sort::Bills).most();
+    assert_eq!(more(&w), Some(extra));
+    w.with(|s, _| s.show_more("g:Bills"));
+    assert_eq!((more(&w), w.rt.state.rows.len()), (Some(0), n), "every one is still there");
+    // How they were left is kept.
+    w.with(|s, _| s.fold("g:Offers"));
+    assert!(!of(&w, "g:Offers").folded && App::kept_folds(&w.rt.state.store).contains("g:Offers"));
+    w.with(|s, tx| s.fold_all(false, tx));
+    assert!(w.rt.state.lines.iter().all(|l| !matches!(l, Line::Group(g) if g.folded && !g.inside)));
+    // People alone are by day, and a search is in the order that fits best.
+    w.with(|s, tx| s.turn_tab(crate::tabs::Tab::People, tx));
+    assert!(heads(&w).is_empty() && w.rt.state.lines.iter().any(|l| matches!(l, Line::Group(_))));
+    // Doing it again changes nothing that's been chosen since.
+    w.with(|s, tx| {
+        s.turn_tab(crate::tabs::Tab::All, tx);
+        s.arrange_by("group", "none", tx);
+        crate::mess::begin(&s.store);
+        s.read_choices();
+        assert_eq!(s.prefs.layout.group, "none");
+        s.arrange_by("group", "sections", tx);
+    });
+    // Junk has folders. Deleting all of one leaves the others.
+    w.with(|s, tx| {
+        for (id, from, subject) in [(501, "a@x.test", "Final warning"), (502, "b@x.test", "You have won"), (503, "c@x.test", "First page of search"), (504, "d@x.test", "Hello")] {
+            put(s, id, from, subject, 60, false);
+        }
+        s.change(&[501, 502, 503, 504], crate::store::Change::Junk);
+        s.refresh();
+        s.open_junk(tx);
+    });
+    assert_eq!((w.rt.state.mess_counts, heads(&w)), ([2, 0, 1, 0, 0, 1], vec![Kind::Mess(Mess::Scams), Kind::Mess(Mess::Selling), Kind::Mess(Mess::Rest)]));
+    w.with(|s, tx| s.open_mess(Some(Mess::Scams), tx));
+    assert_eq!(w.rt.state.rows.len(), 2);
+    w.with(|s, tx| s.ask_to_empty(tx));
+    assert_eq!((w.rt.state.mess_counts, w.rt.state.junk.len()), ([0, 0, 1, 0, 0, 1], 2));
+    w.with(|s, tx| {
+        s.open_mess(None, tx);
+        let t = s.junk.iter().find(|m| m.address == "d@x.test").unwrap().thread;
+        s.put_mess(&[t], Mess::Dating);
+    });
+    assert_eq!(w.rt.state.mess_counts, [0, 1, 1, 0, 0, 0]);
 }
 
 #[test]
@@ -5792,6 +5857,36 @@ fn an_appointment_goes_on_the_calendar_with_one_press() {
 }
 
 /// How often an appointment would have been read from kept mail, as each message came. Only counts.
+#[test]
+#[ignore = "needs a copy of real mail"]
+fn sections_of_real_mail() {
+    let mut s = App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory());
+    crate::mess::begin(&s.store);
+    s.read_choices();
+    let t = std::time::Instant::now();
+    s.refresh();
+    println!("{:.0} ms the first time", t.elapsed().as_secs_f64() * 1000.0);
+    let t = std::time::Instant::now();
+    s.refresh();
+    println!("{:.0} ms after that", t.elapsed().as_secs_f64() * 1000.0);
+    let told = |s: &App| {
+        for l in &s.lines {
+            if let crate::groups::Line::Group(g) = l {
+                if let Some(k) = g.kind {
+                    println!("  {} {}{}", k.name(), g.threads.len(), if g.folded { ", shut" } else { "" });
+                }
+            }
+        }
+        println!("{} conversations on {} lines", s.rows.len(), s.lines.len());
+    };
+    s.tab = crate::tabs::Tab::All;
+    s.list();
+    told(&s);
+    s.shelf = crate::app::Shelf::Junk;
+    s.list();
+    told(&s);
+}
+
 #[test]
 #[ignore = "needs a copy of real mail"]
 fn appointments_in_kept_mail() {

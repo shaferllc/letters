@@ -107,6 +107,19 @@ fn account(app: &App, t: &Theme, email: &str, denied: bool, about: String) -> El
     row().w_full().pl(30.0).child(e)
 }
 
+/// A folder in Junk, with its color.
+fn mess(app: &App, t: &Theme, m: crate::mess::Mess, n: usize) -> El {
+    let on = app.mess == Some(m) && app.shelf == Shelf::Junk && app.page == Page::Read;
+    let e = row().key(format!("mess-{}", m.word())).role("button").label(format!("{}, {n}", m.name())).focusable(true)
+        .w_full().h(28.0).pl(12.0).pr(10.0).gap(10.0).items_center().radius(7.0)
+        .child(el().size(9.0, 9.0).radius(3.0).fill(crate::mess::Kind::Mess(m).color(t)))
+        .child(text(m.name()).font(font(12.5, if on { 600.0 } else { 400.0 })).color(if on { t.accent } else { t.text }).truncate().grow(1.0).min_w(0.0))
+        .child(text(n.to_string()).font(font(12.0, 400.0)).color(if on { t.accent } else { t.soft }))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open_mess(Some(m), tx));
+    let e = if on { crate::ui::behind(e.current(rune::Current::Page), "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) };
+    row().w_full().pl(30.0).child(e)
+}
+
 pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let top = row().w_full().h(BAR_H).items_center().pl(if lights > 0.0 { lights + 8.0 } else { 18.0 }).window_drag()
         .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)))
@@ -169,7 +182,17 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         if bundled > 0 || app.shelf == Shelf::Digest {
             all.push(place(t, "digest", &icons::NEWS, "Digest", bundled, on(Shelf::Digest)));
         }
-        all.push(place(t, "junk", &icons::BIN, "Junk", app.junk_count, on(Shelf::Junk)));
+        // Its folders, once there's more than one kind in it.
+        let messes: Vec<_> = crate::mess::Mess::EACH.into_iter().zip(app.mess_counts).filter(|(m, n)| *n > 0 || app.mess == Some(*m)).collect();
+        let junk = side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"));
+        if messes.len() > 1 {
+            all.push(row().w_full().child(arrow(t, "junk", "Folders in Junk", open("junk"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(junk)));
+            if open("junk") {
+                all.extend(messes.into_iter().map(|(m, n)| mess(app, t, m, n)));
+            }
+        } else {
+            all.push(row().w_full().pl(18.0).child(junk));
+        }
         let suspected = app.suspected();
         if suspected > 0 || app.shelf == Shelf::Suspects {
             all.push(place(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, on(Shelf::Suspects)));

@@ -185,6 +185,8 @@ pub struct Row {
     pub back: bool,
     /// What the headings over it say already.
     pub under: crate::groups::Under,
+    /// Which folder it's in, in Junk.
+    pub mess: Option<crate::mess::Mess>,
     pub pinned: bool,
 }
 
@@ -342,6 +344,11 @@ pub struct App {
     pub junk: Vec<Mail>,
     /// How many conversations are in junk.
     pub junk_count: usize,
+    /// How many are in each folder in Junk, which one is listed, and the senders someone has put in one.
+    pub mess_counts: [usize; 6],
+    pub mess: Option<crate::mess::Mess>,
+    pub messes: HashMap<String, String>,
+    pub mess_known: std::cell::RefCell<HashMap<i64, Option<crate::mess::Mess>>>,
     /// How many messages each account's junk folder holds, when that's more than are listed.
     pub junk_all: HashMap<String, usize>,
     /// When each account's junk was last looked at.
@@ -555,6 +562,8 @@ pub struct App {
     pub hidden: HashSet<i64>,
     /// Groups that aren't as the rest are, open or shut.
     pub folds: HashSet<String>,
+    /// Sections that show all they have.
+    pub opened: HashSet<String>,
     pub picked: HashSet<String>,
     pub anchor: Option<String>,
     pub open: Option<i64>,
@@ -611,6 +620,10 @@ impl App {
     }
 
     pub fn with(store: Store, creds: Credentials) -> Self {
+        if !cfg!(test) {
+            crate::mess::begin(&store);
+        }
+        let folds = Self::kept_folds(&store);
         let accounts = (store.accounts().unwrap_or_default().into_iter())
             .inspect(|(email, kind, _)| if *kind == Kind::Other { crate::servers::recall(&store, email) })
             .map(|(email, kind, login)| Account { email, kind, login, status: Status::Checking, jobs: None, run: 0 })
@@ -677,6 +690,10 @@ impl App {
             wired: (0, 0),
             junk: Vec::new(),
             junk_count: 0,
+            mess_counts: [0; 6],
+            mess: None,
+            messes: Self::kept_messes(&store),
+            mess_known: Default::default(),
             junk_all: HashMap::new(),
             junk_at: HashMap::new(),
             blocked: crate::junk::blocked(&store),
@@ -830,7 +847,8 @@ impl App {
             aim: crate::aim::Aim::default(),
             lines: Vec::new(),
             hidden: HashSet::new(),
-            folds: HashSet::new(),
+            folds,
+            opened: HashSet::new(),
             picked: HashSet::new(),
             anchor: None,
             open: None,
@@ -858,6 +876,7 @@ impl App {
         self.lists = s.lists().unwrap_or_default();
         self.watched = s.watched().unwrap_or_default();
         self.placed = Self::kept_tabs(s);
+        self.messes = Self::kept_messes(s);
         self.sorted = Self::kept_sorts(s);
         self.blocked = crate::junk::blocked(s);
         self.start_gate();
@@ -1405,6 +1424,7 @@ impl App {
         self.leavable = self.store.leavable().unwrap_or_default();
         self.junk = self.store.junk().unwrap_or_default();
         self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
+        self.count_messes();
         self.read_invites();
         self.answer_door();
         self.look_for_code();
@@ -1500,6 +1520,7 @@ impl App {
         let inboxed: HashSet<i64> = if self.shelf == Shelf::Archive { self.mail.iter().map(|m| m.thread).collect() } else { HashSet::new() };
         let wanted: HashSet<i64> = (pool.iter())
             .filter(|m| self.shows(self.only.as_deref(), &m.account))
+            .filter(|m| self.shelf != Shelf::Junk || self.mess.is_none_or(|f| self.mess_of(m) == f))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
             .filter(|m| self.sort.is_none_or(|s| self.sort_of(m) == Some(s)))
             .filter(|m| match &found {
@@ -1563,6 +1584,7 @@ impl App {
                 sort: if self.shelf == Shelf::Junk { None } else { self.sort_of(m) },
                 back: self.asleep.get(&m.thread).is_some_and(|t| *t <= now),
                 under: crate::groups::Under::default(),
+                mess: (self.shelf == Shelf::Junk).then(|| self.mess_of(m)),
                 pinned: false,
             });
         }
@@ -1792,6 +1814,7 @@ impl App {
 
     pub fn shelve(&mut self, shelf: Shelf, tx: &mut Tx) {
         self.shelf = shelf;
+        self.mess = None;
         self.only = None;
         self.filter(None, tx);
         self.refresh();
