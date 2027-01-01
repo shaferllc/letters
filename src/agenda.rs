@@ -4,7 +4,7 @@
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
-use rune::{Color, Drag, El, LocalTime, Phase, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, Drag, El, LocalTime, Phase, PointerPress, PopupItem, PopupMenu, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Kit, ScrollBar};
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +36,20 @@ pub enum View {
     #[default]
     Week,
     Month,
+    /// What's coming, one after another.
+    List,
+}
+
+impl View {
+    pub const EACH: [(Self, &str, &str); 4] = [(Self::Day, "agenda-day", "Day"), (Self::Week, "agenda-week", "Week"), (Self::Month, "agenda-month", "Month"), (Self::List, "agenda-list", "List")];
+
+    fn word(self) -> &'static str {
+        match self { Self::Day => "day", Self::Week => "week", Self::Month => "month", Self::List => "list" }
+    }
+
+    fn of(word: &str) -> Self {
+        Self::EACH.into_iter().map(|(v, ..)| v).find(|v| v.word() == word).unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -45,10 +59,12 @@ pub struct Place {
     pub name: String,
     pub from: String,
     pub color: u32,
+    /// Whether it can be added to.
+    pub can: bool,
 }
 
 /// What the helper is asked to change.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Change {
     pub what: &'static str,
     pub id: String,
@@ -59,10 +75,42 @@ pub struct Change {
     pub calendar: String,
     pub place: String,
     pub notes: String,
+    /// When it starts now, which says which one of several is meant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    /// Whether every one after it changes too.
+    pub later: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alert: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+}
+
+impl Default for Change {
+    fn default() -> Self {
+        Self { what: "", id: String::new(), title: String::new(), starts: 0, ends: 0, whole: false, calendar: String::new(), place: String::new(), notes: String::new(), at: None, later: false, alert: None, every: None }
+    }
 }
 
 #[derive(Default)]
 pub struct Agenda {
+    /// Everything read, with what's on calendars that are hidden.
+    pub every: Vec<Busy>,
+    pub hidden: Vec<String>,
+    /// The event in the panel, and what's being changed about it.
+    pub open: Option<Busy>,
+    pub edit: Option<crate::date::Edit>,
+    /// An event whose end is being dragged, and how far.
+    pub pulling: Option<(String, i64, f32)>,
+    /// A time being drawn on a day for a new event: the day, where from and to.
+    pub drawing: Option<(i64, f32, f32)>,
+    /// How long a drawn event is, in seconds.
+    pub long: Option<i64>,
+    /// For a new event: how often, and how long before it says so.
+    pub repeat: String,
+    pub alert: i64,
+    /// What was asked for last, so an answer about another month is told apart.
+    asked: (i64, i64),
     pub view: View,
     /// A moment in the day, week or month shown.
     pub at: i64,
@@ -112,10 +160,11 @@ impl View {
                 let first = plus(day, 1 - i64::from(LocalTime::at(day * 1000).day));
                 (plus(first, -weekday(first)), 42)
             }
+            Self::List => (day, 28),
         }
     }
 
-    fn step(self, at: i64, n: i64) -> i64 {
+    pub fn step(self, at: i64, n: i64) -> i64 {
         match self {
             Self::Day => plus(midnight(at), n),
             Self::Week => plus(midnight(at), 7 * n),
@@ -124,6 +173,7 @@ impl View {
                 let near = if n > 0 { plus(first, 40) } else { plus(first, -10) };
                 plus(near, 1 - i64::from(LocalTime::at(near * 1000).day))
             }
+            Self::List => plus(midnight(at), 28 * n),
         }
     }
 }
@@ -357,12 +407,21 @@ impl App {
         self.stop_pointing();
         if self.agenda.at == 0 {
             self.agenda.at = now();
-            self.agenda.view = match self.store.setting("calendar view").as_deref() { Some("day") => View::Day, Some("month") => View::Month, _ => View::Week };
+            self.agenda.view = View::of(&self.store.setting("calendar view").unwrap_or_default());
+            self.agenda.hidden = self.hidden_calendars();
             self.agenda.into = self.store.setting("calendar into").unwrap_or_default();
         }
         self.read_agenda();
-        // The working day is what's looked at first.
-        tx.scroll_to_instant(GRID, 0.0, 7.4 * HOUR);
+        self.to_now(tx);
+    }
+
+    /// Scrolls to what's on about now, or to the working day when another is showing.
+    pub fn to_now(&self, tx: &mut Tx) {
+        let (first, n) = self.agenda.view.days(self.agenda.at);
+        let now = now();
+        let t = LocalTime::at(now * 1000);
+        let at = if (first..plus(first, n)).contains(&now) { (t.hour as f32 + t.minute as f32 / 60.0 - 2.0).clamp(0.0, 14.0) } else { 7.4 };
+        tx.scroll_to_instant(GRID, 0.0, at * HOUR);
     }
 
     pub fn read_agenda(&mut self) {
@@ -370,8 +429,10 @@ impl App {
             return;
         }
         let Some(handle) = self.handle.clone() else { return };
-        let (from, n) = self.agenda.view.days(self.agenda.at);
-        let to = plus(from, n);
+        // The month is read with it, for the small one.
+        let ((a, n), (b, m)) = (self.agenda.view.days(self.agenda.at), View::Month.days(self.agenda.at));
+        let (from, to) = (a.min(b), plus(a, n).max(plus(b, m)));
+        self.agenda.asked = (from, to);
         let names = self.agenda.places.is_empty();
         self.agenda.looking = true;
         std::thread::spawn(move || {
@@ -384,7 +445,10 @@ impl App {
                 }
                 match said {
                     // Another week may have been turned to since.
-                    Asked::Is(all) => if s.agenda.view.days(s.agenda.at).0 == from { s.agenda.all = once(all) },
+                    Asked::Is(all) => if s.agenda.asked == (from, to) {
+                        s.agenda.every = all;
+                        s.sift_agenda();
+                    },
                     Asked::Refused => {
                         s.use_calendar(false);
                         s.say("macOS didn’t let Letters see your calendar. You can allow it in System Settings, under Privacy & Security");
@@ -398,11 +462,11 @@ impl App {
     pub fn turn_agenda(&mut self, view: View, at: i64) {
         self.agenda.at = at;
         self.agenda.view = view;
-        self.store.set_setting("calendar view", match view { View::Day => "day", View::Week => "week", View::Month => "month" }).ok();
+        self.store.set_setting("calendar view", view.word()).ok();
         self.read_agenda();
     }
 
-    fn change_agenda(&mut self, c: Change, done: String) {
+    pub fn change_agenda(&mut self, c: Change, done: String) {
         self.change_agenda_then(c, done, |_| {});
     }
 
@@ -429,7 +493,7 @@ impl App {
                     Err(7) => "macOS didn’t let Letters change your calendar. You can allow it in System Settings, under Privacy & Security".into(),
                     Err(10) => "Nothing can be added to that calendar. Choose another".into(),
                     Err(11) => "That event isn’t on your calendar any more".into(),
-                    Err(12) => "Other people are on that event, or it repeats. Change it in Calendar, which can tell them".into(),
+                    Err(12) => "Other people are on that event. Change it in Calendar, which can tell them".into(),
                     Err(_) => "Your calendar didn’t take that. Try again in a moment".into(),
                 });
                 s.agenda.looked = 0;
@@ -440,8 +504,16 @@ impl App {
 
     pub fn new_event(&mut self, words: &str, slot: Option<i64>, tx: &mut Tx) {
         self.agenda.adding = Some((TextEdit::new(words), slot));
-        self.agenda.about = None;
+        (self.agenda.about, self.agenda.long, self.agenda.repeat, self.agenda.alert) = (None, None, String::new(), -1);
         tx.focus("event", false);
+    }
+
+    /// What's typed for a new event, as it's read. One drawn on a day lasts as long as it was drawn.
+    pub fn typed_event(&self) -> Option<(String, i64, i64, bool)> {
+        let (e, slot) = self.agenda.adding.as_ref()?;
+        let (title, from, to, whole) = read(&e.text, *slot, now())?;
+        let to = match self.agenda.long { Some(l) if *slot == Some(from) && to - from == 3600 => from + l, _ => to };
+        Some((title, from, to, whole))
     }
 
     /// Starts an event from the open conversation: its subject, the time it names, and who's on it.
@@ -469,6 +541,7 @@ impl App {
         }
         // The subject may hold words that read as a time, so the time found is said after it.
         self.agenda.adding = Some((TextEdit::new(&subject), slot));
+        (self.agenda.long, self.agenda.repeat, self.agenda.alert) = (None, String::new(), -1);
         self.agenda.about = Some(About { account, guests, notes, invite: false });
         tx.focus("event", false);
     }
@@ -510,14 +583,16 @@ impl App {
     }
 
     pub fn add_event(&mut self, tx: &mut Tx) {
-        let Some((e, slot)) = &self.agenda.adding else { return };
-        let Some((title, starts, ends, whole)) = read(&e.text, *slot, now()) else { return self.say("Say what it is, and when. For example: Lunch with Ann Friday at 1") };
+        if self.agenda.adding.is_none() {
+            return;
+        }
+        let Some((title, starts, ends, whole)) = self.typed_event() else { return self.say("Say what it is, and when. For example: Lunch with Ann Friday at 1") };
         self.agenda.adding = None;
         self.agenda.at = starts;
         let done = format!("Added {title}, {}", said(starts, ends, whole));
         let calendar = self.agenda.into.clone();
         let about = self.agenda.about.take().unwrap_or_default();
-        self.change_agenda(Change { what: "add", title: title.clone(), starts, ends, whole, calendar, notes: about.notes.clone(), ..Change::default() }, done);
+        self.change_agenda(Change { what: "add", title: title.clone(), starts, ends, whole, calendar, notes: about.notes.clone(), alert: Some(self.agenda.alert), every: Some(self.agenda.repeat.clone()), ..Change::default() }, done);
         if about.invite && !about.guests.is_empty() {
             self.write_invitation(&about, &title, starts, ends, whole, tx);
         }
@@ -532,11 +607,23 @@ impl App {
         if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
             (x.starts, x.ends) = (starts, ends);
         }
-        self.change_agenda(Change { what: "move", id: b.id.clone(), starts, ends, ..Change::default() }, format!("Moved {} to {}", b.title, said(starts, ends, b.whole)));
+        self.change_agenda(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts, ends, ..Change::default() }, format!("Moved {}{} to {}", b.title, if b.every.is_empty() { "" } else { ", only this one," }, said(starts, ends, b.whole)));
+    }
+
+    /// Makes an event longer or shorter.
+    pub fn stretch_event(&mut self, b: &Busy, by: i64) {
+        let ends = (b.ends + by).max(b.starts + SNAP);
+        if ends == b.ends || !b.alone {
+            return;
+        }
+        if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
+            x.ends = ends;
+        }
+        self.change_agenda(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts: b.starts, ends, ..Change::default() }, format!("{} is {} now", b.title, said(b.starts, ends, false)));
     }
 
     /// What can be done with an event.
-    fn event_menu(b: &Busy, at: &str, tx: &mut Tx) {
+    pub fn event_menu(b: &Busy, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
         let mut menu = PopupMenu::new();
         let link = join(&b.words);
         if link.is_some() {
@@ -547,13 +634,14 @@ impl App {
             menu = menu.separator().submenu("Move", PopupMenu::new()
                 .item(PopupItem::new("move 3600", "An Hour Later")).item(PopupItem::new("move -3600", "An Hour Earlier"))
                 .item(PopupItem::new("move 86400", "To the Next Day")).item(PopupItem::new("move 604800", "To the Next Week")))
-                .submenu("Delete", PopupMenu::new().item(PopupItem::new("delete", format!("Delete {}", b.title))));
+                .submenu("Delete", deletes(b));
         }
         let b = b.clone();
         tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
             Some("join") => if let Some(l) = &link { tx.open_url(l).ok(); },
             Some("app") => s.show_in_calendar(&b),
-            Some("delete") => s.change_agenda(Change { what: "delete", id: b.id.clone(), ..Change::default() }, format!("Deleted {}", b.title)),
+            Some("delete") => s.delete_event(&b, false),
+            Some("delete later") => s.delete_event(&b, true),
             Some(m) => if let Some(by) = m.strip_prefix("move ").and_then(|n| n.parse::<i64>().ok()) {
                 // A day is a day, even when the clocks change.
                 let by = if by % DAY == 0 { let d = midnight(b.starts); plus(d, by / DAY) - d } else { by };
@@ -563,7 +651,12 @@ impl App {
         });
     }
 
-    fn show_in_calendar(&mut self, b: &Busy) {
+    pub fn delete_event(&mut self, b: &Busy, later: bool) {
+        self.agenda.open = None;
+        self.change_agenda(Change { what: "delete", id: b.id.clone(), at: Some(b.starts), later, ..Change::default() }, format!("Deleted {}{}", b.title, if later { " and every one after it" } else { "" }));
+    }
+
+    pub fn show_in_calendar(&mut self, b: &Busy) {
         let id: String = b.id.bytes().map(|c| if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.') { (c as char).to_string() } else { format!("%{c:02X}") }).collect();
         if !cfg!(test) && Command::new("/usr/bin/open").arg(format!("ical://ekevent/{id}?method=show&options=more")).spawn().is_err() {
             self.say("Your calendar app didn’t open");
@@ -580,7 +673,7 @@ impl App {
         std::thread::spawn(move || {
             if let Asked::Is(all) = crate::cal::ask(midnight(now), plus(midnight(now), 7)) {
                 handle.update(move |s, _| {
-                    s.agenda.coming = once(all);
+                    s.agenda.coming = once(s.unhidden(all));
                     s.set_menu_bar();
                 });
             }
@@ -638,6 +731,13 @@ pub fn once(mut all: Vec<Busy>) -> Vec<Busy> {
     all
 }
 
+/// Ways to delete an event, which is asked about first.
+pub fn deletes(b: &Busy) -> PopupMenu {
+    if b.every.is_empty() { PopupMenu::new().item(PopupItem::new("delete", format!("Delete {}", b.title))) } else {
+        PopupMenu::new().item(PopupItem::new("delete", "Delete Only This One")).item(PopupItem::new("delete later", "Delete This and All Later Ones"))
+    }
+}
+
 /// When an event is, as a sentence says it.
 pub fn said(starts: i64, ends: i64, whole: bool) -> String {
     let t = LocalTime::at(starts * 1000);
@@ -651,7 +751,7 @@ pub fn hue(b: &Busy) -> Color {
 }
 
 /// The events on a day, the ones that last all of it apart.
-fn on(all: &[Busy], day: i64) -> (Vec<&Busy>, Vec<&Busy>) {
+pub fn on(all: &[Busy], day: i64) -> (Vec<&Busy>, Vec<&Busy>) {
     let next = plus(day, 1);
     let here = all.iter().filter(|b| b.starts < next && b.ends > day);
     here.partition(|b| b.whole || b.ends - b.starts >= DAY)
@@ -670,21 +770,22 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 s.read_agenda();
             })));
     }
-    let (first, n) = a.view.days(a.at);
     let d = LocalTime::at(a.at * 1000);
     let name = match a.view {
         View::Day => format!("{}, {} {}", WEEK[weekday(a.at) as usize], month(d.month), d.day),
         _ => format!("{} {}", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][(d.month as usize).clamp(1, 12) - 1], d.year),
     };
-    let views = [(View::Day, "agenda-day", "Day"), (View::Week, "agenda-week", "Week"), (View::Month, "agenda-month", "Month")];
     let bar = row().w_full().h(BAR_H + 8.0).px(18.0).gap(8.0).items_center().window_drag()
         .child(text(name).key("agenda-name").font(font(19.0, 700.0)).color(t.text).truncate())
         .children(a.looking.then(|| text("Looking…").font(font(12.5, 400.0)).color(t.soft)))
         .child(el().grow(1.0))
-        .child(crate::pages::choices(t, views.map(|(v, id, name)| crate::pages::choice(t, id.into(), "radio", name.into(), name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))).into()))
+        .child(crate::pages::choices(t, View::EACH.map(|(v, id, name)| crate::pages::choice(t, id.into(), "radio", name.into(), name, v == a.view).on_press(move |s: &mut App| s.turn_agenda(v, s.agenda.at))).into()))
         .child(el().w(6.0))
         .child(button(t, "agenda-back", "‹", false).label("Earlier").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, -1))))
-        .child(button(t, "agenda-now", "Today", false).on_press(|s: &mut App| s.turn_agenda(s.agenda.view, now())))
+        .child(button(t, "agenda-now", "Today", false).on_press(|s: &mut App, tx: &mut Tx| {
+            s.turn_agenda(s.agenda.view, now());
+            s.to_now(tx);
+        }))
         .child(button(t, "agenda-next", "›", false).label("Later").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, 1))))
         .child(el().w(6.0))
         .child(button(t, "event-new", "New Event", true).on_press(|s: &mut App, tx: &mut Tx| s.new_event("", None, tx)));
@@ -692,8 +793,28 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     if let Some((e, slot)) = &a.adding {
         out = out.child(adding(app, t, e, *slot));
     }
+    // Beside the days: one event, or the small month and the calendars. There isn't room for both.
+    let space = app.space.get().0;
+    let panel = a.open.as_ref().map(|b| crate::date::panel(app, t, kit, hair, b));
+    if space < crate::date::SLIM && let Some(p) = panel {
+        return out.child(p.w_full().grow(1.0).min_h(0.0));
+    }
+    let side = if panel.is_some() { crate::date::PANEL } else if space >= crate::date::RAIL_FITS { crate::date::RAIL } else { 0.0 };
+    let side_el = panel.map(|p| p.w(side)).or_else(|| (side > 0.0).then(|| crate::date::rail(app, t, kit).w(side)));
+    let days = days_shown(app, t, kit, hair, side);
+    out.child(row().w_full().grow(1.0).min_h(0.0).child(days).children(side_el.map(|e| row().h_full().child(el().w(hair).h_full().fill(t.edge)).child(e.h_full()))))
+}
+
+/// The days themselves, in the room beside what's `side` wide.
+fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
+    let a = &app.agenda;
+    let out = col().grow(1.0).min_w(0.0).h_full();
+    if a.view == View::List {
+        return out.child(crate::date::list(app, t, kit, hair));
+    }
+    let (first, n) = a.view.days(a.at);
     let today = midnight(now());
-    let wide = (app.space.get().0 - SIDE_W - if n == 1 || a.view == View::Week { SIDE } else { 0.0 } - 12.0).max(320.0);
+    let wide = (app.space.get().0 - SIDE_W - side - if n == 1 || a.view == View::Week { SIDE } else { 0.0 } - 12.0).max(260.0);
     if a.view == View::Month {
         let each = wide / 7.0;
         let shown = LocalTime::at(a.at * 1000).month;
@@ -707,8 +828,9 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             let mut some: Vec<&Busy> = whole.into_iter().chain(some).collect();
             some.sort_by_key(|b| (!b.whole, b.starts));
             let more = some.len().saturating_sub(most);
-            let lines = some.into_iter().take(if more > 0 { most - 1 } else { most }).map(|b| {
-                row().w_full().h(18.0).px(5.0).gap(5.0).items_center().radius(4.0).fill(if b.whole { hue(b).alpha(0.22) } else { hue(b).alpha(0.0) })
+            let lines = some.into_iter().take(if more > 0 { most - 1 } else { most }).enumerate().map(|(j, b)| {
+                let (b2, b3) = (b.clone(), b.clone());
+                row().key(format!("month-{w}-{i}-{j}")).role("button").label(b.title.clone()).focusable(true).hover(t.hover).on_press(move |s: &mut App| s.look_at_event(&b2)).on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx)).w_full().h(18.0).px(5.0).gap(5.0).items_center().radius(4.0).fill(if b.whole { hue(b).alpha(0.22) } else { hue(b).alpha(0.0) })
                     .child(el().size(6.0, 6.0).radius(3.0).fill(hue(b)))
                     .child(text(b.title.clone()).font(font(11.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
             }).collect::<Vec<_>>();
@@ -738,11 +860,11 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let rows = whole.iter().map(Vec::len).max().unwrap_or(0).min(4);
     let alls = (rows > 0).then(|| row().w_full().py(4.0).child(text("All day").font(font(11.0, 500.0)).color(t.soft).w(SIDE).px(8.0)).children(whole.iter().enumerate().map(|(i, some)| {
         col().w(each).px(2.0).gap(2.0).children(some.iter().take(4).enumerate().map(|(j, b)| {
-            let (key, b2) = (format!("all-{i}-{j}"), (*b).clone());
-            let at = key.clone();
+            let (key, b2, b3) = (format!("all-{i}-{j}"), (*b).clone(), (*b).clone());
             row().key(key).role("button").label(b.title.clone()).focusable(true).w_full().h(20.0).px(6.0).items_center().radius(5.0).fill(hue(b).alpha(if t.dark { 0.35 } else { 0.2 })).hover(t.hover)
                 .child(text(b.title.clone()).font(font(11.5, 600.0)).color(t.text).truncate().w_full())
-                .on_press(move |_: &mut App, tx: &mut Tx| App::event_menu(&b2, &at, tx))
+                .on_press(move |s: &mut App| s.look_at_event(&b2))
+                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
         }))
     })));
     let tall = 24.0 * HOUR;
@@ -758,28 +880,50 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         };
         let mut c = el().key(format!("col-{i}")).label(format!("{} {}", WEEK[weekday(day) as usize], LocalTime::at(day * 1000).day)).w(each).h(tall)
             .fill(if matches!(weekday(day), 0 | 6) { t.field.alpha(if t.dark { 0.03 } else { 0.025 }) } else { t.bg })
-            .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| if d.phase == Phase::Up && d.dx.abs() + d.dy.abs() < 5.0 {
-                let half = (d.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
-                s.new_event("", Some(day + half * 1800), tx);
+            .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+                // Drawn from where it was pressed to where it is, a quarter of an hour at a time.
+                let snap = |y: f32| (y / HOUR * 4.0).round().clamp(0.0, 96.0) * HOUR / 4.0;
+                let (from, to) = (snap(d.y - d.dy), snap(d.y));
+                if d.phase != Phase::Up {
+                    s.agenda.drawing = (d.dy.abs() >= 8.0).then_some((day, from.min(to), from.max(to)));
+                    return;
+                }
+                s.agenda.drawing = None;
+                if d.escaped {
+                    return;
+                }
+                if d.dx.abs() + d.dy.abs() < 5.0 {
+                    let half = (d.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
+                    s.new_event("", Some(day + half * 1800), tx);
+                } else if (to - from).abs() >= HOUR / 4.0 {
+                    s.new_event("", Some(day + (from.min(to) / HOUR * 3600.0).round() as i64), tx);
+                    s.agenda.long = Some(((to - from).abs() / HOUR * 3600.0).round() as i64);
+                }
             })
             .children((0..24).map(|h| el().pin(Some(0.0), Some(h as f32 * HOUR), None, None).size(each, hair).fill(t.edge)))
             .child(el().pin(Some(0.0), Some(0.0), None, None).size(hair, tall).fill(t.edge));
         for (j, (b, (lane, of))) in some.iter().zip(lanes).enumerate() {
             let (top, mut end) = (y(b.starts), if b.ends >= plus(day, 1) { tall } else { y(b.ends) });
             end = end.max(top + 20.0);
+            if let Some((_, _, by)) = a.pulling.as_ref().filter(|(id, at, _)| *id == b.id && *at == b.starts) {
+                end = (end + by).max(top + HOUR / 4.0);
+            }
+            let picked = a.open.as_ref().is_some_and(|o| o.id == b.id && o.starts == b.starts);
             let w = (each - 6.0) / of as f32;
             let pulled = a.moving.as_ref().filter(|(id, at, ..)| *id == b.id && *at == b.starts).map_or((0.0, 0.0), |(_, _, x, y)| (*x, *y));
             let key = format!("event-{i}-{j}");
-            let (at, b2, c2) = (key.clone(), (*b).clone(), hue(b));
+            let (b2, b3, b4, c2) = ((*b).clone(), (*b).clone(), (*b).clone(), hue(b));
+            let pull = format!("{key}-end");
             let l = LocalTime::at(b.starts * 1000);
             c = c.child(row().key(key).role("button").label(format!("{}, {}", b.title, clock(&l))).focusable(true)
                 .pin(Some(3.0 + lane as f32 * w), Some(top + 1.0), None, None).size(w - 2.0, end - top - 2.0).offset(pulled.0, pulled.1).clip_rounded(6.0).radius(6.0)
-                .fill(t.bg).child(row().w_full().h_full().fill(c2.alpha(if t.dark { 0.34 } else { 0.18 }))
+                .fill(t.bg).child(row().w_full().h_full().fill(c2.alpha(if picked { 0.5 } else if t.dark { 0.34 } else { 0.18 }))
                     .child(el().w(3.0).h_full().fill(c2))
                     .child(col().grow(1.0).min_w(0.0).px(6.0).pt(2.0)
                         .child(text(b.title.clone()).font(font(12.0, 600.0)).color(t.text).truncate().w_full())
                         .children((end - top > 34.0).then(|| text(if b.place.is_empty() || b.place.contains("://") { clock(&l) } else { format!("{} · {}", clock(&l), b.place.lines().next().unwrap_or_default()) }).font(font(11.0, 400.0)).color(t.soft).truncate().w_full()))))
-                .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
+                .on_drag(move |s: &mut App, d: &mut Drag, _: &mut Tx| {
                     let far = d.dx.abs() + d.dy.abs() >= 5.0;
                     if d.phase != Phase::Up {
                         s.agenda.moving = (far && b2.alone).then(|| (b2.id.clone(), b2.starts, if n > 1 { (d.dx / each).round() * each } else { 0.0 }, (d.dy / HOUR * 4.0).round() * HOUR / 4.0));
@@ -788,16 +932,30 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     s.agenda.moving = None;
                     if !far || d.escaped {
                         if !far {
-                            App::event_menu(&b2, &at, tx);
+                            s.look_at_event(&b2);
                         }
                     } else if b2.alone {
                         let days = if n > 1 { (d.dx / each).round() as i64 } else { 0 };
                         let from = midnight(b2.starts);
                         s.move_event(&b2, plus(from, days) - from + (d.dy / HOUR * 4.0).round() as i64 * SNAP);
                     } else {
-                        s.say("Other people are on that event, or it repeats. Change it in Calendar, which can tell them");
+                        s.say("Other people are on that event. Change it in Calendar, which can tell them");
                     }
-                }));
+                })
+                .children((b.alone && end - top > 26.0).then(|| el().key(pull).pin(Some(0.0), None, Some(0.0), Some(0.0)).h(7.0).cursor(rune::Cursor::ResizeRow).on_drag(move |s: &mut App, d: &mut Drag, _: &mut Tx| {
+                    let by = (d.dy / HOUR * 4.0).round();
+                    if d.phase != Phase::Up {
+                        s.agenda.pulling = Some((b4.id.clone(), b4.starts, by * HOUR / 4.0));
+                        return;
+                    }
+                    s.agenda.pulling = None;
+                    if !d.escaped {
+                        s.stretch_event(&b4, by as i64 * SNAP);
+                    }
+                }))));
+        }
+        if let Some((_, from, to)) = a.drawing.filter(|(d, ..)| *d == day) {
+            c = c.child(el().pin(Some(3.0), Some(from), None, None).size(each - 6.0, (to - from).max(4.0)).radius(6.0).fill(t.accent.alpha(0.22)).border(1.0, t.accent));
         }
         if day == today {
             let at = y(now());
@@ -825,7 +983,7 @@ pub fn strip(app: &App, t: &Theme, kit: &Kit) -> El {
                 .child(col().grow(1.0).min_w(0.0)
                     .child(text(b.title.clone()).font(font(12.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(if b.whole { "All day".to_string() } else { format!("{} – {}", clock(&LocalTime::at(b.starts * 1000)), clock(&LocalTime::at(b.ends * 1000))) }).font(font(11.5, 400.0)).color(t.soft).truncate().w_full()))
-                .on_press(move |_: &mut App, tx: &mut Tx| App::event_menu(&b2, &at, tx))
+                .on_press(move |_: &mut App, tx: &mut Tx| App::event_menu(&b2, at.as_str(), tx))
         }).collect();
         col().w_full().gap(1.0).pb(8.0)
             .child(row().key(format!("strip-day-{i}")).role("button").label(format!("New event on {} {}", month(l.month), l.day)).focusable(true).w_full().px(8.0).py(4.0).gap(6.0).items_center().radius(6.0).hover(t.hover)
@@ -846,20 +1004,20 @@ pub fn strip(app: &App, t: &Theme, kit: &Kit) -> El {
 
 /// The line a new event is typed on, with how it was read.
 fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
-    let read = read(&e.text, slot, now());
+    let read = app.typed_event();
     let told = match &read {
         Some((title, from, to, whole)) => format!("{title}: {}", said(*from, *to, *whole)),
-        None => slot.map_or("For example: Lunch with Ann Friday at 1 for 2 hours".into(), |s| format!("{}. Say what it is", said(s, s + 3600, false))),
+        None => slot.map_or("For example: Lunch with Ann Friday at 1 for 2 hours".into(), |s| format!("{}. Say what it is", said(s, s + app.agenda.long.unwrap_or(3600), false))),
     };
     let a = &app.agenda;
-    let into = a.places.iter().find(|p| p.id == a.into).or_else(|| a.places.first());
+    let into = a.places.iter().find(|p| p.id == a.into && p.can).or_else(|| a.places.iter().find(|p| p.can));
     col().key("event-box").w_full().px(18.0).pb(10.0).gap(6.0)
         .child(row().w_full().gap(8.0).items_center()
             .child(row().grow(1.0).min_w(0.0).h(34.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(e, font(14.0, 500.0)).key("event").label("New event").placeholder("What, and when", t.faint)
                 .on_edit_opt(|s: &mut App| s.agenda.adding.as_mut().map(|(e, _)| e)).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, tx: &mut Tx| s.add_event(tx))))
             .children(into.map(|p| button(t, "event-into", &p.name, false).help("The calendar it goes on").on_press(|s: &mut App, tx: &mut Tx| {
-                let on = if s.agenda.into.is_empty() { s.agenda.places.first().map(|p| p.id.clone()).unwrap_or_default() } else { s.agenda.into.clone() };
-                let menu = s.agenda.places.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.id.clone(), if p.from.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, p.from) }).checked(p.id == on)));
+                let on = if s.agenda.into.is_empty() { s.agenda.places.iter().find(|p| p.can).map(|p| p.id.clone()).unwrap_or_default() } else { s.agenda.into.clone() };
+                let menu = s.agenda.places.iter().filter(|p| p.can).fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.id.clone(), if p.from.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, p.from) }).checked(p.id == on)));
                 tx.popup_menu(menu, "event-into", |s: &mut App, picked, _| if let Some(p) = picked {
                     s.agenda.into = p.into();
                     s.store.set_setting("calendar into", p).ok();
@@ -869,6 +1027,8 @@ fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
             .child(button(t, "event-drop", "Cancel", false).on_press(|s: &mut App| (s.agenda.adding, s.agenda.about) = (None, None))))
         .child(row().w_full().gap(10.0).items_center()
             .child(soft(t, &told).grow(1.0).flex_basis(0.0))
+            .child(crate::date::repeats(t, "event-repeat", &a.repeat, |s, w| s.agenda.repeat = w.into()))
+            .child(crate::date::alerts(t, "event-alert", a.alert, |s, n| s.agenda.alert = n))
             .children(a.about.as_ref().filter(|x| !x.guests.is_empty()).map(|x| {
                 let who = if let [one] = x.guests.as_slice() { app.called(one) } else { format!("{} people", x.guests.len()) };
                 button(t, "event-invite", &format!("{} {who}{}", if x.invite { "Inviting" } else { "Invite" }, if x.invite { " ✓" } else { "" }), false).help(x.guests.join(", ")).on_press(|s: &mut App| if let Some(x) = &mut s.agenda.about { x.invite = !x.invite })

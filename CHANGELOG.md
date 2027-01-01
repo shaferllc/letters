@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.41.1 - 2026-12-31
+
+- **Press an event to see all of it:** when and where, its notes, who’s coming, and Join. Edit changes it right there, and nothing is saved until you press Save. [Try It](help-An event’s panel)
+- **A small month and your calendars** are beside the days. Uncheck a calendar to hide it here.
+- **List** shows four weeks of what’s coming, without the empty days.
+- **Draw a new event** down a day for as long as it takes, or pull the bottom of one to make it longer.
+- **Events that repeat** can be made, moved and changed here, for only this one or for all the later ones. New events can have a reminder.
+
 ## 0.41.0 - 2026-12-31
 
 - **People has your Apple Contacts:** everyone is in one list, who’s in Contacts and who writes to you, with a search that takes names, companies and numbers. Press Show My Contacts to bring them in. [Try It](help-People and contacts)

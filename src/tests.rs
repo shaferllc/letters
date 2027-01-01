@@ -4692,6 +4692,63 @@ fn the_calendar_adds_moves_and_offers_times() {
 }
 
 #[test]
+fn an_event_is_read_and_changed_in_its_panel() {
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| {
+        s.command("agenda", tx);
+        let b = s.agenda.all.iter().find(|b| b.title == "Lunch with Priya").cloned().unwrap();
+        s.look_at_event(&b);
+    });
+    w.frames(3);
+    assert!(w.rt.find("date-name").is_some() && w.rt.find("date-place").is_some());
+    w.click("date-edit");
+    w.with(|s, _| {
+        let e = s.agenda.edit.as_mut().unwrap();
+        (e.title, e.when) = (rune::TextEdit::new("Dinner"), rune::TextEdit::new("no idea"));
+        s.save_event(false);
+        assert!(s.agenda.edit.as_ref().unwrap().trouble.is_some(), "a time it can't read isn't saved");
+        s.agenda.edit.as_mut().unwrap().when = rune::TextEdit::new("7pm");
+        let was = s.agenda.open.clone().unwrap();
+        s.save_event(false);
+        let b = s.agenda.open.as_ref().unwrap();
+        assert_eq!((b.title.as_str(), b.starts, b.ends - b.starts), ("Dinner", crate::cal::midnight(was.starts) + 19 * 3600, was.ends - was.starts));
+    });
+    // One that repeats asks which are meant.
+    w.click("date-edit");
+    w.click("date-save");
+    assert!(w.rt.popup_menu().is_some() || w.rt.state.menu.is_some());
+    if w.rt.state.menu.take().is_some() {
+        w.with(|_, tx| tx.resolve_popup_menu(None::<&str>));
+    } else {
+        w.rt.resolve_popup(None).unwrap();
+    }
+    w.frames(2);
+    // Esc leaves the changes, then the event.
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert_eq!((w.rt.state.agenda.edit.is_none(), w.rt.state.agenda.open.is_some()), (true, true));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert!(w.rt.state.agenda.open.is_none());
+    // Someone else's meeting is only looked at.
+    w.with(|s, _| {
+        let b = s.agenda.all.iter().find(|b| b.title == "Design review").cloned().unwrap();
+        s.look_at_event(&b);
+    });
+    w.frames(3);
+    assert!(w.rt.find("date-edit").is_none() && w.rt.find("date-who-0").is_some() && w.rt.find("date-join").is_some());
+    w.click("date-close");
+    // A calendar that's hidden takes its events with it, and brings them back.
+    let n = w.rt.state.agenda.all.len();
+    w.click("calendar-1");
+    assert!(w.rt.state.agenda.all.len() < n && w.rt.state.agenda.all.iter().all(|b| b.list != "w"));
+    w.click("calendar-1");
+    assert_eq!(w.rt.state.agenda.all.len(), n);
+    w.click("agenda-list");
+    assert_eq!(w.rt.state.agenda.view, crate::agenda::View::List);
+}
+
+#[test]
 fn focus_hours_hold_mail_except_from_people_who_matter() {
     let mut w = Window::open(demo::two);
     w.with(|s, _| {

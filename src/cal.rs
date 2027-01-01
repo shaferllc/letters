@@ -30,7 +30,10 @@ pub struct Busy {
     pub alone: bool,
     pub notes: String,
     pub link: String,
-    pub repeats: bool,
+    /// How often it comes: day, week, weekday, month, year, other or nothing.
+    pub every: String,
+    /// Minutes before that it says so, or below 0 for never.
+    pub alert: i64,
     /// The id of its calendar.
     pub list: String,
     pub people: Vec<Guest>,

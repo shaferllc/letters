@@ -385,6 +385,19 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("agenda", |s| {
         *s = week_ahead();
     }),
+    ("agenda-event", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        s.agenda.open = s.agenda.all.iter().find(|b| b.title == "Design review").cloned();
+    }),
+    ("agenda-edit", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        s.agenda.open = s.agenda.all.iter().find(|b| b.title == "Lunch with Priya").cloned();
+        s.agenda.edit = s.agenda.open.as_ref().map(crate::date::Edit::of);
+    }),
+    ("agenda-list", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        s.agenda.view = crate::agenda::View::List;
+    }),
     ("agenda-month", |s| {
         *s = week_ahead();
         s.agenda.view = crate::agenda::View::Month;
@@ -1302,16 +1315,18 @@ pub fn week_ahead() -> App {
     let first = crate::agenda::View::Week.days(now()).0;
     let b = |title: &str, day: i64, from: f64, to: f64, color: u32| {
         let at = |h: f64| crate::agenda::plus(first, day) + (h * 3600.0) as i64;
-        crate::cal::Busy { title: title.into(), starts: at(from), ends: at(to), color, id: format!("{title}{day}"), calendar: "Home".into(), alone: true, ..Default::default() }
+        crate::cal::Busy { title: title.into(), starts: at(from), ends: at(to), color, id: format!("{title}{day}"), calendar: if color == 0x3b82f6 { "Work".into() } else { "Home".into() }, list: if color == 0x3b82f6 { "w".into() } else { "h".into() }, alert: -1, alone: true, ..Default::default() }
     };
     app.agenda.all = vec![
         b("Standup", 1, 9.0, 9.25, 0x3b82f6), b("Standup", 2, 9.0, 9.25, 0x3b82f6), b("Standup", 3, 9.0, 9.25, 0x3b82f6),
-        crate::cal::Busy { words: "https://meet.google.com/abc-defg-hij".into(), place: "https://meet.google.com/abc-defg-hij".into(), alone: false, ..b("Design review", 2, 10.0, 11.5, 0x8b5cf6) },
-        b("Call Dana", 2, 11.0, 12.0, 0xf97316), crate::cal::Busy { place: "Mesa Cantina".into(), ..b("Lunch with Priya", 3, 12.0, 13.5, 0xf97316) },
+        crate::cal::Busy { words: "https://meet.google.com/abc-defg-hij".into(), place: "https://meet.google.com/abc-defg-hij".into(), alone: false, calendar: "Work".into(), list: "w".into(), notes: "Walk through the listing pages before they go live.\n\n1. Filters on small screens\n2. Sorting by specialty".into(), alert: 15,
+            people: [("Priya Raman", "priya@northfork.test", "yes"), ("Ben Castellano", "ben@citymagazine.test", "maybe"), ("Lena Hartmann", "lena@hartmannvale.test", ""), ("Alex Morgan", GMAIL, "yes")].map(|(n, a, s)| crate::cal::Guest { name: n.into(), address: a.into(), said: s.into(), me: a == GMAIL }).into(), ..b("Design review", 2, 10.0, 11.5, 0x8b5cf6) },
+        b("Call Dana", 2, 11.0, 12.0, 0xf97316), crate::cal::Busy { place: "Mesa Cantina, 12 Main St, Mesa".into(), every: "week".into(), notes: "Ask about the spring guide.".into(), ..b("Lunch with Priya", 3, 12.0, 13.5, 0xf97316) },
         b("Dentist", 4, 14.5, 15.5, 0xef4444), b("Fishing", 6, 7.5, 12.0, 0x22c55e),
         crate::cal::Busy { whole: true, ends: crate::agenda::plus(first, 6), ..b("New Year’s trip", 4, 0.0, 24.0, 0x22c55e) },
     ];
-    app.agenda.places = vec![crate::agenda::Place { id: "h".into(), name: "Home".into(), from: "iCloud".into(), color: 0xf97316 }, crate::agenda::Place { id: "w".into(), name: "Work".into(), from: "Google".into(), color: 0x3b82f6 }];
+    app.agenda.places = vec![crate::agenda::Place { id: "h".into(), name: "Home".into(), from: "iCloud".into(), color: 0xf97316, can: true }, crate::agenda::Place { id: "w".into(), name: "Work".into(), from: "Google".into(), color: 0x3b82f6, can: true }, crate::agenda::Place { id: "us".into(), name: "US Holidays".into(), from: "Google".into(), color: 0x22c55e, can: false }];
+    app.agenda.every = app.agenda.all.clone();
     app
 }
 

@@ -184,9 +184,51 @@ func shade(_ c: EKCalendar?) -> Int {
     return part(s.redComponent) << 16 | part(s.greenComponent) << 8 | part(s.blueComponent)
 }
 
-/// Whether an event is only yours: on a calendar that can be changed, with nobody else on it and no repeats.
+/// Whether an event is only yours: on a calendar that can be changed, with nobody else on it.
 func alone(_ e: EKEvent) -> Bool {
-    (e.calendar?.allowsContentModifications ?? false) && !e.hasAttendees && !e.hasRecurrenceRules
+    (e.calendar?.allowsContentModifications ?? false) && !e.hasAttendees
+}
+
+/// How often an event comes, in a word.
+func every(_ e: EKEvent) -> String {
+    guard let r = e.recurrenceRules?.first else { return "" }
+    if r.interval != 1 { return "other" }
+    switch r.frequency {
+    case .daily: return "day"
+    case .weekly:
+        let n = r.daysOfTheWeek?.count ?? 1
+        return n == 1 ? "week" : n == 5 ? "weekday" : "other"
+    case .monthly: return "month"
+    case .yearly: return "year"
+    @unknown default: return "other"
+    }
+}
+
+func rule(_ word: String) -> EKRecurrenceRule? {
+    switch word {
+    case "day": return EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil)
+    case "week": return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)
+    case "weekday":
+        let days: [EKWeekday] = [.monday, .tuesday, .wednesday, .thursday, .friday]
+        return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: days.map { EKRecurrenceDayOfWeek($0) }, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+    case "month": return EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, end: nil)
+    case "year": return EKRecurrenceRule(recurrenceWith: .yearly, interval: 1, end: nil)
+    default: return nil
+    }
+}
+
+/// When an event is over. One that takes whole days ends within its last day, or the day after would count too.
+func last(_ from: Date, _ to: Date, _ whole: Bool) -> Date {
+    whole && to > from ? to.addingTimeInterval(-1) : to
+}
+
+/// One event, and the right one when it comes more than once.
+func find(_ store: EKEventStore, _ id: String, _ at: Date?) -> EKEvent? {
+    if let at = at {
+        let near = store.predicateForEvents(withStart: at.addingTimeInterval(-1), end: at.addingTimeInterval(1), calendars: nil)
+        if let e = store.events(matching: near).first(where: { $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(at)) < 1 }) { return e }
+    }
+    return store.event(withIdentifier: id)
 }
 
 /// Someone on an event: what they're called, their address, and what they said.
@@ -205,7 +247,7 @@ func who(_ p: EKParticipant) -> [String: Any] {
 
 /// LettersWeb day <from> <to>: what's on the calendars between two moments. Only looks.
 func day(_ from: Double, _ to: Double) -> Int32 {
-    guard to > from, to - from < 64 * 86_400 else { return 2 }
+    guard to > from, to - from < 100 * 86_400 else { return 2 }
     guard let store = calendars() else { return 7 }
     let between = store.predicateForEvents(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), calendars: nil)
     let all: [[String: Any]] = store.events(matching: between).prefix(1000).compactMap { e in
@@ -215,23 +257,23 @@ func day(_ from: Double, _ to: Double) -> Int32 {
         return ["title": e.title ?? "Busy", "starts": Int(e.startDate.timeIntervalSince1970), "ends": Int(e.endDate.timeIntervalSince1970),
                 "whole": e.isAllDay, "free": e.availability == .free, "calendar": e.calendar?.title ?? "", "color": shade(e.calendar),
                 "id": e.eventIdentifier ?? "", "place": e.location ?? "", "words": words, "alone": alone(e),
-                "notes": String((e.notes ?? "").prefix(6000)), "link": e.url?.absoluteString ?? "", "repeats": e.hasRecurrenceRules, "list": e.calendar?.calendarIdentifier ?? "",
+                "notes": String((e.notes ?? "").prefix(6000)), "link": e.url?.absoluteString ?? "", "every": every(e), "alert": (e.alarms?.first.map { Int(-$0.relativeOffset / 60) } ?? -1), "list": e.calendar?.calendarIdentifier ?? "",
                 "people": (e.attendees ?? []).prefix(60).map { who($0) } as [[String: Any]]] as [String: Any]
     }
     return tell(all)
 }
 
-/// LettersWeb calendars: the ones an event can be added to, the usual one first.
+/// LettersWeb calendars: all of them, the usual one first, and which can be added to.
 func places() -> Int32 {
     guard let store = calendars() else { return 7 }
     let usual = store.defaultCalendarForNewEvents?.calendarIdentifier
-    let all = store.calendars(for: .event).filter { $0.allowsContentModifications }
+    let all = store.calendars(for: .event)
     let sorted = all.filter { $0.calendarIdentifier == usual } + all.filter { $0.calendarIdentifier != usual }
-    return tell(sorted.map { ["id": $0.calendarIdentifier, "name": $0.title, "from": $0.source?.title ?? "", "color": shade($0)] as [String: Any] })
+    return tell(sorted.map { ["id": $0.calendarIdentifier, "name": $0.title, "from": $0.source?.title ?? "", "color": shade($0), "can": $0.allowsContentModifications] as [String: Any] })
 }
 
 /// LettersWeb change, with what to do as JSON on the way in: adds, moves or deletes one event.
-/// One with other people on it, or that repeats, is left alone.
+/// One with other people on it is left alone.
 func change() -> Int32 {
     guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
           let what = said["what"] as? String else { return 2 }
@@ -243,25 +285,44 @@ func change() -> Int32 {
             let e = EKEvent(eventStore: store)
             e.title = title
             e.startDate = from
-            e.endDate = to
             e.isAllDay = said["whole"] as? Bool ?? false
+            e.endDate = last(from, to, e.isAllDay)
             if let p = said["place"] as? String, !p.isEmpty { e.location = p }
             if let n = said["notes"] as? String, !n.isEmpty { e.notes = n }
             let picked = (said["calendar"] as? String).flatMap { store.calendar(withIdentifier: $0) }
             guard let c = picked ?? store.defaultCalendarForNewEvents, c.allowsContentModifications else { return 10 }
             e.calendar = c
+            if let a = said["alert"] as? Int, a >= 0 { e.addAlarm(EKAlarm(relativeOffset: Double(-a * 60))) }
+            if let r = (said["every"] as? String).flatMap(rule) { e.addRecurrenceRule(r) }
             try store.save(e, span: .thisEvent, commit: true)
             return tell(["id": e.eventIdentifier ?? ""])
         }
-        guard let id = said["id"] as? String, let e = store.event(withIdentifier: id) else { return 11 }
+        guard let id = said["id"] as? String, let e = find(store, id, moment("at")) else { return 11 }
         guard alone(e) else { return 12 }
+        // Only this one, or this and every one after it.
+        let span: EKSpan = said["later"] as? Bool ?? false ? .futureEvents : .thisEvent
         if what == "move" {
             guard let from = moment("starts"), let to = moment("ends"), to >= from else { return 2 }
             e.startDate = from
-            e.endDate = to
-            try store.save(e, span: .thisEvent, commit: true)
+            e.endDate = last(from, to, e.isAllDay)
+            try store.save(e, span: span, commit: true)
+        } else if what == "edit" {
+            guard let from = moment("starts"), let to = moment("ends"), to >= from, let title = said["title"] as? String else { return 2 }
+            e.title = title
+            e.isAllDay = said["whole"] as? Bool ?? false
+            e.startDate = from
+            e.endDate = last(from, to, e.isAllDay)
+            if let p = said["place"] as? String { e.location = p.isEmpty ? nil : p }
+            if let n = said["notes"] as? String { e.notes = n.isEmpty ? nil : n }
+            if let c = (said["calendar"] as? String).flatMap({ store.calendar(withIdentifier: $0) }), c.calendarIdentifier != e.calendar?.calendarIdentifier {
+                guard c.allowsContentModifications else { return 10 }
+                e.calendar = c
+            }
+            if let a = said["alert"] as? Int { e.alarms = a >= 0 ? [EKAlarm(relativeOffset: Double(-a * 60))] : nil }
+            if let r = said["every"] as? String { e.recurrenceRules = rule(r).map { [$0] } }
+            try store.save(e, span: span, commit: true)
         } else if what == "delete" {
-            try store.remove(e, span: .thisEvent, commit: true)
+            try store.remove(e, span: span, commit: true)
         } else { return 2 }
         return tell(["id": id])
     } catch { return 9 }

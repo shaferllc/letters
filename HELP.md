@@ -577,9 +577,19 @@ Mark as Important, on the same page, lets their mail through quiet hours.
 
 ### Calendar
 Calendar, on the left, shows the calendars this Mac has, by day, week or month. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on. iCloud’s are there already when you’re signed in.
-Press New Event, or an empty hour, and type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The button beside it says which calendar it goes on.
-Drag an event to move it, or press it to join, move or delete it, or open it in Calendar. Events with other people on them, and ones that repeat, are changed in the Calendar app, which can tell everyone.
+Press New Event, or an empty hour, or draw down a day for how long it takes. Type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The buttons beside it say which calendar it goes on, whether it repeats, and when to remind you.
+Drag an event to move it, or its bottom edge to make it longer. Right-click one for more.
 [Show Me](agenda)
+
+### An event’s panel
+Press an event in Calendar. Beside it are when and where it is, its notes, who’s coming and who hasn’t answered, and Join when it has a call. Press someone for their card, or Write to Them for all of them. Press the place to see it in Maps. Esc closes it.
+Edit changes its name, time, place, notes, calendar, reminder, and how often it comes. Type the time however you like: Friday 1 PM to 2:30 PM, or Jan 5 for all day. Nothing changes until you press Save.
+For an event that repeats, Letters asks whether you mean only this one, or this and all later ones. A new rhythm is always for this and later ones.
+Events with other people on them are changed in the Calendar app, which tells everyone.
+
+### Which calendars show
+In a wide window, a small month is on the right, with your calendars under it. A dot marks a day with something on. Press a day to go there, and a calendar to hide or show it. A hidden one is left out of Today and the menu bar too. It’s only hidden here, not in your other apps.
+List shows four weeks as a plain list, without the empty days.
 
 ### An appointment in a message
 When a message confirms an appointment, a reservation or a booking and says the day and the time, they’re above it with **Add to Calendar.** One press puts it on your calendar, for an hour unless the message says when it ends, with the place if it gives one. **Change First** opens it to edit before it’s added. A time in another zone is changed to yours. Nothing is added until you press.
