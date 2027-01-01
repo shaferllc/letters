@@ -377,6 +377,9 @@ pub struct App {
     /// How the mail looked at so far says to stop it.
     pub leaves: std::cell::RefCell<HashMap<i64, Option<crate::message::Leave>>>,
     pub quit: crate::quit::Quit,
+    /// Settings being typed, and the style being tried with what was there before it.
+    pub sheet: crate::sheet::Sheet,
+    pub worn: Option<(String, crate::prefs::Prefs)>,
     /// Conversations just called not junk, which Undo puts back.
     pub freed: Vec<i64>,
     /// Whether an unsubscribe is under way.
@@ -716,6 +719,8 @@ impl App {
             leavable: HashSet::new(),
             leaves: Default::default(),
             quit: Default::default(),
+            sheet: Default::default(),
+            worn: None,
             freed: Vec::new(),
             invites: HashMap::new(),
             cleared: 0,

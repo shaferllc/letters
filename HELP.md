@@ -977,13 +977,27 @@ Letters looks a few times a day with this Mac’s GitHub sign-in, and says when 
 
 ## Settings, one by one
 
+### The front page of Settings
+Settings opens on an overview. At the top is a small Letters in your own colors. Under it, **Put on a style** changes how Letters looks and feels in one press: Calm, Fast, Cozy or Bold. **Surprise Me** picks another look and color. Undo brings back what you had. A style never touches your mail, accounts or rules.
+Below are all the parts of Settings, each with how it’s set now. Press one to open it.
+[Show Me](settings-home)
+
+### Settings as text
+Nearly everything in Settings, as JSON you can type in. It’s in the same groups as Settings, and over each setting is what it’s for and what it can be. Turn **Descriptions** off for only the settings. Notes of your own can begin with two slashes, though Letters writes the text afresh each time you save. Press a line, and the bar at the bottom says what it’s for and has what it can be, a press away. When something can’t be used, the bar says why and on which line. Press that to go there. ⌘S saves. Nothing changes before that.
+- **What I’ve Changed** shows only what isn’t the usual. Take a line out and that setting goes back to the usual.
+- **Save File** makes a file to keep or share. It opens in any editor, and without the descriptions it’s plain JSON. It leaves out your accounts and addresses, and what’s about this Mac, such as the menu bar.
+- **Open File,** or dropping one on the page, shows what it would change before you save. Look for lines in red, which say when something would make Letters less private.
+- **Earlier** goes back to one of the last 10 versions.
+Accounts, passwords, the lock, and where an AI server is are never in the text.
+[Show Me](settings-text)
+
 ### Find a setting
 Type in the box at the top of Settings. What’s found can be changed right there.
 [Show Me](settings)
 
 ### Look
-- **Appearance:** light, dark, or the same as your Mac.
-- **Look** and **Accent:** five looks and eight colors.
+- **Appearance:** light, dark, or the same as your Mac. Press the picture you like.
+- **Look** and **Accent:** five looks and eight colors, each drawn as it will be.
 - **List:** compact, comfortable or roomy. Compact shows more at once, without previews.
 - **Movement:** Calm keeps the fades and drops the rest.
 - **Sounds:** soft ones for sending, archiving and an empty inbox. They’re off to begin with.
@@ -1178,6 +1192,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Calendar**
 - **Find Time for Something:** open spots for it on your calendar.
 - **Find an Event:** by any words in it.
+- **Settings as Text (JSON):** type your settings, save them to a file or open one.
+- **Looks and Colors:** how Letters looks.
 - **Unsubscribe From Several Senders:** everyone who sends you lists or junk.
 - **Trips**
 - **What AI Remembers**

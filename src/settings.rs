@@ -13,7 +13,9 @@ use crate::ui::look;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Pane {
+    /// Everything at a glance.
     #[default]
+    Home,
     General,
     Look,
     Accounts,
@@ -28,9 +30,17 @@ pub enum Pane {
     Privacy,
     Claude,
     Keys,
+    /// All of it as JSON.
+    Text,
 }
 
-const PANES: [(Pane, &str, &str, &Icon); 14] = [
+#[cfg(test)]
+pub fn every() -> [Pane; 16] {
+    PANES.map(|(p, ..)| p)
+}
+
+const PANES: [(Pane, &str, &str, &Icon); 16] = [
+    (Pane::Home, "home", "Overview", &icons::SENT),
     (Pane::General, "general", "General", &icons::GEAR),
     (Pane::Look, "look", "Look", &icons::SUN),
     (Pane::Accounts, "accounts", "Accounts", &icons::PERSON),
@@ -45,10 +55,11 @@ const PANES: [(Pane, &str, &str, &Icon); 14] = [
     (Pane::Claude, "claude", "AI", &icons::ASK),
     (Pane::Activity, "activity", "Activity", &icons::ACTIVITY),
     (Pane::Keys, "keys", "Shortcuts", &icons::KEYS),
+    (Pane::Text, "text", "Settings as Text", &icons::DRAFT),
 ];
 
 /// The groups they're listed in, and where each begins.
-const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 3), ("Keeping It Tidy", 6), ("Letters Itself", 10)];
+const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 4), ("Keeping It Tidy", 7), ("Letters Itself", 11)];
 
 /// How many years of mail to keep here.
 const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
@@ -102,15 +113,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             list = list.child(text(*group).font(font(11.5, 650.0)).color(t.soft).pl(10.0).mt(11.0).mb(3.0));
         }
         let (pane, on) = (*pane, !typed && app.pane == *pane);
-        let r = row().key(format!("pane-{key}")).role("tab").checked(on).focus_selected(on).label((*name).to_string()).focusable(true).w_full().h(29.0).px(10.0).gap(9.0).items_center().radius(7.0)
-            .child(icon(glyph, 16.0).color(if on { t.accent } else { t.soft }))
+        let r = row().key(format!("pane-{key}")).role("tab").checked(on).focus_selected(on).label((*name).to_string()).focusable(true).w_full().h(30.0).px(7.0).gap(9.0).items_center().radius(8.0)
+            .child(crate::show::tile(pane, glyph, 21.0))
             .child(text(*name).font(font(13.0, if on { 600.0 } else { 450.0 })).color(if on { t.accent } else { t.text }).truncate())
-            .on_press(move |s: &mut App, tx: &mut Tx| {
-                s.pane = pane;
-                s.editing = None;
-                s.setting_find.clear();
-                tx.scroll_to_instant("settings-body", 0.0, 0.0);
-            });
+            .on_press(move |s: &mut App, tx: &mut Tx| s.turn_pane(pane, tx));
         list = list.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
     }
     side = side.child(list);
@@ -120,9 +126,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(icon(&icons::ASK, 16.0).color(t.soft)).child(text("Suggest a Change").font(font(13.0, 450.0)).color(t.soft))
         .on_press(move |s: &mut App, tx: &mut Tx| s.open_wish_in_settings(about, tx)));
     let s = Set { app, t: &t, hair, find: typed.then(|| app.setting_find.text.trim().to_lowercase().replace('’', "'")), found: std::cell::RefCell::default() };
+    // What's beside the list, without its edges.
+    let wide = (cx.window_size().0 - 223.0 - 56.0).clamp(320.0, 1000.0);
     let (name, body) = if typed { ("Found", s.search()) } else { (*name, match app.pane {
+        Pane::Home => {
+            let shown: Vec<_> = PANES.iter().filter(|(p, ..)| !app.practice || crate::practice::has_pane(*p)).copied().collect();
+            crate::show::home(app, &t, wide, &shown)
+        }
         Pane::General => s.general(),
-        Pane::Look => s.looks(),
+        Pane::Look => crate::show::looks(app, &t, wide).child(s.looks()),
+        Pane::Text => crate::sheet::page(app, &t, hair),
         Pane::Accounts => s.accounts(),
         Pane::Reading => s.reading(),
         Pane::Writing => s.writing(),
@@ -136,10 +149,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Pane::Claude => s.claude(),
         Pane::Keys => s.keys(),
     }) };
+    let status = (!typed && app.pane == Pane::Text).then(|| crate::sheet::status(app, &t, hair));
     let mut root = row().w_full().h_full().fill(t.bg).child(side).child(el().w(hair).h_full().fill(t.edge)).child(
-        col().key("settings-body").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec { stick_bottom: false })
-            .child(col().w_full().px(28.0).pt(22.0).pb(40.0).gap(8.0).child(text(name).role("heading").font(font(20.0, 700.0)).color(t.text).mb(6.0)).child(body))
-            .scroll_bar(&kit),
+        col().grow(1.0).min_w(0.0).h_full().child(col().key("settings-body").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(col().w_full().items_center().px(28.0).pt(22.0).pb(40.0).child(col().w_full().max_w(1000.0).gap(12.0)
+                .children(if typed { Some(text(name).role("heading").font(font(20.0, 700.0)).color(t.text).mb(2.0)) } else { (app.pane != Pane::Home).then(|| crate::show::banner(app, &t, app.pane, name, wide)) })
+                .child(body)))
+            .scroll_bar(&kit)).children(status),
     );
     root = root.children(crate::wish::view(app, &t, true));
     if let Some(req) = app.menu.as_ref().filter(|_| app.settings_open) {
@@ -221,9 +237,9 @@ impl Set<'_> {
         let t = self.t;
         let track = if on { t.accent } else { t.faint.alpha(0.45) };
         row().key(key.to_string()).role("switch").checked(on).label(name.to_string()).focusable(true)
-            .size(40.0, 24.0).px(3.0).items_center().radius(12.0).fill(track)
-            .child(el().grow(if on { 1.0 } else { 0.0 }))
-            .child(el().size(18.0, 18.0).radius(9.0).fill(rune::Color::srgb(0xFFFFFF)))
+            .size(42.0, 25.0).px(3.0).items_center().radius(12.5).fill(track).press_scale(0.94)
+            // It slides across rather than being somewhere else.
+            .child(el().size(19.0, 19.0).radius(9.5).fill(rune::Color::srgb(0xFFFFFF)).shadow(1.0, 3.0, rune::Color::srgba(0x00000040)).offset(if on { 17.0 } else { 0.0 }, 0.0))
             .on_press(go)
     }
 
@@ -274,9 +290,13 @@ impl Set<'_> {
         })))
     }
 
-    /// Colours, movement and how much is on screen.
+    /// Colours, movement and how much is on screen. What has a picture is only a line here while it's being
+    /// looked for.
     fn looks(&self) -> El {
         let p = &self.app.prefs;
+        if self.find.is_none() {
+            return col().w_full().gap(8.0).child(self.head("Movement and sound")).child(self.card(self.moves()));
+        }
         col().w_full().gap(8.0)
             .child(self.card(vec![
                 self.choose("theme", "Appearance", "", &p.theme, &[("system", "Match Mac"), ("light", "Light"), ("dark", "Dark")], |p, v| p.theme = v.into()),
@@ -286,9 +306,16 @@ impl Set<'_> {
             .child(self.head("The list and movement"))
             .child(self.card(vec![
                 self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else if p.airy { "roomy" } else { "comfortable" }, &[("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")], |p, v| (p.compact, p.airy) = (v == "compact", v == "roomy")),
-                self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
-                self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
             ]))
+            .child(self.card(self.moves()))
+    }
+
+    fn moves(&self) -> Vec<El> {
+        let p = &self.app.prefs;
+        vec![
+            self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
+            self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
+        ]
     }
 
     fn general(&self) -> El {
@@ -439,6 +466,7 @@ impl Set<'_> {
                 self.flips("dark-mail", "Darken designed mail", "When Letters is dark, newsletters and receipts are too. Their pictures stay as they are, a little softer", p.dark_mail, |p, on| p.dark_mail = on),
             ]))
             .child(self.head("With the mouse"))
+            .children(self.find.is_none().then(|| crate::show::swipes(self.t, p)))
             .child(self.card(vec![
                 self.choose("right-click", "Right-click opens", "The other one is an Option-click away. Holding the mouse down opens the wheel either way", if p.wheel { "wheel" } else { "menu" }, &[("menu", "The menu"), ("wheel", "The wheel")], |p, v| p.wheel = v == "wheel"),
                 self.flips("points", "Keys act on the message you point at", "Hold the mouse over one and press E, Delete, S or U. Off, they act on the open one", p.points, |p, on| p.points = on),
@@ -907,6 +935,20 @@ impl Set<'_> {
                 .child(text(*what).font(font(13.0, 450.0)).color(t.text).grow(1.0))
                 .child(text(*keys).font(font(12.5, 600.0)).color(t.soft))
         }).collect())
+    }
+}
+
+impl App {
+    /// Turns to a part of Settings.
+    pub fn turn_pane(&mut self, pane: Pane, tx: &mut Tx) {
+        tx.animated();
+        self.pane = pane;
+        self.editing = None;
+        self.setting_find.clear();
+        if pane == Pane::Text {
+            self.open_sheet();
+        }
+        tx.scroll_to_instant("settings-body", 0.0, 0.0);
     }
 }
 

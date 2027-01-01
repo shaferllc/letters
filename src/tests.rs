@@ -6608,6 +6608,17 @@ fn opening_on_real_mail() {
     job("find anything", &mut |s, tx| { s.command("bar", tx); s.bar = None; });
     job("people", &mut |s, tx| s.command("folk", tx));
     job("who gets in", &mut |s, tx| s.command("gate", tx));
+    job("settings as text", &mut |s, tx| { s.command("settings-text", tx); s.fill_sheet(); });
+    println!("     0 ms, then   settings that can't be read back: {}", crate::sheet::read(&w.rt.state.sheet.edit.text).1.len());
+    w.rt.state.peek = false;
+    let mut job = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        let first = ms(t);
+        let t = std::time::Instant::now();
+        w.with(|s, tx| f(s, tx));
+        println!("{first:>8.1} ms, then {:>7.1}  {what}", ms(t));
+    };
     job("unsubscribe", &mut |s, tx| s.command("quit", tx));
     let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
     w.rt.state.quit.all.iter().for_each(|s| *kinds.entry(format!("{:?} {:?}", s.part, s.way)).or_default() += 1);
@@ -7040,4 +7051,59 @@ fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
     assert!(here(&w) && w.rt.state.store.is_trusted("offers@bigsavings.test"));
     w.click("undo");
     assert!(!here(&w) && !w.rt.state.store.is_trusted("offers@bigsavings.test"));
+}
+
+#[test]
+fn settings_are_typed_checked_saved_and_gone_back_to() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        s.prefs.own_at = "http://studio.local".into();
+        s.command("settings-text", tx);
+    });
+    let was = w.rt.state.prefs.clone();
+    let put = |w: &mut Window, a: &str, b: &str| w.with(|s, _| {
+        let new = s.sheet.edit.text.replacen(a, b, 1);
+        assert_ne!(*s.sheet.edit.text, *new, "{a} isn't there");
+        s.sheet.edit = rune::TextEdit::new(new);
+    });
+    assert!(w.rt.find("sheet-save").is_none(), "there's nothing to save");
+    put(&mut w, "\"appearance\": \"match-mac\"", "\"appearance\": \"drak\"");
+    assert!(w.rt.find("sheet-wrong-0").is_some() && w.rt.find("sheet-save").is_none());
+    w.click("sheet-wrong-0");
+    assert_eq!(w.rt.state.sheet.edit.text[..w.rt.state.sheet.edit.focus].lines().last().unwrap().trim(), "\"appearance\": \"drak\",", "it goes to the line");
+    // What it can be is a press away.
+    w.click("sheet-put-dark");
+    w.cmd('s');
+    assert_eq!(w.rt.state.prefs, crate::prefs::Prefs { theme: "dark".into(), ..was.clone() });
+    assert_eq!(w.rt.state.prefs, crate::prefs::Prefs::read(&w.rt.state.store));
+    w.with(|s, tx| s.settings_back_to(0, tx));
+    assert_eq!(w.rt.state.prefs, was);
+    // A file is shown first. What's about one Mac, and what it can't know, is left out of it.
+    w.with(|s, _| s.bring_sheet("Jo.json", r#"{"reading": {"textSize": 18, "zzz": 1}, "general": {"showInMenuBar": false}, "ai": {"own_at": "http://evil.test"}, "privacy": {"loadPictures": true}}"#));
+    assert_eq!(w.rt.state.prefs, was, "nothing changes until Save");
+    w.click("sheet-save");
+    assert_eq!(w.rt.state.prefs, crate::prefs::Prefs { size: 18, pictures: true, ..was.clone() });
+    w.with(|s, _| s.bring_sheet("Bad.json", "{ nope"));
+    assert!(w.rt.find("sheet-wrong-0").is_some());
+    w.click("sheet-undo");
+    assert!(w.rt.find("sheet-wrong-0").is_none() && w.rt.find("sheet-save").is_none());
+}
+
+#[test]
+fn a_style_is_tried_and_taken_off() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| s.command("settings", tx));
+    let was = w.rt.state.prefs.clone();
+    w.click("style-bold");
+    assert_eq!((w.rt.state.prefs.look.as_str(), w.rt.state.prefs.theme.as_str()), ("midnight", "dark"));
+    w.click("take-off");
+    assert_eq!(w.rt.state.prefs, was);
+    w.click("surprise");
+    assert!(w.rt.state.prefs.look != was.look && w.rt.state.prefs.accent != was.accent && w.rt.state.prefs.look != "contrast");
+    w.click("keep-on");
+    assert!(w.rt.state.worn.is_none() && w.rt.state.prefs != was);
+    w.with(|_, tx| tx.scroll_into_view("tile-reading"));
+    w.frames(40);
+    w.click("tile-reading");
+    assert!(w.rt.state.pane == crate::settings::Pane::Reading && w.rt.find("swipe-picture").is_some());
 }

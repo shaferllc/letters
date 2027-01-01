@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.44.0 - 2027-01-01
+
+- **Settings you can see:** a front page with your own colors on it, and a picture and a color for every part. Each one says how it’s set now. [Try It](help-The front page of Settings)
+- **Pick by picture:** light, dark, every look, every accent and each size of list are drawn, so you press what you like.
+- **Put on a style:** Calm, Fast, Cozy or Bold, or Surprise Me for a new look and color. Undo brings yours back.
+- **Settings as text:** all of them as JSON, in the same groups as Settings, with a description over each. It says what’s wrong as you type and on which line, and has what each can be a press away. [Try It](help-Settings as text)
+- **Save them, share them:** keep your settings in a file, open one, or drop one in to see what it would change first. Your last 10 versions are kept. A file has no passwords, accounts or addresses in it.
+
 ## 0.43.1 - 2027-01-01
 
 - **Words on the buttons:** what shows when you point at a message now says what each button does, in the inbox, in Junk and on section headings. [Try It](help-Keys on what you point at)

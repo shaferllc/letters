@@ -291,6 +291,9 @@ impl App {
 
     pub fn open_settings_at(&mut self, pane: crate::settings::Pane, tx: &mut Tx) {
         self.pane = pane;
+        if pane == crate::settings::Pane::Text {
+            self.open_sheet();
+        }
         self.activity = self.store.logged().unwrap_or_default();
         self.open_settings(tx);
     }
@@ -304,8 +307,8 @@ impl App {
         } else {
             self.settings_open = true;
             tx.open_shared_window(
-                rune::SharedWindowSpec::new("settings", "Letters Settings", (780.0, 600.0), crate::settings::view)
-                    .min_size((680.0, 420.0))
+                rune::SharedWindowSpec::new("settings", "Letters Settings", (960.0, 700.0), crate::settings::view)
+                    .min_size((820.0, 480.0))
                     .poll(crate::settings::poll)
                     .on_close(|s: &mut App, _| {
                         s.settings_open = false;

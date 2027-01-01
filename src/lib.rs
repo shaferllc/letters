@@ -116,6 +116,8 @@ mod settings;
 mod setup;
 mod share;
 mod shelf;
+mod sheet;
+mod show;
 mod side;
 mod slate;
 mod slide;

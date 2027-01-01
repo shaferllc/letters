@@ -319,6 +319,58 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.own_form();
         s.own.0.models = vec!["llama3.1:8b".into(), "qwen3:14b".into()];
     }),
+    ("settings-home", |s| {
+        *s = two();
+        s.peek = true;
+    }),
+    ("set-writing", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Writing;
+    }),
+    ("set-notices", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Notices;
+    }),
+    ("set-junk", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Junk;
+    }),
+    ("set-rules", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Rules;
+    }),
+    ("set-privacy", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Privacy;
+    }),
+    ("set-keys", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Keys;
+    }),
+    ("settings-text", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Text;
+        (s.prefs.theme, s.prefs.accent, s.prefs.size) = ("dark".into(), "violet".into(), 16);
+        s.sheet.few = true;
+        s.open_sheet();
+        s.sheet.edit = rune::TextEdit::new(s.sheet.edit.text.replace("\"textSize\": 16", "\"textSize\": 18").replace("\"violet\"", "\"teal\""));
+        let at = s.sheet.edit.text.find("\"teal\"").unwrap_or_default();
+        (s.sheet.edit.anchor, s.sheet.edit.focus) = (at, at);
+    }),
+    ("settings-wrong", |s| {
+        *s = two();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Text;
+        s.open_sheet();
+        s.sheet.edit = rune::TextEdit::new(s.sheet.edit.text.replacen(": \"match-mac\"", ": \"drak\"", 1).replacen("\"sounds\": false", "\"sound\": \"yes\"", 1));
+    }),
     ("find-setting", |s| {
         s.peek = true;
         s.setting_find = rune::TextEdit::new("junk");
@@ -703,6 +755,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         s.watched = vec!["deals@stackyard.test".into()];
         s.peek = true;
+        s.pane = crate::settings::Pane::General;
     }),
     ("sorting", |s| {
         *s = two();
