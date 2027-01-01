@@ -585,7 +585,8 @@ Mark as Important, on the same page, lets their mail through quiet hours.
 
 ### Calendar
 Calendar, on the left, shows the calendars this Mac has, by day, week or month. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on. iCloud’s are there already when you’re signed in.
-Press New Event, or an empty hour, or draw down a day for how long it takes. Type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The buttons beside it say which calendar it goes on, whether it repeats, and when to remind you.
+Press an empty spot on any day and an event starts there, with its details beside it. Draw down a day for a longer one, press the row at the top for all day, or press another spot to move it. In Month, press a day, or its number to see only that day. Nothing’s on your calendar until you press Add.
+New Event takes a line instead. Type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The buttons beside it say which calendar it goes on, whether it repeats, and when to remind you.
 Drag an event to move it, or its bottom edge to make it longer. Right-click one for more.
 [Show Me](agenda)
 

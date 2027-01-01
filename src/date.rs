@@ -53,11 +53,14 @@ impl Edit {
         if typed == self.was {
             return Some((b.starts, b.ends, b.whole));
         }
-        let slot = (!b.whole).then_some(b.starts);
-        let (rest, from, to, whole) = read(&format!("x {typed}"), slot, now)?;
+        let (rest, from, to, whole) = read(&format!("x {typed}"), Some(b.starts), now)?;
         // Anything it didn't understand would be left over.
         if rest != "x" {
             return None;
+        }
+        // Nothing about a day or a time leaves one that's all day as it is.
+        if b.whole && !whole && from == b.starts {
+            return Some((b.starts, b.ends, true));
         }
         let long = b.ends - b.starts;
         let says = typed.to_lowercase();
@@ -81,7 +84,7 @@ impl App {
     /// Works out what to show from what was read, and keeps the panel on the same event.
     pub fn sift_agenda(&mut self) {
         self.agenda.all = crate::agenda::once(self.unhidden(self.agenda.every.clone()));
-        if let Some(o) = &self.agenda.open {
+        if let Some(o) = self.agenda.open.as_ref().filter(|o| !o.id.is_empty()) {
             // One that was moved is the one nearest to where it was.
             let near = self.agenda.all.iter().filter(|b| b.id == o.id).min_by_key(|b| (b.starts - o.starts).abs()).cloned();
             self.agenda.open = near;
@@ -101,8 +104,63 @@ impl App {
     }
 
     pub fn look_at_event(&mut self, b: &Busy) {
+        // The one being made is open already.
+        if b.id.is_empty() {
+            return;
+        }
         self.agenda.edit = None;
         self.agenda.open = Some(b.clone());
+    }
+
+    /// Starts an event where a day was pressed. It's on the day at once, with its details beside it, and
+    /// on no calendar until Add.
+    pub fn draft_event(&mut self, starts: i64, ends: i64, whole: bool, tx: &mut Tx) {
+        let new = self.agenda.open.as_ref().is_some_and(|o| o.id.is_empty());
+        if self.agenda.edit.is_some() && !new {
+            return self.say("Save or cancel the event you’re changing first");
+        }
+        self.agenda.adding = None;
+        if new && self.agenda.edit.is_some() {
+            // Pressing somewhere else moves it, with what's been typed.
+            let Some(o) = &mut self.agenda.open else { return };
+            o.whole = whole;
+            self.redraft(starts, ends);
+        } else {
+            let can = |p: &&crate::agenda::Place| p.can;
+            let into = self.agenda.places.iter().filter(can).find(|p| p.id == self.agenda.into).or(self.agenda.places.iter().find(can));
+            let b = Busy {
+                starts, ends, whole, alone: true, alert: -1, color: into.map_or(0, |p| p.color), calendar: into.map(|p| p.name.clone()).unwrap_or_default(), list: into.map(|p| p.id.clone()).unwrap_or_default(), ..Busy::default()
+            };
+            self.agenda.edit = Some(Edit::of(&b));
+            self.agenda.open = Some(b);
+        }
+        tx.focus("date-title", false);
+    }
+
+    /// Moves the event being made.
+    pub fn redraft(&mut self, starts: i64, ends: i64) {
+        if let (Some(o), Some(e)) = (&mut self.agenda.open, &mut self.agenda.edit) {
+            (o.starts, o.ends) = (starts, ends);
+            e.was = spoken(o);
+            e.when = TextEdit::new(e.was.clone());
+        }
+    }
+
+    /// The event being made, as it stands.
+    pub fn drafted(&self) -> Option<Busy> {
+        let (b, e) = (self.agenda.open.as_ref().filter(|o| o.id.is_empty())?, self.agenda.edit.as_ref()?);
+        let (starts, ends, whole) = e.times(b, now()).unwrap_or((b.starts, b.ends, b.whole));
+        let title = if e.title.text.trim().is_empty() { "New event".to_string() } else { e.title.text.trim().to_string() };
+        let color = self.agenda.places.iter().find(|p| p.id == e.calendar).map_or(b.color, |p| p.color);
+        Some(Busy { title, starts, ends, whole, color, ..b.clone() })
+    }
+
+    /// Leaves the changes, or else the event. One that was never added goes at once.
+    pub fn leave_event(&mut self) -> bool {
+        if self.agenda.open.as_ref().is_some_and(|o| o.id.is_empty()) {
+            self.agenda.edit = None;
+        }
+        self.agenda.edit.take().is_some() || self.agenda.open.take().is_some()
     }
 
     pub fn edit_event(&mut self, tx: &mut Tx) {
@@ -123,6 +181,19 @@ impl App {
             e.trouble = Some("That time wasn’t understood. Try Friday 1 PM to 2:30 PM, or Jan 5 for all day.".into());
             return;
         };
+        if b.id.is_empty() {
+            let c = Change {
+                what: "add", title: title.clone(), starts, ends, whole, calendar: e.calendar.clone(), place: e.place.text.trim().into(), notes: e.notes.text.trim_end().into(), alert: Some(e.alert), every: Some(e.every.clone()), ..Change::default()
+            };
+            if c.calendar != self.agenda.into && !c.calendar.is_empty() {
+                self.agenda.into = c.calendar.clone();
+                self.store.set_setting("calendar into", &c.calendar).ok();
+            }
+            // It stays where it is while the calendar takes it.
+            self.agenda.all.extend(self.drafted().map(|d| Busy { id: "new".into(), alone: false, ..d }));
+            (self.agenda.open, self.agenda.edit) = (None, None);
+            return self.change_agenda(c, format!("Added {title}, {}", said(starts, ends, whole)));
+        }
         let c = Change {
             what: "edit", id: b.id.clone(), at: Some(b.starts), later, title: title.clone(), starts, ends, whole, calendar: if e.calendar == b.list { String::new() } else { e.calendar.clone() },
             place: e.place.text.trim().into(), notes: e.notes.text.trim_end().into(), alert: (e.alert != b.alert).then_some(e.alert), every: (e.every != b.every).then(|| e.every.clone()),
@@ -175,7 +246,10 @@ pub fn panel(app: &App, t: &Theme, kit: &Kit, hair: f32, b: &Busy) -> El {
         Some(e) => editing(app, t, b, e),
         None => reading(app, t, hair, b),
     };
-    col().key("event-panel").fill(t.bg).child(col().key("panel-in").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
+    col().key("event-panel").fill(t.bg)
+        // From a field too, one press of Esc leaves.
+        .on_key_preview(|s: &mut App, e: &rune::KeyEvent, tx: &mut Tx| e.key == rune::Key::Escape && s.leave_event() && { tx.blur(); true })
+        .child(col().key("panel-in").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
         .child(inside.w_full().px(20.0).pt(6.0).pb(40.0)).scroll_bar(kit))
 }
 
@@ -266,7 +340,9 @@ fn editing(app: &App, t: &Theme, b: &Busy, e: &Edit) -> El {
     };
     let on = app.agenda.places.iter().find(|p| p.id == e.calendar);
     let places = app.agenda.places.iter().filter(|p| p.can).count();
+    let new = b.id.is_empty();
     col().w_full().gap(6.0)
+        .children(new.then(|| text("New event").key("date-new").role("heading").font(font(20.0, 700.0)).color(t.text)))
         .child(label("What")).child(one(&e.title, "date-title", "What it’s called", "What it’s called", |e| &mut e.title))
         .child(label("When")).child(one(&e.when, "date-when", "When it is", "Friday 1 PM to 2:30 PM", |e| &mut e.when))
         .child(text(told.0).font(font(12.5, 400.0)).color(told.1).wrap().w_full())
@@ -283,8 +359,8 @@ fn editing(app: &App, t: &Theme, b: &Busy, e: &Edit) -> El {
         .child(label("Notes")).child(boxed(text_input(&e.notes, leaded(13.5, 400.0, 20.0)).key("date-notes").label("Notes").placeholder("Anything to remember", t.faint).on_edit_opt(|s: &mut App| s.agenda.edit.as_mut().map(|e| &mut e.notes)).min_h(70.0)).py(9.0))
         .children(e.trouble.as_ref().map(|w| text(w.clone()).key("date-trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(6.0)))
         .child(row().gap(8.0).mt(14.0)
-            .child(button(t, "date-save", "Save", true).on_press(save))
-            .child(button(t, "date-cancel", "Cancel", false).on_press(|s: &mut App| s.agenda.edit = None)))
+            .child(button(t, "date-save", if new { "Add" } else { "Save" }, true).on_press(save))
+            .child(button(t, "date-cancel", "Cancel", false).on_press(|s: &mut App| { s.leave_event(); })))
 }
 
 // The small month, and the calendars

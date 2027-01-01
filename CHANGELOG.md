@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.41.3 - 2026-12-31
+
+- **Press the calendar to add an event:** it appears right where you press, in Day, Week and Month, with its details beside it. Draw down a day for a longer one. Press somewhere else to move it. [Try It](help-Calendar)
+- **All-day events:** press the row at the top of a day.
+- **In Month,** press a day to add to it, or its number to see that day.
+
 ## 0.41.2 - 2026-12-31
 
 - **Your inbox is in sections:** mail sorts itself as it comes in, and each kind has its own color, from people and bills to newsletters and offers. A section shows a few lines, and the rest wait behind a button. Letters opens on All now, where they are. [Try It](help-Sections in the inbox)

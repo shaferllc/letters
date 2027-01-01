@@ -4725,9 +4725,47 @@ fn the_calendar_adds_moves_and_offers_times() {
     w.frames(3);
     // Pressing an empty hour starts an event there.
     w.click("col-0");
-    let slot = w.rt.state.agenda.adding.as_ref().and_then(|(_, s)| *s).expect("a time was pressed");
-    assert_eq!(slot % 1800, 0);
+    let draft = w.rt.state.drafted().expect("a time was pressed");
+    let slot = draft.starts;
+    assert_eq!((slot % 1800, draft.ends - slot, draft.title.as_str()), (0, 3600, "New event"));
     w.keys("Picnic");
+    assert_eq!(w.rt.state.drafted().unwrap().title, "Picnic", "the cursor is in its name");
+    // Pressing another day moves it, and keeps its name.
+    w.click("col-1");
+    let moved = w.rt.state.drafted().unwrap();
+    assert_eq!((moved.title.as_str(), moved.starts), ("Picnic", slot + 86_400));
+    w.with(|s, _| {
+        s.agenda.edit.as_mut().unwrap().when = rune::TextEdit::new("3pm");
+        assert_eq!(s.drafted().unwrap().starts, crate::cal::midnight(moved.starts) + 15 * 3600);
+        s.stretch_event(&moved, 1800);
+        assert_eq!(s.drafted().unwrap().ends, moved.ends + 1800);
+    });
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert!(w.rt.state.agenda.open.is_none() && w.rt.state.agenda.edit.is_none());
+    // All day, from the top of a day or from the month. Adding it leaves it there.
+    w.click("all-1");
+    assert!(w.rt.state.drafted().unwrap().whole);
+    w.with(|s, _| {
+        s.agenda.edit.as_mut().unwrap().when = rune::TextEdit::new("1pm");
+        let d = s.drafted().unwrap();
+        assert_eq!((d.whole, d.starts), (false, crate::cal::midnight(moved.starts) + 13 * 3600), "a time keeps the day");
+    });
+    w.click("date-cancel");
+    w.with(|s, _| s.turn_agenda(crate::agenda::View::Month, slot));
+    w.frames(2);
+    w.click("month-2-3");
+    w.keys("Fair");
+    let n = w.rt.state.agenda.all.len();
+    w.click("date-save");
+    assert!(w.rt.state.agenda.open.is_none() && w.rt.state.agenda.all.len() == n + 1 && w.rt.state.agenda.all[n].title == "Fair");
+    w.click("month-2-3-day");
+    assert_eq!(w.rt.state.agenda.view, crate::agenda::View::Day);
+    w.with(|s, tx| {
+        s.turn_agenda(crate::agenda::View::Week, slot);
+        s.new_event("Picnic", Some(slot), tx);
+    });
+    w.frames(3);
     assert_eq!(crate::agenda::read(&w.rt.state.agenda.adding.as_ref().unwrap().0.text, Some(slot), crate::app::now()).unwrap().1, slot);
     w.click("event-drop");
     assert!(w.rt.state.agenda.adding.is_none());

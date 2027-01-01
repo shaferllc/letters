@@ -394,6 +394,14 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.open = s.agenda.all.iter().find(|b| b.title == "Lunch with Priya").cloned();
         s.agenda.edit = s.agenda.open.as_ref().map(crate::date::Edit::of);
     }),
+    ("agenda-draft", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
+        let at = crate::cal::midnight(now()) + 9 * 3600;
+        let b = crate::cal::Busy { starts: at, ends: at + 5400, alone: true, alert: -1, list: "h".into(), color: 0xf97316, ..Default::default() };
+        let mut e = crate::date::Edit::of(&b);
+        e.title = rune::TextEdit::new("Coffee with Ann");
+        (s.agenda.open, s.agenda.edit) = (Some(b), Some(e));
+    }),
     ("agenda-list", |s| {
         (SCENES.iter().find(|(n, _)| *n == "agenda").unwrap().1)(s);
         s.agenda.view = crate::agenda::View::List;

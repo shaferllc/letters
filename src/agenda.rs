@@ -104,8 +104,6 @@ pub struct Agenda {
     pub pulling: Option<(String, i64, f32)>,
     /// A time being drawn on a day for a new event: the day, where from and to.
     pub drawing: Option<(i64, f32, f32)>,
-    /// How long a drawn event is, in seconds.
-    pub long: Option<i64>,
     /// For a new event: how often, and how long before it says so.
     pub repeat: String,
     pub alert: i64,
@@ -504,15 +502,14 @@ impl App {
 
     pub fn new_event(&mut self, words: &str, slot: Option<i64>, tx: &mut Tx) {
         self.agenda.adding = Some((TextEdit::new(words), slot));
-        (self.agenda.about, self.agenda.long, self.agenda.repeat, self.agenda.alert) = (None, None, String::new(), -1);
+        (self.agenda.about, self.agenda.repeat, self.agenda.alert) = (None, String::new(), -1);
         tx.focus("event", false);
     }
 
-    /// What's typed for a new event, as it's read. One drawn on a day lasts as long as it was drawn.
+    /// What's typed for a new event, as it's read.
     pub fn typed_event(&self) -> Option<(String, i64, i64, bool)> {
         let (e, slot) = self.agenda.adding.as_ref()?;
         let (title, from, to, whole) = read(&e.text, *slot, now())?;
-        let to = match self.agenda.long { Some(l) if *slot == Some(from) && to - from == 3600 => from + l, _ => to };
         Some((title, from, to, whole))
     }
 
@@ -541,7 +538,7 @@ impl App {
         }
         // The subject may hold words that read as a time, so the time found is said after it.
         self.agenda.adding = Some((TextEdit::new(&subject), slot));
-        (self.agenda.long, self.agenda.repeat, self.agenda.alert) = (None, String::new(), -1);
+        (self.agenda.repeat, self.agenda.alert) = (String::new(), -1);
         self.agenda.about = Some(About { account, guests, notes, invite: false });
         tx.focus("event", false);
     }
@@ -602,6 +599,9 @@ impl App {
         if by == 0 || !b.alone {
             return;
         }
+        if b.id.is_empty() {
+            return self.redraft(b.starts + by, b.ends + by);
+        }
         let (starts, ends) = (b.starts + by, b.ends + by);
         // It shows where it was put right away, and is read again once it's there.
         if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
@@ -616,6 +616,9 @@ impl App {
         if ends == b.ends || !b.alone {
             return;
         }
+        if b.id.is_empty() {
+            return self.redraft(b.starts, ends);
+        }
         if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
             x.ends = ends;
         }
@@ -624,6 +627,9 @@ impl App {
 
     /// What can be done with an event.
     pub fn event_menu(b: &Busy, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+        if b.id.is_empty() {
+            return;
+        }
         let mut menu = PopupMenu::new();
         let link = join(&b.words);
         if link.is_some() {
@@ -809,6 +815,8 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
     let a = &app.agenda;
     let out = col().grow(1.0).min_w(0.0).h_full();
+    // One being made is there too, where it will be.
+    let all: std::borrow::Cow<[Busy]> = match app.drafted() { Some(d) => a.all.iter().cloned().chain([d]).collect::<Vec<_>>().into(), None => a.all.as_slice().into() };
     if a.view == View::List {
         return out.child(crate::date::list(app, t, kit, hair));
     }
@@ -824,7 +832,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         let weeks = (0..6).map(|w| row().w_full().px(6.0).h(tall).children((0..7).map(|i| {
             let day = plus(first, w * 7 + i);
             let l = LocalTime::at(day * 1000);
-            let (whole, some) = on(&a.all, day);
+            let (whole, some) = on(&all, day);
             let mut some: Vec<&Busy> = whole.into_iter().chain(some).collect();
             some.sort_by_key(|b| (!b.whole, b.starts));
             let more = some.len().saturating_sub(most);
@@ -834,15 +842,16 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     .child(el().size(6.0, 6.0).radius(3.0).fill(hue(b)))
                     .child(text(b.title.clone()).font(font(11.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
             }).collect::<Vec<_>>();
-            col().key(format!("month-{w}-{i}")).role("button").label(format!("{} {}, {}", WEEK[weekday(day) as usize], l.day, month(l.month))).focusable(true).w(each).h_full().px(3.0).pt(4.0).gap(1.0).border(hair, t.edge).hover(t.hover)
-                .child(row().h(20.0).items_center().child(el().h(20.0).min_w(20.0).px(4.0).center().radius(10.0).fill(if day == today { t.accent } else { t.accent.alpha(0.0) })
-                    .child(text(l.day.to_string()).font(font(12.0, 600.0)).color(if day == today { t.on_accent } else if l.month == shown { t.text } else { t.faint }))))
+            col().key(format!("month-{w}-{i}")).role("button").label(format!("New event on {} {}, {}", WEEK[weekday(day) as usize], l.day, month(l.month))).focusable(true).w(each).h_full().px(3.0).pt(4.0).gap(1.0).border(hair, t.edge).hover(t.hover)
+                .child(row().h(20.0).items_center().child(el().key(format!("month-{w}-{i}-day")).role("button").label(format!("Show {} {}", month(l.month), l.day)).help("Show this day").focusable(true).h(20.0).min_w(20.0).px(4.0).center().radius(10.0).fill(if day == today { t.accent } else { t.accent.alpha(0.0) })
+                    .child(text(l.day.to_string()).font(font(12.0, 600.0)).color(if day == today { t.on_accent } else if l.month == shown { t.text } else { t.faint }))
+                    .on_press(move |s: &mut App, tx: &mut Tx| {
+                        s.turn_agenda(View::Day, day);
+                        tx.scroll_to_instant(GRID, 0.0, 7.4 * HOUR);
+                    })))
                 .children(lines)
                 .children((more > 0).then(|| text(format!("{} more", more + 1)).font(font(11.5, 500.0)).color(t.soft).px(5.0)))
-                .on_press(move |s: &mut App, tx: &mut Tx| {
-                    s.turn_agenda(View::Day, day);
-                    tx.scroll_to_instant(GRID, 0.0, 7.4 * HOUR);
-                })
+                .on_press(move |s: &mut App, tx: &mut Tx| s.draft_event(day, plus(day, 1), true, tx))
         })));
         return out.child(heads).child(col().w_full().children(weeks));
     }
@@ -856,10 +865,12 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
             .child(el().h(22.0).min_w(22.0).px(5.0).center().radius(11.0).fill(if now { t.accent } else { t.accent.alpha(0.0) }).child(text(l.day.to_string()).font(font(13.0, 700.0)).color(if now { t.on_accent } else { t.text })))
             .on_press(move |s: &mut App| s.turn_agenda(View::Day, day))
     }));
-    let whole: Vec<Vec<&Busy>> = days.iter().map(|d| on(&a.all, *d).0).collect();
-    let rows = whole.iter().map(Vec::len).max().unwrap_or(0).min(4);
-    let alls = (rows > 0).then(|| row().w_full().py(4.0).child(text("All day").font(font(11.0, 500.0)).color(t.soft).w(SIDE).px(8.0)).children(whole.iter().enumerate().map(|(i, some)| {
-        col().w(each).px(2.0).gap(2.0).children(some.iter().take(4).enumerate().map(|(j, b)| {
+    let whole: Vec<Vec<&Busy>> = days.iter().map(|d| on(&all, *d).0).collect();
+    let alls = Some(row().w_full().py(4.0).child(text("All day").font(font(11.0, 500.0)).color(t.soft).w(SIDE).px(8.0)).children(whole.iter().enumerate().map(|(i, some)| {
+        let day = days[i];
+        col().key(format!("all-{i}")).role("button").label(format!("New event all day {} {}", month(LocalTime::at(day * 1000).month), LocalTime::at(day * 1000).day)).focusable(true).radius(5.0).hover(t.hover)
+            .on_press(move |s: &mut App, tx: &mut Tx| s.draft_event(day, plus(day, 1), true, tx))
+            .w(each).min_h(22.0).px(2.0).gap(2.0).children(some.iter().take(4).enumerate().map(|(j, b)| {
             let (key, b2, b3) = (format!("all-{i}-{j}"), (*b).clone(), (*b).clone());
             row().key(key).role("button").label(b.title.clone()).focusable(true).w_full().h(20.0).px(6.0).items_center().radius(5.0).fill(hue(b).alpha(if t.dark { 0.35 } else { 0.2 })).hover(t.hover)
                 .child(text(b.title.clone()).font(font(11.5, 600.0)).color(t.text).truncate().w_full())
@@ -871,7 +882,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
     let hours = col().w(SIDE).h(tall).children((0..24).map(|h| el().w_full().h(HOUR).px(8.0).child(text(if h == 0 { String::new() } else { format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) }).font(font(11.0, 500.0)).color(t.soft).offset(0.0, -7.0))));
     let columns = days.iter().enumerate().map(|(i, day)| {
         let day = *day;
-        let (_, some) = on(&a.all, day);
+        let (_, some) = on(&all, day);
         let spans: Vec<(i64, i64)> = some.iter().map(|b| (b.starts, b.ends)).collect();
         let lanes = lanes(&spans);
         let y = |at: i64| {
@@ -894,10 +905,10 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                 }
                 if d.dx.abs() + d.dy.abs() < 5.0 {
                     let half = (d.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
-                    s.new_event("", Some(day + half * 1800), tx);
+                    s.draft_event(day + half * 1800, day + half * 1800 + 3600, false, tx);
                 } else if (to - from).abs() >= HOUR / 4.0 {
-                    s.new_event("", Some(day + (from.min(to) / HOUR * 3600.0).round() as i64), tx);
-                    s.agenda.long = Some(((to - from).abs() / HOUR * 3600.0).round() as i64);
+                    let at = |y: f32| day + (y / HOUR * 3600.0).round() as i64;
+                    s.draft_event(at(from.min(to)), at(from.max(to)), false, tx);
                 }
             })
             .children((0..24).map(|h| el().pin(Some(0.0), Some(h as f32 * HOUR), None, None).size(each, hair).fill(t.edge)))
@@ -1007,7 +1018,7 @@ fn adding(app: &App, t: &Theme, e: &TextEdit, slot: Option<i64>) -> El {
     let read = app.typed_event();
     let told = match &read {
         Some((title, from, to, whole)) => format!("{title}: {}", said(*from, *to, *whole)),
-        None => slot.map_or("For example: Lunch with Ann Friday at 1 for 2 hours".into(), |s| format!("{}. Say what it is", said(s, s + app.agenda.long.unwrap_or(3600), false))),
+        None => slot.map_or("For example: Lunch with Ann Friday at 1 for 2 hours".into(), |s| format!("{}. Say what it is", said(s, s + 3600, false))),
     };
     let a = &app.agenda;
     let into = a.places.iter().find(|p| p.id == a.into && p.can).or_else(|| a.places.iter().find(|p| p.can));

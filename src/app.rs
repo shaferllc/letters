@@ -2449,7 +2449,7 @@ impl App {
             tx.blur();
             return true;
         }
-        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && (self.agenda.edit.take().is_some() || self.agenda.open.take().is_some()) {
+        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && self.leave_event() {
             tx.blur();
             return true;
         }

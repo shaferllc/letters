@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "letters"
-version = "0.41.2"
+version = "0.41.3"
 dependencies = [
  "mail-builder",
  "mail-parser",
