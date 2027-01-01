@@ -37,7 +37,7 @@ pub const WAYS: [(&str, &str, &str, &str); 8] = [
     ("keep", "Keep", "K", "Leave it all here"),
     ("archive", "Archive", "E", "Out of the inbox, still findable"),
     ("delete", "Delete", "D", "To the trash"),
-    ("leave", "Unsubscribe", "U", "Stop it, and archive what’s here"),
+    ("leave", "Unsubscribe", "U", "Stop it, and delete what’s here"),
     ("always", "Always Archive", "A", "This and everything they send from now on"),
     ("junk", "Junk", "!", "To junk, now and from now on"),
     ("settle", "Never Ask", "N", "Keep, and skip this sender next time"),
@@ -99,8 +99,8 @@ impl App {
         let ids: Vec<i64> = mail.iter().map(|m| m.id).collect();
         let mut did = Did { what, at: self.pass.at, messages: ids.len(), logged: None, ruled: Vec::new(), settled: false };
         let change = match what {
-            "archive" | "leave" | "always" => Some(Change::Archive),
-            "delete" => Some(Change::Trash),
+            "archive" | "always" => Some(Change::Archive),
+            "leave" | "delete" => Some(Change::Trash),
             "junk" => Some(Change::Junk),
             _ => None,
         };

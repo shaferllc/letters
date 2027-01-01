@@ -11,7 +11,7 @@ use crate::home::wide;
 use crate::message::Leave;
 use crate::mess::Mess;
 use crate::pages::{button, group, soft, title, words};
-use crate::store::Mail;
+use crate::store::{Change, Mail};
 use crate::theme::{Theme, font, icons};
 use crate::{tls, ui};
 
@@ -92,6 +92,8 @@ pub struct Quit {
     pub busy: usize,
     /// Those whose own page has to finish it.
     pub sites: HashSet<String>,
+    /// Whether the last ones left had mail in the inbox, which Undo brings back.
+    moved: bool,
 }
 
 /// The link in a page that stops its mail, for lists that say it nowhere else. Only over https.
@@ -223,15 +225,20 @@ impl App {
     /// Stops senders, each the way that's safe for it.
     pub fn stop(&mut self, who: Vec<Sender>, tx: &mut Tx) {
         let alone = who.len() == 1;
+        // How each is left is read first, since what says so is about to go.
+        let who: Vec<(Sender, Option<Leave>)> = who.into_iter().map(|s| { let l = self.leave_of(s.id, true); (s, l) }).collect();
+        // What they sent goes to the trash at once. One that still needs its page keeps its mail until that's opened.
+        let gone: Vec<(String, String)> = who.iter().filter(|(s, _)| alone || s.way != Way::Site).map(|(s, _)| (s.account.clone(), s.address.clone())).collect();
+        self.quit.moved = self.bin_lists(&gone, tx);
         // What's in junk stays out whether it stops or not.
-        let block: Vec<String> = who.iter().filter(|s| s.way == Way::Block || s.part == Part::Junk).map(|s| s.address.clone()).collect();
+        let block: Vec<String> = who.iter().filter(|(s, _)| s.way == Way::Block || s.part == Part::Junk).map(|(s, _)| s.address.clone()).collect();
         if !block.is_empty() {
             self.block_now(&block, false, tx);
         }
-        let blocked = who.iter().filter(|s| s.way == Way::Block).count();
+        let blocked = who.iter().filter(|(s, _)| s.way == Way::Block).count();
         let (mut asked, mut once, mut sites) = (Vec::new(), Vec::new(), 0);
-        for s in who.iter().filter(|s| s.way != Way::Block) {
-            let Some(l) = self.leave_of(s.id, true) else { continue };
+        for (s, l) in who.into_iter().filter(|(s, _)| s.way != Way::Block) {
+            let Some(l) = l else { continue };
             match s.way {
                 Way::Once => once.push((s.account.clone(), s.address.clone(), l.web)),
                 Way::Mail => {
@@ -243,7 +250,7 @@ impl App {
                     tx.open_url(&l.web).ok();
                     self.quit.sites.remove(&s.address);
                     asked.push((s.account.clone(), s.address.clone()));
-                    self.say("Finish unsubscribing on the page that opened");
+                    self.say_with("Finish unsubscribing on the page that opened. What they sent is in the trash", self.undo_bin());
                 }
                 _ => {
                     self.quit.sites.insert(s.address.clone());
@@ -258,7 +265,6 @@ impl App {
         self.quit.ticked.clear();
         if once.is_empty() {
             if !alone {
-                self.clear_lists(&asked, tx);
                 self.tell_stopped(asked.len(), blocked, sites);
             }
             self.read_quit();
@@ -281,10 +287,10 @@ impl App {
                 said.push((account, address, web, done));
             }
             handle.update(move |s, tx| {
-                if let (true, Some((account, address, web, done))) = (alone, said.first().cloned()) {
-                    s.unsubscribed(&account, &address, &web, done, tx);
+                if let (true, Some((_, address, web, done))) = (alone, said.first().cloned()) {
+                    s.unsubscribed(&address, &web, done, tx);
                 } else {
-                    s.all_stopped(said, asked, blocked, sites, tx);
+                    s.all_stopped(said, asked, blocked, sites);
                 }
                 s.read_quit();
             });
@@ -292,7 +298,7 @@ impl App {
     }
 
     /// Once every request has been answered.
-    pub fn all_stopped(&mut self, said: Vec<(String, String, String, Result<(), String>)>, mut done: Vec<(String, String)>, blocked: usize, mut sites: usize, tx: &mut Tx) {
+    pub fn all_stopped(&mut self, said: Vec<(String, String, String, Result<(), String>)>, mut done: Vec<(String, String)>, blocked: usize, mut sites: usize) {
         (self.leaving, self.quit.busy) = (false, 0);
         for (account, address, _, how) in said {
             if how.is_ok() {
@@ -304,22 +310,38 @@ impl App {
                 sites += 1;
             }
         }
-        self.clear_lists(&done, tx);
         self.tell_stopped(done.len(), blocked, sites);
     }
 
-    /// Archives what lists that were left have in the inbox.
-    fn clear_lists(&mut self, of: &[(String, String)], tx: &mut Tx) {
-        let threads: Vec<i64> = self.mail.iter().filter(|m| m.bulk && of.iter().any(|(acc, a)| *a == m.address && *acc == m.account)).map(|m| m.thread).collect();
-        if !threads.is_empty() {
-            self.archive(&threads, tx);
+    /// Moves what some lists sent to the trash, from the inbox and from Junk. Says whether any was in the inbox,
+    /// which Undo can bring back.
+    fn bin_lists(&mut self, of: &[(String, String)], tx: &mut Tx) -> bool {
+        let junk: Vec<i64> = self.junk.iter().filter(|m| of.iter().any(|(_, a)| *a == m.address)).map(|m| m.thread).collect();
+        if !junk.is_empty() {
+            self.trash_junk(&junk, tx);
         }
+        let mine: Vec<&Mail> = self.mail.iter().filter(|m| m.bulk && of.iter().any(|(acc, a)| *a == m.address && *acc == m.account)).collect();
+        let (ids, threads): (Vec<i64>, Vec<i64>) = mine.iter().map(|m| (m.id, m.thread)).unzip();
+        if ids.is_empty() {
+            return false;
+        }
+        let next = self.open.filter(|t| threads.contains(t)).and_then(|_| self.after(&threads));
+        self.put(ids, Change::Trash, "You");
+        self.refresh();
+        if let Some(next) = next.filter(|_| self.page == Page::Read && self.prefs.after == "next") {
+            self.show(next, tx);
+        }
+        true
+    }
+
+    fn undo_bin(&self) -> Undo {
+        if self.quit.moved { Undo::Archive } else { Undo::Nothing }
     }
 
     fn tell_stopped(&mut self, left: usize, blocked: usize, sites: usize) {
         let mut told = Vec::new();
         if left > 0 {
-            told.push(format!("Unsubscribed from {}", plural(left, "sender")));
+            told.push(format!("Unsubscribed from {} and deleted what they sent", plural(left, "sender")));
         }
         if blocked > 0 {
             told.push(format!("{} {}", if told.is_empty() { "Blocked" } else { "blocked" }, plural(blocked, "sender")));
@@ -331,26 +353,20 @@ impl App {
             }
             out += &if sites == 1 { "One finishes on its own page".to_string() } else { format!("{sites} finish on their own pages") };
         }
-        let undo = if left > 0 && self.mail.len() < self.newest.len() { Undo::Archive } else { Undo::Nothing };
-        self.say_with(&out, undo);
+        self.say_with(&out, self.undo_bin());
     }
 
     /// Once the one that was asked has answered.
-    pub fn unsubscribed(&mut self, account: &str, address: &str, web: &str, done: Result<(), String>, tx: &mut Tx) {
+    pub fn unsubscribed(&mut self, address: &str, web: &str, done: Result<(), String>, tx: &mut Tx) {
         (self.leaving, self.quit.busy) = (false, 0);
         if done.is_err() {
             if self.is_blocked(address) {
-                return self.say(&format!("{address} didn’t take that, so it’s only blocked"));
+                return self.say(&format!("{address} didn’t take that, so it’s blocked and deleted"));
             }
             tx.open_url(web).ok();
-            return self.say("That didn’t work, so its page is open for you to finish");
+            return self.say_with("That didn’t work, so its page is open for you to finish", self.undo_bin());
         }
-        let any = self.mail.iter().any(|m| m.address == address && m.account == account && m.bulk);
-        if !any {
-            return self.say(&format!("Unsubscribed from {address}{}", if self.is_blocked(address) { ", and blocked it" } else { "" }));
-        }
-        self.clear_lists(&[(account.into(), address.into())], tx);
-        self.say_with(&format!("Unsubscribed from {address}, and archived what was here"), Undo::Archive);
+        self.say_with(&format!("Unsubscribed from {address}, and deleted what was here"), self.undo_bin());
     }
 
     // The page
@@ -454,7 +470,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, hair: f32) -> El {
     let mut body = col().w_full().gap(10.0)
         .child(text("Unsubscribe").font(font(13.0, 600.0)).color(t.soft))
         .child(words(t, if q.all.is_empty() { "No one’s sending you lists.".into() } else { format!("{} you could stop", plural(q.all.len(), "sender")) }, 21.0, 700.0))
-        .child(soft(t, "From the last two months. Tick who you’re done with. Letters asks real lists to stop, and blocks the ones that can’t be trusted to, since a scammer who hears back knows someone’s there."));
+        .child(soft(t, "From the last two months. Tick who you’re done with. Letters asks real lists to stop, and blocks the ones that can’t be trusted to, since a scammer who hears back knows someone’s there. What they sent goes to the trash."));
     if !q.all.is_empty() {
         body = body.child(row().w_full().gap(8.0).items_center().mt(6.0)
             .child(row().grow(1.0).min_w(0.0).h(34.0).px(12.0).gap(8.0).items_center().radius(8.0).fill(t.field).child(icon(&icons::SEARCH, 15.0).color(t.soft)).child(text_input(&q.find, font(14.0, 400.0)).key("quit-find").label("Find a sender").placeholder("Find a sender", t.faint)

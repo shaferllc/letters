@@ -102,7 +102,7 @@ Pull requests are only open to the people who work on Letters, so an issue is th
 - **Checklists** made from mail that comes in the same shape each time, such as a website's forms or alerts. Each
   message is an item with its details and links, and ticking it archives the mail.
 - **Snooze** a conversation until a time. It stays in the inbox on your other devices.
-- **Unsubscribe** from lists that offer it, and archive what they sent.
+- **Unsubscribe** from lists that offer it, and delete what they sent.
 - **Invitations:** every change to an event in one place, with Accept, Maybe and Decline.
 - **Search** every year of mail kept here as you type, in plain words (“PDF from the roofer last spring”), with filters to click, searches to keep, and a search by meaning that runs on your Mac. ⌘⇧F asks your mail services too.
 - New mail as it arrives, with notifications for people, errors, bills coming due and the senders you choose.

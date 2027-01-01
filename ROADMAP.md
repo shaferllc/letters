@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Unsubscribe deletes what the list sent
 - [x] A settings screen you can see: pictures, colors and one-press styles
 - [x] Settings as text: a JSON editor in groups with descriptions, that checks what you type, to save, share and open
 - [x] Words on the buttons that show when you point at mail

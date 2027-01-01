@@ -285,7 +285,7 @@ Clear the Inbox (P or ⌘⇧P) goes through whoever has the most mail first and 
 - **K** keeps it. The right arrow and Space do too.
 - **E** archives it.
 - **D** deletes it.
-- **U** unsubscribes, and archives what’s here.
+- **U** unsubscribes, and deletes what’s here.
 - **A** archives it, now and from now on.
 - **!** sends it to junk, now and from now on.
 - **N** keeps it, and doesn’t ask about them again.
@@ -378,13 +378,13 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 [Show Me](settings-sorting)
 
 ### Unsubscribe
-The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
+The Unsubscribe button shows on mail from lists that say how to stop it. Everything from that list in your inbox and Junk goes to the trash at the same time, and Undo brings back what was in the inbox. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
 Or point at a message in the list and press ⇧U. When a message doesn’t say how to stop it, Letters looks for the link at the bottom.
 In Junk, a list that’s who it says it is gets asked to stop and is blocked too. For the rest the button says Block, since unsubscribing from a scam tells them someone’s there.
 
 ### Unsubscribe from several senders
 Everyone who sent you lists or junk in two months, in one place: the ones still writing after you left, what’s in Junk, the ones you never open, and the rest. Tick who you’re done with, then press the button at the top. It says how many it will unsubscribe from and how many it will block.
-Those that finish on a page of their own get an Open Page button, so they don’t all open at once. See Mail shows everything from a sender first.
+What they sent goes to the trash. Those that finish on a page of their own get an Open Page button, so they don’t all open at once, and their mail goes when you press it. See Mail shows everything from a sender first.
 It’s in the Go menu as Unsubscribe From Several Senders, on the Unsubscribe button over Junk, and when you right-click a section such as Newsletters.
 [Show Me](quit)
 

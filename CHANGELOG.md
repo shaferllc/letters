@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.44.1 - 2027-01-01
+
+- **Unsubscribe deletes too:** what that list sent goes to the trash the moment you press it, in your inbox and in Junk. Undo brings back what was in your inbox. [Try It](help-Unsubscribe)
+
 ## 0.44.0 - 2027-01-01
 
 - **Settings you can see:** a front page with your own colors on it, and a picture and a color for every part. Each one says how it’s set now. [Try It](help-The front page of Settings)

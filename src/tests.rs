@@ -1080,7 +1080,8 @@ fn unsubscribing_clears_only_that_senders_lists() {
     w.with(|s, tx| s.show(1003, tx));
     w.click("unsubscribe");
     assert!(w.rt.state.leaving);
-    w.with(|s, tx| s.unsubscribed(demo::GMAIL, "deals@stackyard.test", "https://x.test", Ok(()), tx));
+    assert_eq!(w.rt.state.mail.len(), 9, "it's gone at once, whenever the list answers");
+    w.with(|s, tx| s.unsubscribed("deals@stackyard.test", "https://x.test", Ok(()), tx));
     assert!(!w.rt.state.leaving);
     assert_eq!(w.rt.state.mail.len(), 9);
     w.click("undo");
@@ -7026,13 +7027,19 @@ fn several_senders_are_left_at_once_and_fakes_are_only_blocked() {
     w.click("quit-go");
     assert!(w.rt.state.quit.busy == 2 && w.rt.state.leaving);
     assert!(w.rt.state.is_blocked("prize@winners.test") && w.rt.state.is_blocked("offers@bigsavings.test"));
-    w.with(|s, tx| {
+    w.with(|s, _| {
         let ok = |a: &str| (demo::GMAIL.to_string(), a.to_string(), "https://x.test".to_string(), Ok(()));
-        s.all_stopped(vec![ok("deals@stackyard.test"), ok("offers@bigsavings.test")], Vec::new(), 1, 1, tx);
+        s.all_stopped(vec![ok("deals@stackyard.test"), ok("offers@bigsavings.test")], Vec::new(), 1, 1);
     });
-    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Unsubscribed from 2 senders, blocked 1 sender. One finishes on its own page");
+    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Unsubscribed from 2 senders and deleted what they sent, blocked 1 sender. One finishes on its own page");
     assert!(w.rt.state.mail.len() < mail && w.rt.state.mail.iter().all(|m| m.address != "deals@stackyard.test"));
     assert!(w.rt.state.quit.sites.contains("hello@gardenclub.test"));
+    assert!(w.rt.state.junk.is_empty(), "what was in Junk is deleted");
+    assert!(w.rt.state.mail.iter().any(|m| m.address == "hello@gardenclub.test"), "one that isn't left yet keeps its mail");
+    w.click("quit-one-hello@gardenclub.test");
+    assert!(w.rt.state.mail.iter().all(|m| m.address != "hello@gardenclub.test"));
+    w.click("undo");
+    assert!(w.rt.state.mail.iter().any(|m| m.address == "hello@gardenclub.test"));
 }
 
 #[test]
@@ -7051,6 +7058,12 @@ fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
     assert!(here(&w) && w.rt.state.store.is_trusted("offers@bigsavings.test"));
     w.click("undo");
     assert!(!here(&w) && !w.rt.state.store.is_trusted("offers@bigsavings.test"));
+    // Unsubscribing from Junk deletes it there and then, and keeps the sender out.
+    let mut w = Window::open(demo::quit);
+    w.with(|s, tx| s.open_junk(tx));
+    w.with(|s, _| s.point(crate::aim::Target::Row(t)));
+    w.keys("U");
+    assert!(w.rt.state.leaving && w.rt.state.junk.iter().all(|m| m.thread != t) && w.rt.state.is_blocked("offers@bigsavings.test"));
 }
 
 #[test]
