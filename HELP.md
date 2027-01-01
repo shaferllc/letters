@@ -542,7 +542,7 @@ Receipts and invoices are saved as PDFs in a Receipts folder in your home folder
 B puts a message on a board in the Manifest app as something to do. Letters picks the board its subject names, or where that sender’s last one went, and asks when it can’t tell. Manifest has to be on this Mac.
 
 ### People and contacts
-People, on the left under Tools and in the Go menu, lists everyone: who’s in Apple Contacts, and who writes to you. Type a name, an address, a company or part of a number to find someone. J and K, or the arrows, go through the list, and Esc goes back to the overview.
+People, on the left under Tools and in the Go menu, lists everyone: who’s in Apple Contacts, and who writes to you. Type a name, an address, a company or part of a number to find someone. J and K, or the arrows, go through the list. Esc, or People at the top, goes back to your groups, birthdays and who’s been quiet.
 - **Show My Contacts** brings in Apple Contacts. macOS asks you first, and they stay on this Mac. It’s also in Settings, Privacy
 - **Everyone, Contacts** and **Only in Mail** say who’s listed. Right-click someone to write to them, copy their address or change their card
 - **Groups:** people you name together, with a place on the left and a sound of their own. Lists in Contacts can become groups with one press

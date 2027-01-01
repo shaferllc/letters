@@ -2442,7 +2442,7 @@ impl App {
                 Key::Up => return { self.step_person(-1, tx); true },
                 Key::Text(t) if t == "j" => return { self.step_person(1, tx); true },
                 Key::Text(t) if t == "k" => return { self.step_person(-1, tx); true },
-                Key::Escape if self.book.picked.is_some() => return { self.book.picked = None; true },
+                Key::Escape if self.book.picked.is_some() || (self.book.home && self.is_slim()) => return { (self.book.picked, self.book.home) = (None, false); true },
                 _ => {}
             }
         }

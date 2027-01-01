@@ -461,7 +461,7 @@ pub fn about(app: &App, t: &Theme, address: &str) -> El {
         .child(button(t, "person-groups", &if mine.is_empty() { "Groups".to_string() } else { format!("In {}", mine.join(", ")) }, false).on_press(move |s: &mut App, tx: &mut Tx| {
             if s.people.circles.is_empty() {
                 s.open_folk(tx);
-                s.book.picked = None;
+                (s.book.picked, s.book.home) = (None, true);
                 tx.focus("circle-name", false);
                 return s.say("Name a group first. Then add them to it from their card");
             }
@@ -531,6 +531,14 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         None if app.book.picked.is_some() => wide(t, kit, "page", crate::home::person(app, t, hair), 760.0),
         None => home(app, t, kit, hair),
     };
+    if app.is_slim() {
+        if app.book.edit.is_none() && app.book.picked.is_none() && !app.book.home {
+            return crate::book::list(app, t, kit, hair);
+        }
+        return col().grow(1.0).min_w(0.0).h_full().fill(t.bg)
+            .child(row().w_full().px(14.0).pt(12.0).child(button(t, "people-list", "‹ Everyone", false).label("Everyone").on_press(|s: &mut App| (s.book.picked, s.book.edit, s.book.home) = (None, None, false))))
+            .child(right.h_full().min_h(0.0));
+    }
     row().w_full().h_full().grow(1.0).min_w(0.0).child(crate::book::list(app, t, kit, hair)).child(el().w(hair).h_full().fill(t.edge)).child(right)
 }
 

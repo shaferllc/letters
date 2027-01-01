@@ -121,6 +121,8 @@ pub struct Book {
     pub rows: Vec<Row>,
     pub picked: Option<String>,
     pub edit: Option<Edit>,
+    /// In a narrow window, whether the overview is showing where the list would be.
+    pub home: bool,
 }
 
 impl Contact {
@@ -230,6 +232,11 @@ impl Book {
 }
 
 impl App {
+    /// Whether there's only room for the list or for what's beside it.
+    pub fn is_slim(&self) -> bool {
+        self.space.get().0 < 1040.0
+    }
+
     pub fn uses_contacts(&self) -> bool {
         self.store.setting("contacts").as_deref() == Some("on")
     }
@@ -538,7 +545,7 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let top = col().w_full().px(14.0).pt(12.0).pb(10.0).gap(10.0).window_drag()
         .child(row().w_full().gap(4.0).items_center()
             .child(row().key("people-home").role("button").label("People: groups, birthdays and who’s been quiet").focusable(true).grow(1.0).min_w(0.0).px(4.0).py(3.0).radius(7.0).hover(t.hover)
-                .child(text("People").font(font(16.0, 700.0)).color(t.text)).on_press(|s: &mut App| (s.book.picked, s.book.edit) = (None, None)))
+                .child(text("People").font(font(16.0, 700.0)).color(t.text)).on_press(|s: &mut App| (s.book.picked, s.book.edit, s.book.home) = (None, None, true)))
             .children(b.reading.then(|| text("Reading…").font(font(12.0, 400.0)).color(t.soft)))
             .child(icon_button(t, "card-new", "New Contact", &icons::ADD).on_press(|s: &mut App, tx: &mut Tx| s.edit_card(None, tx))))
         .child(row().w_full().h(30.0).px(8.0).gap(6.0).items_center().radius(8.0).fill(t.field)
@@ -570,7 +577,8 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(text("Apple Contacts isn’t here yet").font(font(13.0, 650.0)).color(t.text))
         .child(soft(t, "With it, everyone’s number, birthday and address is beside their mail. macOS asks you first, and it stays on this Mac."))
         .child(row().child(button(t, "book-on", "Show My Contacts", true).on_press(|s: &mut App| s.use_contacts(true)))));
-    col().w(LIST_W - 52.0).h_full().fill(t.list).child(top).child(el().w_full().h(hair).fill(t.edge)).children(ask).child(body)
+    let whole = if app.is_slim() { col().grow(1.0).min_w(0.0) } else { col().w(LIST_W - 52.0) };
+    whole.h_full().fill(t.list).child(top).child(el().w_full().h(hair).fill(t.edge)).children(ask).child(body)
 }
 
 fn entry(app: &App, t: &Theme, e: &Entry) -> El {
