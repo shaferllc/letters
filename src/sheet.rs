@@ -86,6 +86,7 @@ pub const ALL: [Group; 12] = [
         one("arrangement", "layout", "How your mail is grouped and sorted", Kind::Layout),
         one("otherTabArrangement", "rest", "The same, for the Other tab", Kind::Layout),
         one("groupsStartFolded", "folded", "Groups begin shut", Kind::Yes),
+        one("showWhatMailIsAbout", "glance", "Bills, codes, packages and files show on each message, to press there", Kind::Yes),
         one("coverWhatYouSaw", "cover", "Put what you’ve seen under a cover", Kind::Yes),
     ] },
     Group { key: "mouse", about: "Pointing, pressing and swiping", all: &[

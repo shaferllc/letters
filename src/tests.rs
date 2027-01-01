@@ -7158,3 +7158,34 @@ fn what_is_next_shows_until_something_is_open() {
     w.frames(4);
     assert!(w.rt.state.open.is_some() && w.rt.find("next-event").is_none());
 }
+
+#[test]
+fn a_row_shows_what_it_is_about_to_press_there() {
+    use crate::glance::Bit;
+    let mut w = Window::open(demo::glance);
+    let row = |w: &Window, id: i64| w.rt.state.rows.iter().find(|r| r.thread == id).unwrap().clone();
+    assert_eq!(row(&w, 901).bits, [Bit::Move(false, "5.33%".into())]);
+    assert_eq!(row(&w, 902).bits, [Bit::Move(true, "4.10%".into())]);
+    assert_eq!(row(&w, 908).bits, [Bit::State(false)]);
+    assert!(matches!(&row(&w, 905).bits[..], [Bit::Box { url: Some(u), .. }] if u.contains("ups.com")));
+    assert!(matches!(&row(&w, 907).bits[..], [Bit::File(..), Bit::File(..), Bit::More(1)]));
+    assert!(matches!(&row(&w, 904).bits[..], [Bit::Bill(904, sum, Some(_))] if sum == "$182.40"));
+    // Each is pressed without opening its message.
+    w.with(|s, _| { s.prefs.layout.group = "none".into(); s.list(); });
+    w.frames(3);
+    w.click(&format!("bit-{}-0", row(&w, 903).key));
+    assert!(w.rt.state.open.is_none() && w.rt.state.notice.as_ref().unwrap().text.contains("482 913"));
+    w.click(&format!("bit-{}-0", row(&w, 901).key));
+    assert!(w.rt.state.open.is_none() && w.rt.state.rows.iter().all(|r| r.address == "alerts@meridian.test"));
+    w.with(|s, tx| { s.filter(None, tx); s.done_with("Bill", 904); s.find_money(); s.list(); });
+    assert!(!matches!(&row(&w, 904).bits[..], [Bit::Bill(..), ..]));
+    // Its face picks it, and so does another's.
+    w.with(|s, _| s.scrolled.set(0.0));
+    w.frames(3);
+    w.click(&format!("face-{}", row(&w, 907).key));
+    w.click(&format!("face-{}", row(&w, 901).key));
+    assert!(w.rt.state.open.is_none() && w.rt.state.picked.len() == 2);
+    // None of it's there when it's turned off, or in Junk, where it could be a trap.
+    w.with(|s, tx| { s.unpick(); s.prefer(|p| p.glance = false, tx); s.list(); });
+    assert!(w.rt.state.rows.iter().all(|r| r.bits.is_empty()));
+}

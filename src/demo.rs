@@ -61,6 +61,15 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.coming = vec![crate::cal::Busy { id: "next".into(), title: "Design review".into(), starts: b(50), ends: b(110), color: 0x8A3FB5, ..crate::cal::Busy::default() }];
     }),
     ("mailboxes", |s| *s = many()),
+    ("glance", |s| *s = glance()),
+    ("glance-flat", |s| {
+        *s = glance();
+        s.prefs.layout.group = "none".into();
+        s.list();
+        if let Some(t) = s.rows.get(3).map(|r| r.thread) {
+            s.point(crate::aim::Target::Row(t));
+        }
+    }),
     ("write", |s| {
         *s = two();
         s.open = Some(1001);
@@ -1452,6 +1461,27 @@ pub fn trips() -> App {
     mail(602, "Larimer House", "stay@larimerhouse.test", "Your hotel reservation is confirmed", &hotel, 3600);
     mail(603, "Sonoran Air", "trips@sonoranair.test", "Your flight: what to know before you fly", "", 1800);
     app.refresh();
+    app
+}
+
+/// Mail with something to press on its row.
+pub fn glance() -> App {
+    let mut app = two();
+    let mail = |id: i64, name: &str, address: &str, subject: &str, body: &str, ago: i64, files: &[&str], bulk: bool| {
+        let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: body.into(), bulk, attachments: files.iter().map(ToString::to_string).collect(), ..Parsed::default() };
+        app.store.add(GMAIL, &Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: id % 2 == 0 }, now() - ago, &m, true).unwrap();
+    };
+    mail(901, "Meridian", "alerts@meridian.test", "Price Alert: Pebble (PEB) is Down ↘5.33%", "", 300, &[], true);
+    mail(902, "Meridian", "alerts@meridian.test", "Price Alert: Copper (CU) is Up ↗4.10%", "See what moved it.", 4000, &[], true);
+    mail(903, "Proton", "no-reply@verify.proton.me", "Proton Verification Code", "Your Proton verification code is:\n\n482913", 60, &[], true);
+    mail(904, "Desert Power", "billing@desertpower.test", "Your bill is ready", "Amount due: $182.40. Payment due January 9.", 5000, &[], true);
+    mail(905, "Boot Barn", "orders@bootbarn.test", "Your order has shipped", "Your package is on its way. UPS 1Z999AA10123456784", 6000, &[], true);
+    mail(907, "Rosa Medina", "rosa@medinacabinets.test", "Kitchen plans", "Here are the plans and the quote. Tell me what you think.", 900, &["plan-506.pdf", "quote.xlsx", "before.png"], false);
+    mail(908, "Beacon", "alerts@beacon.test", "almanac.test is down", "Checked every minute.", 7000, &[], true);
+    mail(909, "Stackyard Deals", "deals@stackyard.test", "Last chance: 70% off lifetime storage", "Ends tonight.", 8000, &[], true);
+    app.refresh();
+    app.find_money();
+    app.list();
     app
 }
 

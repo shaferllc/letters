@@ -866,6 +866,12 @@ impl Store {
         Ok(())
     }
 
+    /// The names of the files some messages came with. One without any isn't there.
+    pub fn files_of(&self, ids: &[i64]) -> Result<Vec<(i64, Vec<String>)>> {
+        self.db.prepare_cached("SELECT id, attachments FROM mail WHERE id IN (SELECT value FROM json_each(?)) AND attachments != ''")?
+            .query_map([json(&ids)], |r| Ok((r.get(0)?, r.get::<_, String>(1)?.lines().map(Into::into).collect())))?.collect()
+    }
+
     /// Mail with files, newest first, with their names.
     pub fn with_files(&self) -> Result<Vec<(Mail, Vec<String>)>> {
         let sql = format!("SELECT {COLUMNS}, attachments FROM mail WHERE attachments != '' AND {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC");

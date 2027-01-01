@@ -46,6 +46,7 @@ mod folk;
 mod found;
 mod gate;
 mod gist;
+mod glance;
 mod groups;
 mod google;
 mod heads;

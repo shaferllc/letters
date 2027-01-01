@@ -156,6 +156,20 @@ If something is in the wrong section, press L on it and choose where that sender
 To have one list again, press the button beside the search box and choose Group By, Nothing. Sections by Kind brings them back. Settings, General has the tab to begin on.
 [Show Me](tab-all)
 
+### What’s on a message in the list
+Messages show what they’re about, and most of it can be pressed without opening them:
+- **A sign-in code** copies. It’s there for ten minutes, while it might still work.
+- **A bill** shows what it comes to and when it’s due. Paid takes it off.
+- **A package** shows how far it’s come, and opens the carrier’s page when there’s a number.
+- **An event** opens your calendar on its day.
+- **A file** opens. One that could run a program is saved instead.
+- **A price that moved** shows which way and how much, and lists every alert from that sender.
+- **What’s down, what’s off and what it cost** show too, with nothing to press.
+
+Point at someone’s picture and it turns into a box to tick. Press it to pick that message, and Shift-press another to pick everything between.
+Nothing in Junk can be pressed this way, since it could be a trap. To turn all of it off, go to Settings, Reading, Show what mail is about.
+[Show Me](tab-all)
+
 ### Read a conversation
 Press one in the list, or use J and K or the arrows. Opening it marks it read, unless you turn that off in Settings.
 In a conversation of three or more messages, the ones you’ve read shrink to a line. Press a line to open it. A rule marks where the new ones start, and text that only repeats an earlier message is put away.
@@ -1027,6 +1041,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 
 ### Reading
 - **Text size** and **Typeface:** for messages shown as text. The typefaces are Standard, Serif, Charter and Mono.
+- **Show what mail is about:** the prices, bills, codes, packages, events and files on messages in the list.
 - **Keys act on the message you point at**
 - **Mark as read when opened**
 - **After archiving or deleting:** open the next one, or go back to the list.

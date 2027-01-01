@@ -962,7 +962,7 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
         .on_pointer_move(move |s: &mut App, _| s.point(over.clone()))
         .on_hover_change(move |s: &mut App, on, _| s.point_change(left.clone(), on))
         .child(e)
-        .children(app.aims_at(&target).then(|| offers(app, t, &target)))
+        .children(app.aims_at(&target).then(|| offers(app, t, &target, false)))
 }
 
 /// The button under a section that has more than it shows.
@@ -974,6 +974,21 @@ fn more(t: &Theme, key: &str, n: usize, kind: Option<Part>) -> El {
         .on_press(move |s: &mut App| s.show_more(&key)))
 }
 
+/// Who it's from, which turns into a box to tick when it's pointed at.
+fn face_to_pick(app: &App, t: &Theme, r: &Row, size: f32) -> El {
+    let picked = app.picked.contains(&r.key);
+    let key = r.key.clone();
+    let shown = if picked { 1.0 } else { 0.0 };
+    el().key(format!("face-{}", r.key)).a11y_hidden().help("Pick it").size(size, size).radius(size * 0.28).hover_group().press_scale(0.9)
+        .child(avatar(app, &r.address, &r.name, r.tab != Tab::People, size))
+        .child(el().pin(Some(0.0), Some(0.0), None, None).size(size, size).radius(size * 0.28).center().fill(if picked { t.accent } else { rune::Color::srgba(0x10182899) }).group_opacity(shown, 1.0)
+            .child(el().size(size * 0.5, size * 0.5).radius(size * 0.25).center().border(1.8, if picked { t.on_accent } else { rune::Color::WHITE }).child(icon(&icons::TICK, size * 0.34).color(if picked { t.on_accent } else { rune::Color::WHITE }))))
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            let how = if tx.mods().shift { How::Through } else { How::Also };
+            s.pick(&key, how, tx);
+        })
+}
+
 fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let ink = app.kind_of(r).map(|k| k.color(t));
     let thread = r.thread;
@@ -983,6 +998,9 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
     let count = (r.count > 1).then(|| text(r.count.to_string()).font(font(12.0, 400.0)).color(t.soft));
     // Which account it's in only matters when there is more than one listed.
     let own = r.under.sender;
+    let tall = row_h(app, own) + crate::glance::taller(app, r);
+    let person = r.tab == Tab::People;
+    let compact = app.prefs.compact;
     let tag = (app.accounts.len() > 1 && app.only.is_none() && !r.under.account)
         .then(|| row().gap(5.0).items_center().child(el().size(7.0, 7.0).radius(3.5).fill(app.color_of(&r.account))).child(text(app.short(&r.account)).font(font(11.5, 500.0)).color(t.soft)));
     let sort = r.sort.filter(|s| app.sort != Some(*s) && !r.under.category).map(|s| text(s.name()).font(font(11.5, 600.0)).color(Part::Sort(s).color(t)));
@@ -998,14 +1016,15 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         })
         .focusable(true)
         .w_full()
-        .h(row_h(app, own))
+        .h(tall - 4.0)
+        .my(2.0)
         .pr(10.0)
         .items_center()
-        .radius(8.0)
+        .radius(11.0)
         // Its section's color, down the side.
-        .children(ink.filter(|_| r.under.category).map(|c| el().pin(Some(0.0), Some(8.0), None, Some(8.0)).w(3.0).radius(1.5).fill(c.alpha(if r.unread { 1.0 } else { 0.45 }))))
+        .children(ink.filter(|_| r.under.category).map(|c| el().pin(Some(0.0), Some(10.0), None, Some(10.0)).w(3.0).radius(1.5).fill(c.alpha(if r.unread { 1.0 } else { 0.45 }))))
         .child(if own { el().w(18.0).h_full().justify_center().pt(if app.prefs.compact { 14.5 } else { 16.0 }).child(dot) } else { el().w(18.0).h_full().center().child(dot) })
-        .child(if own { el().w(14.0) } else { avatar(app, &r.address, &r.name, r.tab != Tab::People, 34.0).mr(10.0) })
+        .child(if own { el().w(14.0) } else { face_to_pick(app, t, r, if compact { 32.0 } else { 40.0 }).mr(11.0) })
         .child(
             col()
                 .grow(1.0)
@@ -1016,7 +1035,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                         .w_full()
                         .gap(6.0)
                         .items_center()
-                        .child(text(if own { r.subject.clone() } else { r.name.clone() }).font(font(13.0, strong)).color(t.text).truncate())
+                        .child(text(if own { r.subject.clone() } else { r.name.clone() }).font(font(if own { 13.0 } else { 13.5 }, strong)).color(t.text).truncate())
                         .children(count)
                         .children(r.pinned.then(|| icon(&icons::PIN, 13.0).color(t.accent)))
                         .child(el().grow(1.0))
@@ -1027,15 +1046,26 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                             None => when(r.received),
                         }).font(font(12.0, 400.0)).color(if r.back { t.accent } else { t.soft })),
                 )
-                .children((!own).then(|| text(r.subject.clone()).font(font(13.0, strong)).color(t.text).truncate().w_full()))
-                .children((!app.prefs.compact).then(|| {
-                    row()
-                        .w_full()
-                        .gap(10.0)
-                        .items_center()
-                        .child(text(r.snippet.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
-                        .children(sort)
-                        .children(tag)
+                .children((!own).then(|| row().w_full().gap(8.0).items_center()
+                    .child(text(r.subject.clone()).font(font(13.0, strong)).color(if r.unread { t.text } else { t.text.alpha(0.82) }).truncate().grow(1.0).min_w(0.0))
+                    .children(compact.then(|| crate::glance::brief(t, r)).flatten())))
+                .children((!compact).then(|| {
+                    // With nothing to read in it, such as one that's all pictures, the address says who it is.
+                    let said = if r.snippet.trim().is_empty() && !own { &r.address } else { &r.snippet };
+                    let begins = || text(said.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0);
+                    let chips = crate::glance::bits(t, r);
+                    let many = chips.len() > 1;
+                    let line = || row().w_full().gap(7.0).items_center();
+                    if chips.is_empty() {
+                        return line().child(begins()).children(sort).children(tag);
+                    }
+                    if person {
+                        return col().w_full().gap(6.0).child(line().child(begins()).children(sort).children(tag)).child(line().h(23.0).children(chips));
+                    }
+                    // The words only come after what's short, and the account is down to its color.
+                    let words = !many && r.bits[0].is_short() && !r.snippet.trim().is_empty();
+                    let dot = tag.is_some().then(|| el().size(8.0, 8.0).radius(4.0).help(r.account.clone()).fill(app.color_of(&r.account)));
+                    line().h(23.0).mt(1.0).children(chips).child(if words { begins() } else { el().grow(1.0) }).children(dot)
                 })),
         )
         .on_press(move |s: &mut App, tx: &mut Tx| {
@@ -1092,16 +1122,22 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             }
         });
     let tint = t.accent.alpha(if t.dark { 0.2 } else { 0.11 });
-    let e = if picked { e.fill(tint) } else if on { behind(e, "row", tint, 8.0) } else { e.hover(t.hover) };
+    let aimed = app.aims_at(&Target::Row(thread));
+    let e = if picked { e.fill(tint) } else if on { behind(e, "row", tint, 11.0) } else {
+        // What's new sits up off the list, and whatever's pointed at a little more.
+        let up = if t.dark { t.text.alpha(0.045) } else { t.bg };
+        let e = if r.unread { e.fill(up).border(1.0, t.edge.alpha(if t.dark { 0.8 } else { 0.7 })).shadow(1.0, 4.0, t.shadow.alpha(0.07)) } else { e };
+        if aimed { e.fill(up).border(1.0, ink.unwrap_or(t.accent).alpha(0.35)).shadow(3.0, 12.0, t.shadow.alpha(0.14)) } else { e.hover(t.hover) }
+    };
     let key = r.key.clone();
-    let row = el().w_full().h(row_h(app, own)).transition(crate::scene::row_moves()).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
+    let row = el().w_full().h(tall).transition(crate::scene::row_moves()).on_wheel(move |s: &mut App, e, tx: &mut Tx| s.slide_row(&key, e, tx))
         .on_pointer_move(move |s: &mut App, p| {
             s.pointer_at = (p.x, p.y);
             s.point(Target::Row(thread));
         })
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
-        return row.child(e).children(app.aims_at(&Target::Row(thread)).then(|| offers(app, t, &Target::Row(thread))));
+        return row.child(e).children(aimed.then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
     };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
@@ -1805,9 +1841,10 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 }
 
 /// What can be done with the conversation being pointed at, with the key for each.
-fn offers(app: &App, t: &Theme, target: &Target) -> El {
-    // Its picture and its key, over what it's called. Low in the row, so its middle still opens the message.
-    row().key("offers").a11y_hidden().pin(None, matches!(target, Target::Group(_)).then_some(3.0), Some(5.0), matches!(target, Target::Row(_)).then_some(1.0)).h(34.0).px(2.0).gap(0.0).items_center().radius(9.0).fill(t.bg).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow)
+fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
+    // Its picture and its key, over what it's called. Low in the row, so its middle still opens the message, or
+    // high when there's something else to press down there.
+    row().key("offers").a11y_hidden().pin(None, if matches!(target, Target::Group(_)) { Some(3.0) } else { high.then_some(1.0) }, Some(5.0), (matches!(target, Target::Row(_)) && !high).then_some(1.0)).h(34.0).px(2.0).gap(0.0).items_center().radius(9.0).fill(t.bg).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow)
         .children(app.aim_offers(target).into_iter().map(|(id, name, key)| {
             let target = target.clone();
             let glyph = match id {

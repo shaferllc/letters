@@ -465,6 +465,10 @@ impl Set<'_> {
                 self.flips("designed", "Show people’s mail as designed", "Newsletters always are. People’s mail is plain text unless you turn this on", p.designed, |p, on| p.designed = on),
                 self.flips("dark-mail", "Darken designed mail", "When Letters is dark, newsletters and receipts are too. Their pictures stay as they are, a little softer", p.dark_mail, |p, on| p.dark_mail = on),
             ]))
+            .child(self.head("The list"))
+            .child(self.card(vec![
+                self.flips("glance", "Show what mail is about", "Bills, codes, packages, events, prices and files show on each message, to press there", p.glance, |p, on| p.glance = on),
+            ]))
             .child(self.head("With the mouse"))
             .children(self.find.is_none().then(|| crate::show::swipes(self.t, p)))
             .child(self.card(vec![

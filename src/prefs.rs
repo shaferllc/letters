@@ -42,6 +42,8 @@ pub struct Prefs {
     pub sounds: bool,
     /// Whether keys act on the conversation being pointed at.
     pub points: bool,
+    /// Whether rows show what a message is about, to press there.
+    pub glance: bool,
     /// How the list is arranged, and how Everything Else is.
     pub layout: Layout,
     pub rest: Layout,
@@ -171,6 +173,7 @@ impl Default for Prefs {
             face: String::new(),
             sounds: false,
             points: true,
+            glance: true,
             layout: Layout::default(),
             rest: Layout { group: "category".into(), ..Layout::default() },
             folded: false,

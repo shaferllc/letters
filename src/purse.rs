@@ -314,7 +314,7 @@ fn day_name(d: i64) -> String {
     format!("{} {}{year}", crate::ui::month(t.month), t.day)
 }
 
-fn today() -> i64 {
+pub fn today() -> i64 {
     let n = now();
     (n + i64::from(LocalTime::at(n * 1000).offset)).div_euclid(DAY)
 }

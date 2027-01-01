@@ -194,6 +194,8 @@ pub struct Row {
     /// Which folder it's in, in Junk.
     pub mess: Option<crate::mess::Mess>,
     pub pinned: bool,
+    /// What it's about, to show and press.
+    pub bits: Vec<crate::glance::Bit>,
 }
 
 /// Someone with mail in the inbox.
@@ -369,6 +371,9 @@ pub struct App {
     pub leavable: HashSet<i64>,
     /// The invitations in the inbox, by message.
     pub invites: HashMap<i64, crate::invites::Invite>,
+    /// The files messages came with, and what each says at a glance, as they were found.
+    pub attached: std::cell::RefCell<HashMap<i64, Vec<String>>>,
+    pub glanced: std::cell::RefCell<HashMap<i64, ((Option<crate::sorts::Sort>, usize, usize), Option<crate::glance::Bit>)>>,
     /// When old invitations were last looked for.
     cleared: i64,
     /// Trouble that was told, and when.
@@ -716,6 +721,8 @@ impl App {
             messes: Self::kept_messes(&store),
             mess_known: Default::default(),
             guessed: Default::default(),
+            attached: Default::default(),
+            glanced: Default::default(),
             junk_all: HashMap::new(),
             junk_at: HashMap::new(),
             blocked: crate::junk::blocked(&store),
@@ -1597,6 +1604,7 @@ impl App {
             .map(|m| m.thread)
             .collect();
         let mut rows: Vec<Row> = Vec::new();
+        let mut tops: Vec<&Mail> = Vec::new();
         let mut at: HashMap<i64, usize> = HashMap::new();
         for m in pool.iter().filter(|m| wanted.contains(&m.thread)) {
             if let Some(i) = at.get(&m.thread) {
@@ -1632,8 +1640,11 @@ impl App {
                 under: crate::groups::Under::default(),
                 mess: (self.shelf == Shelf::Junk).then(|| self.mess_of(m)),
                 pinned: false,
+                bits: Vec::new(),
             });
+            tops.push(m);
         }
+        self.glance(&mut rows, &tops);
         if self.shelf == Shelf::Sent {
             // It says who it went to, and when they last wrote.
             for r in &mut rows {
@@ -2715,6 +2726,7 @@ impl App {
                 // What's next shows while nothing is open, so it's kept up with new mail.
                 if self.page == Page::Read && self.open.is_none() && self.shelf == Shelf::Inbox && self.today.looked == 0 {
                     self.look_at_today();
+                    self.list();
                 }
                 self.tell_promises(now);
                 self.brief_if_due(now);

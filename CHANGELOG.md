@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.45.1 - 2027-01-01
+
+- **Mail you can use from the list:** copy a code, mark a bill paid, track a package, open a file or see an event's day, without opening the message. [Try It](help-What’s on a message in the list)
+- **Price alerts show which way:** green for up, red for down, with how much. Alerts about something being down, and offers, have a badge too.
+- **Cards for what's new:** unread mail sits up off the list, and lifts a little more when you point at it. Pictures are bigger.
+- **Pick by picture:** point at someone's picture to tick it, and Shift-press for everything between.
+
 ## 0.45.0 - 2027-01-01
 
 - **A new Today:** the top keeps the hour, from morning to stars. Bills and events are cards with their day on them, packages show how far they've come, and each part has its own color. [Try It](help-What’s on Today)

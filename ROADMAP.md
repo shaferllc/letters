@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Livelier mail in the list: prices, bills, codes, packages, events and files to press right there
 - [x] A welcome worth opening
 - [x] Today with a sky, cards and colors
 - [x] A calendar that folds the night away and gives events more room
