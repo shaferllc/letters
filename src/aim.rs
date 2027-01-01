@@ -79,12 +79,15 @@ impl App {
                 "#" => "delete",
                 "s" => "snooze",
                 "u" => "mark",
+                "!" if self.shelf == Shelf::Suspects => "yes-junk",
                 "!" => "junk",
                 "D" => "block-gone",
                 "x" => "pick",
                 "." => "pin",
                 "b" => "to-board",
                 "i" => "person",
+                "n" if self.is_junky() => "junk",
+                "U" => "leave",
                 "n" => "mute",
                 "d" => "aside",
                 "q" => "later",
@@ -121,7 +124,11 @@ impl App {
                 let unread = self.rows.iter().any(|r| threads.contains(&r.thread) && r.unread);
                 self.mark(&threads, unread);
             }
-            ("junk", _) if self.shelf == Shelf::Junk => self.rescue(&threads),
+            ("junk", _) if self.is_junky() => self.not_spam(&threads),
+            ("yes-junk", _) => self.report_spam(&threads, tx),
+            // A whole section opens the page, with its senders ticked. One sender's mail is one sender.
+            ("leave", Target::Group(key)) if self.group_of(key).is_some_and(|g| g.address.is_none()) => self.quit_threads(&threads, tx),
+            ("leave", _) => self.leave_threads(&threads, tx),
             ("junk", _) => self.report_spam(&threads, tx),
             ("block-gone", _) => self.block_senders(&threads, tx),
             ("snooze", _) if self.shelf == Shelf::Junk => {}
@@ -148,11 +155,27 @@ impl App {
     }
 }
 
-/// What's offered for what's being pointed at: the action, its name, and its key.
-pub fn offers(app: &App) -> &'static [(&'static str, &'static str, &'static str)] {
-    if app.shelf == Shelf::Junk {
-        &[("junk", "Not Junk", "!"), ("delete", "Delete", "⌫")]
-    } else {
-        &[("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")]
+impl App {
+    /// What's offered for what's being pointed at: the action, its name, and its key.
+    pub fn aim_offers(&self, t: &Target) -> Vec<(&'static str, &'static str, &'static str)> {
+        let threads = match t {
+            Target::Row(t) => vec![*t],
+            Target::Group(key) => self.group_of(key).map(|g| g.threads.clone()).unwrap_or_default(),
+        };
+        // Blocking has a button of its own, so this is only for lists that can be asked.
+        let list = threads.first().is_some_and(|t| self.leave_name(*t) == Some("Unsubscribe"));
+        let leave = list.then_some(("leave", "Unsubscribe", "⇧U"));
+        let mut out = match self.shelf {
+            Shelf::Junk => vec![("junk", "Not Junk", "N"), ("delete", "Delete", "⌫")],
+            Shelf::Suspects => vec![("junk", "Not Junk", "N"), ("yes-junk", "Junk", "!"), ("delete", "Delete", "⌫")],
+            _ => vec![("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", "Read or Unread", "U")],
+        };
+        out.extend(leave);
+        out
+    }
+
+    /// Whether what's listed is junk, or thought to be.
+    pub fn is_junky(&self) -> bool {
+        matches!(self.shelf, Shelf::Junk | Shelf::Suspects)
     }
 }

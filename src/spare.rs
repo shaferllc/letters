@@ -123,7 +123,7 @@ impl App {
         }
         self.leave_event();
         self.leave_event();
-        self.agenda.adding = None;
+        (self.agenda.adding, self.agenda.seek) = (None, None);
         self.agenda.finding = Some(Finding { what: TextEdit::default(), long: None, by: None, part: None, split: false, all: cfg!(any(test, debug_assertions)).then(|| self.agenda.all.clone()) });
         tx.focus("find-what", false);
         let Some(handle) = self.handle.clone() else { return };

@@ -435,6 +435,23 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = two();
         s.page = Page::Agenda;
     }),
+    ("quit", |s| {
+        *s = quit();
+        s.page = Page::Quit;
+        s.read_quit();
+        s.quit.ticked = ["deals@stackyard.test", "prize@winners.test", "offers@bigsavings.test"].map(String::from).into();
+    }),
+    ("junk-point", |s| {
+        *s = quit();
+        s.shelf = crate::app::Shelf::Junk;
+        s.refresh();
+        let t = s.rows[0].thread;
+        s.point(crate::aim::Target::Row(t));
+    }),
+    ("agenda-seek", |s| {
+        *s = week_ahead();
+        s.agenda.seek = Some(crate::slate::Seek { typed: rune::TextEdit::new("lunch"), all: Some(s.agenda.all.clone()) });
+    }),
     ("trips", |s| {
         *s = trips();
         s.page = Page::Trips;
@@ -1432,6 +1449,29 @@ pub fn door() -> App {
     add(&app, 301, GMAIL, "Elena Marsh", "elena@marshstudio.test", "Your listing pages", "Hi Alex,\n\nPriya showed me the listing pages you built. We’re planning something close to them for a clinic group in Tempe. Could we talk next week?\n\nElena", now() - 9 * 60, false);
     add(&app, 302, ICLOUD, "Trailhead Outfitters", "hello@trailhead.test", "Welcome! Here’s 15% off", "Thanks for signing up.", now() - 20 * 60, true);
     add(&app, 303, GMAIL, "Growth Desk", "kev@growthdesk.test", "Quick question about your site", "Hi, I noticed a few issues with your SEO.", now() - 30 * 60, false);
+    app.refresh();
+    app
+}
+
+/// Lists and junk from several senders, each stopped another way.
+#[cfg(any(test, debug_assertions))]
+pub fn quit() -> App {
+    let mut app = two();
+    let once = || Some(Leave { web: "https://lists.test/off".into(), at_once: true, ..Leave::default() });
+    let put = |id: i64, name: &str, address: &str, subject: &str, body: &str, days: i64, leave: Option<Leave>, failed: &[&str], html: &str| {
+        let extra = Extra { to: vec![GMAIL.into()], leave, failed: failed.iter().map(|f| (*f).into()).collect(), ..Extra::default() };
+        let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: body.into(), html: html.into(), bulk: true, extra, ..Parsed::default() };
+        let e = Entry { uid: 0, id, key: id.to_string(), thread: 5000 + id, link: String::new(), seen: false };
+        app.store.add(GMAIL, &e, now() - days * 86_400, &m, id > 402).unwrap();
+    };
+    put(401, "Big Savings", "offers@bigsavings.test", "Mattress clearance this weekend", "Half off.", 2, once(), &[], "");
+    put(402, "Prize Desk", "prize@winners.test", "You have won a gift card", "Claim it now.", 1, once(), &["dmarc"], "");
+    put(403, "Desert Garden Club", "hello@gardenclub.test", "What to plant in January", "Peas, for one.", 5, None, &[], "<p>Peas.</p><a href=\"https://gardenclub.test/stop?u=9\">Unsubscribe</a>");
+    put(404, "Keeps Writing", "news@keepswriting.test", "Our weekly roundup", "Hello again.", 3, once(), &[], "");
+    app.store.set_left("news@keepswriting.test", now() - 30 * 86_400).unwrap();
+    for id in [401, 402] {
+        app.store.set_junk(id, true).unwrap();
+    }
     app.refresh();
     app
 }

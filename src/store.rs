@@ -1473,9 +1473,27 @@ impl Store {
         self.db.prepare(&format!("SELECT {COLUMNS} FROM mail WHERE {SEEN} AND received > ? ORDER BY received DESC"))?.query_map([at], mail)?.collect()
     }
 
+    /// Who has sent mail in bulk since a time: the newest of each, how many, and how many were opened.
+    pub fn bulk_since(&self, at: i64) -> Result<Vec<(i64, usize, usize)>> {
+        // The one that's newest is the one whose id comes back, which SQLite promises for a lone max().
+        let sql = format!("SELECT id, count(*), sum(seen), max(received) FROM mail INDEXED BY mail_who WHERE {SEEN} AND received > ? AND (bulk OR id IN (SELECT id FROM junk)) GROUP BY address");
+        self.db.prepare_cached(&sql)?.query_map([at], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize, r.get::<_, i64>(2)? as usize)))?.collect()
+    }
+
+    /// How many have come from someone since a time.
+    pub fn count_since(&self, address: &str, at: i64) -> usize {
+        self.db.prepare_cached("SELECT count(*) FROM mail WHERE address = ? AND received > ?").and_then(|mut q| q.query_row(params![address, at], |r| r.get::<_, i64>(0))).unwrap_or(0) as usize
+    }
+
     /// Lists someone has left, and when.
     pub fn left(&self) -> Result<Vec<(String, i64)>> {
         self.db.prepare("SELECT address, at FROM leaving ORDER BY at DESC")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    /// Forgets that a list was left, when it turned out it wasn't.
+    pub fn drop_left(&self, address: &str) -> Result<()> {
+        self.db.execute("DELETE FROM leaving WHERE address = ?", [address])?;
+        Ok(())
     }
 
     pub fn set_left(&self, address: &str, at: i64) -> Result<()> {

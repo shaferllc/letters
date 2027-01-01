@@ -89,7 +89,7 @@ impl App {
     pub fn shows_list(&self) -> bool {
         !((self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write))
             && !self.is_tucked()
-            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard)
+            && !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard | Page::Quit)
     }
 }
 
@@ -154,6 +154,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Dev => crate::dev::page(app, &t, &kit, hair),
             Page::Places => crate::places::page(app, &t, &kit, hair),
             Page::Guard => crate::guard::page(app, &t, &kit, hair),
+            Page::Quit => crate::quit::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
         }));
@@ -589,7 +590,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .gap(8.0)
         .items_center()
         .child(text(title.to_string()).font(font(13.0, 600.0)).color(t.text).truncate())
-        .child(text(plural(app.rows.len(), "conversation")).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
+        .child(text(if app.shelf == Shelf::Junk { app.rows.len().to_string() } else { plural(app.rows.len(), "conversation") }).font(font(12.0, 400.0)).color(t.soft).grow(1.0).truncate());
     // Archiving a whole inbox is a menu command. Here it's for a list someone has narrowed.
     let narrowed = app.sender.is_some() || app.sort.is_some() || !app.search.text.trim().is_empty();
     if narrowed && app.shelf == Shelf::Inbox && !app.listed_in_inbox().is_empty() {
@@ -619,6 +620,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         );
     }
     if app.shelf == Shelf::Junk {
+        head = head.children((!app.rows.is_empty()).then(|| {
+            pages::button(t, "junk-quit", "Unsubscribe…", false).h(26.0).help("Stop several senders at once").on_press(command("quit"))
+        }));
         head = head.children((!app.rows.is_empty()).then(|| {
             pages::button(t, "empty-junk", "Delete All", false).h(26.0).on_press(|s: &mut App, tx: &mut Tx| s.ask_to_empty(tx))
         }));
@@ -917,6 +921,7 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
                 .item(PopupItem::new("delete", format!("Delete All {n}")))
                 .item(PopupItem::new("read", "Mark All as Read"))
                 .submenu("Snooze", pages::snooze_menu())
+                .item(PopupItem::new("quit", "Unsubscribe From These…"))
                 .separator()
                 .item(PopupItem::new("fold", "Fold All Groups"))
                 .item(PopupItem::new("unfold", "Open All Groups"));
@@ -924,6 +929,7 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
                 Some("archive") => s.go(&threads, Change::Archive, tx),
                 Some("delete") => s.go(&threads, Change::Trash, tx),
                 Some("read") => s.mark(&threads, true),
+                Some("quit") => s.quit_threads(&threads, tx),
                 Some("fold") => s.fold_all(true, tx),
                 Some("unfold") => s.fold_all(false, tx),
                 Some(at) => {
@@ -1188,8 +1194,8 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
             menu = menu.item(PopupItem::new("gone-all", "Delete and Block Sender"));
             menu = menu.item(if suspected { PopupItem::new("not-spam", "Not Junk") } else { PopupItem::new("spam", "Mark as Junk") });
         }
-        if app.can_leave(thread) {
-            menu = menu.item(PopupItem::new("leave", "Unsubscribe"));
+        if let Some(name) = app.leave_name(thread).filter(|n| *n != "Block") {
+            menu = menu.item(PopupItem::new("leave", name));
         }
         menu = if app.is_blocked(address) {
             menu.item(PopupItem::new("unblock", format!("Unblock {address}")))
@@ -1339,7 +1345,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
     };
     match picked {
         "reply" | "reply-all" | "forward" | "to-inbox" | "web" => opened(s, picked),
-        "leave" => opened(s, "unsubscribe"),
+        "leave" => s.leave_threads(threads, tx),
         "to-board" => opened(s, "to-board"),
         "gist" => opened(s, "gist"),
         "clean" => opened(s, "clean"),
@@ -1557,7 +1563,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let account = last.mail.account.clone();
     let here = !app.open_is_archived();
     let own = app.is_mine(&account, &address);
-    let list = here && last.extra.leave.is_some();
+    let leave = app.leave_name(last.mail.thread);
+    let list = leave.is_some();
     let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
     let bar = row()
         .role("toolbar")
@@ -1587,8 +1594,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Sums up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {
-            let name = if app.leaving { "Unsubscribing…" } else { "Unsubscribe" };
-            pages::button(t, "unsubscribe", name, false).on_press(command("unsubscribe"))
+            let name = if app.leaving { "Unsubscribing…" } else { leave.unwrap_or_default() };
+            pages::button(t, "unsubscribe", name, false).help("Stops this sender (⇧U)").on_press(command("unsubscribe"))
         }))
         .child(
             el().key("more")
@@ -1779,20 +1786,23 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target) -> El {
     row().key("offers").a11y_hidden().pin(None, matches!(target, Target::Group(_)).then_some(6.0), Some(6.0), matches!(target, Target::Row(_)).then_some(6.0)).h(28.0).px(2.0).gap(1.0).items_center().radius(8.0).fill(t.bg).shadow(2.0, 8.0, t.shadow)
-        .children(crate::aim::offers(app).iter().map(|(id, name, key)| {
+        .children(app.aim_offers(target).into_iter().map(|(id, name, key)| {
             let target = target.clone();
-            let glyph = match *id {
+            let glyph = match id {
                 "archive" => &icons::ARCHIVE,
                 "delete" => &icons::TRASH,
                 "block-gone" => &icons::BLOCK,
                 "snooze" => &icons::CLOCK,
                 "junk" => &icons::INBOX,
+                "leave" => &icons::OUT,
                 _ => &icons::UNREAD,
             };
-            row().key(format!("offer-{id}")).role("button").label((*name).to_string()).help(format!("{name} ({key})"))
+            row().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name} ({key})"))
                 .h(24.0).px(6.0).gap(4.0).items_center().radius(6.0).hover(t.hover).press(t.press)
                 .child(icon(glyph, 15.0).color(t.text))
-                .child(text(*key).font(font(11.0, 650.0)).color(t.soft))
+                // What's most wanted in Junk says so in words.
+                .children((id == "junk").then(|| text(name).font(font(12.0, 600.0)).color(t.text)))
+                .child(text(key).font(font(11.0, 650.0)).color(t.soft))
                 .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(&target, id, tx))
         }))
 }

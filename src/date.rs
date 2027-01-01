@@ -108,10 +108,7 @@ impl App {
     pub fn hide_calendar(&mut self, id: &str) {
         let mut all = self.hidden_calendars();
         if let Some(i) = all.iter().position(|h| h == id) { all.remove(i); } else { all.push(id.into()) }
-        self.store.set_setting("calendars hidden", &serde_json::to_string(&all).unwrap_or_default()).ok();
-        self.agenda.hidden = all;
-        self.agenda.looked = 0;
-        self.sift_agenda();
+        self.set_hidden(all);
     }
 
     pub fn look_at_event(&mut self, b: &Busy) {
@@ -122,7 +119,7 @@ impl App {
         self.agenda.edit = None;
         self.agenda.prep = self.prepare(b);
         self.agenda.open = Some(b.clone());
-        (self.agenda.finding, self.agenda.home) = (None, None);
+        (self.agenda.finding, self.agenda.home, self.agenda.seek) = (None, None, None);
         self.look_at_drive();
     }
 
@@ -133,7 +130,7 @@ impl App {
         if self.agenda.edit.is_some() && !new {
             return self.say("Save or cancel the event you’re changing first");
         }
-        (self.agenda.adding, self.agenda.finding) = (None, None);
+        (self.agenda.adding, self.agenda.finding, self.agenda.seek) = (None, None, None);
         if new && self.agenda.edit.is_some() {
             // Pressing somewhere else moves it, with what's been typed.
             let Some(o) = &mut self.agenda.open else { return };
@@ -235,7 +232,7 @@ impl App {
 }
 
 const REPEATS: [(&str, &str); 6] = [("", "Never"), ("day", "Every day"), ("weekday", "Every weekday"), ("week", "Every week"), ("month", "Every month"), ("year", "Every year")];
-const ALERTS: [(i64, &str); 7] = [(-1, "None"), (0, "When it starts"), (5, "5 minutes before"), (15, "15 minutes before"), (60, "An hour before"), (1440, "A day before"), (10080, "A week before")];
+pub const ALERTS: [(i64, &str); 7] = [(-1, "None"), (0, "When it starts"), (5, "5 minutes before"), (15, "15 minutes before"), (60, "An hour before"), (1440, "A day before"), (10080, "A week before")];
 
 pub fn repeat_told(word: &str) -> &str {
     REPEATS.iter().find(|(w, _)| *w == word).map_or("On its own schedule", |(_, n)| n)
@@ -266,6 +263,13 @@ fn open_with(what: &str) {
     if !cfg!(test) {
         std::process::Command::new("/usr/bin/open").arg(what).spawn().ok();
     }
+}
+
+/// A place, in Maps.
+pub fn open_maps(place: &str) {
+    let place = place.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
+    let q: String = place.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+    open_with(&format!("maps://?q={q}"));
 }
 
 // The panel
@@ -310,8 +314,8 @@ fn reading(app: &App, t: &Theme, hair: f32, b: &Busy) -> El {
     }
     if !b.place.trim().is_empty() && !b.place.contains("://") {
         let place = b.place.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
-        let q: String = place.bytes().map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
-        body = body.child(line(&icons::MAP, text(place.clone()).key("date-place").role("button").focusable(true).label(format!("{place}. Open in Maps")).help("Open in Maps").font(leaded(13.5, 500.0, 20.0)).color(t.accent).wrap().on_press(move |_: &mut App| open_with(&format!("maps://?q={q}"))))).children(crate::spare::leaving(app, t, b));
+        let at = place.clone();
+        body = body.child(line(&icons::MAP, text(place.clone()).key("date-place").role("button").focusable(true).label(format!("{place}. Open in Maps")).help("Open in Maps").font(leaded(13.5, 500.0, 20.0)).color(t.accent).wrap().on_press(move |_: &mut App| open_maps(&at)))).children(crate::spare::leaving(app, t, b));
     }
     let others: Vec<&crate::cal::Guest> = b.people.iter().filter(|p| !p.me).collect();
     if !others.is_empty() {
@@ -434,6 +438,7 @@ pub fn rail(app: &App, t: &Theme, kit: &Kit) -> El {
                 s.turn_agenda(view, day);
                 s.to_now(tx);
             })
+            .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.time_menu(day, true, at, tx))
     })));
     let name = format!("{} {}", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][(shown.month as usize).clamp(1, 12) - 1], shown.year);
     let turn = |key: &'static str, label: &str, glyph: &'static str, n: i64| el().key(key).role("button").label(label.to_string()).focusable(true).size(24.0, 24.0).center().radius(6.0).hover(t.hover).child(text(glyph).font(font(14.0, 600.0)).color(t.soft)).on_press(move |s: &mut App| s.turn_agenda(s.agenda.view, View::Month.step(s.agenda.at, n)));
@@ -442,12 +447,13 @@ pub fn rail(app: &App, t: &Theme, kit: &Kit) -> El {
     let calendars = froms.into_iter().flat_map(|f| {
         let head = text(if f.is_empty() { "Calendars".to_string() } else { f.to_string() }).font(font(11.5, 600.0)).color(t.soft).mt(12.0).mb(2.0).px(4.0);
         std::iter::once(head).chain(a.places.iter().enumerate().filter(move |(_, p)| p.from == f).map(|(i, p)| {
-            let (off, id) = (a.hidden.contains(&p.id), p.id.clone());
+            let (off, id, id2) = (a.hidden.contains(&p.id), p.id.clone(), p.id.clone());
             let color = rune::Color::srgb(if p.color == 0 { 0x3b82f6 } else { p.color });
             row().key(format!("calendar-{i}")).role("checkbox").checked(!off).label(p.name.clone()).focusable(true).w_full().h(27.0).px(4.0).gap(9.0).items_center().radius(6.0).hover(t.hover)
                 .child(el().size(15.0, 15.0).radius(4.5).center().border(1.5, color).fill(if off { rune::Color::TRANSPARENT } else { color }).children((!off).then(|| icon(&icons::TICK, 11.0).color(rune::Color::srgb(0xffffff)))))
                 .child(text(p.name.clone()).font(font(12.5, 500.0)).color(if off { t.soft } else { t.text }).truncate().grow(1.0).min_w(0.0))
                 .on_press(move |s: &mut App| s.hide_calendar(&id))
+                .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.calendar_menu(&id2, at, tx))
         }))
     });
     col().fill(t.list).child(col().key("rail-in").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().px(14.0).pt(8.0).pb(20.0)
@@ -493,7 +499,7 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .children(b.people.iter().filter(|p| !p.me).take(4).map(|p| avatar(app, &p.address, &p.name, false, 24.0)))
                 .children(join(&b.words).is_some().then(|| icon(&icons::VIDEO, 16.0).color(t.accent)))
                 .on_press(move |s: &mut App| s.look_at_event(&b2))
-                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
+                .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.event_menu(&b3, at, tx))
         }).collect();
         body = if lines.is_empty() { if here.is_empty() { body.child(soft(t, "Nothing on")) } else { body } } else { body.child(group(t, hair, lines)) };
         body = body.children(here.iter().enumerate().map(|(i, m)| crate::diary::chip(t, m, format!("mark-{day}-{i}")).h(26.0)));

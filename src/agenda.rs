@@ -97,6 +97,12 @@ impl Default for Change {
 
 #[derive(Default)]
 pub struct Agenda {
+    /// An event that was copied, and the change that takes the last one back with what it says.
+    pub kept: Option<Busy>,
+    pub back: Option<(Change, String)>,
+    /// Whether a week is shown without its weekend.
+    pub short: bool,
+    pub seek: Option<crate::slate::Seek>,
     /// Everything read, with what's on calendars that are hidden.
     pub every: Vec<Busy>,
     pub hidden: Vec<String>,
@@ -408,6 +414,7 @@ impl App {
             self.agenda.view = View::of(&self.store.setting("calendar view").unwrap_or_default());
             self.agenda.hidden = self.hidden_calendars();
             self.agenda.into = self.store.setting("calendar into").unwrap_or_default();
+            self.agenda.short = self.store.setting("calendar weekends").as_deref() == Some("hidden");
         }
         self.read_agenda();
         self.to_now(tx);
@@ -466,7 +473,17 @@ impl App {
     }
 
     pub fn change_agenda(&mut self, c: Change, done: String) {
-        self.change_agenda_then(c, done, |_| {});
+        self.change_agenda_back(c, done, None);
+    }
+
+    /// Changes something, and offers the change that takes it back.
+    fn change_agenda_back(&mut self, c: Change, done: String, back: Option<(Change, String)>) {
+        self.agenda.back = None;
+        let told = done.clone();
+        self.change_agenda_then(c, done, move |s| if back.is_some() {
+            s.agenda.back = back;
+            s.say_with(&told, crate::app::Undo::Event);
+        });
     }
 
     /// Adds something, and does what follows once the calendar has it.
@@ -484,17 +501,19 @@ impl App {
         std::thread::spawn(move || {
             let said = helper(&["change".into()], serde_json::to_string(&c).ok());
             handle.update(move |s, _| {
-                if said.is_ok() {
-                    then(s);
-                }
-                s.say(&match said {
+                let fine = said.is_ok();
+                let told = match said {
                     Ok(_) => done,
                     Err(7) => "macOS didn’t let Letters change your calendar. You can allow it in System Settings, under Privacy & Security".into(),
                     Err(10) => "Nothing can be added to that calendar. Choose another".into(),
                     Err(11) => "That event isn’t on your calendar any more".into(),
                     Err(12) => "Other people are on that event. Change it in Calendar, which can tell them".into(),
                     Err(_) => "Your calendar didn’t take that. Try again in a moment".into(),
-                });
+                };
+                s.say(&told);
+                if fine {
+                    then(s);
+                }
                 s.agenda.looked = 0;
                 s.read_agenda();
             });
@@ -592,7 +611,7 @@ impl App {
         if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
             (x.starts, x.ends) = (starts, ends);
         }
-        self.change_agenda(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts, ends, ..Change::default() }, format!("Moved {}{} to {}", b.title, if b.every.is_empty() { "" } else { ", only this one," }, said(starts, ends, b.whole)));
+        self.change_agenda_back(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts, ends, ..Change::default() }, format!("Moved {}{} to {}", b.title, if b.every.is_empty() { "" } else { ", only this one," }, said(starts, ends, b.whole)), put_back(b, starts));
     }
 
     /// Makes an event longer or shorter.
@@ -607,44 +626,17 @@ impl App {
         if let Some(x) = self.agenda.all.iter_mut().find(|x| x.id == b.id && x.starts == b.starts) {
             x.ends = ends;
         }
-        self.change_agenda(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts: b.starts, ends, ..Change::default() }, format!("{} is {} now", b.title, said(b.starts, ends, false)));
-    }
-
-    /// What can be done with an event.
-    pub fn event_menu(b: &Busy, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
-        if b.id.is_empty() || b.id.starts_with(crate::spare::HELD) {
-            return;
-        }
-        let mut menu = PopupMenu::new();
-        let link = join(&b.words);
-        if link.is_some() {
-            menu = menu.item(PopupItem::new("join", "Join"));
-        }
-        menu = menu.item(PopupItem::new("app", "Open in Calendar"));
-        if b.alone {
-            menu = menu.separator().submenu("Move", PopupMenu::new()
-                .item(PopupItem::new("move 3600", "An Hour Later")).item(PopupItem::new("move -3600", "An Hour Earlier"))
-                .item(PopupItem::new("move 86400", "To the Next Day")).item(PopupItem::new("move 604800", "To the Next Week")))
-                .submenu("Delete", deletes(b));
-        }
-        let b = b.clone();
-        tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
-            Some("join") => if let Some(l) = &link { tx.open_url(l).ok(); },
-            Some("app") => s.show_in_calendar(&b),
-            Some("delete") => s.delete_event(&b, false),
-            Some("delete later") => s.delete_event(&b, true),
-            Some(m) => if let Some(by) = m.strip_prefix("move ").and_then(|n| n.parse::<i64>().ok()) {
-                // A day is a day, even when the clocks change.
-                let by = if by % DAY == 0 { let d = midnight(b.starts); plus(d, by / DAY) - d } else { by };
-                s.move_event(&b, by);
-            },
-            None => {}
-        });
+        self.change_agenda_back(Change { what: "move", id: b.id.clone(), at: Some(b.starts), starts: b.starts, ends, ..Change::default() }, format!("{} is {} now", b.title, said(b.starts, ends, false)), put_back(b, b.starts));
     }
 
     pub fn delete_event(&mut self, b: &Busy, later: bool) {
-        self.agenda.open = None;
-        self.change_agenda(Change { what: "delete", id: b.id.clone(), at: Some(b.starts), later, ..Change::default() }, format!("Deleted {}{}", b.title, if later { " and every one after it" } else { "" }));
+        (self.agenda.open, self.agenda.edit) = (None, None);
+        // It's off the days at once, and read again once it's gone.
+        self.agenda.all.retain(|x| !(x.id == b.id && (x.starts == b.starts || later && x.starts > b.starts)));
+        // Only one can be put back: a rhythm of someone's own isn't known here.
+        let again = Change { what: "add", title: b.title.clone(), starts: b.starts, ends: b.ends, whole: b.whole, calendar: b.list.clone(), place: b.place.clone(), notes: b.notes.clone(), alert: Some(b.alert), link: b.link.clone(), ..Change::default() };
+        let back = (!later).then(|| (again, format!("{} is back", b.title)));
+        self.change_agenda_back(Change { what: "delete", id: b.id.clone(), at: Some(b.starts), later, ..Change::default() }, format!("Deleted {}{}", b.title, if later { " and every one after it" } else { "" }), back);
     }
 
     pub fn show_in_calendar(&mut self, b: &Busy) {
@@ -727,6 +719,12 @@ pub fn once(mut all: Vec<Busy>) -> Vec<Busy> {
     all
 }
 
+/// The change that puts an event back where it was. One of several that was moved is an event of its own
+/// from then on, under a name only the calendar knows, so that isn't offered.
+fn put_back(b: &Busy, now_at: i64) -> Option<(Change, String)> {
+    b.every.is_empty().then(|| (Change { what: "move", id: b.id.clone(), at: Some(now_at), starts: b.starts, ends: b.ends, ..Change::default() }, format!("{} is back where it was", b.title)))
+}
+
 /// Ways to delete an event, which is asked about first.
 pub fn deletes(b: &Busy) -> PopupMenu {
     if b.every.is_empty() { PopupMenu::new().item(PopupItem::new("delete", format!("Delete {}", b.title))) } else {
@@ -783,7 +781,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             s.to_now(tx);
         }))
         .child(button(t, "agenda-next", "›", false).label("Later").on_press(|s: &mut App| s.turn_agenda(s.agenda.view, s.agenda.view.step(s.agenda.at, 1))))
-        .child(el().w(6.0))
+        .child(crate::ui::icon_button(t, "event-seek", "Find an Event (/)", &icons::SEARCH).on_press(|s: &mut App, tx: &mut Tx| s.seek_event(tx)))
         .children((app.space.get().0 >= 940.0).then(|| button(t, "find-time", "Find Time", false).on_press(crate::ui::command("find-time"))))
         .child(button(t, "event-new", "New Event", true).on_press(|s: &mut App, tx: &mut Tx| s.new_event("", None, tx)));
     let mut out = main.child(bar);
@@ -792,7 +790,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }
     // Beside the days: one event, or the small month and the calendars. There isn't room for both.
     let space = app.space.get().0;
-    let panel = a.open.as_ref().map(|b| crate::date::panel(app, t, kit, hair, b)).or_else(|| a.finding.as_ref().map(|f| crate::spare::finder(app, t, kit, f)));
+    let panel = a.open.as_ref().map(|b| crate::date::panel(app, t, kit, hair, b)).or_else(|| a.finding.as_ref().map(|f| crate::spare::finder(app, t, kit, f))).or_else(|| a.seek.as_ref().map(|k| crate::slate::seeker(t, kit, k)));
     if space < crate::date::SLIM && let Some(p) = panel {
         return out.child(p.w_full().grow(1.0).min_h(0.0));
     }
@@ -834,7 +832,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
             let small: Vec<El> = marks.iter().take(room.saturating_sub(some.len())).enumerate().map(|(j, m)| crate::diary::chip(t, m, format!("mark-{w}-{i}-{j}")).h(18.0)).collect();
             let lines = some.into_iter().take(room).enumerate().map(|(j, b)| {
                 let (b2, b3) = (b.clone(), b.clone());
-                row().key(format!("month-{w}-{i}-{j}")).role("button").label(b.title.clone()).focusable(true).hover(t.hover).on_press(move |s: &mut App| s.look_at_event(&b2)).on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx)).w_full().h(18.0).px(5.0).gap(5.0).items_center().radius(4.0).fill(if b.whole { hue(b).alpha(0.22) } else { hue(b).alpha(0.0) })
+                row().key(format!("month-{w}-{i}-{j}")).role("button").label(b.title.clone()).focusable(true).hover(t.hover).on_press(move |s: &mut App| s.look_at_event(&b2)).on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.event_menu(&b3, at, tx)).w_full().h(18.0).px(5.0).gap(5.0).items_center().radius(4.0).fill(if b.whole { hue(b).alpha(0.22) } else { hue(b).alpha(0.0) })
                     .child(el().size(6.0, 6.0).radius(3.0).fill(hue(b)))
                     .child(text(b.title.clone()).font(font(11.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0))
             }).collect::<Vec<_>>();
@@ -849,11 +847,13 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                 .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, Some((day, true)), tx))
                 .children((more > 0).then(|| text(format!("{} more", more + 1)).font(font(11.5, 500.0)).color(t.soft).px(5.0)))
                 .on_press(move |s: &mut App, tx: &mut Tx| s.draft_event(day, plus(day, 1), true, tx))
+                .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.time_menu(day, true, at, tx))
         })));
         return out.child(heads).child(col().w_full().children(weeks));
     }
+    let days: Vec<i64> = (0..n).map(|i| plus(first, i)).filter(|d| !(a.short && a.view == View::Week && matches!(weekday(*d), 0 | 6))).collect();
+    let n = days.len() as i64;
     let each = wide / n as f32;
-    let days: Vec<i64> = (0..n).map(|i| plus(first, i)).collect();
     let heads = row().w_full().pl(SIDE).children(days.iter().map(|day| {
         let (l, day) = (LocalTime::at(day * 1000), *day);
         let now = day == today;
@@ -861,18 +861,20 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
             .child(text(WEEK[weekday(day) as usize]).font(font(12.5, 500.0)).color(if now { t.accent } else { t.soft }))
             .child(el().h(22.0).min_w(22.0).px(5.0).center().radius(11.0).fill(if now { t.accent } else { t.accent.alpha(0.0) }).child(text(l.day.to_string()).font(font(13.0, 700.0)).color(if now { t.on_accent } else { t.text })))
             .on_press(move |s: &mut App| s.turn_agenda(View::Day, day))
+            .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.time_menu(day, true, at, tx))
     }));
     let whole: Vec<Vec<&Busy>> = days.iter().map(|d| on(&all, *d).0).collect();
     let alls = Some(row().w_full().py(4.0).child(text("All day").font(font(11.0, 500.0)).color(t.soft).w(SIDE).px(8.0)).children(whole.iter().enumerate().map(|(i, some)| {
         let day = days[i];
         col().key(format!("all-{i}")).role("button").label(format!("New event all day {} {}", month(LocalTime::at(day * 1000).month), LocalTime::at(day * 1000).day)).focusable(true).radius(5.0).hover(t.hover)
             .on_press(move |s: &mut App, tx: &mut Tx| s.draft_event(day, plus(day, 1), true, tx))
+            .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.time_menu(day, true, at, tx))
             .w(each).min_h(22.0).px(2.0).gap(2.0).children(some.iter().take(4).enumerate().map(|(j, b)| {
             let (key, b2, b3) = (format!("all-{i}-{j}"), (*b).clone(), (*b).clone());
             row().key(key).role("button").label(b.title.clone()).focusable(true).w_full().h(20.0).px(6.0).items_center().radius(5.0).fill(hue(b).alpha(if t.dark { 0.35 } else { 0.2 })).hover(t.hover)
                 .child(text(b.title.clone()).font(font(11.5, 600.0)).color(t.text).truncate().w_full())
                 .on_press(move |s: &mut App| s.look_at_event(&b2))
-                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
+                .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.event_menu(&b3, at, tx))
         }))
         .children(marks.get(&day).into_iter().flatten().take(4).enumerate().map(|(j, m)| crate::diary::chip(t, m, format!("mark-{i}-{j}"))))
         .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, Some((day, true)), tx))
@@ -910,6 +912,10 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     s.draft_event(at(from.min(to)), at(from.max(to)), false, tx);
                 }
             })
+            .on_secondary_press_local(move |s: &mut App, p: rune::PointerEvent, tx: &mut Tx| {
+                let half = (p.y / HOUR * 2.0).floor().clamp(0.0, 47.0) as i64;
+                s.time_menu(day + half * 1800, false, p.window(), tx);
+            })
             // Mail held over a day shows where it would go.
             .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, p: rune::PointerEvent, tx: &mut Tx| {
                 s.agenda.drawing = None;
@@ -942,7 +948,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
                     .child(col().grow(1.0).min_w(0.0).px(6.0).pt(2.0)
                         .child(text(b.title.clone()).font(font(12.0, 600.0)).color(t.text).truncate().w_full())
                         .children((end - top > 34.0).then(|| text(if b.place.is_empty() || b.place.contains("://") { clock(&l) } else { format!("{} · {}", clock(&l), b.place.lines().next().unwrap_or_default()) }).font(font(11.0, 400.0)).color(t.soft).truncate().w_full()))))
-                .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| App::event_menu(&b3, at, tx))
+                .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.event_menu(&b3, at, tx))
                 .on_drag(move |s: &mut App, d: &mut Drag, _: &mut Tx| {
                     let far = d.dx.abs() + d.dy.abs() >= 5.0;
                     if d.phase != Phase::Up {
@@ -1004,7 +1010,7 @@ pub fn strip(app: &App, t: &Theme, kit: &Kit) -> El {
                 .child(col().grow(1.0).min_w(0.0)
                     .child(text(b.title.clone()).font(font(12.5, 600.0)).color(t.text).truncate().w_full())
                     .child(text(if b.whole { "All day".to_string() } else { format!("{} – {}", clock(&LocalTime::at(b.starts * 1000)), clock(&LocalTime::at(b.ends * 1000))) }).font(font(11.5, 400.0)).color(t.soft).truncate().w_full()))
-                .on_press(move |_: &mut App, tx: &mut Tx| App::event_menu(&b2, at.as_str(), tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| s.event_menu(&b2, at.as_str(), tx))
         }).collect();
         col().w_full().gap(1.0).pb(8.0)
             .on_payload_drop_as(move |s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| {

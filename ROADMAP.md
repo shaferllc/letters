@@ -6,6 +6,10 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Right-click in the calendar: events, hours, days, bills and calendars
+- [x] More in the calendar: copy, paste and undo events, find one, keys, and a week without the weekend
+- [x] An easier way to unsubscribe: everyone at once, from Junk too, with fakes blocked
+- [x] Not Junk as you point at mail in Junk
 - [x] People with Apple Contacts: one list, a card for each, and changes saved back
 - [x] Look through the code for what’s slow, and make it faster
 - [x] Press anywhere on the calendar to add an event there
@@ -297,6 +301,7 @@ Claude still never sends or deletes. It leaves drafts, and every use is listed o
 - [ ] Widgets and Apple Watch
 - [ ] Shared inboxes, comments and assignments
 - [ ] Windows and Linux
+- [ ] JMAP, for mail services that have it, such as Fastmail
 - [ ] Outlook and Microsoft 365, once someone asks for it
 
 ## Last: Autopilot

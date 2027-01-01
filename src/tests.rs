@@ -6309,7 +6309,7 @@ fn limits() {
     }
     w.with(|s, tx| { s.search = Default::default(); s.command("inbox", tx); });
     // What reads from everything that's kept, which has to go by an index.
-    for what in ["bar", "write", "folk", "gate", "a person"] {
+    for what in ["bar", "write", "folk", "gate", "quit", "a person"] {
         let mut each: Vec<f64> = (0..3).map(|_| {
             let t = std::time::Instant::now();
             w.with(|s, tx| if what == "a person" { s.open_person("s3@d3.test", tx) } else { s.command(what, tx) });
@@ -6608,6 +6608,10 @@ fn opening_on_real_mail() {
     job("find anything", &mut |s, tx| { s.command("bar", tx); s.bar = None; });
     job("people", &mut |s, tx| s.command("folk", tx));
     job("who gets in", &mut |s, tx| s.command("gate", tx));
+    job("unsubscribe", &mut |s, tx| s.command("quit", tx));
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    w.rt.state.quit.all.iter().for_each(|s| *kinds.entry(format!("{:?} {:?}", s.part, s.way)).or_default() += 1);
+    println!("     0 ms, then   {kinds:?}");
     let who = w.rt.state.store.contacts().unwrap().first().map(|c| c.1.clone()).unwrap_or_default();
     let mut job = |what: &str, f: &mut dyn FnMut(&mut App, &mut Tx)| {
         let t = std::time::Instant::now();
@@ -6875,3 +6879,152 @@ fn where_the_time_goes() {
     time("tiring", &mut |s, _| { std::hint::black_box(s.store.tiring(crate::app::now() - 45 * 86_400).unwrap()); });
 }
 
+
+#[test]
+fn a_right_click_on_the_calendar_copies_moves_and_takes_back() {
+    let pick = |w: &mut Window, id: &str| {
+        let id = id.to_string();
+        assert!(w.rt.state.menu.take().is_some(), "no menu for {id}");
+        w.with(|_, tx| tx.resolve_popup_menu(Some(&id)));
+        w.frames(2);
+    };
+    let right = |w: &mut Window, key: &str| {
+        let (x, y) = w.rt.find(key).unwrap();
+        w.rt.pointer_move(x, y);
+        w.rt.secondary_down(x, y);
+        w.rt.secondary_up(x, y);
+        w.frames(2);
+    };
+    let find = |w: &Window, t: &str| w.rt.state.agenda.all.iter().filter(|b| b.title == t).cloned().collect::<Vec<_>>();
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("agenda", tx));
+    w.frames(3);
+    let dentist = find(&w, "Dentist")[0].clone();
+    w.with(|s, tx| s.event_menu(&dentist, (100.0, 100.0), tx));
+    pick(&mut w, "day 1");
+    assert_eq!(find(&w, "Dentist")[0].starts, dentist.starts + 86_400);
+    assert!(w.rt.state.notice.as_ref().unwrap().undo == crate::app::Undo::Event);
+    // What takes it back is a move to where it was.
+    let back = w.rt.state.agenda.back.clone().unwrap().0;
+    assert_eq!((back.what, back.starts, back.at), ("move", dentist.starts, Some(dentist.starts + 86_400)));
+    w.click("undo");
+    assert!(w.rt.state.agenda.back.is_none() && w.rt.state.notice.is_none());
+    // Copied, and pasted on an empty hour and on a day.
+    let call = find(&w, "Call Dana")[0].clone();
+    w.with(|s, tx| s.event_menu(&call, (100.0, 100.0), tx));
+    pick(&mut w, "copy");
+    assert!(w.copied().unwrap().starts_with("Call Dana\n"));
+    right(&mut w, "col-5");
+    pick(&mut w, "paste");
+    let two = find(&w, "Call Dana");
+    assert!(two.len() == 2 && two[1].ends - two[1].starts == 3600 && two[1].starts % 1800 == 0 && crate::agenda::weekday(two[1].starts) == 5);
+    let monday = crate::agenda::plus(crate::agenda::View::Week.days(w.rt.state.agenda.at).0, 1);
+    right(&mut w, &format!("head-{monday}"));
+    pick(&mut w, "paste");
+    assert_eq!(find(&w, "Call Dana")[2].starts % 86_400, call.starts % 86_400, "a day keeps its hour");
+    // One with other people on it can be copied, not moved.
+    let review = find(&w, "Design review")[0].clone();
+    w.with(|s, tx| s.event_menu(&review, (100.0, 100.0), tx));
+    let told = format!("{:?}", w.rt.state.menu);
+    assert!(told.contains("Duplicate") && told.contains("Write to Everyone") && !told.contains("To the Day Before") && !told.contains("Delete"), "{told}");
+    pick(&mut w, "twin 7");
+    assert!(find(&w, "Design review")[1].people.is_empty(), "nobody is invited to a copy");
+    // Deleting is taken back by adding it again.
+    w.with(|s, _| s.look_at_event(&call));
+    w.rt.key(KeyEvent::from(Key::Backspace));
+    w.frames(2);
+    assert!(find(&w, "Call Dana").iter().all(|b| b.starts != call.starts) && w.rt.state.agenda.open.is_none());
+    assert_eq!(w.rt.state.agenda.back.as_ref().unwrap().0.what, "add");
+    w.keys("z");
+    assert!(w.rt.state.agenda.back.is_none());
+}
+
+#[test]
+fn the_calendar_has_keys_and_menus_for_everything_on_it() {
+    let mut w = Window::open(demo::week_ahead);
+    w.with(|s, tx| s.command("agenda", tx));
+    w.frames(3);
+    let mail = w.rt.state.mail.len();
+    // Keys that move mail don't, from here.
+    for k in ["e", "u", "#", "!", "D", "s", "a", "r"] {
+        w.keys(k);
+    }
+    w.rt.key(KeyEvent::from(Key::Backspace));
+    w.frames(2);
+    assert!(w.rt.state.mail.len() == mail && w.rt.state.page == crate::app::Page::Agenda && w.rt.state.writing.is_none());
+    use crate::agenda::View;
+    for (k, v) in [("m", View::Month), ("l", View::List), ("d", View::Day), ("w", View::Week)] {
+        w.keys(k);
+        assert_eq!(w.rt.state.agenda.view, v);
+    }
+    let at = w.rt.state.agenda.at;
+    w.rt.key(KeyEvent::from(Key::Right));
+    w.frames(2);
+    assert!(w.rt.state.agenda.at > at);
+    w.keys("t");
+    w.with(|s, _| s.hide_weekends(true));
+    assert!(w.rt.find("col-4").is_some() && w.rt.find("col-5").is_none());
+    w.with(|s, _| s.hide_weekends(false));
+    // Finding one goes to its day.
+    w.keys("/");
+    w.keys("mesa cantina");
+    w.click("seek-0");
+    assert_eq!(w.rt.state.agenda.open.as_ref().unwrap().title, "Lunch with Priya");
+    assert!(w.rt.state.agenda.seek.is_none());
+    w.with(|s, tx| {
+        let m = s.marks(0, i64::MAX / 2).into_iter().find(|m| m.kind == crate::diary::Kind::Todo && !m.done).unwrap();
+        s.mark_menu(&m, (9.0, 9.0), tx);
+    });
+    assert!(format!("{:?}", w.rt.state.menu).contains("Mark as Done"));
+    w.rt.state.menu = None;
+    w.with(|_, tx| tx.resolve_popup_menu(None::<&str>));
+    w.with(|s, tx| s.calendar_menu("h", (9.0, 9.0), tx));
+    w.rt.state.menu = None;
+    w.with(|_, tx| tx.resolve_popup_menu(Some("only")));
+    w.frames(2);
+    assert!(w.rt.state.agenda.all.iter().all(|b| b.list == "h" || b.list.is_empty()) && w.rt.state.agenda.hidden.contains(&"w".to_string()));
+}
+
+#[test]
+fn several_senders_are_left_at_once_and_fakes_are_only_blocked() {
+    use crate::quit::{Part, Way};
+    let mut w = Window::open(demo::quit);
+    w.with(|s, tx| s.command("quit", tx));
+    w.frames(3);
+    let way = |w: &Window, a: &str| w.rt.state.quit.all.iter().find(|s| s.address == a).map(|s| (s.way, s.part));
+    assert_eq!(way(&w, "deals@stackyard.test").unwrap().0, Way::Once);
+    assert_eq!(way(&w, "offers@bigsavings.test"), Some((Way::Once, Part::Junk)));
+    assert_eq!(way(&w, "prize@winners.test"), Some((Way::Block, Part::Junk)), "asking a scam to stop only says someone is there");
+    assert_eq!(way(&w, "hello@gardenclub.test"), Some((Way::Site, Part::Never)), "from the link at its end");
+    assert_eq!(way(&w, "news@keepswriting.test"), Some((Way::Block, Part::Still)));
+    assert!(w.rt.state.quit.all.iter().all(|s| s.address != "priya@northfork.test"));
+    for a in ["deals@stackyard.test", "offers@bigsavings.test", "prize@winners.test", "hello@gardenclub.test"] {
+        w.click(&format!("quit-{a}"));
+    }
+    let mail = w.rt.state.mail.len();
+    w.click("quit-go");
+    assert!(w.rt.state.quit.busy == 2 && w.rt.state.leaving);
+    assert!(w.rt.state.is_blocked("prize@winners.test") && w.rt.state.is_blocked("offers@bigsavings.test"));
+    w.with(|s, tx| {
+        let ok = |a: &str| (demo::GMAIL.to_string(), a.to_string(), "https://x.test".to_string(), Ok(()));
+        s.all_stopped(vec![ok("deals@stackyard.test"), ok("offers@bigsavings.test")], Vec::new(), 1, 1, tx);
+    });
+    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Unsubscribed from 2 senders, blocked 1 sender. One finishes on its own page");
+    assert!(w.rt.state.mail.len() < mail && w.rt.state.mail.iter().all(|m| m.address != "deals@stackyard.test"));
+    assert!(w.rt.state.quit.sites.contains("hello@gardenclub.test"));
+}
+
+#[test]
+fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
+    let mut w = Window::open(demo::quit);
+    w.with(|s, tx| s.open_junk(tx));
+    w.frames(3);
+    let t = w.rt.state.rows.iter().find(|r| r.address == "offers@bigsavings.test").unwrap().thread;
+    w.with(|s, _| s.point(crate::aim::Target::Row(t)));
+    assert!(w.rt.find("offer-junk").is_some() && w.rt.find("offer-leave").is_some());
+    w.keys("n");
+    let here = |w: &Window| w.rt.state.mail.iter().any(|m| m.thread == t);
+    assert!(here(&w) && w.rt.state.store.is_trusted("offers@bigsavings.test"));
+    w.click("undo");
+    assert!(!here(&w) && !w.rt.state.store.is_trusted("offers@bigsavings.test"));
+}

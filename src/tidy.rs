@@ -307,64 +307,6 @@ impl App {
             self.show(next, tx);
         }
     }
-
-    // Unsubscribing
-
-    /// Whether a conversation in the inbox is from a list that says how to stop it.
-    pub fn can_leave(&self, thread: i64) -> bool {
-        let newest = self.mail.iter().find(|m| m.thread == thread);
-        newest.is_some_and(|m| m.bulk && self.store.extra(m.id).leave.is_some())
-    }
-
-    /// Stops a mailing list, going by the open message.
-    pub fn unsubscribe(&mut self, tx: &mut Tx) {
-        let Some(id) = self.letters.last().map(|l| l.mail.id) else { return };
-        if !self.leaving {
-            self.leave_list(id, tx);
-        }
-    }
-
-    /// Stops the mailing list a message is from.
-    pub fn leave_list(&mut self, id: i64, tx: &mut Tx) {
-        let Some(way) = self.store.extra(id).leave else { return };
-        let Ok(Some(m)) = self.store.get(id) else { return };
-        let (account, address) = (m.account, m.address);
-        // Kept, to see later whether it stopped.
-        self.store.set_left(&address, now()).ok();
-        if way.at_once && !way.web.is_empty() {
-            self.leaving = true;
-            if let Some(handle) = self.handle.clone() {
-                std::thread::spawn(move || {
-                    let step = crate::wire::begin(&account, &format!("Unsubscribing from {address}"), "POST List-Unsubscribe=One-Click");
-                    let done = tls::unsubscribe(&way.web).map_err(|e| e.to_string());
-                    step.end(done.is_ok(), done.as_ref().err().map_or("OK", String::as_str));
-                    handle.update(move |app, tx| app.unsubscribed(&account, &address, &way.web, done, tx));
-                });
-            }
-        } else if !way.web.is_empty() {
-            tx.open_url(&way.web).ok();
-            self.say("Finish unsubscribing on the page that opened");
-        } else {
-            self.unsubscribe_by_mail(&account, &way.mail);
-        }
-    }
-
-    pub fn unsubscribed(&mut self, account: &str, address: &str, web: &str, done: Result<(), String>, tx: &mut Tx) {
-        self.leaving = false;
-        if done.is_err() {
-            tx.open_url(web).ok();
-            return self.say("That didn’t work, so its page is open for you to finish");
-        }
-        let threads: Vec<i64> = (self.mail.iter())
-            .filter(|m| m.address == address && m.account == account && m.bulk)
-            .map(|m| m.thread)
-            .collect();
-        if threads.is_empty() {
-            return self.say(&format!("Unsubscribed from {address}"));
-        }
-        self.archive(&threads, tx);
-        self.say_with(&format!("Unsubscribed from {address}, and archived what was here"), Undo::Archive);
-    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,15 @@
 # What's new in Letters
 
+## 0.43.0 - 2027-01-01
+
+- **Unsubscribe from everyone at once:** one page has who sends you lists and junk, with the ones you never open together. Tick who you’re done with and press once. Real lists are asked to stop, and the ones that can’t be trusted are blocked. [Try It](help-Unsubscribe from several senders)
+- **Unsubscribe from anywhere:** point at a message and press ⇧U, in Junk too. It also works for lists that only have a link at the bottom.
+- **Not Junk, as you point:** mail in Junk and Maybe Junk shows a Not Junk button, and N does it. Undo puts it back.
+- **Right-click your calendar:** events, empty hours, days, bills, reminders and the calendars on the right each have a menu. Move, copy, change the length, the reminder or the calendar, or make one from a template.
+- **Copy, paste and undo events:** ⌘C and ⌘V, Duplicate, and Undo after a move or a delete.
+- **Find an event:** press / in Calendar to look a year back and a year ahead.
+- **Keys in Calendar:** arrows to turn, T for today, and D, W, M or L for the view. Hide Weekends is on a day’s menu.
+
 ## 0.42.1 - 2026-12-31
 
 - **Much faster with years of mail:** starting a message, ⌘K, People, Who Gets In and a person’s card used to read through everything you have. Now they open at once. [Try It](help-Find anything)

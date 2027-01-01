@@ -378,6 +378,14 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 
 ### Unsubscribe
 The Unsubscribe button shows on mail from lists that say how to stop it. When the list takes it at once, Letters archives what they sent too. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
+Or point at a message in the list and press ⇧U. When a message doesn’t say how to stop it, Letters looks for the link at the bottom.
+In Junk, a list that’s who it says it is gets asked to stop and is blocked too. For the rest the button says Block, since unsubscribing from a scam tells them someone’s there.
+
+### Unsubscribe from several senders
+Everyone who sent you lists or junk in two months, in one place: the ones still writing after you left, what’s in Junk, the ones you never open, and the rest. Tick who you’re done with, then press the button at the top. It says how many it will unsubscribe from and how many it will block.
+Those that finish on a page of their own get an Open Page button, so they don’t all open at once. See Mail shows everything from a sender first.
+It’s in the Go menu as Unsubscribe From Several Senders, on the Unsubscribe button over Junk, and when you right-click a section such as Newsletters.
+[Show Me](quit)
 
 ### Group and sort
 G groups the list by sender, or stops. The button beside the search box groups by kind, sender, company, category, date, effort or account, groups again inside each, and sorts the groups and what’s in them. Other keeps an arrangement of its own.
@@ -588,8 +596,31 @@ Mark as Important, on the same page, lets their mail through quiet hours.
 Calendar, on the left, shows the calendars this Mac has, by day, week or month. For Google, add the account in System Settings, under Internet Accounts, and turn Calendars on. iCloud’s are there already when you’re signed in.
 Press an empty spot on any day and an event starts there, with its details beside it. Draw down a day for a longer one, press the row at the top for all day, or press another spot to move it. In Month, press a day, or its number to see only that day. Nothing’s on your calendar until you press Add.
 New Event takes a line instead. Type what and when: Lunch with Ann Friday at 1 for 2 hours. The line under it says how Letters read it. The buttons beside it say which calendar it goes on, whether it repeats, and when to remind you.
-Drag an event to move it, or its bottom edge to make it longer. Right-click one for more.
+Drag an event to move it, or its bottom edge to make it longer.
 [Show Me](agenda)
+
+### Right-click in your calendar
+- **An event:** join it, copy it, duplicate or move it, change how long it is, its reminder or its calendar, email its details, find mail about it, open its place in Maps, or delete it. Events with other people on them leave out what Letters can’t change.
+- **An empty hour:** start an event there, use a template, paste one you copied, or keep the hour free.
+- **A day,** at its name, its number or the row at the top: the same for all day, Show This Day, and the day as text to copy or email. In Week, Hide Weekends is there too.
+- **A bill, a delivery or a follow-up:** open its message or make it an event. **A reminder:** mark it done.
+- **A calendar on the right:** show only that one, or have new events go on it.
+[Show Me](agenda)
+
+### Copy, paste and take back events
+Press an event and then ⌘C, or right-click it and choose Copy. Right-click an hour or a day to paste it there, or press ⌘V for the day you’re on. The copy is the event in words too, so it pastes into a message. Nobody is invited to a copy.
+After you move, resize or delete an event, Undo or Z takes it back. One that repeats can’t be moved back this way. A deleted one comes back as a single event.
+
+### Find an event
+Press / in Calendar, or the magnifying glass. Type any words from its name, place, notes or who’s on it. It looks a year back and a year ahead, with what’s coming first.
+[Show Me](seek-event)
+
+### Keys in Calendar
+- **← →** the day, week or month before and after.
+- **T** today. **D, W, M, L** Day, Week, Month and List.
+- **N** new event. **F** find time. **/** find an event.
+- **E** edits the event you pressed, **Delete** deletes it, **⌘C** copies it and **⌘V** pastes.
+- **Z** takes back the last change.
 
 ### An event’s panel
 Press an event in Calendar. Beside it are when and where it is, its notes, who’s coming and who hasn’t answered, and Join when it has a call. Press someone for their card, or Write to Them for all of them. Press the place to see it in Maps. Esc closes it.
@@ -742,7 +773,7 @@ Under Settings, Junk and New Senders, type a phrase of six letters or more, such
 [Show Me](settings-junk)
 
 ### Junk
-Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. Not Junk puts mail back and trusts its sender.
+Junk shows each account’s own junk folder, the newest 150 messages. ! marks something as junk, and it learns: that sender’s mail goes there from then on. To take something out, point at it and press Not Junk, or N. It goes to your inbox and its sender is trusted. Undo puts it back.
 With more than one mailbox, the bar at the top shows how much is in which, and under it are the fullest ones. Press one to see only its junk. The button at the end has the rest.
 Letters moves mail there by itself only when it’s sure.
 [Show Me](junk)
@@ -755,7 +786,7 @@ Delete All, with all of Junk showing, moves what’s there to the trash. When th
 [Show Me](junk)
 
 ### Maybe Junk
-Mail Letters suspects but isn’t sure about waits here, with the reasons on each message. Choose Mark as Junk or Not Junk. It’s on the left only when there’s something in it. Settings, Tidying says how much to suspect, and whether to move it all to Junk.
+Mail Letters suspects but isn’t sure about waits here, with the reasons on each message. Choose Mark as Junk or Not Junk, or point at it and press ! or N. It’s on the left only when there’s something in it. Settings, Tidying says how much to suspect, and whether to move it all to Junk.
 [Show Me](suspects)
 
 ## Rules and checklists
@@ -1145,6 +1176,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
 - **Find Time for Something:** open spots for it on your calendar.
+- **Find an Event:** by any words in it.
+- **Unsubscribe From Several Senders:** everyone who sends you lists or junk.
 - **Trips**
 - **What AI Remembers**
 - **Next Profile:** work, home and the like, one after another.
@@ -1198,7 +1231,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Other and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Unsubscribe From Several Senders…, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
 - **With Manifest on this Mac:** Add to Manifest, ⌘B.

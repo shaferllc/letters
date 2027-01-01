@@ -376,7 +376,8 @@ pub fn chip(t: &Theme, m: &Mark, key: String) -> El {
     } else {
         icon(m.kind.icon(), 12.0).color(c)
     };
-    let e = row().key(key).w_full().h(20.0).px(5.0).gap(5.0).items_center().radius(5.0).border(1.0, c.alpha(0.35)).opacity(if m.done { 0.55 } else { 1.0 }).child(front)
+    let m3 = m.clone();
+    let e = row().key(key).on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut Tx| s.mark_menu(&m3, at, tx)).w_full().h(20.0).px(5.0).gap(5.0).items_center().radius(5.0).border(1.0, c.alpha(0.35)).opacity(if m.done { 0.55 } else { 1.0 }).child(front)
         .child(text(m.title.clone()).font(font(11.5, 500.0)).color(t.text).truncate().grow(1.0).min_w(0.0));
     if m.kind == Kind::Todo { e } else {
         e.role("button").label(format!("{}, {}", m.title, m.kind.name())).focusable(true).hover(t.hover).on_press(move |s: &mut App, tx: &mut Tx| match m2.mail {

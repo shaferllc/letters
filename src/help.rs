@@ -276,8 +276,8 @@ mod tests {
     #[test]
     fn buttons_open_things_and_never_act() {
         // Anything that archives, sends, asks Claude or changes a setting has no place on a button here.
-        const OPENS: [&str; 49] = [
-            "find-time",
+        const OPENS: [&str; 51] = [
+            "find-time", "seek-event", "quit",
             "feeds",
             "privacy", "company-addresses",
             "links",

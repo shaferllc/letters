@@ -140,6 +140,7 @@ impl App {
             Page::Dev => "Developer",
             Page::Places => "Folders",
             Page::Guard => "Privacy",
+            Page::Quit => "Unsubscribe",
         }
     }
 

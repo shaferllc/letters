@@ -102,6 +102,7 @@ mod promise;
 mod purse;
 mod provider;
 mod quiet;
+mod quit;
 mod cells;
 mod reading;
 mod receipts;
@@ -116,6 +117,7 @@ mod setup;
 mod share;
 mod shelf;
 mod side;
+mod slate;
 mod slide;
 mod smtp;
 mod snips;
@@ -298,6 +300,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "People", "folk", ""),
         item!("Go", "Make Room", "room", ""),
         gap("Go"),
+        item!("Go", "Unsubscribe From Several Senders…", "quit", ""),
         item!("Go", "Who Gets In", "gate", ""),
         item!("Go", "Rules", "rules", ""),
         item!("Go", "Activity", "activity", ""),

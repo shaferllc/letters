@@ -124,6 +124,8 @@ pub enum Page {
     Guard,
     /// One message at a time.
     Sweep,
+    /// Everyone who sends lists, to stop them.
+    Quit,
 }
 
 /// What a notice offers to take back.
@@ -138,6 +140,10 @@ pub enum Undo {
     Promise,
     /// Takes back a move to a folder.
     Folder,
+    /// Takes back a change to the calendar.
+    Event,
+    /// Puts what was called not junk back in Junk.
+    Freed,
 }
 
 /// A move that can be taken back, and its place in the log.
@@ -368,6 +374,11 @@ pub struct App {
     /// The row two fingers moved aside, and where it is.
     pub slide: Option<crate::slide::Slide>,
     pub slid: rune::Live<[f32; 2]>,
+    /// How the mail looked at so far says to stop it.
+    pub leaves: std::cell::RefCell<HashMap<i64, Option<crate::message::Leave>>>,
+    pub quit: crate::quit::Quit,
+    /// Conversations just called not junk, which Undo puts back.
+    pub freed: Vec<i64>,
     /// Whether an unsubscribe is under way.
     pub leaving: bool,
     pub writing: Option<Writing>,
@@ -703,6 +714,9 @@ impl App {
             junk_at: HashMap::new(),
             blocked: crate::junk::blocked(&store),
             leavable: HashSet::new(),
+            leaves: Default::default(),
+            quit: Default::default(),
+            freed: Vec::new(),
             invites: HashMap::new(),
             cleared: 0,
             told: HashMap::new(),
@@ -1698,6 +1712,7 @@ impl App {
     }
 
     pub fn load(&mut self) {
+        self.leaves.borrow_mut().clear();
         let mut letters: Vec<Letter> = (self.open_ids().into_iter())
             .filter_map(|id| self.letter_of(self.pool().iter().find(|m| m.id == id)?.clone()))
             .collect();
@@ -1939,6 +1954,12 @@ impl App {
     }
 
     pub fn undo(&mut self, tx: &mut Tx) {
+        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Event) && self.undo_event() {
+            return;
+        }
+        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Freed) {
+            return self.unfree(tx);
+        }
         // The last thing done is what's taken back, and nothing is more pressing than a message leaving.
         if self.unsend(tx) {
             return;
@@ -2207,6 +2228,8 @@ impl App {
             "suspects" => self.shelve(Shelf::Suspects, tx),
             "door" => self.shelve(Shelf::Door, tx),
             "gate" => self.open_gate(tx),
+            "quit" => self.open_quit(HashSet::new(), tx),
+            "seek-event" => self.seek_event(tx),
             "focus" => self.alone = !self.alone && matches!(self.page, Page::Read | Page::Write),
             "lock" => {
                 self.lock_now();
@@ -2467,7 +2490,7 @@ impl App {
             tx.blur();
             return true;
         }
-        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && (self.agenda.finding.take().is_some() || self.leave_event()) {
+        if self.page == Page::Agenda && e.key == Key::Escape && self.agenda.adding.is_none() && (self.agenda.finding.take().is_some() || self.agenda.seek.take().is_some() || self.leave_event()) {
             tx.blur();
             return true;
         }
@@ -2494,6 +2517,9 @@ impl App {
         if self.page == Page::Folk && e.key == Key::Escape && self.book.edit.take().is_some() {
             return true;
         }
+        if self.page == Page::Agenda && self.agenda_key(e, tx) {
+            return true;
+        }
         if self.page == Page::Feeds && self.story_key(e, tx) {
             return true;
         }
@@ -2503,7 +2529,7 @@ impl App {
         if self.page == Page::Pass && self.pass_key(e, tx) {
             return true;
         }
-        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
+        if !matches!(self.page, Page::Today | Page::Pass | Page::Files | Page::News | Page::Person | Page::Subs | Page::Ai | Page::Gate | Page::Road | Page::Help | Page::Clips | Page::Issue | Page::Together | Page::Week | Page::Sweep | Page::Room | Page::Folk | Page::Plans | Page::Agenda | Page::Trips | Page::Feeds | Page::Purse | Page::Dev | Page::Places | Page::Guard | Page::Quit) && (!e.mods.shift || matches!(e.key, Key::Text(_))) {
             if self.aim_key(e, tx) {
                 return true;
             }
@@ -2537,6 +2563,10 @@ impl App {
                 "#" => self.delete(tx),
                 "!" => self.command("spam", tx),
                 "D" => self.command("block-gone", tx),
+                "U" => {
+                    let threads = self.meant();
+                    self.leave_threads(&threads, tx);
+                }
                 "f" => self.forward(tx),
                 "r" => self.reply(false, tx),
                 "a" => self.reply(true, tx),
@@ -2551,6 +2581,7 @@ impl App {
                 "m" => self.command("gist", tx),
                 "b" => self.command("to-board", tx),
                 "i" => self.command("person", tx),
+                "n" if self.is_junky() => self.command("not-spam", tx),
                 "n" => self.command("mute", tx),
                 "d" => self.command("aside", tx),
                 "q" => self.command("later", tx),

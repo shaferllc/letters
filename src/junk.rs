@@ -152,6 +152,22 @@ impl App {
         }
     }
 
+    /// Puts back in Junk what was just taken out of it, and stops trusting who sent it.
+    pub fn unfree(&mut self, tx: &mut Tx) {
+        self.notice = None;
+        let threads = std::mem::take(&mut self.freed);
+        let who: std::collections::HashSet<String> = self.mail.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.address.clone()).collect();
+        for a in &who {
+            self.store.trust(a, false).ok();
+        }
+        let shelf = self.shelf;
+        self.shelf = crate::app::Shelf::Inbox;
+        self.report_spam(&threads, tx);
+        self.shelf = shelf;
+        self.refresh();
+        self.say("Back in Junk");
+    }
+
     /// Puts conversations from junk in the inbox. Their senders are trusted from then on.
     pub fn rescue(&mut self, threads: &[i64]) {
         let ids: Vec<i64> = self.junk.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.id).collect();
@@ -166,6 +182,8 @@ impl App {
         self.change(&ids, Change::Unjunk);
         self.close_reader();
         self.refresh();
-        self.say("Moved to the inbox. Its sender won’t be junked again");
+        self.unpick();
+        self.freed = threads.to_vec();
+        self.say_with(if threads.len() == 1 { "Moved to the inbox. Its sender won’t be junked again" } else { "Moved to the inbox. Their senders won’t be junked again" }, crate::app::Undo::Freed);
     }
 }
