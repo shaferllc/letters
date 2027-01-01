@@ -227,7 +227,9 @@ mod tests {
             assert_eq!(arrives(s, came), day, "{s}");
         }
         let mut b = Delivery { id: 1, name: "Shop".into(), subject: String::new(), state: "On its way", tracking: None, arrives: on(2027, 1, 2), steps: Vec::new() };
-        assert_eq!((b.going(came), b.going(crate::visit::at(2027, 1, 2) + 60), b.going(crate::visit::at(2027, 1, 1) + 60)), ("Arrives Sat, Jan 2, 2027".into(), "Arrives today".to_string(), "Arrives tomorrow".to_string()));
+        // The year is said only when it isn't this one.
+        assert!(b.going(came).starts_with("Arrives Sat, Jan 2"));
+        assert_eq!((b.going(crate::visit::at(2027, 1, 2) + 60), b.going(crate::visit::at(2027, 1, 1) + 60)), ("Arrives today".to_string(), "Arrives tomorrow".to_string()));
         assert!(b.going(crate::visit::at(2027, 1, 4)).starts_with("Late"));
         b.state = "Delivered";
         assert_eq!(b.going(came), "Delivered");
