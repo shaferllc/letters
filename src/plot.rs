@@ -64,22 +64,50 @@ const VAGUE: [&str; 13] = ["Account", "Message", "Appointment", "Report", "Group
 /// What a thief pretends to be about. Only someone who's written before gets a header on one, and it never has a link.
 const GUARDED: [&str; 13] = ["Account", "Account security", "Password", "Bank account", "Card", "Loan", "Mortgage", "Crypto", "Tax", "Social Security", "Gift card", "Payroll", "Investments"];
 
+/// Things that run by themselves, and so can fail, go down or come back.
+const RUNS: [&str; 20] = ["Code", "Deploy", "Error", "Server", "Backup", "Plugin", "App", "Domain", "Computer", "Storage", "Internet", "Home security", "Power outage", "Electricity", "Exam", "Safety inspection", "Report", "Payout", "Print order", "Charging"];
+/// Things that run out.
+const ENDS: [&str; 30] = ["Free trial", "Subscription", "Membership", "Rewards", "Insurance", "Domain", "Passport", "Car registration", "Parking", "Park pass", "Prescription", "Card", "Apartment", "Gift card", "Contest", "Auction", "Internet", "Phone plan", "Streaming", "Music plan", "Storage", "Library book", "Benefits", "Survey", "Permission slip", "Account", "Document", "Home security", "Fishing", "Job offer"];
+/// Days people get together, which shops like to write about too.
+const DAYS: [&str; 9] = ["Birthday", "Wedding", "Party", "Holiday", "Halloween", "Thanksgiving", "Graduation", "Baby", "Memorial"];
+
+/// Whether something like that can happen to it. A birthday doesn't end soon, and a house doesn't fail.
+fn fits(t: &Topic, m: &Moment) -> bool {
+    let (t, m) = (t.name, m.said);
+    if DAYS.contains(&t) {
+        return ["invitation", "confirmed", "cancelled", "moved to another day", "postponed", "today", "tomorrow", "coming up", "thank you", "changed"].contains(&m);
+    }
+    if t == "Weather" || t == "Emergency" {
+        return ["warning", "extended", "today", "tomorrow"].contains(&m);
+    }
+    match m {
+        "failed" | "down" | "working again" | "merged" | "published" => RUNS.contains(&t),
+        "passed" => RUNS.contains(&t) || t == "Lesson" || t == "Martial arts",
+        "ends soon" | "ended" | "renewed" | "renews soon" => ENDS.contains(&t),
+        "sold" => ["Sale you made", "Auction", "Home for sale", "Investments"].contains(&t),
+        "you were outbid" | "you won" => ["Auction", "Contest"].contains(&t),
+        "final score" => ["Soccer", "Football", "Basketball", "Baseball", "Hockey", "Game tickets", "Bowling"].contains(&t),
+        "check in now" => ["Flight", "Hotel stay", "Place to stay", "Cruise", "Trip"].contains(&t),
+        _ => true,
+    }
+}
+
 /// What a message is about, and what happened. Its subject counts most, then who wrote it, then how it begins.
 pub fn find(name: &str, subject: &str, body: &str) -> Option<(&'static Topic, Option<&'static Moment>)> {
     let (subject, name) = (subject.to_lowercase().replace('’', "'"), name.to_lowercase());
     let start: String = body.chars().take(700).collect::<String>().to_lowercase().replace('’', "'");
     // The longest words say the most. Some only count in the subject, since the start of a message says so much.
-    let moment = |text: &str, least: usize| moments().iter().flat_map(|m| m.says.iter().map(move |w| (m, *w))).filter(|(_, w)| w.len() >= least)
+    let moment = |text: &str, least: usize, t: Option<&Topic>| moments().iter().filter(|m| t.is_none_or(|t| fits(t, m))).flat_map(|m| m.says.iter().map(move |w| (m, *w))).filter(|(_, w)| w.len() >= least)
         .filter(|(_, w)| has(text, w).is_some_and(|i| !["free ", "if ", "or "].iter().any(|b| text[..i].ends_with(b)))).max_by_key(|(_, w)| w.len()).map(|(m, _)| m);
-    let in_subject = moment(&subject, 0);
+    let in_subject = moment(&subject, 0, None);
     let best = topics().iter().filter_map(|t| {
         let score = t.says.iter().map(|w| {
             let n = w.len() as i32;
-            if has(&subject, w).is_some() { 100 + n } else if has(&name, w).is_some() { 70 + n } else if in_subject.is_some() && w.len() > 5 && has(&start, w).is_some_and(|i| i < 320) { 40 + n } else { 0 }
+            if has(&subject, w).is_some() { 100 + n } else if has(&name, w).is_some() { 70 + n } else if in_subject.is_some() && w.len() > 8 && has(&start, w).is_some_and(|i| i < 320) { 40 + n } else { 0 }
         }).max().unwrap_or(0);
         (score > 0).then(|| (score - if VAGUE.contains(&t.name) { 35 } else { 0 }, t))
     }).max_by_key(|(s, _)| *s)?;
-    (best.0 > 30).then(|| (best.1, in_subject.or_else(|| moment(&start, 10))))
+    (best.0 > 30).then(|| (best.1, moment(&subject, 0, Some(best.1)).or_else(|| moment(&start, 10, Some(best.1)))))
 }
 
 /// The header's words: "Dentist visit confirmed", "Auction: you won".
@@ -239,6 +267,8 @@ mod tests {
             ("Rentals", "Lease renewal", "", "Apartment renews soon"),
             ("Band", "Tickets are now on sale", "", ""),
             ("Ann", "lunch?", "see you there", ""),
+            ("Shop", "Your birthday treat ends soon", "", "Birthday"),
+            ("Homes", "Home for sale: your search failed", "", "Home for sale"),
             // A word inside another word isn't it, and neither is a promise in the small print.
             ("Shop", "Our newest plans", "Free cancellation on every booking", ""),
         ] {

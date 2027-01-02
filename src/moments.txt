@@ -41,7 +41,6 @@ invitation|good|you're invited,you’re invited,invitation,invites you,invited y
 new message|plain|sent you a message,new message,replied to,new reply
 new comment|plain|commented on,new comment,mentioned you
 a question for you|plain|quick question,a question about,can you
-new|plain|new listing,just listed,just added,new arrival
 sold|great|you sold,has sold,was sold,made a sale,item sold
 you were outbid|bad|outbid
 you won|great|you won,you're a winner,you’ve won,winning bidder
