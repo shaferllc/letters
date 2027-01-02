@@ -8078,7 +8078,8 @@ fn cards_on_real_mail() {
     for id in &ids {
         s.open = Some(*id);
         s.hats.clear();
-        s.load();
+        let m = s.store.lately(4000).unwrap().into_iter().find(|m| m.id == *id).unwrap();
+        s.letters = s.letter_of(m).into_iter().collect();
         let t = std::time::Instant::now();
         s.look_at_hats();
         let ms = t.elapsed().as_secs_f64() * 1000.0;
