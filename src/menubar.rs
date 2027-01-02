@@ -112,7 +112,7 @@ impl App {
     }
 
     /// What the panel counts from, where there's no menu bar: in tests and pictures.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn set_shown(&mut self) {
         self.shown = self.shown_in_menu_bar();
     }
