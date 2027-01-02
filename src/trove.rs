@@ -132,7 +132,7 @@ pub fn body(app: &App, t: &Theme, hair: f32) -> El {
             .caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().grow(1.0).h_full());
     let out = col().w_full().gap(12.0).child(find).child(soft(t, plural(found.len(), "link")));
     if found.is_empty() {
-        return out.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::ui::picture(t, &icons::ASK)).child(text(if app.trove.all.is_empty() { "No one has sent you a link in the mail kept here" } else { "Nothing matches" }).key("no-links").font(font(14.0, 400.0)).color(t.soft)));
+        return out.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::lively::picture(app, t, &icons::ASK)).child(text(if app.trove.all.is_empty() { "No one has sent you a link in the mail kept here" } else { "Nothing matches" }).key("no-links").font(font(14.0, 400.0)).color(t.soft)));
     }
     let lines = found.iter().take(SHOWN).enumerate().map(|(i, s)| {
         let (url, id) = (s.url.clone(), s.id);

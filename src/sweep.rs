@@ -201,7 +201,7 @@ pub fn page(app: &App, t: &Theme, kit: &rune_kit::Kit, _: f32) -> El {
     let Some(m) = app.sweep_mail() else {
         let left = s.threads.len().saturating_sub(s.at);
         let body = col().w_full().items_center().pt(110.0).gap(14.0)
-            .child(crate::ui::picture(t, &icons::TICK))
+            .child(crate::lively::picture(app, t, &icons::TICK))
             .child(text(plural(s.did.len(), "message")).key("sweep-over").font(font(30.0, 700.0)).color(t.text))
             .child(text(app.sweep_told()).font(font(14.0, 400.0)).color(t.soft))
             .children((left > 0).then(|| text(format!("{left} left")).font(font(14.0, 400.0)).color(t.soft)))

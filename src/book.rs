@@ -552,7 +552,7 @@ pub fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children((!b.all.is_empty()).then(|| crate::pages::track(t, "tablist", vec![tab("book-all", "Everyone", Which::Everyone), tab("book-cards", "Contacts", Which::Cards), tab("book-mail", "Only in Mail", Which::Mail)]).w_full()));
     let th = *t;
     let body = if b.rows.is_empty() {
-        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).child(crate::ui::picture(t, &icons::PERSON)).child(text(if b.query.text.trim().is_empty() { "No one yet" } else { "No one by that name" }).font(font(14.0, 400.0)).color(t.soft))
+        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).child(crate::lively::picture(app, t, &icons::PERSON)).child(text(if b.query.text.trim().is_empty() { "No one yet" } else { "No one by that name" }).font(font(14.0, 400.0)).color(t.soft))
     } else {
         col().key(LIST).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
             .child(col().key("book-in").label("People").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(

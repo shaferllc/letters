@@ -708,7 +708,7 @@ fn list(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             Tab::All => "No stories yet",
             Tab::Saved => "Press S on a story to keep it here",
         };
-        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).child(crate::ui::picture(t, &icons::FEED)).child(text(why).key("empty").font(font(14.0, 400.0)).color(t.soft))
+        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).child(crate::lively::picture(app, t, &icons::FEED)).child(text(why).key("empty").font(font(14.0, 400.0)).color(t.soft))
     } else {
         col().key(LIST).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
             .child(col().key("stories-in").w_full().px(8.0).pb(10.0).growth(GrowthSpec::default()).virtual_rows(
@@ -842,7 +842,7 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         _ if f.sites => sites(app, t, kit, hair),
         Some(s) => story(app, t, kit, s),
         None => col().key("main").grow(1.0).min_w(0.0).h_full().fill(t.bg).items_center().justify_center().gap(12.0)
-            .child(crate::ui::picture(t, &icons::FEED))
+            .child(crate::lively::picture(app, t, &icons::FEED))
             .child(text(if f.new > 0 { format!("{} to read", plural_y(f.new)) } else { "Nothing new".into() }).font(font(15.0, 600.0)).color(t.text))
             .child(text("J and K go through them. S saves one, O opens it on the web").font(font(13.0, 400.0)).color(t.soft)),
     };

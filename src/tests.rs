@@ -7189,3 +7189,18 @@ fn a_row_shows_what_it_is_about_to_press_there() {
     w.with(|s, tx| { s.unpick(); s.prefer(|p| p.glance = false, tx); s.list(); });
     assert!(w.rt.state.rows.iter().all(|r| r.bits.is_empty()));
 }
+
+#[test]
+fn a_picture_answers_a_press_and_then_comes_to_rest() {
+    let mut w = Window::open(demo::two);
+    assert!(w.rt.find("tip-1").is_none());
+    w.click("poke");
+    assert!(w.rt.find("tip-1").is_some() && w.rt.find("burst-1").is_some());
+    w.click("poke");
+    assert!(w.rt.find("tip-2").is_some() && w.rt.state.lively.pokes == 2);
+    // Looking at it doesn't build the window again.
+    let (x, y) = w.rt.find("poke").unwrap();
+    w.rt.pointer_move(x + 40.0, y + 30.0);
+    w.frames(4);
+    assert!(w.rt.find("poke").is_some());
+}

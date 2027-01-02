@@ -40,7 +40,7 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .child(crate::hero::day(app, at, crate::today::date(at), d.told(), does).mb(4.0))
         .children(mailboxes(app, t).map(|m| m.mb(4.0)));
     if app.is_all_clear() && of.is_none() {
-        body = body.child(row().w_full().justify_center().py(10.0).child(crate::scene::all_clear(t, at, 520.0)));
+        body = body.child(row().w_full().justify_center().py(10.0).child(crate::scene::all_clear(app, t, at, 520.0)));
     }
     if let Some((n, next)) = app.coming(at) {
         body = body.child(row().w_full().px(16.0).py(9.0).gap(12.0).items_center().radius(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 }))
@@ -314,7 +314,7 @@ pub fn files(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     }).collect();
     let mut body = col().gap(12.0).child(crate::trove::switch(app, t)).child(find).child(kinds);
     body = if cards.is_empty() {
-        body.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::ui::picture(t, &icons::CLIP)).child(text("Nothing matches here").key("no-files").font(font(14.0, 400.0)).color(t.soft)))
+        body.child(col().w_full().items_center().pt(50.0).gap(12.0).child(crate::lively::picture(app, t, &icons::CLIP)).child(text("Nothing matches here").key("no-files").font(font(14.0, 400.0)).color(t.soft)))
     } else {
         body.child(row().w_full().gap(12.0).flex_wrap().items_start().children(cards))
     };
@@ -364,7 +364,7 @@ pub fn pass(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let Some(m) = mail.first() else {
         let left = app.count(None);
         let body = col().w_full().items_center().pt(110.0).gap(14.0)
-            .child(crate::ui::picture(t, &icons::TICK))
+            .child(crate::lively::picture(app, t, &icons::TICK))
             .child(text(if left == 0 { "Your inbox is empty" } else { "That’s everyone" }).key("pass-over").font(font(24.0, 700.0)).color(t.text))
             .child(text(app.pass_told()).font(font(14.0, 400.0)).color(t.soft))
             .children((left > 0).then(|| text(format!("{} kept", plural(left, "message"))).font(font(14.0, 400.0)).color(t.soft)))

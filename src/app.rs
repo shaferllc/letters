@@ -381,6 +381,7 @@ pub struct App {
     /// The row two fingers moved aside, and where it is.
     pub slide: Option<crate::slide::Slide>,
     pub slid: rune::Live<[f32; 2]>,
+    pub lively: crate::lively::Lively,
     /// How the mail looked at so far says to stop it.
     pub leaves: std::cell::RefCell<HashMap<i64, Option<crate::message::Leave>>>,
     pub quit: crate::quit::Quit,
@@ -737,6 +738,7 @@ impl App {
             told: HashMap::new(),
             slide: None,
             slid: rune::Live::new([0.0, 0.0]),
+            lively: Default::default(),
             leaving: false,
             jot: crate::jot::Jot::default(),
             desks: crate::desk::Desks::default(),

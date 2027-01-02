@@ -121,7 +121,8 @@ fn saguaro(x: f32, foot: f32, tall: f32, color: Color) -> El {
 }
 
 /// Nothing left to do: a desert that keeps the hour and the season.
-pub fn desert(at: i64, w: f32, h: f32) -> El {
+pub fn desert(app: &App, at: i64, w: f32, h: f32) -> El {
+    let leans = crate::lively::leans;
     let time = LocalTime::at(at * 1000);
     let (hour, month) = (i64::from(time.hour), i64::from(time.month));
     let (top, low, light, stars) = sky(hour);
@@ -134,7 +135,7 @@ pub fn desert(at: i64, w: f32, h: f32) -> El {
     let size = h * 0.17;
     let (sx, sy) = (w * (0.1 + across * 0.72), h * (0.56 - high * 0.42));
     let hill = |x: f32, y: f32, wide: f32, c: Color| el().pin(Some(w * x), Some(h * y), None, None).size(w * wide, w * wide).radius(w * wide / 2.0).fill(c);
-    el().key("desert").size(w, h).radius(18.0).clip_rounded(18.0).gradient(Color::srgb(top), Color::srgb(low)).a11y_hidden()
+    crate::lively::watches(el(), w, h).key("desert").size(w, h).radius(18.0).clip_rounded(18.0).gradient(Color::srgb(top), Color::srgb(low)).a11y_hidden()
         .transition(Transition::scale(0.96).combined(Transition::opacity()).springs(SpringPair::new(Spring::new(0.6, 0.12), Spring::new(0.2, 0.0))))
         .children((stars).then(|| el().pin(Some(0.0), Some(0.0), None, None).size(w, h).children((0..26).map(|i| {
             let (x, y) = ((i * 73 % 100) as f32 / 100.0, (i * 41 % 60) as f32 / 100.0);
@@ -142,16 +143,16 @@ pub fn desert(at: i64, w: f32, h: f32) -> El {
             el().pin(Some(w * x), Some(h * y), None, None).size(s, s).radius(s / 2.0).fill(Color::srgb(0xFFFFFF).alpha(0.85))
                 .looping(LoopSpec::opacity(3.0 + f64::from(i % 5), f64::from(i % 7) * 0.4, 0.25, 1.0).fps(12.0))
         }))))
-        .child(el().pin(Some(sx - size), Some(sy - size), None, None).size(size * 3.0, size * 3.0).radius(size * 1.5).fill(Color::srgb(light).alpha(0.16)))
-        .child(el().key("light").pin(Some(sx), Some(sy), None, None).size(size, size).radius(size / 2.0).fill(Color::srgb(light))
+        .child(leans(app, el().pin(Some(sx - size), Some(sy - size), None, None), 0).size(size * 3.0, size * 3.0).radius(size * 1.5).fill(Color::srgb(light).alpha(0.16)))
+        .child(leans(app, el().key("light").pin(Some(sx), Some(sy), None, None), 0).size(size, size).radius(size / 2.0).fill(Color::srgb(light))
             .transition(Transition::offset(0.0, h * 0.4).springs(SpringPair::new(Spring::new(1.1, 0.1), Spring::new(0.2, 0.0)))))
-        .child(hill(-0.12, 0.62, 0.75, night(far)))
-        .child(hill(0.42, 0.56, 0.8, night(far)))
-        .child(hill(0.12, 0.72, 0.9, night(mid)))
-        .child(saguaro(w * 0.66, h * 0.86, h * 0.34, night(near)))
-        .child(saguaro(w * 0.16, h * 0.88, h * 0.22, night(near)))
-        .child(hill(-0.35, 0.84, 1.3, night(near)))
-        .child(hill(0.3, 0.86, 1.4, night(near)))
+        .child(leans(app, hill(-0.12, 0.62, 0.75, night(far)), 0))
+        .child(leans(app, hill(0.42, 0.56, 0.8, night(far)), 0))
+        .child(leans(app, hill(0.12, 0.72, 0.9, night(mid)), 1))
+        .child(leans(app, saguaro(w * 0.66, h * 0.86, h * 0.34, night(near)), 2))
+        .child(leans(app, saguaro(w * 0.16, h * 0.88, h * 0.22, night(near)), 2))
+        .child(leans(app, hill(-0.35, 0.84, 1.3, night(near)), 2))
+        .child(leans(app, hill(0.3, 0.86, 1.4, night(near)), 2))
 }
 
 impl App {
@@ -202,8 +203,8 @@ impl App {
 }
 
 /// The desert with a few words under it.
-pub fn all_clear(t: &Theme, at: i64, w: f32) -> El {
-    col().items_center().gap(14.0).child(desert(at, w, w * 0.5))
+pub fn all_clear(app: &App, t: &Theme, at: i64, w: f32) -> El {
+    col().items_center().gap(14.0).child(desert(app, at, w, w * 0.5))
         .child(text("You’re all caught up").key("caught-up").font(font(17.0, 700.0)).color(t.text))
         .child(text("Every inbox is empty.").font(font(13.5, 400.0)).color(t.soft))
 }

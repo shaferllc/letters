@@ -48,11 +48,12 @@ pub fn room(app: &App, most: f32) -> f32 {
 /// The top of a page: its name, what there is to say about it, and its picture.
 pub fn top(app: &App, scene: Scene, name: &str, said: impl Into<String>) -> El {
     let (a, b) = colors(scene);
-    row().key("hero").w_full().min_h(112.0).radius(16.0).clip_rounded(16.0).gradient(Color::srgb(a), Color::srgb(b)).items_center().mb(4.0)
+    let w = room(app, 760.0);
+    crate::lively::watches(row(), w, 112.0).key("hero").hover_group().w_full().min_h(112.0).radius(16.0).clip_rounded(16.0).gradient(Color::srgb(a), Color::srgb(b)).items_center().mb(4.0)
         .child(col().grow(1.0).min_w(0.0).pl(22.0).pr(12.0).py(18.0).gap(4.0)
             .child(text(name.to_string()).font(font(13.0, 600.0)).color(WHITE.alpha(0.92)))
             .child(text(said.into()).role("heading").font(leaded(23.0, 750.0, 29.0)).color(WHITE).wrap().w_full()))
-        .children((room(app, 760.0) >= 520.0).then(|| el().size(216.0, 112.0).a11y_hidden().child(art(scene))))
+        .children((w >= 520.0).then(|| crate::lively::leans(app, el().size(216.0, 112.0).a11y_hidden(), 1).child(art(scene).group_scale(1.07).group_motion(rune::Spring::new(0.35, 0.45), rune::Spring::new(0.35, 0.1)))))
 }
 
 fn sheet(x: f32, y: f32, w: f32, h: f32, turn: f32) -> El {
@@ -110,7 +111,8 @@ pub fn greeting(app: &App, t: &Theme, w: f32) -> El {
     let tall = app.space.get().1;
     let p = &app.prefs;
     let art = w * 0.86;
-    col().w(w).h_full().clip_rounded(0.0).gradient(Color::srgb(a), Color::srgb(b)).window_drag()
+    let leans = crate::lively::leans;
+    crate::lively::watches(col(), w, tall).w(w).h_full().clip_rounded(0.0).gradient(Color::srgb(a), Color::srgb(b)).window_drag()
         .child(el().pin(Some(-w * 0.3), Some(tall * 0.5), None, None).size(w * 1.2, w * 1.2).radius(w * 0.6).fill(WHITE.alpha(0.05)))
         .child(el().pin(Some(w * 0.35), Some(tall * 0.64), None, None).size(w, w).radius(w * 0.5).fill(WHITE.alpha(0.05)))
         .child(col().w_full().px(40.0).pt((tall * 0.11).max(56.0)).gap(8.0)
@@ -120,7 +122,7 @@ pub fn greeting(app: &App, t: &Theme, w: f32) -> El {
                 .child(point(&icons::SHIELD, "You say who gets in. Junk stays out."))
                 .child(point(&icons::SUN, "Bills, trips and packages, found for you"))
                 .child(point(&icons::KEY, "Your mail stays on this Mac"))))
-        .children((tall >= 600.0).then(|| el().pin(Some(w * 0.2), Some((tall * 0.11).max(56.0) + 268.0), None, None).rotate(-0.035).a11y_hidden()
+        .children((tall >= 600.0).then(|| leans(app, el().pin(Some(w * 0.2), Some((tall * 0.11).max(56.0) + 268.0), None, None), 2).rotate(-0.035).a11y_hidden()
             .child(crate::show::mini(t, art, art * 0.66, crate::show::Rows::of(p)).shadow(14.0, 40.0, Color::srgba(0x00000066)))))
 }
 
@@ -144,16 +146,17 @@ pub fn day(app: &App, at: i64, date: String, said: String, under: Option<El>) ->
     let dark = Color::srgb(0x0B1026);
     let hill = |x: f32, y: f32, s: f32, c: Color| el().pin(Some(w * x), Some(y), None, None).size(w * s, w * s).radius(w * s / 2.0).fill(c);
     let night = !(5..20).contains(&hour);
-    el().key("day").w_full().radius(18.0).clip_rounded(18.0).gradient(Color::srgb(a), Color::srgb(b))
+    let leans = crate::lively::leans;
+    crate::lively::watches(el(), w, 140.0).key("day").w_full().radius(18.0).clip_rounded(18.0).gradient(Color::srgb(a), Color::srgb(b))
         .child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).a11y_hidden()
             .children(night.then(|| el().pin(Some(0.0), Some(0.0), None, None).children((0..22).map(|i| {
                 let s = 1.4 + (i % 3) as f32 * 0.6;
                 el().pin(Some(w * (i * 73 % 100) as f32 / 100.0), Some((i * 41 % 90) as f32), None, None).size(s, s).radius(s / 2.0).fill(WHITE.alpha(0.55))
             }))))
-            .child(el().pin(None, Some(6.0), Some(28.0), None).size(84.0, 84.0).radius(42.0).fill(Color::srgb(light).alpha(0.14)))
-            .child(el().pin(None, Some(24.0), Some(46.0), None).size(48.0, 48.0).radius(24.0).fill(Color::srgb(light)))
-            .child(hill(0.42, 92.0, 0.9, dark.alpha(0.16)))
-            .child(hill(-0.25, 118.0, 1.1, dark.alpha(0.16))))
+            .child(leans(app, el().pin(None, Some(6.0), Some(28.0), None), 0).size(84.0, 84.0).radius(42.0).fill(Color::srgb(light).alpha(0.14)))
+            .child(leans(app, el().pin(None, Some(24.0), Some(46.0), None), 0).size(48.0, 48.0).radius(24.0).fill(Color::srgb(light)))
+            .child(leans(app, hill(0.42, 92.0, 0.9, dark.alpha(0.16)), 1))
+            .child(leans(app, hill(-0.25, 118.0, 1.1, dark.alpha(0.16)), 2)))
         .child(col().w_full().px(24.0).pt(20.0).pb(if under.is_some() { 14.0 } else { 22.0 }).gap(5.0)
             .child(text(date).font(font(13.5, 650.0)).color(WHITE))
             .child(text(said).key("headline").role("heading").font(leaded(28.0, 750.0, 35.0)).color(WHITE).wrap().w(w - 48.0 - 110.0))

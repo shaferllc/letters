@@ -61,6 +61,11 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.coming = vec![crate::cal::Busy { id: "next".into(), title: "Design review".into(), starts: b(50), ends: b(110), color: 0x8A3FB5, ..crate::cal::Busy::default() }];
     }),
     ("mailboxes", |s| *s = many()),
+    ("lively", |s| {
+        *s = two();
+        s.poke();
+        s.poke();
+    }),
     ("glance", |s| *s = glance()),
     ("glance-flat", |s| {
         *s = glance();

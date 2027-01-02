@@ -272,21 +272,6 @@ pub fn avatar(app: &App, address: &str, name: &str, bulk: bool, size: f32) -> El
     }
 }
 
-/// A small picture for a screen with nothing on it.
-pub fn picture(t: &Theme, glyph: &'static Icon) -> El {
-    let dot = |x: f32, y: f32, size: f32, faint: f32| {
-        el().size(size, size).radius(size / 2.0).fill(t.accent.alpha(faint)).pin(Some(x), Some(y), None, None)
-    };
-    el().size(132.0, 108.0).a11y_hidden()
-        .child(dot(22.0, 6.0, 92.0, if t.dark { 0.16 } else { 0.09 }))
-        .child(dot(6.0, 20.0, 12.0, 0.28))
-        .child(dot(116.0, 34.0, 8.0, 0.4))
-        .child(dot(104.0, 86.0, 14.0, 0.2))
-        .child(dot(16.0, 82.0, 6.0, 0.45))
-        .child(el().size(56.0, 56.0).pin(Some(40.0), Some(24.0), None, None).center().radius(16.0).fill(t.bg).shadow(4.0, 14.0, t.shadow)
-            .child(icon(glyph, 32.0).color(t.accent)))
-}
-
 pub fn side_row(t: &Theme, key: &str, glyph: &'static Icon, name: &str, count: usize, on: bool) -> El {
     let e = row()
         .key(key.to_string())
@@ -701,7 +686,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 Tab::All => &icons::SUN,
             }
         };
-        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).children((!why.is_empty()).then(|| picture(t, glyph))).child(
+        col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).children((!why.is_empty()).then(|| crate::lively::picture(app, t, glyph))).child(
             text(why).key("empty").font(font(14.0, 400.0)).color(t.soft),
         )
     } else {
@@ -1604,11 +1589,11 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let Some(last) = app.letters.last() else {
         if app.is_all_clear() && app.shelf == Shelf::Inbox {
             return main.child(el().w_full().h(BAR_H).window_drag())
-                .child(col().w_full().grow(1.0).center().pb(BAR_H).child(crate::scene::all_clear(t, now(), 440.0)));
+                .child(col().w_full().grow(1.0).center().pb(BAR_H).child(crate::scene::all_clear(app, t, now(), 440.0)));
         }
         return main.child(el().w_full().h(BAR_H).window_drag()).child(
-            col().w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
-                .child(picture(t, &icons::LETTER))
+            crate::lively::watches(col(), app.reading_room().max(200.0), (app.space.get().1 - BAR_H).max(200.0)).w_full().grow(1.0).center().pb(BAR_H).gap(10.0)
+                .child(crate::lively::picture(app, t, &icons::LETTER))
                 .child(text("Choose a conversation to read").font(font(14.0, 400.0)).color(t.soft))
                 .children(crate::hero::next(app, t))
                 .children(crate::tour::offer(app, t).map(|o| o.w(420.0).mt(16.0))),
