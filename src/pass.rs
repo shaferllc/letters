@@ -30,6 +30,8 @@ pub struct Did {
     /// The accounts that got a rule.
     ruled: Vec<String>,
     settled: bool,
+    /// What there was to take back before it.
+    since: u64,
 }
 
 /// What can be done: the word for it, its name, its key, and what it means.
@@ -97,7 +99,7 @@ impl App {
             return;
         }
         let ids: Vec<i64> = mail.iter().map(|m| m.id).collect();
-        let mut did = Did { what, at: self.pass.at, messages: ids.len(), logged: None, ruled: Vec::new(), settled: false };
+        let mut did = Did { what, at: self.pass.at, messages: ids.len(), logged: None, ruled: Vec::new(), settled: false, since: self.deed_mark() };
         let change = match what {
             "archive" | "always" => Some(Change::Archive),
             "leave" | "delete" => Some(Change::Trash),
@@ -113,10 +115,21 @@ impl App {
             }
             self.rules = self.store.rules().unwrap_or_default();
         }
+        if !did.ruled.is_empty() {
+            let (who, accounts) = (newest.address.clone(), did.ruled.clone());
+            self.did("A rule", move |s, _| {
+                for r in s.rules.iter().filter(|r| r.is_plain() && r.address == who && accounts.contains(&r.account)) {
+                    s.store.drop_rule(r.n).ok();
+                }
+                s.rules = s.store.rules().unwrap_or_default();
+            });
+        }
         if what == "junk" {
             self.learn(&ids, true, 1);
         }
         if what == "settle" {
+            let was = self.store.setting("settled").unwrap_or_default();
+            self.did_settings("Settled", vec![("settled", was)], |_, _| {});
             let mut all = settled(self);
             all.push(newest.address.clone());
             self.store.set_setting("settled", &serde_json::to_string(&all).unwrap_or_default()).ok();
@@ -129,6 +142,7 @@ impl App {
         if what == "leave" {
             self.leave_list(newest.id, tx);
         }
+        self.did_as_one(did.since, &format!("Went through {}", newest.name));
         self.pass.did.push(did);
         self.refresh();
         self.pass_on();
@@ -146,6 +160,7 @@ impl App {
     /// Takes the last choice back, and asks again.
     pub fn pass_back(&mut self) {
         let Some(did) = self.pass.did.pop() else { return };
+        self.forget_deeds(did.since);
         if let Some(n) = did.logged {
             self.activity = self.store.logged().unwrap_or_default();
             self.undo_logged(n);

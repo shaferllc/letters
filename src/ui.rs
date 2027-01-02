@@ -517,6 +517,8 @@ pub fn status(app: &App, t: &Theme) -> El {
         .items_center()
         .child(words)
         .child(row().role("toolbar").label("Letters").focus_group()
+            .children(app.last_deed().map(|d| icon_button(t, "undo-last", &format!("Undo: {d} (Z or ⌘Z). Right-click for more"), &icons::UNDO).on_press(command("undo-archive"))
+                .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| s.undo_menu(at, tx))))
             .child(icon_button(t, "suggest", "Suggest a Change to This Screen", &icons::ASK))
             .child(icon_button(t, "check", "Check for Mail", &icons::REFRESH))
             .child(icon_button(t, "settings", "Settings (⌘,)", &icons::GEAR)));
@@ -2306,9 +2308,15 @@ fn notice(t: &Theme, what: &str, undo: Undo) -> El {
                 .key("undo")
                 .role("button")
                 .focusable(true)
+                .h(28.0)
+                .align_y(Align::Center)
                 .font(font(13.0, 700.0))
                 .color(rune::Color::srgb(0x9CC0FF))
-                .on_press(move |s: &mut App, tx: &mut Tx| if undo == Undo::Promise { s.keep_promise() } else { s.undo(tx) }),
+                .on_press(move |s: &mut App, tx: &mut Tx| match undo {
+                    Undo::Promise => s.keep_promise(),
+                    Undo::Send => s.undo(tx),
+                    _ => s.undo_deed(tx),
+                }),
         );
     }
     pill

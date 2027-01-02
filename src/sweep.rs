@@ -21,7 +21,7 @@ pub struct Sweep {
     /// Conversations to go through, and how far it has got.
     pub threads: Vec<i64>,
     pub at: usize,
-    pub did: Vec<(&'static str, i64, Option<i64>)>,
+    pub did: Vec<(&'static str, i64, Option<i64>, u64)>,
     /// Whether there's a clock, and when it runs out once it has started.
     pub timed: bool,
     pub ends: Option<f64>,
@@ -84,7 +84,7 @@ impl App {
     pub fn sweep_does(&mut self, what: &'static str, tx: &mut Tx) {
         let Some(t) = self.sweep_mail().map(|m| m.thread) else { return };
         let ids: Vec<i64> = self.mail.iter().filter(|m| m.thread == t).map(|m| m.id).collect();
-        let mut logged = None;
+        let (mut logged, since) = (None, self.deed_mark());
         match what {
             "archive" | "delete" => {
                 self.put(ids, if what == "archive" { Change::Archive } else { Change::Trash }, "You");
@@ -97,7 +97,7 @@ impl App {
             }
             _ => {}
         }
-        self.sweep.did.push((what, t, logged));
+        self.sweep.did.push((what, t, logged, since));
         self.sweep.at += 1;
         self.sweep_on(tx);
     }
@@ -115,7 +115,7 @@ impl App {
     }
 
     pub fn sweep_back(&mut self, tx: &mut Tx) {
-        let Some((what, t, logged)) = self.sweep.did.pop() else { return };
+        let Some((what, t, logged, since)) = self.sweep.did.pop() else { return };
         if let Some(n) = logged {
             self.activity = self.store.logged().unwrap_or_default();
             self.undo_logged(n);
@@ -123,6 +123,7 @@ impl App {
         if matches!(what, "later" | "aside") {
             self.to_pile(&[t], if what == "later" { Pile::Later } else { Pile::Aside }, tx);
         }
+        self.forget_deeds(since);
         self.notice = None;
         self.sweep.over = false;
         self.sweep.at = self.sweep.threads.iter().position(|x| *x == t).unwrap_or(self.sweep.at);

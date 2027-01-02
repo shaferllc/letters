@@ -204,7 +204,9 @@ impl App {
             e.to.iter().chain(&e.cc).any(|a| off.contains(&a.trim().to_lowercase().as_str()))
         }).collect();
         if !hit.is_empty() {
+            let since = self.deed_mark();
             self.put(hit, Change::Junk, "A turned-off address");
+            self.forget_deeds(since);
             self.refresh();
         }
     }

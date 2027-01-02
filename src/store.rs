@@ -1233,6 +1233,10 @@ impl Store {
         Ok(())
     }
 
+    pub fn has_met(&self, address: &str) -> bool {
+        self.db.prepare_cached("SELECT 1 FROM met WHERE address = ?").and_then(|mut q| q.exists([address])).unwrap_or(false)
+    }
+
     /// Whether there's mail from a sender from before a time.
     pub fn wrote_before(&self, address: &str, at: i64) -> bool {
         self.db.prepare_cached("SELECT 1 FROM mail WHERE address = ? AND received < ? AND id NOT IN (SELECT id FROM gone) LIMIT 1").and_then(|mut q| q.exists(params![address, at])).unwrap_or(false)

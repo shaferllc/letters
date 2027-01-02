@@ -22,7 +22,7 @@ fn names(body: &str, name: &str) -> bool {
 }
 
 impl App {
-    fn muted(&self) -> Vec<i64> {
+    pub fn muted(&self) -> Vec<i64> {
         self.store.setting("mutes").and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default()
     }
 
@@ -37,7 +37,8 @@ impl App {
 
     /// Mutes conversations and archives them, or lets them speak again.
     pub fn mute(&mut self, threads: &[i64], tx: &mut Tx) {
-        let mut all = self.muted();
+        let (mut all, deeds) = (self.muted(), self.deed_mark());
+        let was = serde_json::to_string(&all).unwrap_or_default();
         let on = threads.iter().any(|t| !all.contains(t));
         all.retain(|t| !threads.contains(t));
         if on {
@@ -48,11 +49,14 @@ impl App {
         }
         self.store.set_setting("mutes", &serde_json::to_string(&all).unwrap_or_default()).ok();
         self.read_quiet();
+        self.did_settings("Muted", vec![("mutes", was)], |s, _| s.read_quiet());
         if on {
             self.archive(threads, tx);
+            self.did_as_one(deeds, "Muted a conversation");
             self.say_with("Muted. Answers go to the archive unless someone names you", Undo::Archive);
         } else {
-            self.say("No longer muted");
+            self.did_as_one(deeds, "Unmuted a conversation");
+            self.done("No longer muted");
         }
     }
 
@@ -84,13 +88,19 @@ impl App {
     }
 
     pub fn set_digest(&mut self, address: &str, on: bool) {
+        let was = self.digest.clone();
+        self.did(if on { "Put a sender in the digest" } else { "Took a sender out of the digest" }, move |s, _| {
+            s.store.set_setting("digest", &serde_json::to_string(&was).unwrap_or_default()).ok();
+            s.digest = was;
+            s.refresh();
+        });
         self.digest.retain(|a| a != address);
         if on {
             self.digest.push(address.into());
         }
         self.store.set_setting("digest", &serde_json::to_string(&self.digest).unwrap_or_default()).ok();
         self.refresh();
-        self.say(if on { "Their mail comes together once a day, on Today" } else { "Their mail comes to the inbox again" });
+        self.done(if on { "Their mail comes together once a day, on Today" } else { "Their mail comes to the inbox again" });
     }
 
     /// When the newest digest was made up: the last time it was the hour for it.

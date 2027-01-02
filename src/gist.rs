@@ -86,6 +86,7 @@ impl App {
     /// Keeps a conversation at the top of the list, or lets it go.
     pub fn pin(&mut self, thread: i64) {
         let had = self.pins.len();
+        let was = self.pins.clone();
         self.pins.retain(|t| *t != thread);
         let on = self.pins.len() == had;
         if on {
@@ -93,6 +94,11 @@ impl App {
         }
         self.store.set_setting("pins", &serde_json::to_string(&self.pins).unwrap_or_default()).ok();
         self.list();
-        self.say(&if on { "Pinned to the top".to_string() } else if self.pins.is_empty() { "No longer pinned".into() } else { format!("No longer pinned. {} still pinned", plural(self.pins.len(), "other")) });
+        self.did(if on { "Pinned a conversation" } else { "Unpinned a conversation" }, move |s, _| {
+            s.store.set_setting("pins", &serde_json::to_string(&was).unwrap_or_default()).ok();
+            s.pins = was;
+            s.list();
+        });
+        self.done(&if on { "Pinned to the top".to_string() } else if self.pins.is_empty() { "No longer pinned".into() } else { format!("No longer pinned. {} still pinned", plural(self.pins.len(), "other")) });
     }
 }

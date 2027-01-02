@@ -424,7 +424,6 @@ pub struct App {
     /// When checklists were last looked for.
     pub lists_looked: i64,
     /// Who was just blocked, for Undo.
-    pub just_blocked: Option<(Vec<String>, bool)>,
     pub help: crate::help::Help,
     pub reading_in: crate::reading::Reading,
     /// What someone calls conversations, by conversation.
@@ -600,6 +599,8 @@ pub struct App {
     pub notice: Option<Notice>,
     /// The messages each archive took, last one last.
     pub undo: Vec<Step>,
+    /// What was done, last one last, and how to take each back.
+    pub deeds: Vec<crate::back::Deed>,
     /// When the snoozed and the waiting were last looked at.
     pub looked: i64,
     pub menu: Option<PopupMenuRequest>,
@@ -765,7 +766,6 @@ impl App {
             scrolled: std::rc::Rc::default(),
             menus: 0,
             lists_looked: 0,
-            just_blocked: None,
             help: crate::help::Help::default(),
             reading_in: crate::reading::Reading::default(),
             called: HashMap::new(),
@@ -892,6 +892,7 @@ impl App {
             letters: Vec::new(),
             results: Vec::new(),
             notice: None,
+            deeds: Vec::new(),
             undo: Vec::new(),
             looked: 0,
             menu: None,
@@ -1028,6 +1029,7 @@ impl App {
         self.rules = self.store.rules().unwrap_or_default();
         // A step back may hold messages that are gone now.
         self.undo.clear();
+        self.deeds.clear();
         self.setup.found = None;
         if self.accounts.is_empty() {
             self.search.clear();
@@ -1437,7 +1439,15 @@ impl App {
         self.say_with(what, Undo::Nothing);
     }
 
+    /// Says that something was done, which can be taken back.
+    pub fn done(&mut self, what: &str) {
+        self.say_with(what, Undo::Archive);
+    }
+
     pub fn say_with(&mut self, what: &str, undo: Undo) {
+        if matches!(undo, Undo::Event | Undo::Freed | Undo::Folder) {
+            self.did_own(what, undo);
+        }
         self.notice = Some(Notice { text: what.into(), undo, until: None });
     }
 
@@ -1445,6 +1455,9 @@ impl App {
     pub fn put(&mut self, ids: Vec<i64>, change: Change, who: &str) {
         self.change(&ids, change);
         let logged = self.store.log(now(), who, change, &ids).unwrap_or_default();
+        let did = match change { Change::Trash => "Deleted", Change::Junk => "Junked", _ => "Archived" };
+        let what = format!("{did} {}", plural(ids.len(), "message"));
+        self.did_move(&if who == "You" { what } else { format!("{who}: {}", what.to_lowercase()) }, logged);
         self.undo.push(Step { ids, change, logged });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
@@ -1981,32 +1994,10 @@ impl App {
         self.archive(&all, tx);
     }
 
-    pub fn undo(&mut self, tx: &mut Tx) {
-        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Event) && self.undo_event() {
-            return;
-        }
-        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Freed) {
-            return self.unfree(tx);
-        }
-        // The last thing done is what's taken back, and nothing is more pressing than a message leaving.
-        if self.unsend(tx) {
-            return;
-        }
-        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Folder) {
-            self.notice = None;
-            return self.unmove();
-        }
-        // Blocking someone comes off with the notice about it, and so does what it moved.
-        if self.notice.as_ref().is_some_and(|n| n.undo == Undo::Block) && let Some((who, moved)) = self.just_blocked.take() {
-            self.notice = None;
-            for w in &who {
-                self.off_the_lists(w);
-            }
-            if !moved {
-                return self.say("Unblocked");
-            }
-        }
-        let Some(step) = self.undo.pop() else { return };
+    /// Takes back a move by its number in the log.
+    pub fn take_back_move(&mut self, logged: i64, tx: &mut Tx) -> bool {
+        let Some(i) = self.undo.iter().position(|s| s.logged == logged) else { return false };
+        let step = self.undo.remove(i);
         self.reverse(&step.ids, step.change, step.logged);
         let ids = step.ids;
         self.refresh();
@@ -2017,6 +2008,7 @@ impl App {
         if let Some(t) = thread.filter(|t| ids.len() == 1 && self.rows.iter().any(|r| r.thread == *t)) {
             self.show(t, tx);
         }
+        true
     }
 
     /// Takes a move back, and what it taught the spam filter.
@@ -2058,6 +2050,7 @@ impl App {
     pub fn undo_logged(&mut self, n: i64) {
         let Some(l) = self.activity.iter().find(|l| l.n == n && !l.undone).cloned() else { return };
         self.undo.retain(|s| s.logged != n);
+        self.forget_move(n);
         self.reverse(&l.ids, l.change, n);
         self.activity = self.store.logged().unwrap_or_default();
         self.refresh();
@@ -2097,6 +2090,11 @@ impl App {
         self.letters.clear();
         self.change(last.as_slice(), Change::Unread);
         self.refresh();
+        let ids: Vec<i64> = last.into_iter().collect();
+        self.did("Marked as unread", move |s, _| {
+            s.change(&ids, Change::Read);
+            s.refresh();
+        });
     }
 
     /// The account the open conversation is in.
@@ -2145,7 +2143,7 @@ impl App {
             "attach" | "dictate" | "send" | "send-later" => self.writing.is_some(),
             // Asked at every frame, so it stops at the first that is.
             "archive-all" => self.page == Page::Read && self.shelf == Shelf::Inbox && self.rows.iter().any(|r| self.newest.contains_key(&r.thread)),
-            "undo-archive" => !self.undo.is_empty(),
+            "undo-archive" => self.can_undo(),
             "together" => self.picked.len() > 1,
             "copy-table" => reading && self.has_table,
             "hours-end" => self.is_focused(now()),
@@ -2529,6 +2527,10 @@ impl App {
             self.open_help(tx);
             return true;
         }
+        if matches!(e.key, Key::Command('z')) {
+            self.undo(tx);
+            return true;
+        }
         if self.page == Page::Gate {
             return self.gate_key(e, tx);
         }
@@ -2695,6 +2697,7 @@ impl App {
                 changed = true;
             }
             changed |= self.focus_if_over(now);
+            changed |= self.come_to_rest(now, tx);
             if self.code.as_ref().is_some_and(|c| c.at + crate::codes::LASTS <= now) {
                 self.code = None;
                 changed = true;

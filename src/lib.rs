@@ -8,6 +8,7 @@ mod ai;
 mod aim;
 mod api;
 mod app;
+mod back;
 mod background;
 mod backup;
 mod bar;
@@ -318,7 +319,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Message", "Archive", "archive", "cmd+e"),
         item!("Message", "Delete", "delete", "cmd+backspace"),
         item!("Message", "Snooze…", "snooze", ""),
-        item!("Message", "Put Back", "undo-archive", "cmd+shift+z"),
+        item!("Message", "Undo the Last Thing", "undo-archive", "cmd+shift+z"),
         gap("Message"),
         item!("Message", "Mark as Read", "read", ""),
         item!("Message", "Mark as Unread", "unread", "cmd+u"),

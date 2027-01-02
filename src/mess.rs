@@ -250,13 +250,20 @@ impl App {
     /// Puts a sender's junk in one folder from now on.
     pub fn put_mess(&mut self, threads: &[i64], to: Mess) {
         let who: HashSet<String> = self.junk.iter().filter(|m| threads.contains(&m.thread)).map(|m| m.address.clone()).collect();
+        let was = self.messes.clone();
+        self.did("Moved a sender to another Junk folder", move |s, _| {
+            s.store.set_setting("junk folders", &serde_json::to_string(&was).unwrap_or_default()).ok();
+            s.messes = was;
+            s.count_messes();
+            s.list();
+        });
         for a in who {
             self.messes.insert(a, to.word().into());
         }
         self.store.set_setting("junk folders", &serde_json::to_string(&self.messes).unwrap_or_default()).ok();
         self.count_messes();
         self.list();
-        self.say(&format!("In {} from now on", to.name()));
+        self.done(&format!("In {} from now on", to.name()));
     }
 
     pub fn kept_messes(store: &Store) -> HashMap<String, String> {

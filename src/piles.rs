@@ -36,6 +36,15 @@ impl App {
         let on = threads.iter().all(|t| self.mail.iter().any(|m| m.thread == *t && self.pile_of(m) == Some(pile)));
         let next = self.open.filter(|o| threads.contains(o)).and_then(|_| self.after(&threads));
         let at = now().max(threads.iter().filter_map(|t| self.newest.get(t)).copied().max().unwrap_or_default());
+        let was: Vec<(i64, Option<(Pile, i64)>)> = threads.iter().map(|t| (*t, self.piles.get(t).copied())).collect();
+        self.did(match (on, pile) { (true, _) => "Took mail off a pile", (_, Pile::Aside) => "Set mail aside", _ => "Put mail on Reply Later" }, move |s, _| {
+            for (t, at) in was {
+                s.store.set_pile(t, at.map(|(p, n)| (p == Pile::Later, n))).ok();
+            }
+            s.piles = s.store.piles().unwrap_or_default();
+            s.leave_empty_pile();
+            s.refresh();
+        });
         for t in &threads {
             self.store.set_pile(*t, (!on).then_some((pile == Pile::Later, at))).ok();
         }
@@ -46,7 +55,7 @@ impl App {
         self.unpick();
         self.leave_empty_pile();
         self.refresh();
-        self.say(&match (on, pile) {
+        self.done(&match (on, pile) {
             (true, _) => "Back in the inbox".to_string(),
             (_, Pile::Aside) => format!("Set {} aside", plural(threads.len(), "conversation")),
             (_, Pile::Later) => "On the Reply Later pile".into(),

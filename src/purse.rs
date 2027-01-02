@@ -335,6 +335,13 @@ impl App {
 
     /// Marks something as dealt with, so it isn't brought up again.
     pub fn done_with(&mut self, what: &str, id: i64) {
+        let was = self.store.setting("money done").unwrap_or_default();
+        self.did_settings(if what == "Bill" { "Marked a bill paid" } else { "Took something off Money and Home" }, vec![("money done", was)], |s, _| {
+            s.find_money();
+            s.read_purse();
+            s.today.looked = 0;
+            s.refresh();
+        });
         let mut all: Vec<String> = self.store.setting("money done").and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
         all.push(format!("{what} {id}"));
         let from = all.len().saturating_sub(2000);

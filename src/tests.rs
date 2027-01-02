@@ -6936,7 +6936,7 @@ fn a_right_click_on_the_calendar_copies_moves_and_takes_back() {
     let back = w.rt.state.agenda.back.clone().unwrap().0;
     assert_eq!((back.what, back.starts, back.at), ("move", dentist.starts, Some(dentist.starts + 86_400)));
     w.click("undo");
-    assert!(w.rt.state.agenda.back.is_none() && w.rt.state.notice.is_none());
+    assert!(w.rt.state.agenda.back.is_none() && !w.rt.state.can("undo-archive"));
     // Copied, and pasted on an empty hour and on a day.
     let call = find(&w, "Call Dana")[0].clone();
     w.with(|s, tx| s.event_menu(&call, (100.0, 100.0), tx));
@@ -7203,4 +7203,101 @@ fn a_picture_answers_a_press_and_then_comes_to_rest() {
     w.rt.pointer_move(x + 40.0, y + 30.0);
     w.frames(4);
     assert!(w.rt.find("poke").is_some());
+    // Awake it's drawn many times a second. Asleep the window waits for something else to do.
+    assert!(w.rt.animating());
+    let rest = |w: &mut Window| {
+        w.with(|s, tx| { let now = crate::app::now(); s.lively.woke = now - 60; assert!(s.come_to_rest(now, tx)); });
+        for _ in 0..80 {
+            w.rt.frame(0.1);
+        }
+        assert!(!w.rt.animating() && w.rt.next_wake().is_none_or(|d| d.as_secs() > 1), "{:?}", w.rt.next_wake());
+    };
+    rest(&mut w);
+    // The mouse over it wakes it, and so does a press.
+    w.rt.pointer_move(x + 20.0, y + 10.0);
+    w.frames(3);
+    assert!(!w.rt.state.lively.resting && w.rt.animating());
+    rest(&mut w);
+    w.click("poke");
+    assert!(!w.rt.state.lively.resting && w.rt.animating());
+}
+
+#[test]
+fn the_last_thing_is_taken_back_whatever_it_was() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| { s.deeds.clear(); s.turn_to(crate::app::Page::Read, tx); });
+    let t = w.rt.state.rows[0].thread;
+    assert!(!w.rt.state.can("undo-archive") && w.rt.find("undo-last").is_none());
+    let pinned = w.rt.state.pins.clone();
+    let seen = |w: &Window| w.rt.state.mail.iter().filter(|m| m.thread == t && m.seen).count();
+    let was = seen(&w);
+    // Four different things, one after another.
+    w.with(|s, tx| {
+        s.pin(t);
+        s.mark(&[t], was == 0);
+        s.to_pile(&[t], crate::piles::Pile::Aside, tx);
+        s.snooze(t, Some(crate::app::now() + 3600), tx);
+    });
+    w.frames(3);
+    assert!(w.rt.find("undo-last").is_some() && w.rt.state.last_deed() == Some("Snoozed 1 conversation"));
+    w.cmd('z');
+    assert!(!w.rt.state.asleep.contains_key(&t) && w.rt.state.piles.contains_key(&t));
+    w.keys("z");
+    assert!(!w.rt.state.piles.contains_key(&t) && seen(&w) != was);
+    w.click("undo-last");
+    assert!(seen(&w) == was && w.rt.state.pins != pinned);
+    w.keys("z");
+    assert!(w.rt.state.pins == pinned && !w.rt.state.can("undo-archive"));
+    w.keys("z");
+    assert!(w.rt.state.notice.as_ref().unwrap().text.contains("nothing"));
+    // Muting archives too, and is one thing.
+    w.with(|s, tx| s.mute(&[t], tx));
+    assert!(w.rt.state.deeds.len() == 1 && w.rt.state.mail.iter().all(|m| m.thread != t));
+    w.click("undo");
+    assert!(w.rt.state.muted().is_empty() && w.rt.state.mail.iter().any(|m| m.thread == t));
+    // The notice's own Undo is about what it says, not a message on its way out.
+    w.with(|s, _| s.find_money());
+    let n = w.rt.state.bills.len();
+    w.with(|s, _| { let id = s.bills[0].id; s.done_with("Bill", id); });
+    assert!(w.rt.state.bills.len() < n);
+    w.with(|s, tx| s.undo(tx));
+    assert_eq!(w.rt.state.bills.len(), n);
+}
+
+#[test]
+fn undo_keeps_what_was_known_before_and_gives_drafts_back() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        s.deeds.clear();
+        put(s, 987, "kim@maybe.test", "Hello", 60, false);
+        s.refresh();
+        // Allowed first, then blocked: taking the block back leaves them allowed.
+        s.switch_gate("kim@maybe.test", true);
+        s.block_now(&["kim@maybe.test".into()], true, tx);
+        assert!(s.is_blocked("kim@maybe.test") && s.mail.iter().all(|m| m.id != 987));
+        s.undo(tx);
+        assert!(!s.is_blocked("kim@maybe.test") && s.lists_say.get("kim@maybe.test") == Some(&true) && s.mail.iter().any(|m| m.id == 987));
+        s.undo(tx);
+        assert!(!s.lists_say.contains_key("kim@maybe.test"));
+        let id = s.store.add_draft(&crate::compose::Draft { to: "a@b.test".into(), body: "Half a thought".into(), ..Default::default() }).unwrap();
+        s.read_drafts();
+        let n = s.drafts.len();
+        s.discard(id, tx);
+        assert_eq!(s.drafts.len(), n - 1);
+        s.undo(tx);
+        assert!(s.drafts.len() == n && s.drafts.iter().any(|d| d.body == "Half a thought"));
+        // What's taken back in Activity isn't offered again.
+        let some = s.mail[0].thread;
+        s.archive(&[some], tx);
+        s.activity = s.store.logged().unwrap();
+        let n = s.activity[0].n;
+        s.undo_logged(n);
+        assert!(s.deeds.is_empty());
+        // An agent's pin isn't yours to take back by accident.
+        s.pin(some);
+        let mark = s.deed_mark();
+        s.pin(some);
+        s.forget_deeds(mark);
+        assert_eq!(s.deeds.len(), 1);
+    });
 }

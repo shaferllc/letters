@@ -111,6 +111,30 @@ impl App {
         }
     }
 
+    /// Notes what the lists say about some senders, before it changes.
+    pub fn did_gate(&mut self, who: &[String]) {
+        let all = self.store.gate().unwrap_or_default();
+        let was: Vec<_> = who.iter().map(|w| (w.clone(), all.iter().find(|e| e.who == *w).cloned(), self.blocked.contains(w), self.store.has_met(w))).collect();
+        self.did("Changed who gets in", move |s, _| {
+            for (w, listed, junked, met) in was {
+                s.off_the_lists(&w);
+                if let Some(e) = listed {
+                    s.store.set_gate(&w, e.allowed, &e.why, e.at).ok();
+                    s.lists_say.insert(w.clone(), e.allowed);
+                }
+                if junked {
+                    crate::junk::set_blocked(&s.store, &w, true);
+                    s.blocked.insert(w.clone());
+                }
+                if met {
+                    s.store.meet(&w).ok();
+                }
+            }
+            s.refresh();
+            s.read_gate();
+        });
+    }
+
     /// Takes someone off the lists, so they wait again.
     pub fn off_the_lists(&mut self, who: &str) {
         self.store.drop_gate(who).ok();
@@ -215,6 +239,10 @@ impl App {
         (self.deck.x, self.deck.y, self.deck.held) = (0.0, 0.0, false);
         self.deck.later.retain(|l| *l != c.address);
         self.notice = None;
+        let since = self.deed_mark();
+        self.did_gate(std::slice::from_ref(&who));
+        let address = c.address.clone();
+        self.did("The card", move |s, _| s.deck.inside.retain(|(a, _)| *a != address));
         if allow {
             self.set_gate(&who, true, "You let them in");
             self.deck.bursts += 1;
@@ -228,6 +256,7 @@ impl App {
                 self.put(all, crate::store::Change::Junk, "You");
             }
         }
+        self.did_as_one(since, &format!("{} {}", if allow { "Let in" } else { "Blocked" }, who.trim_start_matches('@')));
         self.refresh();
         self.read_gate();
     }
@@ -271,6 +300,7 @@ impl App {
                 let Some(c) = self.waiting_cards().into_iter().next() else { return false };
                 self.open_caller(c.newest.id, tx);
             }
+            Key::Text(k) if k == "z" => self.undo(tx),
             _ => return false,
         }
         true
@@ -297,12 +327,16 @@ impl App {
         if allow && is_anyones(&who) {
             return self.say(&format!("Anyone can have an address at {}. Allow one address instead", &who[1..]));
         }
+        let since = self.deed_mark();
+        self.did_gate(std::slice::from_ref(&who));
         self.set_gate(&who, allow, if allow { "You allowed them" } else { "You blocked them" });
         self.deck.find.clear();
         self.deck.blocked = !allow;
         self.junk_the_blocked();
         self.read_gate();
-        self.say(&format!("{} {who}", if allow { "Allowed" } else { "Blocked" }));
+        let said = format!("{} {who}", if allow { "Allowed" } else { "Blocked" });
+        self.did_as_one(since, &said);
+        self.done(&said);
     }
 
     /// Blocks someone, or everyone at a place, from wherever their mail is. What's here goes to
@@ -313,6 +347,8 @@ impl App {
             return self.say("Anyone can have an address there. Block one address instead");
         };
         let name = if who.len() == 1 { first.trim_start_matches('@').to_string() } else { crate::app::plural(who.len(), "sender") };
+        let since = self.deed_mark();
+        self.did_gate(&who);
         for w in &who {
             self.set_gate(w, false, "You blocked them");
         }
@@ -324,12 +360,12 @@ impl App {
             self.go(&threads, if delete { crate::store::Change::Trash } else { crate::store::Change::Junk }, tx);
         }
         self.read_gate();
-        self.just_blocked = Some((who, !threads.is_empty()));
         let moved = match threads.len() {
             0 => String::new(),
             n => format!(". {} {}", crate::app::plural(n, "conversation"), if delete { "deleted" } else { "went to Junk" }),
         };
-        self.say_with(&format!("Blocked {name}{moved}"), crate::app::Undo::Block);
+        self.did_as_one(since, &format!("Blocked {name}"));
+        self.done(&format!("Blocked {name}{moved}"));
     }
 
     /// Deletes conversations, and everything else in the inbox from who sent them, and blocks them.
@@ -350,24 +386,29 @@ impl App {
     /// Blocks someone and deletes everything from them that's kept here, the archive too.
     pub fn block_and_forget(&mut self, address: &str, tx: &mut Tx) {
         let ids = self.store.ids_from(address).unwrap_or_default();
+        let since = self.deed_mark();
+        self.did_gate(&[address.into()]);
         self.set_gate(address, false, "You blocked them");
         if !ids.is_empty() {
             self.put(ids.clone(), crate::store::Change::Trash, "You");
         }
         self.refresh();
         self.read_gate();
-        self.just_blocked = Some((vec![address.into()], !ids.is_empty()));
+        self.did_as_one(since, &format!("Blocked {address}"));
         self.open_person(address, tx);
-        self.say_with(&format!("Blocked {address}, and deleted {}", crate::app::plural(ids.len(), "message")), crate::app::Undo::Block);
+        self.done(&format!("Blocked {address}, and deleted {}", crate::app::plural(ids.len(), "message")));
     }
 
     /// Blocks who a rule was being written about, in place of the rule.
     pub fn block_from_rule(&mut self, who: &str, tx: &mut Tx) {
+        let since = self.deed_mark();
+        self.did_gate(&[who.into()]);
         self.set_gate(who, false, "You blocked them");
         self.junk_the_blocked();
+        self.did_as_one(since, &format!("Blocked {}", who.trim_start_matches('@')));
         self.open_gate(tx);
         self.deck.blocked = true;
-        self.say(&format!("Blocked {}. Their mail goes to Junk", who.trim_start_matches('@')));
+        self.done(&format!("Blocked {}. Their mail goes to Junk", who.trim_start_matches('@')));
     }
 
     /// Sends what's in the inbox from anyone who has just been blocked to junk.
@@ -386,8 +427,11 @@ impl App {
 
     /// Moves someone from one list to the other.
     pub fn switch_gate(&mut self, who: &str, allow: bool) {
+        let since = self.deed_mark();
+        self.did_gate(&[who.into()]);
         self.set_gate(who, allow, if allow { "You allowed them" } else { "You blocked them" });
         self.junk_the_blocked();
+        self.did_as_one(since, &format!("{} {who}", if allow { "Allowed" } else { "Blocked" }));
         self.read_gate();
     }
 

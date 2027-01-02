@@ -275,6 +275,7 @@ impl App {
 
     /// Takes one of one's own categories away. Its mail sorts itself again.
     pub fn drop_sort(&mut self, name: &str) {
+        self.did_sort(&format!("Removed {name}"));
         self.own_sorts.retain(|n| n != name);
         self.sorted.retain(|_, w| w != name);
         self.sorted_one.retain(|_, w| w != name);
@@ -283,7 +284,7 @@ impl App {
             self.sort = None;
         }
         self.refresh();
-        self.say(&format!("{name} is gone. Its mail stays where it is"));
+        self.done(&format!("{name} is gone. Its mail stays where it is"));
     }
 
     pub fn keep_sorts(&self) {
@@ -293,7 +294,18 @@ impl App {
     }
 
     /// Puts some messages in a category, and nothing else from their sender.
+    /// Notes a change to what goes in which category.
+    fn did_sort(&mut self, said: &str) {
+        let (own, all, one) = (self.own_sorts.clone(), self.sorted.clone(), self.sorted_one.clone());
+        self.did(said, move |s, _| {
+            (s.own_sorts, s.sorted, s.sorted_one) = (own, all, one);
+            s.keep_sorts();
+            s.refresh();
+        });
+    }
+
     pub fn sort_these(&mut self, ids: &[i64], sort: Option<Sort>) {
+        self.did_sort("Changed a category");
         for id in ids {
             match sort {
                 Some(s) => self.sorted_one.insert(*id, s.word().into()),
@@ -303,7 +315,7 @@ impl App {
         self.keep_sorts();
         self.refresh();
         if let Some(s) = sort {
-            self.say(&format!("In {}", s.name()));
+            self.done(&format!("In {}", s.name()));
         }
     }
 
@@ -328,6 +340,7 @@ impl App {
                 self.missed("category", &m, was, to.name());
             }
         }
+        self.did_sort("Changed a sender’s category");
         self.store.read_again(address);
         match sort {
             Some(s) => self.sorted.insert(address.into(), s.word().into()),
@@ -336,7 +349,7 @@ impl App {
         self.keep_sorts();
         self.refresh();
         if let Some(s) = sort {
-            self.say(&format!("Mail from {address} goes in {} from now on", s.name()));
+            self.done(&format!("Mail from {address} goes in {} from now on", s.name()));
         }
     }
 

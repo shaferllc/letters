@@ -273,9 +273,15 @@ impl App {
     }
 
     pub fn drop_rule(&mut self, n: i64) {
+        if let Some(r) = self.rules.iter().find(|r| r.n == n).cloned() {
+            self.did("Removed a rule", move |s, _| {
+                s.store.set_rule(&Rule { n: 0, ..r }).ok();
+                s.rules = s.store.rules().unwrap_or_default();
+            });
+        }
         self.store.drop_rule(n).ok();
         self.rules = self.store.rules().unwrap_or_default();
-        self.say("Rule removed");
+        self.done("Rule removed");
     }
 
     // Snoozing
@@ -284,12 +290,26 @@ impl App {
         self.asleep.get(&thread).is_some_and(|t| *t > now)
     }
 
+    /// Notes what's being put off, or brought back, and until when each was before.
+    pub fn did_snooze(&mut self, threads: &[i64], until: Option<i64>) {
+        let was: Vec<(i64, Option<i64>)> = threads.iter().map(|t| (*t, self.asleep.get(t).copied())).collect();
+        let n = crate::app::plural(threads.len(), "conversation");
+        self.did(&if until.is_some() { format!("Snoozed {n}") } else { format!("Woke {n}") }, move |s, _| {
+            for (t, at) in was {
+                s.store.set_asleep(t, at).ok();
+            }
+            s.asleep = s.store.asleep().unwrap_or_default();
+            s.refresh();
+        });
+    }
+
     /// Puts a conversation out of sight until a time. It stays in the inbox everywhere else.
     pub fn snooze(&mut self, thread: i64, until: Option<i64>, tx: &mut Tx) {
         let next = (self.open == Some(thread) && self.shelf == Shelf::Inbox).then(|| self.after(&[thread])).flatten();
         if until.is_some() {
             self.nod_off(thread);
         }
+        self.did_snooze(&[thread], until);
         self.store.set_asleep(thread, until).ok();
         self.asleep = self.store.asleep().unwrap_or_default();
         if self.open == Some(thread) {
@@ -300,8 +320,8 @@ impl App {
         }
         self.refresh();
         match until {
-            Some(t) => self.say(&format!("Snoozed until {}", crate::tidy::until(t))),
-            None => self.say("Back in the inbox"),
+            Some(t) => self.done(&format!("Snoozed until {}", crate::tidy::until(t))),
+            None => self.done("Back in the inbox"),
         }
         if let Some(next) = next {
             self.show(next, tx);

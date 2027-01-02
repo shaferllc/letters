@@ -103,9 +103,15 @@ impl App {
     }
 
     pub fn done_promise(&mut self, n: i64) {
+        if let Some(p) = self.promises.iter().find(|p| p.n == n).cloned() {
+            self.did("Finished a promise", move |s, _| {
+                s.store.set_promise(&p).ok();
+                s.read_promises();
+            });
+        }
         self.store.drop_promise(n).ok();
         self.read_promises();
-        self.say("Done");
+        self.done("Done");
     }
 
     pub fn open_promise(&mut self, n: i64, tx: &mut Tx) {

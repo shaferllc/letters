@@ -269,7 +269,9 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             if threads.is_empty() {
                 return Err("None of those messages is in the inbox.".into());
             }
+            let since = app.deed_mark();
             app.mark(&threads, read);
+            app.forget_deeds(since);
             Ok(json!({"marked": threads.len(), "read": read}))
         }
         "pin" => {
@@ -277,7 +279,9 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             let thread = app.mail.iter().find(|m| m.id == id).ok_or("That message isn’t in the inbox.")?.thread;
             let on = args["on"].as_bool().unwrap_or(true);
             if app.pins.contains(&thread) != on {
+                let since = app.deed_mark();
                 app.pin(thread);
+                app.forget_deeds(since);
             }
             Ok(json!({"pinned": on}))
         }
@@ -322,7 +326,9 @@ pub fn call(app: &mut App, name: &str, args: &Value, tx: &mut Tx) -> Result<Valu
             let id = id(&args["id"])?;
             let until = args["until"].as_i64().filter(|t| *t > now()).ok_or("`until` must be a time in the future.")?;
             let thread = app.mail.iter().find(|m| m.id == id).ok_or("That message isn’t in the inbox.")?.thread;
+            let since = app.deed_mark();
             app.snooze(thread, Some(until), tx);
+            app.forget_deeds(since);
             Ok(json!({"snoozed": true}))
         }
         _ => Err(format!("Unknown tool: {name}")),

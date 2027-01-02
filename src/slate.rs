@@ -422,7 +422,7 @@ impl App {
                 None => return false,
             },
             Key::Command(c) if *c == 'v' && self.agenda.kept.is_some() => self.paste_event(None),
-            Key::Command(c) if *c == 'z' => return self.undo_event(),
+            Key::Command(c) if *c == 'z' => self.undo(tx),
             Key::Backspace | Key::Delete => if let Some(b) = open {
                 if !b.alone {
                     self.say("Other people are on that event. Change it in Calendar, which can tell them");
@@ -445,7 +445,7 @@ impl App {
                 "f" => self.find_time(tx),
                 "e" => if open.is_some_and(|b| b.alone) { self.edit_event(tx) },
                 "/" => self.seek_event(tx),
-                "z" => return self.undo_event(),
+                "z" => self.undo(tx),
                 "u" | "#" | "!" | "D" | "U" | "r" | "a" | "s" | "o" | "h" | "." | "b" | "i" | "q" | "v" | "y" | "x" | "j" | "k" | "g" => {}
                 _ => return false,
             },

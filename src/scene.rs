@@ -140,8 +140,8 @@ pub fn desert(app: &App, at: i64, w: f32, h: f32) -> El {
         .children((stars).then(|| el().pin(Some(0.0), Some(0.0), None, None).size(w, h).children((0..26).map(|i| {
             let (x, y) = ((i * 73 % 100) as f32 / 100.0, (i * 41 % 60) as f32 / 100.0);
             let s = 1.4 + (i % 3) as f32 * 0.7;
-            el().pin(Some(w * x), Some(h * y), None, None).size(s, s).radius(s / 2.0).fill(Color::srgb(0xFFFFFF).alpha(0.85))
-                .looping(LoopSpec::opacity(3.0 + f64::from(i % 5), f64::from(i % 7) * 0.4, 0.25, 1.0).fps(12.0))
+            let star = el().pin(Some(w * x), Some(h * y), None, None).size(s, s).radius(s / 2.0).fill(Color::srgb(0xFFFFFF).alpha(0.85));
+            crate::lively::goes(app, star, LoopSpec::opacity(3.0 + f64::from(i % 5), f64::from(i % 7) * 0.4, 0.25, 1.0))
         }))))
         .child(leans(app, el().pin(Some(sx - size), Some(sy - size), None, None), 0).size(size * 3.0, size * 3.0).radius(size * 1.5).fill(Color::srgb(light).alpha(0.16)))
         .child(leans(app, el().key("light").pin(Some(sx), Some(sy), None, None), 0).size(size, size).radius(size / 2.0).fill(Color::srgb(light))

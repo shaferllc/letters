@@ -170,6 +170,10 @@ Point at someone’s picture and it turns into a box to tick. Press it to pick t
 Nothing in Junk can be pressed this way, since it could be a trap. To turn all of it off, go to Settings, Reading, Show what mail is about.
 [Show Me](tab-all)
 
+### The pictures on empty screens
+Where there’s nothing to show, such as before you pick a message, there’s a picture that floats and leans toward your mouse. Press it for a tip about Letters, and again for the next one.
+It comes to rest after about a minute and moves again when you point at it. To keep everything still, go to Settings, Look and turn motion off, or turn on Reduce Motion on your Mac.
+
 ### Read a conversation
 Press one in the list, or use J and K or the arrows. Opening it marks it read, unless you turn that off in Settings.
 In a conversation of three or more messages, the ones you’ve read shrink to a line. Press a line to open it. A rule marks where the new ones start, and text that only repeats an earlier message is put away.
@@ -292,7 +296,6 @@ Right-click an account and choose Hide Until Touch ID. It leaves the sidebar, To
 
 ### Archive, delete and undo
 E archives: the message leaves the inbox and stays findable. Delete moves it to the trash at your mail service. Gmail and iCloud empty theirs after about 30 days.
-Z takes back the last thing you did, and again for the one before.
 Activity, in the Go menu, lists everything archived, deleted or marked as junk, by you, a rule, an agent or Letters itself. Each line has an Undo.
 Undo Today…, at the top of Activity, takes back everything you did since midnight, or everything anyone did, rules too. It goes as far back as the list does, which is the last 200 moves.
 [Show Me](activity)
@@ -625,6 +628,13 @@ The hours before 6 in the morning and after 10 at night fold away when nothing�
 - **A bill, a delivery or a follow-up:** open its message or make it an event. **A reminder:** mark it done.
 - **A calendar on the right:** show only that one, or have new events go on it.
 [Show Me](agenda)
+
+### Undo the last thing
+Z or ⌘Z takes back the last thing you did, and pressing it again takes back the one before. While you’re typing, ⌘Z is for your words.
+It works for archiving, deleting, junk, read and unread, pins, snoozing, muting, Set Aside and Reply Later, categories, folders, bills marked paid, promises, checklists, rules you removed, who gets in and who’s blocked, calendar events, and a draft you threw away.
+The curved arrow at the bottom of the sidebar says what it would take back. Right-click it for the last ten: pick one, and everything after it is taken back too.
+Letters remembers the last hundred until you quit it. Older moves are in Activity, with an Undo on each.
+Some things can’t be taken back: a message after its wait is over, an unsubscribe that’s been asked for, and mail your service has emptied from its trash. A draft comes back without its files.
 
 ### Copy, paste and take back events
 Press an event and then ⌘C, or right-click it and choose Copy. Right-click an hour or a day to paste it there, or press ⌘V for the day you’re on. The copy is the event in words too, so it pastes into a message. Nobody is invited to a copy.
@@ -1152,7 +1162,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **E:** archive
 - **Delete:** move to the trash
 - **⇧D or ⌘⇧Delete:** delete and block the sender
-- **Z:** undo, or call a message back
+- **Z:** undo the last thing, or call a message back. ⌘Z does too
 - **S:** snooze
 - **U:** mark as unread
 - **!:** junk, or not junk while pointing at it in Junk
@@ -1268,7 +1278,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Other and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Unsubscribe From Several Senders…, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
-- **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Put Back, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
+- **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Undo the Last Thing, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
 - **With Manifest on this Mac:** Add to Manifest, ⌘B.
 - **With Claude Code on this Mac:** Open in Claude Code.

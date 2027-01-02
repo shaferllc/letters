@@ -157,26 +157,36 @@ impl App {
 
     /// Lets someone in, now and from now on.
     pub fn let_in(&mut self, address: &str) {
+        let since = self.deed_mark();
+        self.did_gate(&[address.into()]);
+        self.did_as_one(since, &format!("Let in {address}"));
         self.store.meet(address).ok();
         self.set_gate(address, true, "You let them in");
         self.after_door();
-        self.say("Let in. Their mail comes to the inbox from now on");
+        self.done("Let in. Their mail comes to the inbox from now on");
     }
 
     pub fn let_everyone_in(&mut self) {
-        for c in self.callers(None) {
+        let all = self.callers(None);
+        let since = self.deed_mark();
+        self.did_gate(&all.iter().map(|c| c.address.clone()).collect::<Vec<_>>());
+        self.did_as_one(since, "Let everyone in");
+        for c in all {
             self.store.meet(&c.address).ok();
             self.set_gate(&c.address, true, "You let everyone in");
         }
         self.after_door();
-        self.say("Everyone’s in");
+        self.done("Everyone’s in");
     }
 
     /// Sends what someone wrote to junk, with whatever else they send.
     pub fn turn_away(&mut self, address: &str, tx: &mut rune::Tx) {
         let threads: Vec<i64> = self.mail.iter().filter(|m| m.address == address && self.held.contains(&m.id)).map(|m| m.thread).collect();
+        let since = self.deed_mark();
+        self.did_gate(&[address.into()]);
         self.set_gate(address, false, "You blocked them");
         self.report_spam(&threads, tx);
+        self.did_as_one(since, &format!("Blocked {address}"));
         self.after_door();
         self.say_with("Blocked. Their mail goes to junk from now on", crate::app::Undo::Archive);
     }

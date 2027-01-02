@@ -55,6 +55,7 @@ impl App {
             self.today_of = None;
         }
         self.undo.clear();
+        self.deeds.clear();
         self.kin = None;
         self.search.clear();
         self.drafts = self.store.drafts().unwrap_or_default();

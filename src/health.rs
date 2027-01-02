@@ -73,12 +73,14 @@ impl App {
 
     /// Takes someone's word that a thing is fixed, until there's another alert about it.
     pub fn is_fixed(&mut self, what: &str) {
+        let was = self.store.setting("fixed by hand").unwrap_or_default();
+        self.did_settings("Marked something fixed", vec![("fixed by hand", was)], |s, _| s.look_at_today());
         let mut all = self.fixed_by_hand();
         let old = now() - BACK;
         all.retain(|_, at| *at > old);
         all.insert(what.into(), now());
         self.store.set_setting("fixed by hand", &serde_json::to_string(&all).unwrap_or_default()).ok();
         self.look_at_today();
-        self.say("Marked as fixed. Another alert brings it back");
+        self.done("Marked as fixed. Another alert brings it back");
     }
 }

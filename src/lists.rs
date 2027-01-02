@@ -260,6 +260,12 @@ impl App {
 
     /// Ticks something off, which archives its mail, or puts it back.
     pub fn tick(&mut self, ids: &[i64], done: bool) {
+        let (list, all, deeds) = (self.list_open, ids.to_vec(), self.deed_mark());
+        self.did("Ticked", move |s, _| {
+            s.store.tick(list, &all, if done { 0 } else { now() }).ok();
+            s.refresh();
+            s.count_lists();
+        });
         self.store.tick(self.list_open, ids, if done { now() } else { 0 }).ok();
         let here: Vec<i64> = if done {
             self.mail.iter().map(|m| m.id).filter(|id| ids.contains(id)).collect()
@@ -272,6 +278,7 @@ impl App {
         } else {
             self.change(&here, Change::Unarchive);
         }
+        self.did_as_one(deeds, if done { "Ticked something off" } else { "Unticked something" });
         self.refresh();
         self.count_lists();
     }

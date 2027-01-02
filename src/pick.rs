@@ -112,6 +112,12 @@ impl App {
         self.change(&ids, if seen { Change::Read } else { Change::Unread });
         self.unpick();
         self.refresh();
+        if !ids.is_empty() {
+            self.did(&format!("Marked {} as {}", plural(ids.len(), "message"), if seen { "read" } else { "unread" }), move |s, _| {
+                s.change(&ids, if seen { Change::Unread } else { Change::Read });
+                s.refresh();
+            });
+        }
     }
 
     /// Snoozes several conversations, or wakes them.
@@ -120,6 +126,7 @@ impl App {
             self.unpick();
             return self.snooze(*one, until, tx);
         }
+        self.did_snooze(threads, until);
         for t in threads {
             self.store.set_asleep(*t, until).ok();
         }
@@ -131,7 +138,7 @@ impl App {
         }
         self.refresh();
         let n = plural(threads.len(), "conversation");
-        self.say(&match until {
+        self.done(&match until {
             Some(t) => format!("Snoozed {n} until {}", crate::tidy::until(t)),
             None => format!("{n} back in the inbox"),
         });

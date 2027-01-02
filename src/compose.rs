@@ -537,8 +537,15 @@ impl App {
 
     pub fn discard(&mut self, id: i64, tx: &mut Tx) {
         self.drop_holds(id);
+        // Only the words come back. Copies of files go when the draft does, and the originals are where they were.
         if let Some(d) = self.store.draft(id) {
             crate::files::forget(&d.files);
+            if !(d.body.trim().is_empty() && d.subject.is_empty() && d.to.is_empty()) {
+                self.did("Threw away a draft", move |s, _| {
+                    s.store.add_draft(&Draft { id: 0, files: Vec::new(), ..d }).ok();
+                    s.read_drafts();
+                });
+            }
         }
         self.store.drop_draft(id).ok();
         if self.writing.as_ref().is_some_and(|w| w.draft.id == id) {
@@ -551,7 +558,7 @@ impl App {
             d.writing = None;
         }
         self.read_drafts();
-        self.say("Draft thrown away");
+        self.done("Draft thrown away");
     }
 
     /// Up to four people whose name or address starts like the last one being typed.
@@ -689,6 +696,12 @@ impl App {
     }
 
     /// Calls back the last message that hasn't gone yet, and opens it.
+    /// Whether a message is about to go and can still be called back.
+    pub fn is_leaving(&self) -> bool {
+        let just = self.notice.as_ref().is_some_and(|n| n.undo == Undo::Send);
+        !self.outbox.is_empty() && (just || self.outbox.iter().any(|(id, _)| self.store.draft(*id).is_some_and(|d| d.later == 0)))
+    }
+
     pub fn unsend(&mut self, tx: &mut Tx) -> bool {
         // One set for later is only called back this way while the notice about it is up.
         let just = self.notice.as_ref().is_some_and(|n| n.undo == Undo::Send);

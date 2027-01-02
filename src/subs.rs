@@ -221,11 +221,13 @@ impl App {
     }
 
     pub fn not_a_sub(&mut self, key: &str) {
+        let was = self.store.setting("not subscriptions").unwrap_or_default();
+        self.did_settings("Left out a subscription", vec![("not subscriptions", was)], |s, _| s.read_subs());
         let mut all = self.not_subs();
         all.push(key.into());
         self.store.set_setting("not subscriptions", &serde_json::to_string(&all).unwrap_or_default()).ok();
         self.read_subs();
-        self.say("Left out from now on");
+        self.done("Left out from now on");
     }
 
     /// Finds receipts from the last year on the servers.

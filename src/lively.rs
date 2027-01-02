@@ -37,13 +37,15 @@ pub struct Lively {
     /// How often a picture was pressed.
     pub pokes: usize,
     /// When it last woke, by the clock that's since 1970, and how often it has.
-    woke: i64,
+    pub woke: i64,
     stirs: usize,
+    /// Whether it has come to rest. Nothing goes round then.
+    pub resting: bool,
 }
 
 impl Default for Lively {
     fn default() -> Self {
-        Self { gaze: std::array::from_fn(|_| Live::new([0.0, 0.0])), pokes: 0, woke: crate::app::now(), stirs: 0 }
+        Self { gaze: std::array::from_fn(|_| Live::new([0.0, 0.0])), pokes: 0, woke: crate::app::now(), stirs: 0, resting: false }
     }
 }
 
@@ -57,19 +59,35 @@ impl App {
     }
 
     /// Sets a picture that came to rest going again.
-    fn stir(&mut self) -> bool {
-        let now = crate::app::now();
-        let rested = now - self.lively.woke >= AWAKE as i64;
+    fn stir(&mut self, tx: &mut Tx) -> bool {
+        let rested = self.lively.resting;
         if rested {
-            self.lively.woke = now;
+            self.lively.resting = false;
+            self.lively.woke = crate::app::now();
             self.lively.stirs += 1;
+            tx.wake_at_unix((self.lively.woke + AWAKE as i64) * 1000);
         }
         rested
     }
 
-    pub fn poke(&mut self) {
+    /// Brings pictures to rest when it's time. True when they just did.
+    pub fn come_to_rest(&mut self, now: i64, tx: &mut Tx) -> bool {
+        if self.lively.resting {
+            return false;
+        }
+        let until = self.lively.woke + AWAKE as i64;
+        self.lively.resting = now >= until;
+        if !self.lively.resting {
+            tx.wake_at_unix(until * 1000);
+        }
+        self.lively.resting
+    }
+
+    pub fn poke(&mut self, tx: &mut Tx) {
         self.lively.pokes += 1;
-        self.lively.woke = crate::app::now();
+        if !self.stir(tx) {
+            self.lively.woke = crate::app::now();
+        }
         self.sound("Pop");
     }
 }
@@ -83,7 +101,7 @@ pub fn leans(app: &App, e: El, how: usize) -> El {
 pub fn watches(e: El, w: f32, h: f32) -> El {
     e.on_pointer_move_local(move |s: &mut App, p, tx: &mut Tx| {
         s.look_toward(p.x / w * 2.0 - 1.0, p.y / h * 2.0 - 1.0);
-        if !s.stir() {
+        if !s.stir(tx) {
             tx.live_only();
         }
     })
@@ -123,10 +141,15 @@ fn burst(app: &App, x: f32, y: f32) -> Option<El> {
     })
 }
 
+/// Keeps something moving for as long as pictures are awake.
+pub fn goes(app: &App, e: El, how: LoopSpec) -> El {
+    if app.lively.resting { e } else { e.looping(how.fps(PACE)) }
+}
+
 /// Dots that go round on a ring.
 fn ring(app: &App, key: &str, across: f32, turn: f64, how: usize, line: Option<Color>, dots: &[(f32, f32, usize)]) -> El {
     let r = across / 2.0;
-    let round = el().key(format!("{key}-{}", app.lively.stirs)).size(across, across).radius(r).looping(LoopSpec::rotation(turn)).loop_times((AWAKE / turn) as u32)
+    let round = goes(app, el().key(format!("{key}-{}", app.lively.stirs)).size(across, across).radius(r), LoopSpec::rotation(turn))
         .children(line.map(|c| el().pin(Some(0.0), Some(0.0), None, None).size(across, across).radius(r).border(1.0, c)))
         .children(dots.iter().map(|(at, size, c)| {
             let a = at * TAU;
@@ -139,16 +162,15 @@ fn ring(app: &App, key: &str, across: f32, turn: f64, how: usize, line: Option<C
 pub fn picture(app: &App, t: &Theme, glyph: &'static Icon) -> El {
     let n = app.lively.pokes;
     let (cx, cy) = (WIDE / 2.0, TALL / 2.0);
-    let beats = (AWAKE / 4.0) as u32;
     let c = if n == 0 { t.accent } else { t.readable(hue(n - 1)) };
     let halo = leans(app, el().pin(Some(cx - 54.0), Some(cy - 54.0), None, None).size(108.0, 108.0), 0).child(
-        el().key(format!("halo-{}", app.lively.stirs)).size(108.0, 108.0).radius(54.0).gradient(c.alpha(if t.dark { 0.3 } else { 0.2 }), c.alpha(if t.dark { 0.1 } else { 0.05 })).looping(LoopSpec::scale(4.0, 0.0, 0.95, 1.07).fps(PACE)).loop_times(beats));
+        goes(app, el().key(format!("halo-{}", app.lively.stirs)).size(108.0, 108.0).radius(54.0).gradient(c.alpha(if t.dark { 0.3 } else { 0.2 }), c.alpha(if t.dark { 0.1 } else { 0.05 })), LoopSpec::scale(4.0, 0.0, 0.95, 1.07)));
     let tile = el().key("poke").role("button").label("A tip").help("Press me").focusable(true).size(64.0, 64.0).center().radius(19.0).fill(if t.dark { t.panel } else { t.bg }).shadow(6.0, 20.0, t.shadow)
         .hover_scale(1.13).press_scale(0.8).hover_motion(Spring::new(0.26, 0.5), Spring::new(0.35, 0.2))
         .rotate(n as f32 * TAU).rotate_motion(Spring::new(0.7, 0.3))
         .child(icon(glyph, 36.0).color(c))
-        .on_press(|s: &mut App| s.poke());
-    let floats = el().key(format!("float-{}", app.lively.stirs)).size(64.0, 64.0).looping(LoopSpec::sequence(Sequence::new(&FLOAT)).fps(PACE)).loop_times(beats).child(tile);
+        .on_press(|s: &mut App, tx: &mut Tx| s.poke(tx));
+    let floats = goes(app, el().key(format!("float-{}", app.lively.stirs)).size(64.0, 64.0), LoopSpec::sequence(Sequence::new(&FLOAT))).child(tile);
     let stage = el().key("lively").size(WIDE, TALL)
         .child(halo)
         .child(ring(app, "ring-in", 142.0, 16.0, 1, Some(c.alpha(if t.dark { 0.22 } else { 0.14 })), &[(0.03, 11.0, 0), (0.36, 7.0, 2), (0.69, 9.0, 4)]))
