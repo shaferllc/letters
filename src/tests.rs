@@ -8086,7 +8086,14 @@ fn cards_on_real_mail() {
         let hat = s.hats.get(id).cloned().flatten();
         let mut add = |k: String| *n.entry(k).or_default() += 1;
         match hat {
-            None => add("none".into()),
+            None => {
+                let l = s.letters.iter().find(|l| l.mail.id == *id);
+                add(match l {
+                    None => "not loaded".into(),
+                    Some(l) if s.hats.contains_key(id) => format!("none, {}", s.sort_of(&l.mail).map_or("a person", |k| k.name())),
+                    Some(l) => format!("skipped: bulk {} sorted {} suspect {} strange {} junk {} event {} code {} mine {}", l.mail.bulk, s.sort_of(&l.mail).is_some(), s.suspects.contains_key(id), s.strange.contains_key(id), s.in_junk(*id), l.extra.event.is_some(), l.code.is_some(), s.is_mine(&l.mail.account, &l.mail.address)),
+                });
+            }
             Some(h) => {
                 add(h.word().into());
                 match h {
