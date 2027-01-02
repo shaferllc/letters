@@ -8106,7 +8106,8 @@ fn cards_on_real_mail() {
                     Hat::Read { heads, .. } => if heads.is_empty() { add("read no heads".into()) },
                     Hat::Post { n: k, .. } => add(format!("post {k}")),
                     Hat::Trip(_) | Hat::Own(_) => {}
-                    Hat::Else(c) => add(format!("else: {}", c.title)),
+                    // Health and mourning are only counted.
+                    Hat::Else(c) => add(if ["🦷", "🩺", "👁️", "💊", "🧪", "💉", "🏥", "🧠", "🦴", "🕯️"].contains(&c.icon.as_str()) { "else: private".into() } else { format!("else: {}", c.title) }),
                 }
             }
         }

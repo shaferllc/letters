@@ -192,7 +192,7 @@ impl App {
     }
 
     /// Opens the calendar's own line for it, to change before it's added.
-    fn change_visit(&mut self, tx: &mut Tx) {
+    pub fn change_visit(&mut self, tx: &mut Tx) {
         let Some(v) = self.visit.clone() else { return };
         let m = self.letters.last().map(|l| l.mail.clone());
         let (notes, account) = m.map(|m| (format!("From mail with {}: {}", m.address, m.subject), m.account)).unwrap_or_default();
