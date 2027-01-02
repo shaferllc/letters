@@ -191,7 +191,7 @@ V, or Reader View above a long newsletter, shows a message as clean text: no pic
 Feeds, under Tools in the sidebar, brings new stories from the sites you like, in order, with nothing choosing for you. Letters asks each site itself about once an hour while it’s open. There’s no account and no service in between.
 - **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels work too. Reddit turns away most readers.
 - **Search for sites:** type a subject there instead, like astronomy, and press Search, or press one of the subjects. Feedly’s public list answers. It’s sent only the words you typed, and there’s no account. Ones that have gone quiet are left out.
-- **Ask Claude:** suggests sites on what you typed. With nothing typed, it suggests more like the ones you follow. It’s sent the subject and the names of the sites you follow. Letters then opens each site and shows only those with a working feed. It counts toward your usage, so it only happens when you press it.
+- **Ask Claude:** suggests sites on what you typed. With nothing typed, it suggests more like the ones you follow. It’s sent the subject and the names of the sites you follow. Letters then opens each site, looks it up on Feedly’s list if it doesn’t say where its feed is, and shows only those with a working one. It counts toward your usage, so it only happens when you press it.
 - **Bring your list from another reader:** press Bring In a List and choose the OPML file it exports. In NetNewsWire that’s File, Export Subscriptions.
 - **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
 - **Get the Whole Story:** some feeds have only the first lines. This, or V, fetches the story’s page and keeps the main part.
@@ -967,7 +967,7 @@ Letters has no server of its own. It talks to:
 - a sender’s website, when you load pictures or open a link
 - your email domain’s setup page and Mozilla’s list of mail servers, when you add an account it doesn’t know. They get the domain, never your address
 - the sites whose feeds you follow
-- Feedly’s public list of feeds, when you search for sites to follow
+- Feedly’s public list of feeds, when you search or ask for sites to follow
 - a link shortener, when you press Where Does It Go?
 - a web address you put in a rule, when that rule runs
 - your own iCloud Drive, if you share settings between your Macs

@@ -157,13 +157,17 @@ pub fn find(typed: &str) -> Result<Vec<(String, String)>, String> {
         return Ok(vec![(got.url, d.title)]);
     }
     let named = rss::named_in(&page, &got.url);
-    if !named.is_empty() {
+    // Some name only the feed of their comments, with the stories at one of the usual places.
+    if named.iter().any(|(u, n)| !u.contains("comment") && !n.to_lowercase().contains("comment")) {
         return Ok(named);
     }
     for guess in ["/feed", "/rss", "/feed.xml", "/atom.xml", "/rss.xml", "/index.xml"] {
         if let Some(u) = tls::join(&got.url, guess) && let Ok(Some(g)) = tls::get_if(&u, BIG, ACCEPT, "", "") && let Some(d) = rss::read(&rss::decoded(&g.body), &g.url) {
             return Ok(vec![(g.url, d.title)]);
         }
+    }
+    if !named.is_empty() {
+        return Ok(named);
     }
     Err("That site doesn’t say where its feed is. If it has one, paste the feed’s own address".into())
 }

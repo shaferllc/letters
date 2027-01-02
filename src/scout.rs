@@ -84,15 +84,23 @@ fn search(words: &str) -> Result<Vec<Hit>, String> {
 
 /// Opens a site that was suggested, and reads its feed if it has one that's still being written.
 fn check(name: &str, site: &str, about: &str) -> Option<Hit> {
-    let (url, _) = crate::feeds::find(site).ok()?.into_iter().next()?;
-    let (doc, got) = crate::feeds::ask(&url, "", "").got.ok()??;
-    let times: Vec<i64> = doc.items.iter().filter_map(|i| i.at).filter(|t| *t > 0).collect();
-    let (last, first) = (times.iter().max().copied().unwrap_or_default(), times.iter().min().copied().unwrap_or_default());
-    if doc.items.is_empty() || (last > 0 && now() - last > QUIET) {
+    let read = |url: &str| crate::feeds::ask(url, "", "").got.ok().flatten().filter(|(d, _)| !d.items.is_empty());
+    let host = |u: &str| tls::parts(&if u.contains("://") { u.replacen("http://", "https://", 1) } else { format!("https://{u}") }).map(|(h, _)| h.trim_start_matches("www.").to_string());
+    let (doc, got) = crate::feeds::find(site).ok().and_then(|f| read(&f.first()?.0)).or_else(|| {
+        // The site doesn't say where its feed is, but the search may know.
+        let own = host(site)?;
+        read(&search(&own).ok()?.into_iter().find(|h| host(&h.site).as_ref() == Some(&own) || host(&h.url).as_ref() == Some(&own))?.url)
+    })?;
+    let mut times: Vec<i64> = doc.items.iter().filter_map(|i| i.at).filter(|t| *t > 0).collect();
+    times.sort_unstable_by(|a, b| b.cmp(a));
+    // The newest ones say how often. An old one kept at the end would throw it off.
+    times.truncate(10);
+    let (last, first) = (times.first().copied().unwrap_or_default(), times.last().copied().unwrap_or_default());
+    if (last > 0 && now() - last > QUIET) {
         return None;
     }
-    let weeks = ((last - first) as f64 / 604_800.0).max(1.0);
-    Some(Hit { url: got.url, name: line(if doc.title.is_empty() { name } else { &doc.title }, 80), site: doc.site, about: line(about, 200), readers: 0, weekly: if last > first { times.len() as f64 / weeks } else { 0.0 }, last })
+    let weeks = ((last - first) as f64 / 604_800.0).max(1.0 / 7.0);
+    Some(Hit { url: got.url, name: line(if doc.title.is_empty() { name } else { &doc.title }, 80), site: doc.site, about: line(about, 200), readers: 0, weekly: if last > first { (times.len() - 1) as f64 / weeks } else { 0.0 }, last })
 }
 
 /// What's asked for, with the sites someone follows already so they aren't suggested again.
