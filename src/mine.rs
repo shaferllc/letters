@@ -1,9 +1,9 @@
 //! Made one's own: what's in the sidebar, the tabs, the buttons and every menu, in what order, and what's left out. Each
 //! place has a name, and what's kept for it is only how it differs from how Letters comes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use rune::{Drag, El, Phase, PopupAnchor, PopupEntry, PopupItem, PopupMenu, PointerPress, Tx, col, el, icon, row, text};
+use rune::{Align, Drag, El, FileDialogOptions, Phase, TextEdit, PopupAnchor, PopupEntry, PopupItem, PopupMenu, PointerPress, Tx, col, el, icon, row, text, text_input};
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
@@ -60,7 +60,7 @@ pub const PLACES: [Place; 18] = [
             ("read", "Mark as Read or Unread"), (">snooze", "Snooze"), ("-3", LINE), ("spam", "Mark as Junk"), ("block-all", "Block Everyone"), (">add to checklist", "Add to Checklist"), (">add to project", "Add to Project")] },
     Place { word: "menu-account", name: "A Mailbox", part: "Right-Click Menus", extra: &[], stays: &["remove"],
         all: &[("today", "Today and Brief"), ("brief", "Brief Me"), ("-1", LINE), ("pass", "Clear the Inbox"), ("read", "Mark All as Read"), ("junk", "Show Junk"), ("check", "Check for Mail"), ("write", "New Message From Here"), ("-2", LINE),
-            ("copy", "Copy Address"), ("web", "Open on the Web"), ("away", "Away Message"), (">color", "Color"), ("settings", "Account Settings"), ("hide", "Hide Until Touch ID"), ("-3", LINE), ("again", "Sign In Again"), ("-4", LINE), ("remove", "Remove Account")] },
+            ("copy", "Copy Address"), ("web", "Open on the Web"), ("away", "Away Message"), (">color", "Color"), ("settings", "Account Settings"), ("hide", "Hide Until Touch ID"), ("-3", LINE), ("again", "Sign In Again"), ("-4", LINE), ("remove", "Remove Account"), (">number beside them", "Number Beside Them")] },
     Place { word: "menu-event", name: "An Event", part: "Right-Click Menus", extra: &[], stays: &[],
         all: &[("join", "Join"), ("copy-join", "Copy Link to Join"), ("-1", LINE), ("open", "Open"), ("edit", "Edit"), ("-2", LINE), ("copy", "Copy"), (">duplicate", "Duplicate"), ("-3", LINE), (">move", "Move"), (">make it", "Make It Longer or Shorter"), (">remind me", "Remind Me"), (">calendar", "Calendar"), ("-4", LINE),
             ("write", "Write to Everyone on It"), (">chat with them", "Chat With Them"), ("mail", "Email the Details"), ("find", "Find Mail About This"), ("map", "Open in Maps"), ("app", "Open in Calendar"), ("-5", LINE), ("only", "Show Only This Calendar"), ("hide", "Hide This Calendar"), ("-6", LINE), (">delete", "Delete")] },
@@ -81,6 +81,43 @@ pub fn place(word: &str) -> Option<&'static Place> {
 pub fn is_line(id: &str) -> bool {
     id.starts_with('-')
 }
+
+/// A heading someone put in the sidebar, which goes by its words.
+pub fn heading_of(id: &str) -> Option<&str> {
+    id.strip_prefix('=')
+}
+
+/// The parts of the sidebar a heading can go in.
+fn can_head(word: &str) -> bool {
+    matches!(word, "side" | "side-folders" | "side-tools")
+}
+
+/// Where the number beside a row can count something else.
+const COUNTED: [&str; 9] = ["inbox", "pins", "show-later", "show-aside", "snoozed", "digest", "junk", "suspects", "feeds"];
+
+/// The choices for what a number counts.
+pub fn count_menu(app: &App, id: &str) -> PopupMenu {
+    let now = app.prefs.count_as.get(id).map_or("", String::as_str);
+    [("", "Everything There"), ("unread", "Only What’s Unread"), ("none", "No Number")].iter().filter(|(k, _)| !(id == "feeds" && *k == "unread")).fold(PopupMenu::new(), |m, (k, n)| m.item(PopupItem::new(format!("count {k}"), *n).checked(now == *k)))
+}
+
+/// How Letters is arranged, to take to another Mac or give to someone. There's no address or message in it.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Layout {
+    letters_layout: u32,
+    places: BTreeMap<String, Way>,
+    tabs_and_buttons: Vec<crate::kinds::Made>,
+    category_looks: BTreeMap<String, (String, String)>,
+    numbers: BTreeMap<String, String>,
+    keys: BTreeMap<String, String>,
+    menu_keys: BTreeMap<String, String>,
+    when_pointed_at: String,
+    list_width: String,
+}
+
+/// The most a layout file could ever be.
+const MOST: u64 = 300_000;
 
 /// What a place could hold, in the order it comes in.
 pub fn catalog(app: &App, word: &str) -> Vec<(String, String)> {
@@ -181,7 +218,7 @@ impl App {
     pub fn way_of(&self, word: &str) -> Way {
         let all = catalog(self, word);
         let extra = place(word).map_or(&[][..], |p| p.extra);
-        let mut w = self.prefs.mine.get(word).cloned().unwrap_or_default();
+        let mut w = self.kept_way(word).cloned().unwrap_or_default();
         let new: Vec<String> = all.iter().map(|(id, _)| id.clone()).filter(|id| !w.order.contains(id)).collect();
         w.off.extend(new.iter().filter(|id| extra.contains(&id.as_str()) && !w.off.contains(id)).cloned().collect::<Vec<_>>());
         // In the place it comes in, after whatever it usually follows.
@@ -191,7 +228,7 @@ impl App {
             w.order.insert(if before.is_none() && !w.order.is_empty() && all[0].0 != id { w.order.len() } else { at }, id);
         }
         let up = &w.up;
-        w.order.retain(|id| all.iter().any(|(x, _)| x == id) || up.iter().any(|(x, _)| x == id));
+        w.order.retain(|id| all.iter().any(|(x, _)| x == id) || up.iter().any(|(x, _)| x == id) || (can_head(word) && heading_of(id).is_some()));
         w.off.retain(|id| !place(word).is_some_and(|p| p.stays.contains(&id.as_str())));
         w
     }
@@ -204,7 +241,7 @@ impl App {
 
     /// Puts what a place has in its order, and leaves out what someone has.
     pub fn arranged<T>(&self, word: &str, mut have: Vec<(&str, T)>) -> Vec<T> {
-        if !self.prefs.mine.contains_key(word) && place(word).is_none_or(|p| p.extra.is_empty()) {
+        if self.kept_way(word).is_none() && place(word).is_none_or(|p| p.extra.is_empty()) {
             return have.into_iter().map(|(_, x)| x).collect();
         }
         let w = self.way_of(word);
@@ -215,7 +252,7 @@ impl App {
 
     /// Opens a menu as it's been arranged, with a way to arrange it at the end.
     pub fn popup(&mut self, word: &'static str, menu: PopupMenu, at: impl Into<PopupAnchor>, tx: &mut Tx, then: impl FnOnce(&mut Self, Option<&str>, &mut Tx) + 'static) {
-        let menu = if self.prefs.mine.contains_key(word) { self.way_of(word).arrange(menu) } else { menu };
+        let menu = if self.kept_way(word).is_some() { self.way_of(word).arrange(menu) } else { menu };
         let menu = menu.separator().item(PopupItem::new("mine", "Change This Menu…"));
         tx.popup_menu(menu, at, move |s: &mut Self, picked, tx| if picked == Some("mine") { s.make_mine(word, tx) } else { then(s, picked, tx) });
     }
@@ -228,15 +265,141 @@ impl App {
     }
 
     fn set_way(&mut self, word: &str, w: Way, tx: &mut Tx) {
-        // The same as it comes is the same as nothing.
-        let word = word.to_string();
+        let word = self.way_key(word);
         self.prefer(move |p| { p.mine.insert(word, w); }, tx);
         self.menus = u64::MAX;
+    }
+
+    /// What a place's arrangement is kept under: with one for each profile, the one that's picked comes first.
+    fn way_key(&self, word: &str) -> String {
+        match self.profile().filter(|_| self.prefs.mine_each) {
+            Some(p) => format!("{}/{word}", p.name),
+            None => word.to_string(),
+        }
+    }
+
+    /// The arrangement in use for a place. A profile without its own has the one for everything.
+    pub fn kept_way(&self, word: &str) -> Option<&Way> {
+        self.prefs.mine.get(&self.way_key(word)).or_else(|| self.prefs.mine.get(word))
+    }
+
+    /// The number to put beside a row in the sidebar.
+    pub fn side_count(&self, id: &str, n: usize, unread: impl FnOnce() -> usize) -> usize {
+        match self.prefs.count_as.get(id).map(String::as_str) {
+            _ if !self.prefs.side_counts => 0,
+            Some("none") => 0,
+            Some("unread") if n > 0 => unread(),
+            _ => n,
+        }
+    }
+
+    pub fn count_by(&mut self, id: &str, how: &str, tx: &mut Tx) {
+        let (id, how) = (id.to_string(), how.to_string());
+        self.prefer(|p| {
+            p.side_counts = true;
+            if how.is_empty() { p.count_as.remove(&id); } else { p.count_as.insert(id, how); }
+        }, tx);
+    }
+
+    /// Starts a heading of someone's own.
+    fn new_heading(&mut self, tx: &mut Tx) {
+        self.mine_name = Some(TextEdit::new(""));
+        tx.focus("mine-name", false);
+    }
+
+    pub fn add_heading(&mut self, word: &str, tx: &mut Tx) {
+        let Some(e) = self.mine_name.take() else { return };
+        tx.blur();
+        let name: String = e.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(24).collect();
+        let id = format!("={name}");
+        let mut w = self.way_of(word);
+        if name.is_empty() || w.order.contains(&id) {
+            return;
+        }
+        // Over what's last, where there's something under it to see.
+        let at = w.order.len().saturating_sub(1);
+        w.order.insert(at, id);
+        self.set_way(word, w, tx);
+    }
+
+    fn layout_file(&self) -> Layout {
+        let mine = |s: &str| self.accounts.iter().any(|a| s.to_lowercase().contains(&a.email.to_lowercase()));
+        let p = &self.prefs;
+        Layout {
+            letters_layout: 1,
+            places: p.mine.iter().filter(|(k, _)| !k.ends_with("mailboxes") && !k.contains('/')).map(|(k, w)| (k.clone(), w.clone())).collect(),
+            tabs_and_buttons: p.made.iter().filter(|m| !mine(&m.asks) && !m.asks.contains('@')).cloned().collect(),
+            category_looks: p.kind_looks.clone(),
+            numbers: p.count_as.clone(),
+            keys: p.keys.clone(),
+            menu_keys: p.menu_keys.clone(),
+            when_pointed_at: p.hover.clone(),
+            list_width: p.wide.clone(),
+        }
+    }
+
+    /// Takes on a layout from a file, and can be undone.
+    pub fn take_layout(&mut self, said: &str, tx: &mut Tx) {
+        let Some(l) = serde_json::from_str::<Layout>(said).ok().filter(|l| l.letters_layout > 0) else {
+            return self.say("That isn’t a layout from Letters");
+        };
+        let was = self.prefs.clone();
+        self.tab = crate::tabs::Tab::All;
+        self.prefer(|p| {
+            // Mailboxes stay as they are here, and so does what each profile has.
+            p.mine.retain(|k, _| k.ends_with("mailboxes") || k.contains('/'));
+            p.mine.extend(l.places.into_iter().filter(|(k, _)| place(k).is_some() && k != "mailboxes"));
+            p.made = l.tabs_and_buttons.into_iter().take(20).collect();
+            let mut tabs = 0;
+            p.made.retain(|m| { tabs += usize::from(m.tab); !m.name.trim().is_empty() && (!m.tab || tabs <= crate::kinds::TABS) });
+            p.kind_looks = l.category_looks;
+            p.count_as = l.numbers;
+            p.keys = crate::keys::sound(l.keys);
+            p.menu_keys = l.menu_keys.into_iter().filter(|(_, k)| k.parse::<rune::Shortcut>().is_ok()).collect();
+            if ["", "icons", "words", "off"].contains(&l.when_pointed_at.as_str()) { p.hover = l.when_pointed_at }
+            if ["", "narrow", "wide"].contains(&l.list_width.as_str()) { p.wide = l.list_width }
+        }, tx);
+        self.menus = u64::MAX;
+        self.list();
+        self.did("Changed the layout", move |s, tx| { s.tab = crate::tabs::Tab::All; s.prefer(|p| *p = was, tx); s.menus = u64::MAX; s.list(); });
+        self.done("That’s the new layout. ⌘Z puts yours back");
+    }
+
+    #[cfg(test)]
+    pub fn layout_said(&self) -> String {
+        serde_json::to_string_pretty(&self.layout_file()).unwrap()
+    }
+
+    fn open_layout(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions { title: "Choose a layout".into(), ..FileDialogOptions::default() }.filter("Letters Layout", &["json"]);
+        tx.open_file(options, |s: &mut Self, picked, tx| if let Ok(Some(f)) = picked {
+            let small = std::fs::metadata(&f).is_ok_and(|m| m.is_file() && m.len() < MOST);
+            match small.then(|| std::fs::read_to_string(&f).ok()).flatten() {
+                Some(said) => s.take_layout(&said, tx),
+                None => s.say("That isn’t a layout from Letters"),
+            }
+        });
+    }
+
+    fn save_layout(&mut self, tx: &mut Tx) {
+        let said = serde_json::to_string_pretty(&self.layout_file()).unwrap_or_default();
+        let options = FileDialogOptions { title: "Save this layout".into(), file_name: Some("Letters Layout.json".into()), ..FileDialogOptions::default() }.filter("Letters Layout", &["json"]);
+        tx.save_file(options, move |s: &mut Self, picked, _| if let Ok(Some(f)) = picked {
+            s.say(&match std::fs::write(&f, said + "\n") {
+                Ok(()) => format!("Saved {}", f.file_name().unwrap_or_default().to_string_lossy()),
+                Err(_) => "It couldn’t be saved there".into(),
+            });
+        });
     }
 
     pub fn show_mine(&mut self, word: &str, id: &str, on: bool, tx: &mut Tx) {
         let mut w = self.way_of(word);
         w.off.retain(|o| o != id);
+        if heading_of(id).is_some() {
+            // One's own heading is there or it isn't.
+            w.order.retain(|o| o != id);
+            return self.set_way(word, w, tx);
+        }
         if let Some(i) = w.up.iter().position(|(u, _)| u == id).filter(|_| !on) {
             // What was brought up goes back where it came from.
             w.up.remove(i);
@@ -265,7 +428,7 @@ impl App {
     }
 
     /// Past whatever is showing above or below it, which may not be what's next to it in the whole list.
-    fn nudge_mine(&mut self, word: &str, id: &str, up: bool, tx: &mut Tx) {
+    pub fn nudge_mine(&mut self, word: &str, id: &str, up: bool, tx: &mut Tx) {
         let w = self.way_of(word);
         let Some(from) = w.order.iter().position(|o| o == id) else { return };
         let next = if up { (0..from).rev().find(|i| !w.has_off(&w.order[*i])) } else { (from + 1..w.order.len()).find(|i| !w.has_off(&w.order[*i])) };
@@ -284,7 +447,7 @@ impl App {
     }
 
     pub fn usual_again(&mut self, word: &str, tx: &mut Tx) {
-        let word = word.to_string();
+        let word = self.way_key(word);
         self.prefer(move |p| { p.mine.remove(&word); }, tx);
         self.menus = u64::MAX;
     }
@@ -301,7 +464,7 @@ impl App {
     /// Each menu that can be arranged, as it opens on something here.
     #[cfg(test)]
     pub fn sample_menus(&self) -> Vec<(&'static str, PopupMenu)> {
-        let mut out = vec![("menu-account", crate::ui::account_menu(self, &self.accounts[0].email)), ("menu-account", crate::ui::box_menu(self, None)), ("menu-several", crate::ui::several_menu(self, &self.rows.iter().take(2).map(|r| r.thread).collect::<Vec<_>>()))];
+        let mut out = vec![("menu-account", crate::ui::account_menu(self, &self.accounts[0].email)), ("menu-account", crate::ui::whole_menu(self)), ("menu-several", crate::ui::several_menu(self, &self.rows.iter().take(2).map(|r| r.thread).collect::<Vec<_>>()))];
         out.extend(self.mail.iter().map(|m| ("menu-message", crate::ui::thread_menu(self, m.thread, &m.account, &m.address, &m.name, PopupMenu::new()))));
         out
     }
@@ -313,12 +476,16 @@ impl App {
         if !stays {
             menu = menu.item(PopupItem::new("hide", "Hide From the Sidebar"));
         }
+        if COUNTED.contains(&id) {
+            menu = menu.submenu("Number Beside It", count_menu(self, id));
+        }
         let menu = menu.item(PopupItem::new("up", "Move Up")).item(PopupItem::new("down", "Move Down")).separator().item(PopupItem::new("mine", "Arrange the Sidebar…"));
         tx.popup_menu(menu, at, move |s: &mut Self, picked, tx| match picked {
             Some("hide") => {
                 s.show_mine(word, id, false, tx);
                 s.say("Hidden. Settings, Menus and Sidebar brings it back");
             }
+            Some(c) if c.starts_with("count ") => s.count_by(id, &c[6..], tx),
             Some(way @ ("up" | "down")) => s.nudge_mine(word, id, way == "up", tx),
             Some(_) => s.make_mine(word, tx),
             None => {}
@@ -358,7 +525,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
         let r = row().key(format!("mine-{w}")).role("tab").checked(on).label(format!("{}, {}", p.part, p.name)).focusable(true).w_full().h(28.0).px(9.0).gap(6.0).items_center().radius(7.0)
             .child(text(p.name).font(font(12.5, if on { 650.0 } else { 450.0 })).color(if on { t.accent } else { t.text }).truncate().grow(1.0).min_w(0.0))
             // What's been changed is marked.
-            .children(app.prefs.mine.contains_key(w).then(|| el().size(6.0, 6.0).radius(3.0).fill(t.accent)))
+            .children(app.kept_way(w).is_some().then(|| el().size(6.0, 6.0).radius(3.0).fill(t.accent)))
             .on_press(move |s: &mut App| s.mine_at = w);
         list = list.child(if on { r.fill(t.accent.alpha(if t.dark { 0.18 } else { 0.11 })) } else { r.hover(t.hover) });
     }
@@ -372,7 +539,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
         order.insert(h.to(n), x);
     }
     let rows = order.into_iter().enumerate().map(|(i, id)| {
-        let name = names.get(&id).cloned().unwrap_or_else(|| id.clone());
+        let name = names.get(&id).cloned().unwrap_or_else(|| heading_of(&id).unwrap_or(&id).to_string());
         let on = !w.has_off(&id);
         let mine = held.filter(|h| h.id == id);
         let up = w.up.iter().any(|(u, _)| *u == id);
@@ -394,6 +561,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
         let label = if line { row().grow(1.0).min_w(0.0).gap(9.0).items_center().child(text("Line").font(font(12.0, 450.0)).color(t.soft)).child(el().grow(1.0).h(1.0).fill(t.edge)) } else {
             row().grow(1.0).min_w(0.0).gap(8.0).items_center()
                 .child(text(name.clone()).font(font(13.0, 550.0)).color(if on { t.text } else { t.soft }).truncate())
+                .children(heading_of(&id).is_some().then(|| text("your heading").font(font(11.5, 450.0)).color(t.soft)))
                 .children(up.then(|| text("brought up").font(font(11.5, 450.0)).color(t.soft)))
         };
         let r = row().key(format!("mine-row-{id}")).w_full().h(TALL).pl(4.0).pr(12.0).gap(4.0).items_center()
@@ -407,7 +575,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
         };
         col().w_full().children((i > 0).then(|| el().w_full().h(hair).fill(t.edge))).child(r)
     }).collect::<Vec<_>>();
-    let changed = app.prefs.mine.contains_key(word);
+    let changed = app.prefs.mine.contains_key(&app.way_key(word));
     let about = match place.part {
         "Sidebar" if word == "mailboxes" => "Put your mailboxes in the order you like. To leave one out, right-click it and choose Hide Until Touch ID.",
         "Sidebar" => "Drag to move, and switch off what you don’t use. You can right-click a row in the sidebar too.",
@@ -428,8 +596,23 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
                 let whole = m.clone();
                 tx.popup_menu(m, "mine-up", move |s: &mut App, picked, tx| if let Some(i) = picked.and_then(|p| whole.find(p)) { s.bring_up(word, i.id(), i.title(), tx) });
             })))
+            .children(app.mine_name.as_ref().filter(|_| can_head(word)).map(|e| row().gap(8.0).items_center()
+                .child(row().w(200.0).h(32.0).px(10.0).items_center().radius(8.0).fill(t.field)
+                    .child(text_input(e, font(13.0, 500.0)).key("mine-name").label("What the heading says").placeholder("What the heading says", t.faint).on_edit(|s: &mut App| s.mine_name.as_mut().expect("a heading is being named"))
+                        .single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).align_y(Align::Center).no_focus_ring().w_full().h_full().on_submit(move |s: &mut App, tx: &mut Tx| s.add_heading(word, tx))))
+                .child(button(t, "mine-head-add", "Add", true).on_press(move |s: &mut App, tx: &mut Tx| s.add_heading(word, tx)))))
+            .children((can_head(word) && app.mine_name.is_none()).then(|| button(t, "mine-head", "Add a Heading…", false).on_press(|s: &mut App, tx: &mut Tx| s.new_heading(tx))))
             .children(changed.then(|| button(t, "mine-usual", "Back to the Usual", false).on_press(move |s: &mut App, tx: &mut Tx| s.usual_again(word, tx)))));
-    if wide < 560.0 { col().w_full().gap(18.0).child(list.w_full()).child(right) } else { row().w_full().gap(22.0).items_start().child(list).child(right) }
+    let whose = app.profile().filter(|_| app.prefs.mine_each).map(|p| format!("This is for {}. The rest stays as it is.", p.name));
+    let top = row().w_full().gap(8.0).flex_wrap().items_center()
+        .child(button(t, "layout-save", "Save This Layout…", false).help("The order, your tabs, colors and keys, without any address or mail").on_press(|s: &mut App, tx: &mut Tx| s.save_layout(tx)))
+        .child(button(t, "layout-open", "Bring One In…", false).on_press(|s: &mut App, tx: &mut Tx| s.open_layout(tx)))
+        .children((!app.profiles.all.is_empty()).then(|| row().gap(9.0).pl(6.0).items_center().child(text("One for each profile").font(font(13.0, 500.0)).color(t.text))
+            .child(crate::settings::switch(t, "mine-each", "One for each profile", app.prefs.mine_each).on_press(|s: &mut App, tx: &mut Tx| { s.prefer(|p| p.mine_each = !p.mine_each, tx); s.menus = u64::MAX; }))))
+        .children(whose.map(|w| soft(t, &w)));
+    let list = list.key("mine-places");
+    let both = if wide < 560.0 { col().w_full().gap(18.0).child(list.w_full()).child(right) } else { row().w_full().gap(22.0).items_start().child(list).child(right) };
+    col().w_full().gap(16.0).child(top).child(both)
 }
 
 #[cfg(test)]

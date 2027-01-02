@@ -41,6 +41,8 @@ static MONDAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 pub fn keep_time(p: &crate::prefs::Prefs) {
     DAY_LONG.store(p.day_long, std::sync::atomic::Ordering::Relaxed);
     MONDAY.store(p.monday, std::sync::atomic::Ordering::Relaxed);
+    crate::kinds::keep_looks(&p.kind_looks);
+    crate::keys::keep(&p.keys);
 }
 
 pub fn is_monday_first() -> bool {
@@ -231,6 +233,7 @@ pub fn command(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
 }
 
 pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon) -> El {
+    let label = &crate::keys::said(label);
     el().key(id)
         .role("button")
         .label(label.to_string())
@@ -252,6 +255,7 @@ pub fn named_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ic
     if !roomy {
         return icon_button(t, id, label, glyph);
     }
+    let label = &crate::keys::said(label);
     col().key(id).role("button").label(label.to_string()).help(label.to_string()).focusable(true).h(42.0).min_w(44.0).px(6.0).gap(1.0).center().radius(8.0).hover(t.hover).press(t.press).press_scale(0.94).hover_group()
         .child(icon(glyph, 18.0).color(t.soft).group_color(t.text))
         .child(text(name.to_string()).font(font(10.5, 550.0)).color(t.soft))
@@ -262,6 +266,9 @@ pub fn named_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ic
 
 
 pub fn sort_icon(s: Sort) -> &'static Icon {
+    if let Some(i) = crate::kinds::icon_for(s.name()) {
+        return i;
+    }
     match s {
         Sort::Orders => &icons::BAG,
         Sort::Deliveries => &icons::BOX,
@@ -346,6 +353,11 @@ pub fn box_menu(app: &App, of: Option<&str>) -> PopupMenu {
         .item(PopupItem::new("check", "Check for Mail"))
 }
 
+/// The same for the inbox as a whole, with what the numbers beside it count.
+pub fn whole_menu(app: &App) -> PopupMenu {
+    box_menu(app, None).submenu("Number Beside Them", crate::mine::count_menu(app, "inbox"))
+}
+
 pub fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mut Tx) {
     let account = of.map(str::to_string);
     match picked {
@@ -371,6 +383,7 @@ pub fn pick_for_box(s: &mut App, of: Option<&str>, picked: Option<&str>, tx: &mu
             s.junk_of(account, tx);
         }
         Some("check") => s.check(),
+        Some(c) if c.starts_with("count ") => s.count_by("inbox", &c[6..], tx),
         _ => {}
     }
 }
@@ -710,7 +723,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 Tab::People => "No one’s waiting on you",
                 Tab::Invites => "No invitations",
                 Tab::Rest => "Nothing else",
-                Tab::All => "All clear",
+                Tab::All | Tab::Mine(_) => "All clear",
             }
         };
         let glyph = if narrowed { &icons::SEARCH } else if app.shelf == Shelf::Suspects { &icons::SHIELD } else if app.shelf == Shelf::Junk { &icons::BIN } else if app.shelf == Shelf::Snoozed { &icons::CLOCK } else {
@@ -718,7 +731,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 Tab::People => &icons::PERSON,
                 Tab::Invites => &icons::CALENDAR,
                 Tab::Rest => &icons::TAG,
-                Tab::All => &icons::SUN,
+                Tab::All | Tab::Mine(_) => &icons::SUN,
             }
         };
         col().w_full().grow(1.0).items_center().pt(70.0).gap(12.0).children((!why.is_empty()).then(|| crate::lively::picture(app, t, glyph))).child(
@@ -761,6 +774,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(crate::seek::filters(app, t))
         .children(wider(app, t))
+        .children(crate::kinds::naming(app, t))
         .children(crate::kinds::strip(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
         .children(crate::hours::banner(app, t))
@@ -798,16 +812,22 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
 
 /// People, invitations, everything else, or all of it: one switch across the top of the list.
 fn tabs(app: &App, t: &Theme) -> El {
-    let all = app.arranged("tabs", Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| (tab.word(), (tab, n))).collect()).into_iter().map(|(tab, n)| {
+    let made: Vec<(String, usize)> = app.prefs.made.iter().enumerate().filter(|(_, m)| m.tab).map(|(i, m)| (format!("made {}", m.name), i)).collect();
+    let mut have: Vec<(&str, (Tab, &str, usize))> = Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| (tab.word(), (tab, tab.name(), n))).collect();
+    have.extend(made.iter().map(|(k, i)| (k.as_str(), (Tab::Mine(*i), app.prefs.made[*i].name.as_str(), app.kinds.made.get(*i).copied().unwrap_or(0)))));
+    // With more, there's only room for the names.
+    let many = have.len() > 4;
+    let all = app.arranged("tabs", have).into_iter().map(|(tab, name, n)| {
         let on = app.tab == tab;
-        let e = row().key(tab.word()).role("tab").checked(on).focus_selected(on).label(format!("{}, {n}", tab.name())).focusable(true)
-            .grow(1.0).h(28.0).px(8.0).gap(6.0).center().radius(7.0)
-            .child(text(tab.name()).font(font(12.5, 600.0)).color(if on { t.text } else { t.soft }))
-            .children((n > 0 && tab != Tab::All).then(|| pages::badge(t, n, on)))
+        let key = if let Tab::Mine(i) = tab { format!("made-tab-{i}") } else { tab.word().to_string() };
+        let e = row().key(key).role("tab").checked(on).focus_selected(on).label(format!("{name}, {n}")).focusable(true)
+            .grow(1.0).min_w(0.0).h(28.0).px(if many { 2.0 } else { 8.0 }).gap(6.0).center().radius(7.0)
+            .child(text(name.to_string()).font(font(if many { 11.5 } else { 12.5 }, 600.0)).color(if on { t.text } else { t.soft }).truncate().min_w(0.0))
+            .children((n > 0 && tab != Tab::All && !many).then(|| pages::badge(t, n, on)))
             .on_press(move |s: &mut App, tx: &mut Tx| s.turn_tab(tab, tx))
             .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
                 s.turn_tab(tab, tx);
-                clear_menu(s, at, tx);
+                if let Tab::Mine(i) = tab { s.made_menu(i, at, tx) } else { clear_menu(s, at, tx) }
             });
         pages::raise(t, e, "tab", on)
     }).collect();
@@ -1902,7 +1922,7 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                 "Delete and Block" => "Block",
                 other => other,
             };
-            let e = row().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name}  {key}")).help_delay(0.0)
+            let e = row().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name}  {}", crate::keys::now(key))).help_delay(0.0)
                 .h(24.0).center().radius(6.0).hover(t.hover).press(t.press).hover_group();
             let e = if words { e.px(6.0).child(text(word).font(font(11.0, 600.0)).color(t.text)) } else { e.w(27.0).child(icon(glyph, 15.0).color(t.soft).group_color(t.text)) };
             e.on_press(move |s: &mut App, tx: &mut Tx| {

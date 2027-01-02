@@ -931,6 +931,27 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.kinds.only = s.kinds.all.iter().map(|k| k.0).skip(1).take(2).collect();
         s.list();
     }),
+    ("made", |s| {
+        *s = many();
+        let made = |name: &str, asks: &str, kinds: &[&str], tab: bool| crate::kinds::Made { name: name.into(), asks: asks.into(), kinds: kinds.iter().map(|k| (*k).into()).collect(), new: false, tab };
+        s.prefs.made = vec![made("House", "", &["Bills", "Deliveries"], true), made("To pay", "", &["Bills", "Orders"], false)];
+        s.prefs.kind_looks.insert("Bills".into(), ("Pink".into(), "Star".into()));
+        s.prefs.count_as.insert("inbox".into(), "unread".into());
+        let mut w = s.way_of("side");
+        w.order.insert(4, "=Waiting".into());
+        w.order.insert(9, "=Written".into());
+        s.prefs.mine.insert("side".into(), w);
+        crate::ui::keep_time(&s.prefs);
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+    }),
+    ("keys-own", |s| {
+        *s = two();
+        s.pane = crate::settings::Pane::Keys;
+        s.peek = true;
+        s.prefs.keys = [("e".to_string(), "x".to_string()), ("x".into(), "e".into())].into();
+        crate::ui::keep_time(&s.prefs);
+    }),
     ("phone", |s| {
         *s = two();
         s.pane = crate::settings::Pane::Accounts;

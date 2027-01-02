@@ -15,6 +15,8 @@ pub enum Tab {
     /// What machines and lists send, which sorts itself into categories.
     Rest,
     All,
+    /// One someone made, by its place among the ones they have.
+    Mine(usize),
 }
 
 impl Tab {
@@ -25,7 +27,7 @@ impl Tab {
             Self::People => "People",
             Self::Invites => "Invites",
             Self::Rest => "Other",
-            Self::All => "All",
+            Self::All | Self::Mine(_) => "All",
         }
     }
 
@@ -34,7 +36,7 @@ impl Tab {
             Self::People => "tab-people",
             Self::Invites => "tab-invites",
             Self::Rest => "tab-rest",
-            Self::All => "tab-all",
+            Self::All | Self::Mine(_) => "tab-all",
         }
     }
 
@@ -105,6 +107,7 @@ impl App {
         self.choose(self.only.clone(), tx);
         self.search.clear();
         self.tab = tab;
+        self.recall_kinds();
         self.list();
         tx.scroll_to_instant(LIST, 0.0, 0.0);
     }

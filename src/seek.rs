@@ -134,8 +134,14 @@ pub fn filters(app: &App, t: &Theme) -> Option<El> {
 pub fn keep(app: &App, t: &Theme) -> El {
     let kept = app.is_kept_search();
     let about = if kept { "Take this search off the sidebar" } else { "Keep this search in the sidebar" };
-    el().key("seek-keep").role("button").label(about).help(about).focusable(true).h(26.0).px(9.0).center().radius(7.0).hover(t.hover)
-        .child(text(if kept { "Kept" } else { "Keep" }).font(font(12.5, 600.0)).color(if kept { t.soft } else { t.accent })).on_press(|s: &mut App| s.keep_search())
+    let asks = app.search.text.trim().to_string();
+    let tab = (!app.prefs.made.iter().any(|m| m.asks == asks)).then(|| el().key("seek-tab").role("button").label("Make this search a tab").help("Shows what’s in your inbox that matches, beside People and Other").focusable(true).h(26.0).px(9.0).center().radius(7.0).hover(t.hover)
+        .child(text("As a Tab").font(font(12.5, 600.0)).color(t.accent)).on_press(move |s: &mut App, tx: &mut Tx| {
+            s.choose(None, tx);
+            s.make(crate::kinds::Made { asks: asks.clone(), tab: true, ..Default::default() }, tx);
+        }));
+    row().children(tab).child(el().key("seek-keep").role("button").label(about).help(about).focusable(true).h(26.0).px(9.0).center().radius(7.0).hover(t.hover)
+        .child(text(if kept { "Kept" } else { "Keep" }).font(font(12.5, 600.0)).color(if kept { t.soft } else { t.accent })).on_press(|s: &mut App| s.keep_search()))
 }
 
 /// The ones in the sidebar.

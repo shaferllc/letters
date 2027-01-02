@@ -37,6 +37,7 @@ mod compose;
 mod date;
 mod diary;
 mod mess;
+mod keys;
 mod kinds;
 mod mine;
 #[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
@@ -198,11 +199,11 @@ fn build(init: fn() -> App) -> rune::App<App> {
         })
         .on_modifiers(|s: &mut App, mods, _| s.picks_more = mods.shift || mods.cmd)
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
-    menus(|_| true, |_| None).into_iter().fold(app, rune::App::menu_item)
+    menus(|_| true, |_| None, |_| None).into_iter().fold(app, rune::App::menu_item)
 }
 
 /// The menus, without what can't be done now.
-pub fn menus(shows: impl Fn(&str) -> bool, way: impl Fn(&str) -> Option<mine::Way>) -> Vec<MenuItem<App>> {
+pub fn menus(shows: impl Fn(&str) -> bool, way: impl Fn(&str) -> Option<mine::Way>, key: impl Fn(&str) -> Option<String>) -> Vec<MenuItem<App>> {
     let mut all: Vec<(&'static str, &'static str, MenuItem<App>)> = Vec::new();
     let mut from = every_item().into_iter().peekable();
     while let Some(first) = from.next() {
@@ -219,7 +220,10 @@ pub fn menus(shows: impl Fn(&str) -> bool, way: impl Fn(&str) -> Option<mine::Wa
             named.sort_by_key(|(id, _)| w.order.iter().position(|o| o == id).unwrap_or(usize::MAX));
             these = named.into_iter().map(|(_, x)| x).collect();
         }
-        all.extend(these.into_iter().filter(|(_, id, _)| id.is_empty() || shows(id)));
+        all.extend(these.into_iter().filter(|(_, id, _)| id.is_empty() || shows(id)).map(|(m, id, item)| match key(id).and_then(|k| k.parse::<Shortcut>().ok()) {
+            Some(k) => (m, id, item.key_equivalent(k)),
+            None => (m, id, item),
+        }));
     }
     let mut out: Vec<(&'static str, &'static str, MenuItem<App>)> = Vec::new();
     for (menu, id, item) in all {
@@ -242,6 +246,60 @@ pub fn menus(shows: impl Fn(&str) -> bool, way: impl Fn(&str) -> Option<mine::Wa
 pub fn mac_items(menu: &str) -> Vec<(String, String)> {
     let mut lines = 0;
     every_item().into_iter().filter(|(m, ..)| *m == menu).map(|(_, id, item)| if id.is_empty() { lines += 1; (format!("-{lines}"), "Line".into()) } else { (id.into(), item.title().to_string()) }).collect()
+}
+
+/// Everything in the menus: where it is, what it does, its name and its shortcut.
+pub fn mac_keys() -> Vec<(&'static str, &'static str, String, &'static str)> {
+    every_item().into_iter().filter(|(_, id, _)| !id.is_empty()).map(|(m, id, item)| (m, id, item.title().to_string(), every_key(id))).collect()
+}
+
+/// The shortcut an item comes with.
+fn every_key(id: &str) -> &'static str {
+    match id {
+        "settings" => "cmd+,",
+        "join-next" => "",
+        "write" => "cmd+n",
+        "own-window" => "cmd+ctrl+o",
+        "check" => "cmd+r",
+        "add-account" => "cmd+shift+n",
+        "attach" => "cmd+shift+a",
+        "dictate" => "cmd+shift+i",
+        "send" => "cmd+enter",
+        "send-later" => "cmd+shift+enter",
+        "copy-code" => "cmd+shift+c",
+        "search" => "cmd+f",
+        "everywhere" => "cmd+shift+f",
+        "bar" => "cmd+k",
+        "talk" => "cmd+shift+k",
+        "tab-people" => "cmd+1",
+        "tab-invites" => "cmd+2",
+        "tab-rest" => "cmd+3",
+        "tab-all" => "cmd+4",
+        "group" => "cmd+g",
+        "focus" => "cmd+shift+m",
+        "lock" => "cmd+ctrl+l",
+        "today" => "cmd+t",
+        "pass" => "cmd+shift+p",
+        "issue" => "cmd+ctrl+r",
+        "drafts" => "cmd+shift+d",
+        "next-profile" => "cmd+shift+u",
+        "live" => "cmd+shift+l",
+        "reply" => "cmd+shift+r",
+        "forward" => "cmd+shift+j",
+        "archive" => "cmd+e",
+        "delete" => "cmd+backspace",
+        "undo-archive" => "cmd+shift+z",
+        "unread" => "cmd+u",
+        "block-gone" => "cmd+shift+backspace",
+        "archive-all" => "cmd+shift+e",
+        "sort" => "cmd+l",
+        "to-board" => "cmd+b",
+        "person" => "cmd+i",
+        "look" => "cmd+y",
+        "headers" => "cmd+shift+h",
+        "web" => "cmd+shift+o",
+        _ => "",
+    }
 }
 
 /// Every item, with its menu and what it does.
@@ -327,6 +385,7 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("Go", "Feeds", "feeds", ""),
         item!("Go", "Clips", "clips", ""),
         item!("Go", "Subscriptions", "subs", ""),
+        item!("Go", "Join the Next Meeting", "join-next", ""),
         item!("Go", "Calendar", "agenda", ""),
         item!("Go", "Money and Home", "money", ""),
         item!("Go", "Next Profile", "next-profile", "cmd+shift+u"),

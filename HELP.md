@@ -148,6 +148,14 @@ If someone is in the wrong tab, right-click their mail, choose From, then Show I
 The ⋯ beside the tabs, or a right-click on one, archives, deletes or marks read everything in it, or everything in it from one sender.
 [Show Me](tab-people)
 
+### Tabs of your own
+Make up to four tabs beside People, Invites, Other and All.
+- **From a search:** search for something, then press As a Tab under the box. The tab shows what’s in your inbox that matches, such as from:priya or has:attachment.
+- **From categories:** pick some on the map, press Keep… and choose As a Tab.
+
+Type a name for it and press Return. Right-click it to rename it, remove it, or turn it into a button on the map. Settings, Menus and Sidebar puts tabs in another order.
+[Show Me](tab-all)
+
 ### Sections in the inbox
 Mail is sorted as it comes in. Each kind has its own section and color: people first, then invitations, your own categories, sign-ins, bills, orders, deliveries, travel, systems, updates, social, newsletters and offers. The stripe beside a message is its section’s color.
 A section shows a few lines, and a button for the rest. A sender with several is one line: press it to open it. Social, Newsletters and Offers begin shut, with who’s in them beside the name.
@@ -158,7 +166,10 @@ To have one list again, press the button beside the search box and choose Group 
 
 ### The map of categories
 Over Other and All is a strip with a color for each category, longer where there’s more mail, and a chip with each one’s name and count. Press a chip to see only that category, and press more to add them. Press the strip for just one. Unread shows only what you haven’t read, and works with the rest. Show All, or Esc, brings everything back.
-Right-click a chip to mark all of a category read, archive it or delete it. Settings, Look can hide the map.
+What you pick is remembered for each mailbox and tab. Settings, Look can turn that off, or hide the map.
+- **Move a sender:** drag a message onto a chip, and mail from its sender goes there from now on. ⌘Z puts it back.
+- **Color and Picture:** right-click a chip to choose its own, which then shows everywhere. You can also mark all of a category read, archive it or delete it from there.
+- **Keep…** shows when something is picked. It makes a button here for the same categories, or a tab.
 [Show Me](tab-all)
 
 ### What’s on a message in the list
@@ -1078,6 +1089,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Look** and **Accent:** five looks and eight colors, each drawn as it will be.
 - **List:** compact, comfortable or roomy. Compact shows more at once, without previews.
 - **Map of categories:** the colored strip over the Other and All tabs.
+- **Remember what’s picked on the map:** each mailbox and tab keeps its own categories.
 - **On a message you point at:** icons, words or nothing.
 - **Width of the list:** narrow, usual or wide.
 - **Counts in the sidebar:** how much is in each place, or just the names.
@@ -1091,6 +1103,11 @@ Settings, Menus and Sidebar has a list for each place. Drag something by its han
 - **Tabs,** the buttons on a message you point at, and the ones over an open message. A few more wait there switched off, such as Pin, Reply Later and Reader View.
 - **Right-click menus:** for a message, several messages, a mailbox, an event and a sender. Each has Change This Menu at the bottom. Bring One Up puts something from a menu inside the message menu at the top of it.
 - **The menus at the top of the screen:** File, Edit, View, Go and Message.
+
+- **Headings:** Add a Heading puts one of your own in the sidebar. Drag it where you want it.
+- **Number Beside It:** right-click Pins, Junk or another row to count everything there, only what’s unread, or nothing. Right-clicking All Inboxes sets it for every mailbox.
+- **One for each profile:** with this on, what you change while a profile is picked stays with that profile.
+- **Save This Layout** and **Bring One In:** the order, your tabs, colors and keys in a file, for another Mac or someone else. It has no address and no mail in it, so tabs that search for an address stay out. ⌘Z undoes bringing one in.
 
 Back to the Usual undoes it all for that place. Hiding something never turns it off: ⌘K still finds it.
 [Show Me](settings-mine)
@@ -1198,6 +1215,11 @@ Rules lists your rules. Activity has What Moved, with an Undo for each, and Live
 
 ## Every key
 
+### Change a key
+Settings, Shortcuts lists every letter and every shortcut in the menus. Press the key beside one and choose another. If something has it already, the two swap. Give Something a Shortcut adds one to a menu item that has none. All Back to the Usual undoes everything.
+What a button says when you point at it changes too. This help always names the keys Letters comes with.
+[Show Me](settings-keys)
+
 ### Keys, one by one
 These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **Tab, then the arrows:** from one part of the window to the next, and around inside it
@@ -1239,6 +1261,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **I:** everything with this person
 - **B:** add to Manifest
 - **⇧I:** details about a message
+- **⇧J:** join the next meeting
 - **H or ⌘⇧H:** show headers
 - **O:** open on the web
 - **Space:** Quick Look at the files
@@ -1286,6 +1309,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
+- **Join the Next Meeting:** opens the call that’s on, or starts within minutes.
 - **Find Time for Something:** open spots for it on your calendar.
 - **Find an Event:** by any words in it.
 - **Settings as Text (JSON):** type your settings, save them to a file or open one.
@@ -1344,7 +1368,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
 - **View:** the tabs (People, Invites, Other and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
-- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Unsubscribe From Several Senders…, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
+- **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Join the Next Meeting, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Unsubscribe From Several Senders…, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Undo the Last Thing, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.
 - **With Manifest on this Mac:** Add to Manifest, ⌘B.

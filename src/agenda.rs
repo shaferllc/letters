@@ -687,6 +687,18 @@ impl App {
             .map(|(b, l)| (format!("Join {}, {}", b.title, clock(&LocalTime::at(b.starts * 1000))), l))
     }
 
+    /// Opens the way into the meeting that's on, or about to be.
+    pub fn join_next(&mut self, tx: &mut Tx) {
+        match self.next_meeting(now()) {
+            Some((said, link)) => {
+                tx.open_url(&link).ok();
+                self.done(&said);
+            }
+            None if !self.uses_calendar() => self.say("Open Calendar on the left first, and let Letters see yours"),
+            None => self.say("No meeting with a link is on or about to start"),
+        }
+    }
+
     /// Puts three free times in the message being written.
     pub fn offer_times(&mut self) {
         if self.writing.is_none() {

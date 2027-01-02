@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.48.0 - 2027-01-01
+
+- **Tabs of your own:** make one from a search or from categories you pick, and name it. [Try It](help-Tabs of your own)
+- **The map remembers:** what you pick stays with each mailbox and tab. Drag a message onto a category to move its sender there, give a category its own color and picture, and keep a set of them as one button. [Try It](help-The map of categories)
+- **Change any key:** press it in Settings, Shortcuts and choose another. The menus' shortcuts change too. [Try It](help-Change a key)
+- **A sidebar that's yours:** your own headings, numbers that count only what's unread, and a layout for each profile. Save yours to a file, or bring one in. [Try It](help-Menus and sidebar, your way)
+- **Join a meeting with one key:** ⇧J opens the call that's on or about to start.
+
 ## 0.47.2 - 2027-01-01
 
 - **Details about a message:** press Details beside the time for who really sent it, whether it's really them, how it got here, why it's in its category, what's inside, and how much they write. [Try It](help-Details about a message)

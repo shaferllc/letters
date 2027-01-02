@@ -155,6 +155,9 @@ impl Kind {
 
     /// Its color, dark enough to read on light and light enough to read on dark.
     pub fn color(self, t: &Theme) -> Color {
+        if let Some((light, dark)) = crate::kinds::color_for(self.name()) {
+            return t.readable(Color::srgb(if t.dark { dark } else { light }));
+        }
         let (light, dark) = match self {
             Self::People => (0x1d4ed8, 0x7fb0ff),
             Self::Invites => (0x7c3aed, 0xb99cff),
@@ -176,6 +179,9 @@ impl Kind {
     }
 
     pub fn icon(self) -> &'static Icon {
+        if let Some(i) = crate::kinds::icon_for(self.name()) {
+            return i;
+        }
         match self {
             Self::People => &icons::PEOPLE,
             Self::Invites => &icons::CALENDAR,

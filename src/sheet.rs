@@ -93,6 +93,7 @@ pub const ALL: [Group; 12] = [
         one("groupsStartFolded", "folded", "Groups begin shut", Kind::Yes),
         one("showWhatMailIsAbout", "glance", "Bills, codes, packages and files show on each message, to press there", Kind::Yes),
         one("categoryMap", "map", "A map of categories over the Other and All tabs", Kind::Yes),
+        one("rememberCategories", "keeps_kinds", "Each mailbox and tab keeps the categories picked on its map", Kind::Yes),
         one("whenPointedAt", "hover", "What shows on a message you point at", Kind::One(&[("icons", "icons"), ("words", "words"), ("nothing", "off")])),
         one("coverWhatYouSaw", "cover", "Put what you’ve seen under a cover", Kind::Yes),
     ] },
@@ -149,7 +150,7 @@ pub const ALL: [Group; 12] = [
 ];
 
 /// Settings that do something the moment they're chosen, or say where a server is. Those stay in their own place.
-pub const OUT: [&str; 12] = ["mine", "thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
+pub const OUT: [&str; 18] = ["mine", "made", "kind_looks", "count_as", "keys", "menu_keys", "mine_each", "thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
 /// What's about this Mac, this person or what they pay for, which a file for someone else leaves out.
 const MINE: [&str; 7] = ["menu_bar", "badge", "receipts", "anywhere", "updates", "follows", "from"];
 /// How many versions are kept.

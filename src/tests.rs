@@ -7568,7 +7568,7 @@ fn the_sidebar_tabs_and_menus_can_be_ones_own() {
     // The menus at the top of the screen.
     w.with(|s, tx| { s.show_mine("mac-Go", "trips", false, tx); s.move_mine("mac-Go", "feeds", -99, tx); });
     let s = &w.rt.state;
-    let all = crate::menus(|_| true, |m| (m == "Go").then(|| s.way_of("mac-Go")));
+    let all = crate::menus(|_| true, |m| (m == "Go").then(|| s.way_of("mac-Go")), |_| None);
     let go: Vec<&str> = all.iter().filter(|i| matches!(i.location(), rune::MenuLocation::Named(n) if n == "Go")).map(|i| i.item_id()).collect();
     assert!(go[0] == "feeds" && !go.contains(&"trips") && go.contains(&"today"));
     // And back.
@@ -7618,4 +7618,142 @@ fn a_quick_press_anywhere_on_a_message_opens_it() {
     w.with(|s, _| assert!(s.poll_rest()));
     w.frames(2);
     assert!(w.rt.find("offers").is_some());
+}
+
+#[test]
+fn a_tab_of_ones_own_is_made_from_what_is_picked_or_a_search() {
+    use crate::kinds::Made;
+    use crate::tabs::Tab;
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.turn_tab(Tab::All, tx));
+    w.frames(2);
+    w.click("kind-Bills");
+    let bills = w.rt.state.rows.len();
+    w.with(|s, tx| s.make(Made { kinds: vec!["Bills".into()], tab: true, ..Made::default() }, tx));
+    w.frames(3);
+    assert!(w.rt.state.tab == Tab::Mine(0) && w.rt.state.rows.len() == bills && w.rt.find("made-tab-0").is_some() && w.rt.find("made-box").is_some());
+    w.rt.key(KeyEvent::from(Key::Text("Pay".into())));
+    w.frames(1);
+    w.click("made-done");
+    assert_eq!(w.rt.state.prefs.made[0].name, "Pay");
+    // One from a search shows what matches, in the inbox.
+    w.with(|s, tx| s.make(Made { asks: "is:unread".into(), tab: true, ..Made::default() }, tx));
+    w.frames(3);
+    assert!(!w.rt.state.rows.is_empty() && w.rt.state.rows.iter().all(|r| r.unread));
+    assert!(w.rt.state.kinds.made[1] == w.rt.state.rows.len() && w.rt.state.kinds.made[0] == bills);
+    w.with(|s, tx| { s.kinds.name = None; s.make(Made { kinds: vec!["Bills".into(), "Offers".into()], ..Made::default() }, tx); s.kinds.name = None; s.turn_tab(Tab::All, tx); s.every_kind(tx); });
+    w.frames(3);
+    // A button shows its categories, and again stops.
+    let all = w.rt.state.rows.len();
+    w.click("made-2");
+    assert!(w.rt.state.is_narrowed() && w.rt.state.rows.len() < all && w.rt.state.rows.len() > bills);
+    w.click("made-2");
+    assert_eq!(w.rt.state.rows.len(), all);
+    // Taken away, nothing is left pointing at it.
+    w.with(|s, tx| { s.turn_tab(Tab::Mine(1), tx); s.prefer(|p| p.made.clear(), tx); s.list(); });
+    w.frames(2);
+    assert!(w.rt.state.tab == Tab::All && w.rt.state.rows.len() == all);
+}
+
+#[test]
+fn what_is_picked_is_remembered_for_each_tab() {
+    use crate::tabs::Tab;
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.turn_tab(Tab::All, tx));
+    w.frames(2);
+    w.click("kind-Bills");
+    w.with(|s, tx| s.turn_tab(Tab::People, tx));
+    w.frames(2);
+    assert!(!w.rt.state.is_narrowed());
+    w.with(|s, tx| s.turn_tab(Tab::All, tx));
+    w.frames(2);
+    assert!(w.rt.state.is_narrowed());
+    w.with(|s, tx| { s.prefer(|p| p.keeps_kinds = false, tx); s.every_kind(tx); s.turn_tab(Tab::People, tx); s.turn_tab(Tab::All, tx); });
+    assert!(!w.rt.state.is_narrowed());
+}
+
+#[test]
+fn a_message_let_go_on_a_category_moves_its_sender_and_can_be_undone() {
+    use crate::mess::Kind;
+    use crate::sorts::Sort;
+    let mut w = Window::open(demo::two);
+    let m = w.rt.state.mail.iter().find(|m| w.rt.state.sort_of(m) == Some(Sort::Bills)).unwrap().clone();
+    w.with(|s, tx| s.drop_on_kind(m.thread, Kind::Sort(Sort::Travel), tx));
+    w.frames(2);
+    assert_eq!(w.rt.state.sort_of(&m), Some(Sort::Travel));
+    w.with(|s, tx| s.undo(tx));
+    w.frames(2);
+    assert_eq!(w.rt.state.sort_of(&m), Some(Sort::Bills));
+}
+
+#[test]
+fn a_key_can_be_changed_and_swaps_with_what_had_it() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.turn_tab(crate::tabs::Tab::All, tx));
+    w.frames(2);
+    w.with(|s, tx| s.set_letter("g", "t", tx));
+    assert_eq!(w.rt.state.prefs.keys.len(), 2);
+    let was = w.rt.state.prefs.layout.group.clone();
+    w.keys("t");
+    assert!(w.rt.state.prefs.layout.group != was && w.rt.state.page == crate::app::Page::Read);
+    w.keys("g");
+    assert!(w.rt.state.page == crate::app::Page::Today);
+    w.with(|s, tx| s.set_letter("g", "g", tx));
+    assert!(w.rt.state.prefs.keys.is_empty());
+    // One with nothing on it leaves the old one doing nothing.
+    w.with(|s, tx| { s.turn_to(crate::app::Page::Read, tx); s.set_letter("g", "9", tx); });
+    let was = w.rt.state.prefs.layout.group.clone();
+    w.keys("g");
+    assert_eq!(w.rt.state.prefs.layout.group, was);
+    w.keys("9");
+    assert_ne!(w.rt.state.prefs.layout.group, was);
+    // Every letter that can be changed is one that does something.
+    let code = include_str!("app.rs");
+    for (k, what) in crate::keys::LETTERS {
+        assert!(code.contains(&format!("                \"{k}\" ")), "{k} ({what}) does nothing");
+    }
+    // And each shortcut in the menus is read as it should be.
+    for (_, id, _, k) in crate::mac_keys() {
+        assert!(k.is_empty() || k.parse::<rune::Shortcut>().is_ok(), "{id}: {k}");
+    }
+}
+
+#[test]
+fn the_sidebar_has_headings_numbers_and_a_layout_for_each_profile() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| { s.mine_name = Some(rune::TextEdit::new("  Later   on ")); s.add_heading("side", tx); });
+    w.frames(2);
+    assert!(w.rt.find("head-Later on").is_some());
+    w.with(|s, tx| s.move_mine("side", "=Later on", -99, tx));
+    assert_eq!(w.rt.state.in_order("side")[0], "=Later on");
+    // Only what's unread is counted, once asked.
+    let (every, _) = w.rt.state.counts();
+    assert_eq!(w.rt.state.side_count("inbox", every, || 1), every);
+    w.with(|s, tx| s.count_by("inbox", "unread", tx));
+    assert_eq!(w.rt.state.side_count("inbox", every, || 1), 1);
+    w.with(|s, tx| s.count_by("inbox", "none", tx));
+    assert_eq!(w.rt.state.side_count("inbox", every, || 1), 0);
+    w.frames(2);
+    // A layout goes to a file and back, without an address, and can be undone.
+    let said = w.rt.state.layout_said();
+    assert!(said.contains("=Later on") && !said.contains('@'), "{said}");
+    w.with(|s, tx| { s.usual_again("side", tx); s.count_by("inbox", "", tx); s.take_layout(&said, tx); });
+    w.frames(2);
+    assert!(w.rt.state.in_order("side")[0] == "=Later on" && w.rt.state.prefs.count_as.len() == 1);
+    w.with(|s, tx| s.undo(tx));
+    assert!(w.rt.state.prefs.mine.is_empty());
+    w.with(|s, tx| for bad in ["", "{}", "[1]", "{\"lettersLayout\":1,\"places\":7}"] { s.take_layout(bad, tx); });
+    assert!(w.rt.state.prefs.mine.is_empty());
+    // With one for each profile, what's changed in one stays there.
+    w.with(|s, tx| {
+        s.profiles.all = vec![crate::profiles::Profile { name: "Work".into(), accounts: vec![s.accounts[0].email.clone()], ..Default::default() }];
+        s.prefer(|p| p.mine_each = true, tx);
+        s.pick_profile(Some(0), tx);
+        s.show_mine("side", "trash", false, tx);
+    });
+    w.frames(2);
+    assert!(w.rt.find("trash").is_none());
+    w.with(|s, tx| s.pick_profile(None, tx));
+    w.frames(2);
+    assert!(w.rt.find("trash").is_some());
 }

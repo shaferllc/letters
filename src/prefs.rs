@@ -160,6 +160,20 @@ pub struct Prefs {
     /// Whether the clock runs to 24, and the week begins on Monday.
     pub day_long: bool,
     pub monday: bool,
+    /// Tabs and buttons made from a search or some categories.
+    pub made: Vec<crate::kinds::Made>,
+    /// Whether each mailbox and tab keeps what was picked on its map.
+    pub keeps_kinds: bool,
+    /// The color and picture someone chose for a category, by its name.
+    pub kind_looks: std::collections::BTreeMap<String, (String, String)>,
+    /// What the number beside a place in the sidebar counts, where it isn't everything: unread or none.
+    pub count_as: std::collections::BTreeMap<String, String>,
+    /// Keys someone changed: the one Letters comes with, and the one that does it now.
+    pub keys: std::collections::BTreeMap<String, String>,
+    /// The same for the menus, by what the item does.
+    pub menu_keys: std::collections::BTreeMap<String, String>,
+    /// Whether each profile has an arrangement of its own.
+    pub mine_each: bool,
     /// How each menu, bar and part of the sidebar has been arranged, by its name in `mine.rs`.
     pub mine: std::collections::BTreeMap<String, crate::mine::Way>,
     /// Whether conversations are summed up by this Mac's own model instead of Claude.
@@ -251,6 +265,13 @@ impl Default for Prefs {
             side_counts: true,
             day_long: false,
             monday: false,
+            made: Vec::new(),
+            keeps_kinds: true,
+            kind_looks: std::collections::BTreeMap::new(),
+            count_as: std::collections::BTreeMap::new(),
+            keys: std::collections::BTreeMap::new(),
+            menu_keys: std::collections::BTreeMap::new(),
+            mine_each: false,
             mine: std::collections::BTreeMap::new(),
             gist_here: false,
             thinker: "claude".into(),

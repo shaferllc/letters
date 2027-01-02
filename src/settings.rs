@@ -66,7 +66,7 @@ const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 5), ("Keeping It Tidy", 8)
 /// How many years of mail to keep here.
 const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
 
-pub const KEYS: [(&str, &str); 55] = [
+pub const KEYS: [(&str, &str); 56] = [
     ("Everything there is to do with a message", "X, or ⇧F10"), ("From one part of the window to the next", "Tab, then the arrows"),
     ("Next profile", "⌘⇧U"),     ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
     ("Letters Help", "?"),
@@ -74,7 +74,7 @@ pub const KEYS: [(&str, &str); 55] = [
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"), ("Set aside, or put back", "D"), ("Reply later, or not", "Q"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
-    ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Details about a message", "⇧I"), ("Live server activity", "⌘⇧L"),
+    ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Details about a message", "⇧I"), ("Join the next meeting", "⇧J"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Delete and block the sender", "⇧D or ⌘⇧Delete"), ("Only the message, or everything", "⌘⇧M"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),
@@ -328,6 +328,7 @@ impl Set<'_> {
             self.flips("map", "Map of categories", "A bar and a chip for each category over the Other and All tabs, to show only some", p.map, |p, on| p.map = on),
             self.choose("hover", "On a message you point at", "Pictures say their name right away. Which ones there are is in Menus and Sidebar", &p.hover, &[("icons", "Icons"), ("words", "Words"), ("off", "Nothing")], |p, v| p.hover = v.into()),
             self.choose("wide", "Width of the list", "", &p.wide, &[("narrow", "Narrow"), ("", "Usual"), ("wide", "Wide")], |p, v| p.wide = v.into()),
+            self.flips("keeps-kinds", "Remember what’s picked on the map", "Each mailbox and tab keeps its own categories", p.keeps_kinds, |p, on| p.keeps_kinds = on),
             self.flips("side-counts", "Counts in the sidebar", "How much is in each place", p.side_counts, |p, on| p.side_counts = on),
             self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
         ]
@@ -958,11 +959,21 @@ impl Set<'_> {
 
     fn keys(&self) -> El {
         let t = self.t;
-        self.card(KEYS.iter().filter(|(what, _)| self.app.here.covers(what)).map(|(what, keys)| {
+        let (letters, menus) = crate::keys::lines(self.app, t);
+        let head = |name: &str| text(name.to_string()).role("heading").font(font(14.0, 700.0)).color(t.text).pt(6.0);
+        let changed = !self.app.prefs.keys.is_empty() || !self.app.prefs.menu_keys.is_empty();
+        col().w_full().gap(10.0)
+            .child(text("Press a key here to change it. One that’s taken swaps, so nothing is left without one.").font(leaded(13.0, 400.0, 19.0)).color(t.soft).wrap().w_full().px(2.0))
+            .child(head("While You Read and Sort")).child(self.card(letters))
+            .child(head("In the Menus")).child(self.card(menus))
+            .child(row().gap(8.0).child(crate::keys::add(self.app, t))
+                .children(changed.then(|| crate::pages::button(t, "keys-usual", "All Back to the Usual", false).on_press(|s: &mut App, tx: &mut Tx| { s.prefer(|p| { p.keys.clear(); p.menu_keys.clear(); }, tx); s.menus = u64::MAX; }))))
+            .child(head("The Rest"))
+            .child(self.card(KEYS.iter().filter(|(what, _)| !crate::keys::LETTERS.iter().any(|(_, w)| w == what)).filter(|(what, _)| self.app.here.covers(what)).map(|(what, keys)| {
             row().w_full().px(16.0).h(36.0).gap(16.0).items_center()
                 .child(text(*what).font(font(13.0, 450.0)).color(t.text).grow(1.0))
                 .child(text(*keys).font(font(12.5, 600.0)).color(t.soft))
-        }).collect())
+        }).collect()))
     }
 }
 

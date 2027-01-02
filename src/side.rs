@@ -10,7 +10,7 @@ use crate::provider::Kind;
 use crate::sorts::Sort;
 use crate::sync::Job;
 use crate::theme::{Theme, font, icons};
-use crate::ui::{BAR_H, SIDE_W, account_menu, box_menu, command, icon_button, list_icon, pick_for_account, pick_for_box, side_row, status};
+use crate::ui::{BAR_H, SIDE_W, account_menu, command, icon_button, list_icon, pick_for_account, pick_for_box, side_row, status};
 
 /// One for each account, told apart in light and dark.
 const COLORS: [u32; 12] = [0x3B82F6, 0xF97316, 0x10B981, 0xA855F7, 0xEC4899, 0xEAB308, 0x14B8A6, 0xEF4444, 0x6366F1, 0x84CC16, 0x92400E, 0x64748B];
@@ -90,6 +90,22 @@ fn heading(app: &App, t: &Theme, part: &'static str, name: &str, end: Option<El>
         .children(end)
 }
 
+/// A heading someone put in. Right-clicking moves it or takes it away.
+fn own_heading(t: &Theme, word: &'static str, name: &str) -> El {
+    let id = format!("={name}");
+    row().key(format!("head-{name}")).w_full().h(26.0).mt(8.0).pl(26.0).items_center()
+        .child(text(name.to_string()).role("heading").font(font(11.5, 650.0)).color(t.soft).truncate())
+        .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
+            let id = id.clone();
+            let menu = PopupMenu::new().item(PopupItem::new("up", "Move Up")).item(PopupItem::new("down", "Move Down")).separator().item(PopupItem::new("drop", "Remove This Heading"));
+            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
+                Some("drop") => s.show_mine(word, &id, false, tx),
+                Some(way) => s.nudge_mine(word, &id, way == "up", tx),
+                None => {}
+            });
+        })
+}
+
 /// An account under the inbox, with its color.
 fn account(app: &App, t: &Theme, email: &str, count: usize, denied: bool, about: String) -> El {
     let on = app.only.as_deref() == Some(email) && app.sender.is_none() && app.shelf == Shelf::Inbox && app.page == Page::Read;
@@ -135,17 +151,30 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let on = |s: Shelf| listing && app.shelf == s;
     // Every row someone can move or hide, in the order they like.
     let in_order = |word: &'static str, have: Vec<(&'static str, Vec<El>)>| {
-        app.arranged(word, have).into_iter().flatten()
+        let heads: Vec<String> = app.kept_way(word).map(|w| w.order.iter().filter(|o| crate::mine::heading_of(o).is_some()).cloned().collect()).unwrap_or_default();
+        let mut have: Vec<(&str, Vec<El>)> = have;
+        have.extend(heads.iter().map(|h| (h.as_str(), vec![own_heading(t, word, crate::mine::heading_of(h).unwrap_or_default())])));
+        app.arranged(word, have).into_iter().flatten().collect::<Vec<El>>()
     };
     let can_move = |word: &'static str, id: &'static str, e: El| (id, vec![e.on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu(word, id, at, tx))]);
     let shows = |n: usize| if app.prefs.side_counts { n } else { 0 };
 
     let (every, each) = app.counts();
+    // Only what's unread, for those who count that.
+    let unread = (app.prefs.count_as.get("inbox").map(String::as_str) == Some("unread")).then(|| {
+        let now = crate::app::now();
+        let mut n: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for m in app.mail.iter().filter(|m| !m.seen && app.shows(None, &m.account) && !app.is_aside(m, now)) {
+            *n.entry(m.account.as_str()).or_default() += 1;
+        }
+        n
+    });
+    let new_in = |f: &dyn Fn(&crate::store::Mail) -> bool| app.mail.iter().filter(|m| !m.seen && f(m)).map(|m| m.thread).collect::<std::collections::HashSet<_>>().len();
     let whole = app.sender.is_none() && app.only.is_none() && app.sort.is_none() && on(Shelf::Inbox);
-    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, shows(every), whole)
+    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, app.side_count("inbox", every, || unread.iter().flat_map(|u| u.values()).sum()), whole)
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
-            let menu = box_menu(s, None);
+            let menu = crate::ui::whole_menu(s);
             s.popup("menu-account", menu, at, tx, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
         });
     let mut mail = vec![can_move("side", "today", place(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)))];
@@ -173,7 +202,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
                 Status::Offline(why) => format!("{}: {why}", a.email),
                 _ => format!("{}, {}", a.email, a.kind.web()),
             };
-            account(app, t, &a.email, shows(each.get(a.email.as_str()).copied().unwrap_or_default()), a.status == Status::Denied, about)
+            account(app, t, &a.email, app.side_count("inbox", each.get(a.email.as_str()).copied().unwrap_or_default(), || unread.as_ref().and_then(|u| u.get(a.email.as_str()).copied()).unwrap_or_default()), a.status == Status::Denied, about)
         }));
         boxes.extend(more);
     }
@@ -183,14 +212,14 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         mail.push(can_move("side", "gate", place(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || on(Shelf::Door))));
     }
     mail.push(("-1", vec![el().w_full().h(12.0)]));
-    mail.push(can_move("side", "pins", place(t, "pins", &icons::PIN, "Pins", shows(app.pins.len()), on(Shelf::Pins))));
+    mail.push(can_move("side", "pins", place(t, "pins", &icons::PIN, "Pins", app.side_count("pins", app.pins.len(), || new_in(&|m| app.pins.contains(&m.thread))), on(Shelf::Pins))));
     for (shelf, id, glyph, name, n) in [
         (Shelf::Later, "show-later", &icons::REPLY, "Reply Later", app.in_pile(Pile::Later)),
         (Shelf::Aside, "show-aside", &icons::BOX, "Set Aside", app.in_pile(Pile::Aside)),
         (Shelf::Snoozed, "snoozed", &icons::CLOCK, "Snoozed", app.snoozed()),
     ] {
         if n > 0 || app.shelf == shelf {
-            mail.push(can_move("side", id, place(t, id, glyph, name, shows(n), on(shelf))));
+            mail.push(can_move("side", id, place(t, id, glyph, name, app.side_count(id, n, || new_in(&|m| match shelf { Shelf::Later => app.pile_of(m) == Some(Pile::Later), Shelf::Aside => app.pile_of(m) == Some(Pile::Aside), _ => app.is_asleep(m.thread, crate::app::now()) })), on(shelf))));
         }
     }
     mail.push(can_move("side", "agenda", place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda).radius(7.0).fill(if app.agenda.held { t.accent.alpha(0.18) } else { Color::TRANSPARENT })
@@ -208,11 +237,11 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         have.push(can_move("side-folders", "kept", place(t, "kept", &icons::ARCHIVE, "Archive", 0, on(Shelf::Archive))));
         let bundled = if app.digest.is_empty() { 0 } else { app.mail.iter().filter(|m| app.is_digested(&m.address)).count() };
         if bundled > 0 || app.shelf == Shelf::Digest {
-            have.push(can_move("side-folders", "digest", place(t, "digest", &icons::NEWS, "Digest", shows(bundled), on(Shelf::Digest))));
+            have.push(can_move("side-folders", "digest", place(t, "digest", &icons::NEWS, "Digest", app.side_count("digest", bundled, || new_in(&|m| app.is_digested(&m.address))), on(Shelf::Digest))));
         }
         // Its folders, once there's more than one kind in it.
         let messes: Vec<_> = crate::mess::Mess::EACH.into_iter().zip(app.mess_counts).filter(|(m, n)| *n > 0 || app.mess == Some(*m)).collect();
-        let junk = side_row(t, "junk", &icons::BIN, "Junk", shows(app.junk_count), on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"))
+        let junk = side_row(t, "junk", &icons::BIN, "Junk", app.side_count("junk", app.junk_count, || app.junk.iter().filter(|m| !m.seen).count()), on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"))
             .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu("side-folders", "junk", at, tx));
         if messes.len() > 1 {
             let mut those = vec![row().w_full().child(arrow(t, "junk", "Folders in Junk", open("junk"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(junk))];
@@ -225,7 +254,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         }
         let suspected = app.suspected();
         if suspected > 0 || app.shelf == Shelf::Suspects {
-            have.push(can_move("side-folders", "suspects", place(t, "suspects", &icons::SHIELD, "Maybe Junk", shows(suspected), on(Shelf::Suspects))));
+            have.push(can_move("side-folders", "suspects", place(t, "suspects", &icons::SHIELD, "Maybe Junk", app.side_count("suspects", suspected, || new_in(&|m| app.suspects.contains_key(&m.id))), on(Shelf::Suspects))));
         }
         have.push(("own", app.own_sorts.iter().filter_map(|n| Sort::of(n)).map(|k| {
             let n = app.mail.iter().filter(|m| app.sort_of(m) == Some(k)).count();
@@ -288,7 +317,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let mut tools = vec![heading(app, t, "tools", "Tools", None)];
     if open("tools") {
         let mut have = Vec::new();
-        have.push(can_move("side-tools", "feeds", place(t, "feeds", &icons::FEED, "Feeds", shows(app.feeds.new), app.page == Page::Feeds)));
+        have.push(can_move("side-tools", "feeds", place(t, "feeds", &icons::FEED, "Feeds", app.side_count("feeds", app.feeds.new, || app.feeds.new), app.page == Page::Feeds)));
         have.push(can_move("side-tools", "files", place(t, "files", &icons::CLIP, "Files and Links", 0, app.page == Page::Files)));
         have.push(can_move("side-tools", "money", place(t, "money", &icons::MONEY, "Money and Home", 0, matches!(app.page, Page::Subs | Page::Purse))));
         have.push(can_move("side-tools", "privacy", place(t, "privacy", &icons::SHIELD, "Privacy", 0, app.page == Page::Guard)));
@@ -305,7 +334,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         tools.extend(in_order("side-tools", have));
     }
     let mut all: Vec<El> = crate::profiles::switch(app, t).into_iter().collect();
-    all.extend(in_order("parts", vec![("mail", in_order("side", mail).collect()), ("folders", folders), ("searches", searches), ("people", people), ("lists", lists), ("tools", tools)]));
+    all.extend(in_order("parts", vec![("mail", in_order("side", mail)), ("folders", folders), ("searches", searches), ("people", people), ("lists", lists), ("tools", tools)]));
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)
         .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().role("navigation").label("Mailboxes").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))

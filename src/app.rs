@@ -479,6 +479,8 @@ pub struct App {
     /// What's being arranged in Settings, and what's being dragged there.
     pub mine_at: &'static str,
     pub mine_held: Option<crate::mine::Held>,
+    /// What a heading in the sidebar is to say, while it's typed.
+    pub mine_name: Option<rune::TextEdit>,
     /// Looking for sites to follow.
     pub scout: crate::scout::Scout,
     /// The form for an AI of one's own: what was found, the address and a new key.
@@ -822,6 +824,7 @@ impl App {
             kinds: Default::default(),
             mine_at: "side",
             mine_held: None,
+            mine_name: None,
             here: crate::here::Here::ALL,
             own: (Default::default(), TextEdit::default(), TextEdit::new("").secure()),
             ai_key: None,
@@ -1716,7 +1719,18 @@ impl App {
         }
         if self.is_tabbed() {
             self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
-            rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
+            self.count_made(&rows);
+            match self.tab {
+                Tab::All => {}
+                Tab::Mine(i) => match self.prefs.made.get(i).cloned() {
+                    Some(m) => {
+                        let hits = self.hits_of(&m);
+                        rows.retain(|r| self.is_made_of(&m, r, hits.as_ref()));
+                    }
+                    None => self.tab = Tab::All,
+                },
+                tab => rows.retain(|r| r.tab == tab),
+            }
         }
         self.keep_kinds(&mut rows);
         // What's been read goes under the cover, but for what's pinned or being read now.
@@ -1930,6 +1944,7 @@ impl App {
     pub fn choose(&mut self, account: Option<String>, tx: &mut Tx) {
         self.only = account;
         self.shelf = Shelf::Inbox;
+        self.recall_kinds();
         self.filter(None, tx);
         self.refresh();
     }
@@ -2202,7 +2217,7 @@ impl App {
         }
         self.menus = now;
         if let Some(handle) = self.handle.clone().filter(|_| !cfg!(test)) {
-            handle.set_menu(crate::menus(|id| self.can(id), |m| { let w = format!("mac-{m}"); self.prefs.mine.contains_key(&w).then(|| self.way_of(&w)) })).ok();
+            handle.set_menu(crate::menus(|id| self.can(id), |m| { let w = format!("mac-{m}"); self.kept_way(&w).is_some().then(|| self.way_of(&w)) }, |id| self.prefs.menu_keys.get(id).cloned())).ok();
         }
     }
 
@@ -2407,6 +2422,7 @@ impl App {
             "call" => self.edit_name(tx),
             "help" | "tutorials" => self.open_help(tx),
             "practice" => self.start_practice(tx),
+            "join-next" => self.join_next(tx),
             "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
@@ -2560,6 +2576,8 @@ impl App {
         if tx.text_focused() {
             return false;
         }
+        let Some(meant) = self.as_it_came(e) else { return true };
+        let e = &meant;
         if matches!(&e.key, Key::Text(t) if t == "?") {
             self.open_help(tx);
             return true;
@@ -2667,6 +2685,7 @@ impl App {
                 "y" => self.command("note", tx),
                 "w" => self.wheel_here(tx),
                 "x" => self.menu_here(tx),
+                "J" => self.join_next(tx),
                 " " => self.command("look", tx),
                 "/" => self.go_find(tx),
                 _ => return false,
