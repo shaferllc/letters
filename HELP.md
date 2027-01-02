@@ -989,7 +989,7 @@ A message can’t be sent without a connection. It goes back to Drafts with the 
 
 ### The menu bar
 Press the envelope in the menu bar for a panel with what’s new, who’s waiting to be let in, bills due within two weeks and packages on the way. Press a number to go to it. Under them are your newest messages, your next event, the next bill and the next package.
-Point at a message there to archive it, mark it read or delete it, and press Undo at the bottom to take that back. Press the message itself to open it in Letters. A code that just came, or a call about to start, is at the top.
+Point at a message there to archive it, mark it read or delete it, and press Undo at the bottom to take that back. By keyboard, Tab to a message and press E, U or Delete. Press the message itself to open it in Letters. A code that just came, or a call about to start, is at the top.
 **Focus 1 Hour** holds notifications. Esc, or a press anywhere else, closes the panel. Right-click the envelope for a plain menu, with Quit.
 The envelope is solid while something is unread. It rocks when mail comes, flies off when a message goes, and breathes while you check. Settings, General has **Move the icon**, to keep it still, and Reduce Motion on your Mac does too.
 [Show Me](settings-general)

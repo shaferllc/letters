@@ -83,6 +83,11 @@ impl App {
         }
     }
 
+    fn seen_there(&mut self, thread: i64) {
+        let ids: Vec<i64> = self.mail.iter().filter(|m| m.thread == thread && !m.seen).map(|m| m.id).collect();
+        self.read_these(ids);
+    }
+
     /// Puts a conversation from the inbox away, whatever the big window is showing.
     fn shelve_now(&mut self, thread: i64, change: Change, tx: &mut Tx) {
         let shelf = std::mem::replace(&mut self.shelf, Shelf::Inbox);
@@ -94,12 +99,18 @@ impl App {
     }
 }
 
-/// Where the panel goes: centered under the icon, and not past the edge of the screen it's on.
-fn under([x, y, w, h]: [i32; 4]) -> (i32, i32) {
+/// Where the panel goes: centered under the icon, and not past the edge of the screen it's on. An icon that another
+/// app keeps out of sight says it's nowhere, and then it's the corner of the main screen.
+fn under(at: [i32; 4]) -> (i32, i32) {
     let all = rune::displays();
-    let on = all.iter().find(|d| (d.position.0..d.position.0 + d.size.0 as i32).contains(&x) && (d.position.1..d.position.1 + d.size.1 as i32).contains(&(y + h / 2)));
-    let (left, right, scale) = on.map_or((i32::MIN / 2, i32::MAX / 2, 2.0), |d| (d.position.0, d.position.0 + d.size.0 as i32, d.scale));
-    place([x, y, w, h], left, right, scale)
+    let [x, y, w, h] = at;
+    let holds = |d: &&rune::Display| (d.position.0..d.position.0 + d.size.0 as i32).contains(&(x + w / 2)) && (d.position.1..d.position.1 + (60.0 * d.scale) as i32).contains(&(y + h / 2));
+    if let Some(d) = all.iter().find(holds) {
+        return place(at, d.position.0, d.position.0 + d.size.0 as i32, d.scale);
+    }
+    let Some(d) = all.iter().find(|d| d.primary).or(all.first()) else { return (x, y + h) };
+    let right = d.position.0 + d.size.0 as i32;
+    place([right, d.position.1, 0, (30.0 * d.scale) as i32], d.position.0, right, d.scale)
 }
 
 fn place([x, y, w, h]: [i32; 4], left: i32, right: i32, scale: f64) -> (i32, i32) {
@@ -152,11 +163,18 @@ fn message(app: &App, t: &Theme, m: &Mail, count: usize) -> El {
             .child(text(subject).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
         .child(row().a11y_hidden().pin(None, Some(7.0), Some(6.0), None).h(40.0).px(2.0).items_center().radius(10.0).fill(tint).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow).group_opacity(0.0, 1.0)
             .child(does("archive", "Archive", &icons::ARCHIVE).on_press(move |s: &mut App, tx: &mut Tx| s.shelve_now(thread, Change::Archive, tx)))
-            .child(does("read", "Read", &icons::TICK).on_press(move |s: &mut App, _: &mut Tx| {
-                let ids: Vec<i64> = s.mail.iter().filter(|m| m.thread == thread && !m.seen).map(|m| m.id).collect();
-                s.read_these(ids);
-            }))
+            .child(does("read", "Read", &icons::TICK).on_press(move |s: &mut App, _: &mut Tx| s.seen_there(thread)))
             .child(does("delete", "Delete", &icons::TRASH).on_press(move |s: &mut App, tx: &mut Tx| s.shelve_now(thread, Change::Trash, tx))))
+        // The same by keyboard, for the one Tab is on.
+        .on_key(move |s: &mut App, e: &KeyEvent, tx: &mut Tx| {
+            match &e.key {
+                Key::Text(k) if k == "e" => s.shelve_now(thread, Change::Archive, tx),
+                Key::Text(k) if k == "u" => s.seen_there(thread),
+                Key::Backspace | Key::Delete => s.shelve_now(thread, Change::Trash, tx),
+                _ => return false,
+            }
+            true
+        })
         .on_press(move |s: &mut App, tx: &mut Tx| s.from_perch(tx, |s, tx| {
             s.choose(None, tx);
             s.show(thread, tx);
