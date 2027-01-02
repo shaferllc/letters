@@ -6,6 +6,7 @@
 - **Deliveries:** the steps so far, the day it comes, a map of where it’s going, and Track.
 - **Bills:** the amount, the days left, and a chart of the ones before, with Mark as Paid and a reminder.
 - **The Postal Service’s Daily Digest** opens as the letters themselves, large, with how many are coming. [Try It](help-The Postal Service’s Daily Digest)
+- **What’s paid says Paid,** and tracking numbers written in groups of four are found too.
 - **Yours to choose:** the ⋯ on a card turns that kind off, and maps have a switch.
 
 ## 0.50.0 - 2027-01-01

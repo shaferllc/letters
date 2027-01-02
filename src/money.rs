@@ -51,7 +51,9 @@ pub fn arrives(low: &str, received: i64) -> Option<i64> {
     const SAYS: [&str; 16] = ["delivery est", "est. delivery", "est delivery", "estimated delivery", "expected delivery", "scheduled delivery", "delivery date", "arriving", "arrives", "expected by", "get it by", "delivery by", "delivered by", "will be delivered", "expected on", "estimated arrival"];
     const WEEK: [&str; 7] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     let came = crate::cal::midnight(received);
-    SAYS.iter().filter_map(|s| low.find(s).map(|i| i + s.len())).find_map(|from| {
+    // "Delivery", a word and a colon says it too, whatever the word.
+    let named = low.match_indices("delivery ").filter_map(|(i, w)| { let rest = low.get(i + w.len()..)?; let c = rest.find(':').filter(|c| *c <= 10)?; Some(i + w.len() + c + 1) });
+    SAYS.iter().filter_map(|s| low.find(s).map(|i| i + s.len())).chain(named).find_map(|from| {
         let near: String = low[from..].chars().take(90).collect();
         // The last day of a few, such as "jan 10th-13th".
         let near = near.split_whitespace().map(|w| {
@@ -281,7 +283,7 @@ mod tests {
         assert!(tracking("UPS 1Z999AA10123456784 now").unwrap().1.contains("ups.com"));
         let on = |y, m, d| Some(crate::visit::at(y, m, d));
         let came = crate::visit::at(2026, 12, 30) + 9 * 3600;
-        for (s, day) in [("estimated delivery: friday, january 2", on(2027, 1, 2)), ("arriving tomorrow by 8 pm", on(2026, 12, 31)), ("arriving friday", on(2027, 1, 1)), ("expected delivery jan 3 - jan 6", on(2027, 1, 6)), ("scheduled delivery 01/04/2027", on(2027, 1, 4)), ("your package was delivered by the door", None), ("arriving soon", None)] {
+        for (s, day) in [("estimated delivery: friday, january 2", on(2027, 1, 2)), ("arriving tomorrow by 8 pm", on(2026, 12, 31)), ("arriving friday", on(2027, 1, 1)), ("expected delivery jan 3 - jan 6", on(2027, 1, 6)), ("scheduled delivery 01/04/2027", on(2027, 1, 4)), ("your package was delivered by the door", None), ("arriving soon", None), ("delivery eta: jan 9th-12th x 2", on(2027, 1, 12)), ("delivery note: leave it by the door", None)] {
             assert_eq!(arrives(s, came), day, "{s}");
         }
         let mut b = Delivery { id: 1, name: "Shop".into(), subject: String::new(), state: "On its way", tracking: None, arrives: on(2027, 1, 2), steps: Vec::new() };
