@@ -191,6 +191,9 @@ impl App {
         let others: Vec<String> = b.people.iter().filter(|p| !p.me && !p.address.is_empty() && p.said != "no").map(|p| p.address.clone()).collect();
         if !others.is_empty() {
             menu = menu.item(item("write", "Write to Everyone on It"));
+            let says = crate::chat::sayings(&b, link.as_deref());
+            let apps = self.chats().into_iter().fold(PopupMenu::new(), |m, c| m.submenu(c.name(), says.iter().fold(PopupMenu::new(), |m, (id, name, _)| m.item(item(&format!("chat {}-{id}", c as usize), name))).separator().item(item(&format!("chat {}-open", c as usize), "Only Open the Chat"))));
+            menu = menu.submenu("Chat With Them", apps);
         }
         menu = menu.item(item("mail", "Email the Details")).item(item("find", "Find Mail About This"));
         if !b.place.trim().is_empty() && !b.place.contains("://") {
@@ -203,6 +206,8 @@ impl App {
         if b.alone {
             menu = menu.separator().submenu("Delete", deletes(&b));
         }
+        let at: PopupAnchor = at.into();
+        let chat_at = at.clone();
         tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
             let Some(picked) = picked else { return };
             let (what, n) = picked.split_once(' ').unwrap_or((picked, ""));
@@ -235,6 +240,11 @@ impl App {
                     let name = s.agenda.places.iter().find(|p| p.id == n).map(|p| p.name.clone()).unwrap_or_default();
                     s.alter(Change { calendar: n.into(), ..as_is(&b) }, format!("{} is on {name} now", b.title));
                 }
+                "chat" => if let Some((app, id)) = n.split_once('-').and_then(|(i, id)| Some((*crate::chat::Chat::ALL.get(i.parse::<usize>().ok()?)?, id))) {
+                    let words = crate::chat::sayings(&b, link.as_deref()).into_iter().find(|(i, ..)| *i == id).map(|(.., w)| w).unwrap_or_default();
+                    let to = s.others_on(&b);
+                    s.chat_or_ask(app, to, words, chat_at, tx);
+                },
                 "write" => s.write_about(&others.join(", "), &format!("About {}", b.title), "", tx),
                 "mail" => s.write_about("", &b.title, &told(&b), tx),
                 "find" => {

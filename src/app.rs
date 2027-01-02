@@ -469,6 +469,8 @@ pub struct App {
     pub visit: Option<crate::visit::Visit>,
     /// Which other apps are on this Mac.
     pub here: crate::here::Here,
+    /// Looking for sites to follow.
+    pub scout: crate::scout::Scout,
     /// The form for an AI of one's own: what was found, the address and a new key.
     pub own: (crate::own::Found, TextEdit, TextEdit),
     /// That AI's key, once the Keychain has given it.
@@ -803,6 +805,7 @@ impl App {
             wish: None,
             api: crate::api::Api::default(),
             visit: None,
+            scout: Default::default(),
             here: crate::here::Here::ALL,
             own: (Default::default(), TextEdit::default(), TextEdit::new("").secure()),
             ai_key: None,

@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.46.1 - 2027-01-01
+
+- **Search for sites to follow:** in Feeds, type a subject, or press one. You see what each site's about, how many people read it and how often it writes. [Try It](help-Feeds: sites you follow)
+- **Ask for suggestions:** Claude, or the AI you chose, suggests sites on a subject or like the ones you follow. Each is opened first, so only ones with a working feed are shown. It's only used when you press it.
+- **Running late?** From a meeting, its right-click menu or the menu bar, open Messages, Telegram, WhatsApp, Signal, Teams, Slack, Google Chat or Discord with the words ready. You press send. [Try It](help-Chat with people on a meeting)
+- **Chat on someone's card:** opens the chat apps on this Mac, at their number where the app can.
+- **Join** knows Slack huddles, WhatsApp, Signal, Telegram and Jitsi calls too.
+
 ## 0.46.0 - 2027-01-01
 
 - **Contacts, much fuller:** change street addresses and websites, say which number is mobile, work or home, and delete a card, all without leaving Letters. [Try It](help-Someone’s card)

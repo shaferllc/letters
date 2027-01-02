@@ -30,7 +30,7 @@ pub fn app() -> App {
     let mut s = crate::demo::door();
     crate::demo::gate(&mut s);
     // What needs another app would only half work without real mail.
-    s.here = crate::here::Here { manifest: false, claude: false, raycast: false, tools: false };
+    s.here = crate::here::Here { manifest: false, claude: false, raycast: false, tools: false, chats: [false; 8] };
     s.practice = true;
     for a in s.accounts.iter().map(|a| a.email.clone()).collect::<Vec<_>>() {
         s.store.set_setting(&format!("name {a}"), "Alex Morgan").ok();

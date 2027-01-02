@@ -11,13 +11,15 @@ pub struct Here {
     pub raycast: bool,
     /// Something people who write programs have.
     pub tools: bool,
+    /// The chat apps, in the order they're listed there.
+    pub chats: [bool; 8],
 }
 
 impl Here {
     /// As if everything were, for tests and the demo.
-    pub const ALL: Self = Self { manifest: true, claude: true, raycast: true, tools: true };
+    pub const ALL: Self = Self { manifest: true, claude: true, raycast: true, tools: true, chats: [true; 8] };
     #[cfg(test)]
-    pub const NONE: Self = Self { manifest: false, claude: false, raycast: false, tools: false };
+    pub const NONE: Self = Self { manifest: false, claude: false, raycast: false, tools: false, chats: [false; 8] };
 
     pub fn look() -> Self {
         let claude = crate::brief::tool().is_some();
@@ -28,6 +30,7 @@ impl Here {
             claude,
             raycast: app("Raycast.app"),
             tools: claude || app("Xcode.app") || app("Visual Studio Code.app") || one(&["/Library/Developer/CommandLineTools", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"]),
+            chats: crate::chat::Chat::ALL.map(|c| c.app().is_some_and(app)),
         }
     }
 

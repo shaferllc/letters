@@ -706,7 +706,7 @@ pub fn turns(b: Born, now: i64) -> (Option<i32>, i64) {
 }
 
 /// Opens something of the Mac's for someone, such as the phone.
-fn open_with(what: &str) {
+pub fn open_with(what: &str) {
     if !cfg!(test) {
         Command::new("/usr/bin/open").arg(what).spawn().ok();
     }
@@ -831,10 +831,15 @@ pub fn doings(app: &App, t: &Theme) -> El {
     };
     let (name, address) = (p.name.clone(), p.address.clone());
     let any = !numbers.is_empty();
+    let mut who = app.reached(&p.name, if p.address.is_empty() { &p.key } else { &p.address });
+    if who.phone.is_empty() {
+        who.phone = dialed(&p.card.phone).unwrap_or_default();
+    }
     row().w_full().gap(8.0)
         .children((!p.address.is_empty()).then(|| tile("person-write", "Write", &icons::WRITE).on_press(move |s: &mut App, tx: &mut Tx| s.write_to(&name, &address, tx))))
         .children(any.then(|| calls("person-call", "Call", &icons::PHONE, "tel:")))
         .children(any.then(|| calls("person-message", "Message", &icons::CHAT, "sms:")))
+        .children((!who.address.is_empty() || any).then(|| tile("person-chat", "Chat", &icons::PEOPLE).help("In Telegram, Slack and the other chat apps on this Mac").on_press(move |s: &mut App, tx: &mut Tx| s.chat_menu(vec![who.clone()], Vec::new(), "person-chat", tx))))
         .children(any.then(|| calls("person-facetime", "FaceTime", &icons::VIDEO, "facetime:")))
         .child(tile("person-meet", "Schedule", &icons::CALENDAR).on_press(|s: &mut App, tx: &mut Tx| s.meet(tx)))
 }

@@ -81,7 +81,7 @@ fn built_in() -> Option<Client> {
     client(&std::fs::read_to_string(file).ok()?).ok()
 }
 
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 

@@ -190,6 +190,8 @@ V, or Reader View above a long newsletter, shows a message as clean text: no pic
 ### Feeds: sites you follow
 Feeds, under Tools in the sidebar, brings new stories from the sites you like, in order, with nothing choosing for you. Letters asks each site itself about once an hour while it’s open. There’s no account and no service in between.
 - **Follow a site:** press the plus, type its address and press Follow. Letters finds the feed. YouTube channels work too. Reddit turns away most readers.
+- **Search for sites:** type a subject there instead, like astronomy, and press Search, or press one of the subjects. Feedly’s public list answers. It’s sent only the words you typed, and there’s no account. Ones that have gone quiet are left out.
+- **Ask Claude:** suggests sites on what you typed. With nothing typed, it suggests more like the ones you follow. It’s sent the subject and the names of the sites you follow. Letters then opens each site and shows only those with a working feed. It counts toward your usage, so it only happens when you press it.
 - **Bring your list from another reader:** press Bring In a List and choose the OPML file it exports. In NetNewsWire that’s File, Export Subscriptions.
 - **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
 - **Get the Whole Story:** some feeds have only the first lines. This, or V, fetches the story’s page and keeps the main part.
@@ -595,7 +597,7 @@ Look Through Older Mail, at the bottom, asks your mail services for more.
 
 ### Someone’s card
 Press someone in People, or their name in a message. Their card has every conversation, file and promise, from all of their addresses, and what you’re both on in your calendar.
-- **Write, Call, Message, FaceTime** and **Schedule** are at the top. Calls go through FaceTime or your iPhone, as they do from Contacts
+- **Write, Call, Message, Chat, FaceTime** and **Schedule** are at the top. Calls go through FaceTime or your iPhone, as they do from Contacts
 - Press a number to call it, an address to write to it, or a street address for Maps. Right-click copies it
 - **Edit** and **Add to Contacts** change their card here and save it in Apple Contacts, so it’s on your other devices too. Nothing is saved until you press Save
 - When their signature has a number, a title or a company the card doesn’t, **Add to Card** puts it there
@@ -789,6 +791,17 @@ From 5 PM, Today offers what could matter tomorrow: who’s waiting, what you pr
 From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the panel in the menu bar. Press an event in Calendar to join it from there.
 [Show Me](agenda)
 
+### Chat with people on a meeting
+Running late, or need to send the link? Letters opens the chat app you already use with the words written. You press send there.
+- **From the menu bar:** Running Late? is in the panel from half an hour before a meeting with other people until it ends.
+- **From Calendar:** press Chat on an event, or right-click it and choose Chat With Them.
+- **From someone’s card:** press Chat.
+
+You can say you’re five or ten minutes late, that you’re there, send the link to join, or ask to move it. Messages, Telegram, WhatsApp and Signal open at the person when their card has a number, and Teams goes by their address. A number with no country code is taken to be in the United States. Slack, Discord and Google Chat don’t let another app choose the person, so the words are copied for you to paste. Signal needs a paste too.
+
+Only apps on this Mac are listed, with Google Chat if you have a Google account here. Letters can’t read your chats or show them, because each of those services would need you to sign in to it here.
+[Show Me](agenda)
+
 ## Who gets in, and junk
 
 ### Let people in
@@ -954,6 +967,7 @@ Letters has no server of its own. It talks to:
 - a sender’s website, when you load pictures or open a link
 - your email domain’s setup page and Mozilla’s list of mail servers, when you add an account it doesn’t know. They get the domain, never your address
 - the sites whose feeds you follow
+- Feedly’s public list of feeds, when you search for sites to follow
 - a link shortener, when you press Where Does It Go?
 - a web address you put in a rule, when that rule runs
 - your own iCloud Drive, if you share settings between your Macs

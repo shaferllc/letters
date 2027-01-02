@@ -252,6 +252,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some((says, link)) = app.next_meeting(at) {
         body = body.child(wide("perch-join", &icons::VIDEO, t.readable(Color::srgb(0x1A7A56)), says, "Press to join".into()).on_press(move |_: &mut App, tx: &mut Tx| { tx.open_url(&link).ok(); }));
     }
+    if let Some(b) = app.meeting_now() {
+        let about = crate::app::plural(b.people.iter().filter(|p| !p.me).count(), "other person").replace("other persons", "other people");
+        body = body.child(wide("perch-chat", &icons::CHAT, t.accent, "Running late?".into(), format!("Tell {about} on {}", b.title)).on_press(move |s: &mut App, tx: &mut Tx| s.chat_about(&b, "perch-chat", tx)));
+    }
     if let Some(c) = &app.code {
         let (id, code) = (c.id, c.code.clone());
         body = body.child(wide("perch-code", &icons::KEY, t.accent, format!("Copy {}", crate::codes::spaced(&code)), format!("Code from {}", c.who)).on_press(move |s: &mut App, tx: &mut Tx| {

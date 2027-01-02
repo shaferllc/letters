@@ -975,6 +975,18 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         feeds(s);
         s.feeds.sites = true;
     }),
+    ("feeds-search", |s| {
+        feeds(s);
+        s.feeds.sites = true;
+        s.feeds.typed = TextEdit::new("astronomy");
+        let hit = |name: &str, site: &str, about: &str, readers, weekly, ago: i64| crate::scout::Hit { url: format!("https://{site}/feed"), name: name.into(), site: format!("https://{site}"), about: about.into(), readers, weekly, last: now() - ago };
+        s.scout = crate::scout::Scout { asked: "astronomy".into(), hits: vec![
+            hit("The Night Shift", "nightshift.test", "An observatory’s night staff on what they saw, and what they missed", 48_200, 3.1, 7_200),
+            hit("Backyard Sky", "backyardsky.test", "What’s up this week, for a small telescope and a short attention span", 12_700, 1.0, 90_000),
+            hit("Orbit Notes", "orbitnotes.test", "Launches, landings and the paperwork between them", 3_450, 12.0, 1_900),
+            hit("Dark Places", "darkplaces.test", "Where to stand to see the Milky Way", 860, 0.4, 900_000),
+        ], ..Default::default() };
+    }),
     ("feeds-first", |s| {
         *s = two();
         s.page = Page::Feeds;

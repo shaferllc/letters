@@ -338,7 +338,8 @@ pub fn invitation(uid: &str, title: &str, starts: i64, ends: i64, whole: bool, f
 
 /// The way into a meeting, from what an event says.
 pub fn join(words: &str) -> Option<String> {
-    const WAYS: [&str; 9] = ["zoom.us/j", "zoom.us/my", "meet.google.com/", "teams.microsoft.com/l/meetup", "teams.microsoft.com/meet", "teams.live.com/meet", "webex.com/", "whereby.com/", "facetime.apple.com/join"];
+    const WAYS: [&str; 15] = ["zoom.us/j", "zoom.us/my", "meet.google.com/", "teams.microsoft.com/l/meetup", "teams.microsoft.com/meet", "teams.live.com/meet", "webex.com/", "whereby.com/", "facetime.apple.com/join",
+        "app.slack.com/huddle/", "call.whatsapp.com/", "signal.link/call", "t.me/call/", "discord.gg/", "meet.jit.si/"];
     words.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '(' | ')')).find_map(|w| {
         let w = &w[w.find("https://")?..];
         let place = w.strip_prefix("https://")?;

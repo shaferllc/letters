@@ -6,6 +6,9 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Feeds: search for sites on a subject
+- [x] Feeds: ask Claude for good ones, each checked before it’s shown
+- [x] Meetings: tell people in Telegram, Google Chat, Slack and other chat apps, with the words ready
 - [x] Contacts: street addresses, websites and labels to change here, and deleting a card with Undo
 - [x] Contacts: the same person twice, found and merged
 - [x] Contacts: favorites, three orders, and letters to jump to

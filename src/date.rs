@@ -324,8 +324,13 @@ fn reading(app: &App, t: &Theme, hair: f32, b: &Busy) -> El {
         let to = others.iter().filter(|p| !p.address.is_empty() && p.said != "no").map(|p| p.address.clone()).collect::<Vec<_>>().join(", ");
         let about = format!("About {}", b.title);
         body = body.child(row().w_full().mt(8.0).items_center().gap(8.0)
-            .child(text(plural(others.len(), "other person").replace("other persons", "other people")).font(font(13.5, 700.0)).color(t.text))
-            .child(text(told).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
+            .child(col().grow(1.0).min_w(0.0).gap(1.0)
+                .child(text(plural(others.len(), "other person").replace("other persons", "other people")).font(font(13.5, 700.0)).color(t.text))
+                .children((!told.is_empty()).then(|| text(told).font(font(12.0, 400.0)).color(t.soft).truncate().w_full())))
+            .child(button(t, "date-chat", "Chat", false).h(28.0).help("Tell them you’re late, or send the link, in a chat app").on_press({
+                let b = b.clone();
+                move |s: &mut App, tx: &mut Tx| s.chat_about(&b, "date-chat", tx)
+            }))
             .children((!to.is_empty()).then(|| button(t, "date-write", "Write to Them", false).h(28.0).on_press(move |s: &mut App, tx: &mut Tx| {
                 s.write_new(tx);
                 if let Some(w) = &mut s.writing {

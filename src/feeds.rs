@@ -128,7 +128,7 @@ pub struct Answer {
 }
 
 /// Why a site couldn't be read, in words for a person.
-fn why(e: &std::io::Error) -> String {
+pub fn why(e: &std::io::Error) -> String {
     let s = e.to_string();
     if s.contains("lookup") { "There’s no site at that address, or you’re offline.".into() } else if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut { "It took too long to answer.".into() } else { s }
 }
@@ -502,6 +502,17 @@ impl App {
         }
     }
 
+    /// Follows the site that was typed, or looks for feeds about the words that were.
+    pub fn find_or_seek(&mut self) {
+        let typed = self.feeds.typed.text.to_string();
+        if crate::scout::is_site(&typed) {
+            self.scout = crate::scout::Scout::default();
+            self.find_feed();
+        } else {
+            self.seek_feeds(&typed);
+        }
+    }
+
     /// Finds the feed at what was typed, and follows it if there's only one.
     pub fn find_feed(&mut self) {
         let typed = self.feeds.typed.text.trim().to_string();
@@ -788,11 +799,18 @@ fn sites(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let f = &app.feeds;
     let mut body = col().w_full().gap(10.0)
         .child(words(t, if f.all.is_empty() { "Follow the sites you like".to_string() } else { format!("Following {}", plural(f.all.len(), "site")) }, 21.0, 700.0))
-        .child(soft(t, "New stories come here, in order, with nothing between you and the site. Type a site’s address and Letters finds its feed. Blogs, news, podcasts and YouTube channels all have them."))
+        .child(soft(t, "New stories come here, in order, with nothing between you and the site. Type a site’s address, or what you’d like to read about. Blogs, news, podcasts and YouTube channels all have feeds."))
         .child(row().w_full().gap(8.0).items_center()
-            .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&f.typed, font(14.0, 400.0)).key("feed-find").label("A site to follow").placeholder("example.com", t.faint)
-                .on_edit(|s: &mut App| &mut s.feeds.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.find_feed())))
-            .child(button(t, "feed-follow", if f.finding { "Looking…" } else { "Follow" }, true).on_press(|s: &mut App| s.find_feed())));
+            .child(row().grow(1.0).h(36.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&f.typed, font(14.0, 400.0)).key("feed-find").label("A site to follow, or a subject to look for").placeholder("example.com, or a subject like astronomy", t.faint)
+                .on_edit(|s: &mut App| &mut s.feeds.typed).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, _: &mut Tx| s.find_or_seek())))
+            .child(button(t, "feed-follow", if f.finding || (app.scout.busy && !app.scout.smart) { "Looking…" } else if crate::scout::is_site(&f.typed.text) { "Follow" } else { "Search" }, true).on_press(|s: &mut App| s.find_or_seek()))
+            .children(app.can_ask().then(|| button(t, "feed-ask", &if app.scout.busy && app.scout.smart { "Asking…".to_string() } else { app.named("Ask Claude") }, false).help(format!("Suggests sites on what you typed, or like the ones you follow. {}", app.counts_toward())).on_press(|s: &mut App| {
+                let words = s.feeds.typed.text.to_string();
+                if words.trim().is_empty() && s.feeds.all.is_empty() {
+                    return s.say("Type what you’d like to read about first");
+                }
+                s.ask_for_feeds(&words);
+            }))));
     if let Some(why) = &f.trouble {
         body = body.child(text(why.clone()).role("alert").font(font(13.0, 500.0)).color(t.danger).wrap().w_full());
     }
@@ -806,6 +824,7 @@ fn sites(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(button(t, &format!("found-add-{i}"), "Follow", false).on_press(move |s: &mut App| s.follow_feeds(std::slice::from_ref(&l))))
         }).collect()));
     }
+    body = body.child(crate::scout::finds(app, t, hair));
     let more = BEGIN.iter().filter(|(_, u)| f.all.iter().all(|x| x.url != *u));
     if f.all.len() < 3 {
         body = body.child(text("Somewhere to begin").font(font(13.0, 600.0)).color(t.soft).mt(10.0)).child(row().w_full().gap(8.0).flex_wrap().children(more.map(|(name, url)| {
