@@ -137,7 +137,7 @@ fn title(subject: &str, kind: &str) -> String {
 }
 
 /// Where it says it is, on a line of its own.
-fn place(body: &str) -> String {
+pub fn place(body: &str) -> String {
     body.lines().find_map(|l| {
         let (what, rest) = l.trim().split_once(':')?;
         (matches!(what.trim_matches('*').to_lowercase().as_str(), "where" | "location" | "address") && rest.trim().chars().count() > 3).then(|| rest.trim().trim_matches('*').chars().take(160).collect())
@@ -165,8 +165,15 @@ impl App {
             .and_then(|l| read(&l.mail, &l.body, month_first(), now()));
     }
 
-    fn on_calendar(&self) -> Vec<i64> {
+    pub fn on_calendar(&self) -> Vec<i64> {
         self.store.setting("visits added").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn show_visit(&mut self, tx: &mut Tx) {
+        let Some(at) = self.visit.as_ref().map(|v| v.starts) else { return };
+        self.open_agenda(tx);
+        self.agenda.at = at;
+        self.read_agenda();
     }
 
     pub fn add_visit(&mut self) {
@@ -197,16 +204,15 @@ impl App {
 /// The appointment, over the message that says so.
 pub fn card(app: &App, t: &Theme) -> Option<El> {
     let v = app.visit.as_ref().filter(|v| app.letters.last().is_some_and(|l| l.mail.id == v.id))?;
+    // Its header has the day and the buttons.
+    if matches!(app.hats.get(&v.id), Some(Some(crate::hat::Hat::Else(_)))) {
+        return None;
+    }
     let there = app.on_calendar().contains(&v.id);
     let line = [said(v.starts, v.ends, false), v.place.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
     let buttons = if there {
         row().gap(8.0).items_center().child(icon(&icons::TICK, 15.0).color(t.good)).child(text("On your calendar").font(font(13.0, 600.0)).color(t.soft))
-            .child(button(t, "visit-show", "Show", false).on_press(|s: &mut App, tx: &mut Tx| {
-                let Some(at) = s.visit.as_ref().map(|v| v.starts) else { return };
-                s.open_agenda(tx);
-                s.agenda.at = at;
-                s.read_agenda();
-            }))
+            .child(button(t, "visit-show", "Show", false).on_press(|s: &mut App, tx: &mut Tx| s.show_visit(tx)))
     } else {
         row().gap(8.0).items_center()
             .child(button(t, "visit-add", "Add to Calendar", true).on_press(|s: &mut App| s.add_visit()))

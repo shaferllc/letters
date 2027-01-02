@@ -1,0 +1,204 @@
+# What mail can be about. A picture, a name, a color, what moves behind it, and the words that say so, the surest first.
+🦷|Dentist visit|teal|bubbles|dentist,dental,teeth cleaning,orthodontist,cleaning and exam
+🩺|Doctor visit|teal|beat|doctor visit,annual physical,office visit,your appointment with dr,clinic visit,telehealth,primary care
+👁️|Eye exam|teal|rings|eye exam,optometrist,vision exam,contact lenses,eyeglasses
+💊|Prescription|teal|bubbles|prescription,refill,pharmacy,medication is ready
+🧪|Lab results|teal|bubbles|lab results,test results,lab work,lab report
+💉|Vaccine|teal|bubbles|vaccine,vaccination,flu shot,immunization
+🏥|Hospital visit|teal|beat|hospital,surgery center,pre-admission,medical records
+🧠|Therapy session|teal|waves|therapy session,counseling session,therapist
+🦴|Physical therapy|teal|beat|physical therapy,chiropractor,chiropractic
+💆|Massage|pink|waves|massage,spa appointment,facial
+💇|Haircut|pink|sparks|haircut,hair appointment,salon,barber,blowout
+💅|Nail appointment|pink|sparks|manicure,pedicure,nail appointment,nail salon
+🐶|Vet visit|gold|leaves|vet visit,veterinary,veterinarian,animal hospital,vet appointment
+🐾|Pet care|gold|leaves|dog walker,pet sitter,pet sitting,boarding stay,dog daycare,grooming appointment
+🐈|Adoption|gold|hearts|adoption application,pet adoption,animal shelter,humane society
+🏋️|Workout|red|beat|gym,workout,personal training,crossfit,fitness class
+🧘|Yoga class|purple|waves|yoga,pilates,meditation class
+🚴|Bike ride|red|road|cycling class,bike ride,spin class,strava
+🏃|Race|red|road|marathon,half marathon,race day,race registration,bib number,10k run,5k run
+🏊|Swim|sky|waves|swim lesson,swimming,swim team,pool pass
+⛳|Tee time|green|sun|tee time,golf course,golf club
+🎾|Court|green|sun|tennis court,pickleball,court reservation,tennis lesson
+⚽|Soccer|green|sun|soccer
+🏈|Football|green|sun|football game,football practice,touchdown,fantasy football
+🏀|Basketball|orange|beat|basketball
+⚾|Baseball|green|sun|baseball,softball,little league
+🏒|Hockey|sky|snow|hockey,ice time
+🎳|Bowling|purple|stars|bowling
+🥋|Martial arts|red|beat|karate,taekwondo,jiu jitsu,martial arts,belt test
+⛷️|Ski trip|sky|snow|ski pass,lift ticket,ski resort,snowboard,ski lesson
+🎣|Fishing|sky|waves|fishing license,fishing trip,fishing charter
+🏕️|Campsite|green|stars|campsite,campground,camping reservation,recreation.gov
+🥾|Park pass|green|leaves|national park,state park,park pass,trail permit,hiking permit
+🏖️|Beach stay|sky|waves|beach house,beach rental,beach resort
+🛳️|Cruise|sky|waves|cruise,stateroom,embarkation,boarding documents
+🚤|Boat|sky|waves|boat rental,marina,boat registration,slip rental
+✈️|Flight|sky|sky|flight,boarding pass,airline,your itinerary
+🧳|Trip|sky|sky|your trip,travel itinerary,vacation package,trip details
+🏨|Hotel stay|indigo|stars|hotel,your stay,room reservation,check-in time
+🏡|Place to stay|red|sun|airbnb,vrbo,vacation rental,your host
+🚗|Rental car|orange|road|rental car,car rental,rent a car,vehicle reservation
+🚕|Car ride|gray|road|your ride with,your trip with uber,your uber,your lyft,trip receipt
+🚆|Train|indigo|road|train ticket,amtrak,train reservation,rail pass
+🚌|Bus|gold|road|bus ticket,greyhound,school bus,bus route
+🅿️|Parking|blue|road|parking permit,parking reservation,parking pass,parking session,airport parking
+🛂|Passport|indigo|sky|passport application,passport renewal,global entry,tsa precheck,visa application
+🍽️|Table|orange|sparks|table for,dinner reservation,opentable,resy,restaurant reservation,your reservation at
+🍕|Food order|orange|sparks|your pizza,food delivery,doordash,grubhub,uber eats,your meal,takeout
+🛒|Groceries|green|leaves|groceries,grocery order,instacart,grocery pickup,grocery delivery
+☕|Coffee|orange|bubbles|coffee subscription,your coffee,coffee roasters,espresso
+🍷|Wine|red|bubbles|wine club,wine shipment,winery,wine tasting
+🥗|Meal kit|green|leaves|meal kit,hellofresh,blue apron,this week's menu
+🎂|Birthday|pink|balloons|birthday
+💍|Wedding|pink|hearts|wedding,save the date,bridal shower,rehearsal dinner
+👶|Baby|sky|hearts|baby shower,baby registry,new baby,birth announcement
+🎓|Graduation|indigo|confetti|graduation,commencement,diploma,cap and gown
+🎄|Holiday|green|snow|holiday party,christmas party,holiday card,secret santa
+🎃|Halloween|orange|stars|halloween,trick or treat,costume party
+🦃|Thanksgiving|orange|leaves|thanksgiving dinner,friendsgiving
+🎉|Party|pink|balloons|party invitation,you're invited to,housewarming,celebration of
+🕯️|Memorial|gray|calm|memorial service,funeral,celebration of life,in loving memory,passed away,obituary,condolences
+🎵|Concert tickets|purple|notes|concert,live music,tour dates,ticketmaster,your tickets for
+🎭|Show tickets|red|stars|theater tickets,theatre,broadway,musical,ballet,opera,playhouse
+🎬|Movie tickets|gray|stars|movie tickets,fandango,cinema,movie night,showtime
+🏟️|Game tickets|blue|sparks|game tickets,season tickets,stadium,seatgeek
+🎪|Festival|pink|balloons|festival,fairgrounds,carnival,state fair
+🖼️|Museum|gold|calm|museum,gallery opening,exhibition,art exhibit
+🎢|Theme park|pink|balloons|theme park,disneyland,six flags,water park,amusement park
+🦁|Zoo|green|leaves|zoo,aquarium,wildlife park,botanical garden
+🎫|Tickets|purple|sparks|your tickets,e-ticket,admission ticket,event tickets
+🎤|Talk|indigo|beat|keynote,speaker series,lecture,panel discussion
+🧑‍🏫|Conference|indigo|sparks|conference,summit,convention,expo,trade show
+🎥|Webinar|blue|rings|webinar,online event,virtual event,livestream
+📹|Video call|blue|rings|zoom meeting,google meet,video call,teams meeting
+📅|Appointment|blue|calm|your appointment,appointment reminder,appointment is,appointment has been
+🏫|School|gold|leaves|school district,school year,elementary school,middle school,high school,principal
+🎒|Back to school|gold|leaves|back to school,school supplies,first day of school
+📚|Class|indigo|calm|course registration,class registration,enrolled in,syllabus,your course,coursework
+✏️|Homework|gold|calm|homework,assignment due,missing assignment,assignment has been
+📝|Exam|indigo|calm|exam,midterm,final exam,quiz score,certification exam
+📊|Grades|indigo|beat|report card,grades are,transcript request,progress report
+🧑‍🎓|College|indigo|calm|college application,university admissions,financial aid,fafsa,scholarship
+👩‍👧|Parent meeting|gold|calm|parent teacher,parent-teacher,pta meeting,back to school night
+🚸|Permission slip|gold|calm|permission slip,field trip
+🧒|Child care|pink|balloons|daycare,day care,child care,babysitter,preschool,nanny
+🏕️|Summer camp|green|sun|summer camp,day camp,camp registration
+🩰|Lesson|purple|notes|piano lesson,music lesson,dance recital,dance class,recital,guitar lesson
+📖|Library book|gold|leaves|library,book is due,hold is ready,overdue book
+📕|Book|gold|leaves|your book,ebook,audiobook,audible,book club
+💼|Job application|blue|calm|your application for,job application,applied for,applying to,your application to
+🤝|Interview|blue|rings|interview,phone screen,recruiter,hiring manager
+📄|Job offer|green|sparks|offer letter,job offer,employment offer
+🧾|Payroll|green|coins|payroll,pay stub,paystub,direct deposit,payslip,paycheck
+🏖️|Time off|sky|sun|time off request,pto request,vacation request,leave request
+🕘|Shift|blue|calm|your shift,shift schedule,work schedule,shift swap
+🧑‍💼|Benefits|blue|calm|open enrollment,benefits enrollment,employee benefits,401k,401(k)
+💰|Expense report|green|coins|expense report,reimbursement,expenses were
+📋|Survey|sky|calm|take our survey,survey,questionnaire,your feedback
+🗳️|Voting|blue|calm|ballot,voter registration,polling place,sample ballot
+⚖️|Legal|gray|calm|court date,jury duty,jury summons,legal notice,subpoena,attorney,hearing date
+🏛️|City|gray|calm|city council,permit application,building permit,county,city of,town hall
+🧾|Tax|green|coins|tax return,irs,w-2,1099,tax document,tax refund,property tax,tax season
+🏦|Bank account|blue|coins|bank account,checking account,savings account,your account balance,bank statement
+💳|Card|indigo|coins|credit card,debit card,card ending,your new card,card was used
+🧮|Loan|blue|coins|loan application,personal loan,student loan,loan payment,loan servicer
+🏠|Mortgage|green|coins|mortgage,escrow,refinance,closing disclosure
+🔑|Apartment|orange|calm|lease,landlord,apartment,rent payment,rent is,tenant,move-in
+🏘️|HOA|green|leaves|hoa,homeowners association,community association,architectural request
+🏷️|Home for sale|orange|sun|open house,new listing,home for sale,price change on,home showing,zillow,realtor,redfin
+📈|Investments|green|beat|brokerage,dividend,portfolio,stock order,order executed,shares of,trade confirmation
+🪙|Crypto|gold|coins|bitcoin,ethereum,crypto,wallet address
+🛡️|Insurance|blue|calm|insurance policy,insurance claim,your policy,auto insurance,home insurance,your claim
+❤️|Donation|red|hearts|donation,your gift to,charitable,nonprofit,fundraiser,tax-deductible
+🎁|Gift card|pink|sparks|gift card,egift,e-gift,sent you a gift
+⭐|Rewards|gold|sparks|rewards points,loyalty points,bonus points,rewards balance,points expire
+💡|Electricity|gold|sparks|electric bill,electricity,power company,energy usage,kilowatt
+🔌|Power outage|gold|sparks|power outage,outage reported,power has been restored
+💧|Water|sky|waves|water bill,water service,water usage,water utility
+🔥|Gas service|orange|sparks|natural gas,gas bill,gas service
+🗑️|Trash pickup|green|leaves|trash pickup,garbage collection,recycling day,bulk pickup
+🌐|Internet|indigo|rings|internet service,broadband,fiber internet,wifi,your modem
+📱|Phone plan|indigo|rings|phone plan,wireless bill,your wireless,data usage,sim card,esim
+📺|Streaming|red|stars|netflix,hulu,streaming plan,disney+,youtube tv,watchlist
+🎧|Music plan|green|notes|spotify,apple music,premium plan,playlist
+🎮|Video game|purple|stars|steam,playstation,xbox,nintendo,game download,wishlist is on sale
+🧰|Home repair|orange|gears|plumber,electrician,handyman,home repair,repair technician,service technician
+❄️|Air conditioning|sky|snow|hvac,air conditioning,ac tune-up,furnace
+🌵|Yard work|green|leaves|landscaping,lawn care,yard service,tree trimming,gardener
+🐜|Pest control|gold|leaves|pest control,termite,exterminator
+🧹|Cleaning|teal|bubbles|house cleaning,maid service,cleaning service,cleaner is
+🏊|Pool service|sky|waves|pool service,pool cleaning,pool technician
+☀️|Solar|gold|sun|solar panel,solar system,solar production,solar install
+🛋️|Furniture|orange|calm|furniture,sofa,mattress,white glove delivery
+🧱|Remodel|orange|gears|remodel,contractor,tile,countertop,cabinets,flooring,kitchen design
+🎨|Paint|pink|bubbles|paint color,painting estimate,paint sample
+🔒|Home security|gray|rings|alarm system,security system,motion detected,doorbell camera,ring camera
+📦|Return|orange|road|your return,return label,return request,start a return,exchange request
+🚚|Move|orange|road|moving company,movers,moving day,storage unit
+👕|Clothes|pink|sparks|your outfit,clothing order,tailor,dry cleaning,alterations
+👟|Shoes|red|road|sneakers,your shoes,running shoes
+💎|Jewelry|sky|sparks|jewelry,engagement ring,necklace,ring resizing
+💐|Flowers|pink|hearts|flowers,bouquet,florist
+🔧|Car service|gray|gears|oil change,car service,vehicle service,service appointment,tire rotation,auto repair,your vehicle is
+🛞|Tires|gray|gears|new tires,tire order,tire appointment
+🚙|Car registration|blue|road|vehicle registration,dmv,mvd,registration renewal,driver license,driver's license,license plate
+🧼|Car wash|sky|bubbles|car wash,auto detailing
+⛽|Fuel|red|road|fuel rewards,gas station,fuel receipt
+🔋|Charging|green|sparks|charging session,ev charger,charging station,supercharger
+🛣️|Toll|gray|road|toll,ez pass,e-zpass,fastrak
+🚨|Traffic ticket|red|calm|traffic ticket,citation,speeding,parking ticket,parking violation
+⚠️|Recall|red|calm|safety recall,recall notice,product recall
+🌩️|Weather|indigo|rain|weather alert,storm warning,flood watch,hurricane,winter storm
+🌪️|Emergency|red|calm|emergency alert,evacuation,shelter in place
+💻|Computer|gray|gears|laptop,macbook,computer repair,your mac,genius bar
+🖨️|Print order|blue|calm|print order,photo book,prints are,business cards,canvas print
+📷|Photos|purple|sparks|photo album,your photos,photo session,photographer,photo gallery
+☁️|Storage|sky|sky|storage is,cloud storage,icloud storage,storage full,google drive
+🔐|Password|gray|calm|password was changed,password reset,reset your password
+🛡️|Account security|red|calm|new sign-in,security alert,new device,unusual activity,two-step,two-factor,suspicious activity
+👤|Account|blue|calm|your account,account settings,verify your email,profile was
+📜|Agreement|gray|calm|terms of service,privacy policy,user agreement,terms of use
+✍️|Document|blue|calm|docusign,signature requested,e-signature,please sign,sign the document
+📁|Shared file|blue|calm|shared a file,shared a document,shared a folder,shared with you
+🧩|App|purple|gears|new version,app update,release notes,changelog
+🧑‍💻|Code|purple|gears|pull request,merge request,commit,repository,code review
+🚀|Deploy|purple|stars|deployment,deployed to,deploy,build succeeded,build failed,pipeline
+🐛|Error|red|calm|exception,stack trace,error report,new issue in,sentry
+🌍|Domain|indigo|sky|domain name,domain renewal,dns,nameserver,ssl certificate
+🖥️|Server|gray|rings|server,hosting plan,droplet,vps,uptime,cron job
+🗄️|Backup|gray|gears|backup,restore point,snapshot
+🔌|Plugin|purple|gears|plugin,wordpress,theme update
+📣|Ad campaign|orange|beat|ad campaign,google ads,ads account,campaign performance
+📊|Report|blue|beat|weekly report,monthly report,analytics,usage report,weekly summary
+🛍️|Sale you made|green|coins|you made a sale,you've got an order,new order from,you sold,item sold
+💸|Payout|green|coins|payout,transfer to your bank,stripe payout,funds are on the way
+🔨|Auction|gold|beat|auction,outbid,your bid,winning bid,lot number
+🏆|Contest|gold|confetti|contest,sweepstakes,raffle,giveaway entry,leaderboard
+🎯|Goal|green|confetti|goal reached,milestone,streak,achievement,badge
+🧑‍🤝‍🧑|Group|sky|rings|group invitation,joined your group,meetup,your group,nextdoor
+💬|Message|blue|calm|sent you a message,new message from,direct message,you have a message
+👥|Connection|blue|rings|connection request,wants to connect,friend request,new follower,followed you,linkedin
+📰|Subscription|gold|calm|your subscription,subscription will,subscription has,membership plan
+🏅|Membership|gold|sparks|membership,member since,member benefits
+🆓|Free trial|green|calm|free trial,trial ends,trial period
+🧑‍🍳|Cooking class|orange|sparks|cooking class,recipe,bake sale
+⛪|Church|indigo|calm|church,parish,sunday service,worship,bible study
+🕍|Synagogue|indigo|calm|synagogue,shabbat,temple service
+🕌|Mosque|green|calm|mosque,ramadan,iftar
+🙋|Volunteering|red|hearts|volunteer shift,volunteering,volunteer opportunity
+🩸|Blood donation|red|hearts|blood donation,blood drive,red cross
+🌱|Garden|green|leaves|seed order,garden center,plant order,nursery
+🎖️|Veterans|blue|calm|veterans affairs,va appointment,va benefits
+🧓|Social Security|blue|calm|social security,medicare,medicaid
+🔭|Stargazing|indigo|stars|star party,telescope,meteor shower,eclipse
+🛸|Drone|sky|sky|drone,faa,part 107,remote id
+🛩️|Flying lesson|sky|sky|flight school,flight lesson,discovery flight,flight instructor,checkride
+🧵|Craft project|pink|calm|knitting,sewing,quilt,craft supplies,yarn
+🎲|Game night|purple|stars|game night,board game,trivia night,poker night
+🧗|Climbing|orange|beat|climbing gym,bouldering,belay
+🏇|Horse|gold|leaves|horse,stable,riding lesson,equestrian
+📬|Mailbox|blue|calm|po box,mail forwarding,change of address,hold mail
+🧍|Queue|gray|calm|your place in line,waitlist,you're next
+🧯|Safety inspection|orange|gears|inspection report,home inspection,safety inspection,fire inspection,appraisal

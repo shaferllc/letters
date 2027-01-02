@@ -1,0 +1,74 @@
+# What can have happened. How it's said after the name, whether it's good, bad or neither, and the words that say so.
+cancelled|bad|has been canceled,has been cancelled,was canceled,was cancelled,is canceled,is cancelled,canceled:,cancelled:,cancellation confirmed,cancellation
+moved to another day|plain|has been rescheduled,was rescheduled,rescheduled,new date,has been moved,date changed,time change
+postponed|bad|postponed
+delayed|bad|is delayed,has been delayed,delayed,running late,delay
+approved|great|has been approved,was approved,is approved,approved,you're approved,congratulations
+not approved|bad|was denied,has been denied,declined,not approved,unable to approve,not selected,will not be moving forward,other candidates,unfortunately
+accepted|great|has been accepted,was accepted,you've been accepted,accepted your
+payment failed|bad|payment failed,payment was declined,couldn't process your payment,could not process your payment,unable to process your payment,payment unsuccessful,card was declined
+overdue|bad|overdue,past due,final notice,is late
+due soon|plain|is due,due soon,due on,payment due,due date,due by
+paid|good|payment received,thank you for your payment,has been paid,was paid,payment confirmation,paid in full
+refunded|good|refund has been,refund issued,refunded,your refund
+ready to pick up|good|ready for pickup,ready for pick up,ready to pick up,available for pickup
+ready|good|is ready,are ready,now available,is available,ready to view,ready for you
+results in|plain|results are in,results are available,results are ready,new results
+on its way|good|on its way,on the way,has shipped,is en route
+arrived|good|has arrived,have arrived,was delivered,has been delivered
+confirmed|good|is confirmed,confirmed,confirmation,you're booked,you’re booked,you're all set,you’re all set,is set for,is booked
+waiting for you to confirm|plain|please confirm,confirm your,reply c to confirm,need to confirm
+today|plain|is today,today at,happening today
+tomorrow|plain|is tomorrow,tomorrow at,happening tomorrow
+coming up|plain|reminder,is coming up,upcoming,don't forget,just a reminder,see you soon,starts soon
+received|plain|we received your,we've received your,we have received,has been received,was received,thanks for submitting,submission received
+being looked at|plain|under review,is being reviewed,in review,being processed,is processing,pending review,we're reviewing
+waiting|plain|is pending,pending,on hold,awaiting
+needs something from you|plain|action required,action needed,needs your attention,response needed,additional information,please complete,next steps
+ready to sign|plain|ready to sign,please sign,signature requested,needs your signature,sign here
+signed|good|has been signed,all parties have signed,completed: ,is fully signed
+done|good|is complete,has been completed,was completed,completed,all done,finished,has been processed
+started|plain|has started,has begun,is starting,now open,registration is open,is open
+ends soon|plain|ends soon,ending soon,expires soon,about to expire,last chance,will expire,expires on,expires in
+ended|plain|has expired,has ended,expired,is over,has closed
+renewed|good|has been renewed,was renewed,renewal confirmation,successfully renewed
+renews soon|plain|will renew,renews on,auto-renew,renewal notice,time to renew,up for renewal,renewal
+changed|plain|has been updated,was updated,has changed,was changed,changes to your,update to your,we're updating
+price change|plain|price increase,price change,new price,rate change,rate increase
+price dropped|good|price drop,price dropped,price cut,price reduced,lower price
+welcome|great|welcome to,welcome aboard,thanks for joining,glad you're here,you're in
+invitation|good|you're invited,you’re invited,invitation,invites you,invited you
+new message|plain|sent you a message,new message,replied to,new reply
+new comment|plain|commented on,new comment,mentioned you
+a question for you|plain|quick question,a question about,can you
+new|plain|new listing,just listed,just added,new arrival
+sold|great|you sold,has sold,was sold,made a sale,item sold
+you were outbid|bad|outbid
+you won|great|you won,you're a winner,you’ve won,winning bidder
+final score|plain|final score,final:
+goal reached|great|goal reached,you reached,milestone,you did it,you earned
+thank you|good|thank you for your,thanks for your,we appreciate
+how was it?|plain|how was your,how did we do,rate your,leave a review,tell us about,share your feedback
+statement ready|plain|statement is ready,statement is available,new statement,e-statement
+report ready|plain|report is ready,your report,weekly summary,monthly summary
+document ready|plain|document is ready,documents are ready,new document,form is available
+open again|good|has reopened,back open,open again
+down|bad|is down,outage,unavailable,not responding
+working again|good|is back up,restored,resolved,back online,recovered
+failed|bad|has failed,failed,unsuccessful,error
+passed|great|you passed,has passed,succeeded,successful
+warning|bad|warning,urgent,security alert,unusual activity,important notice
+extended|good|has been extended,extended,extension granted
+upgraded|great|upgraded,you've been upgraded,upgrade confirmed
+on the waitlist|plain|on the waitlist,waitlisted,wait list
+a spot opened|great|spot opened,spot has opened,a spot is available,off the waitlist
+sold out|bad|sold out,no longer available,out of stock
+back in stock|good|back in stock,available again
+assigned to you|plain|assigned to you,assigned you,has been assigned
+scheduled|good|has been scheduled,is scheduled,scheduled for,has been set
+check in now|plain|check in now,time to check in,online check-in,ready for check-in,check-in is open
+live now|plain|live now,is live,join now,starting now
+recording ready|plain|recording is available,recording is ready,watch the recording
+published|great|has been published,was published,is now live
+merged|good|was merged,has been merged,merged
+closed|plain|has been closed,was closed,case closed,is closed

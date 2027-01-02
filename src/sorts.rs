@@ -242,6 +242,9 @@ impl App {
             return Some(s);
         }
         (self.tab_of(m) == Tab::Rest).then(|| {
+            if let Some(s) = self.taken(m) {
+                return s;
+            }
             // Read once for each message, since every list asks.
             let list = self.leavable.contains(&m.id);
             let key = (list, m.subject.len(), m.snippet.len());

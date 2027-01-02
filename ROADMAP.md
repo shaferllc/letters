@@ -6,6 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [ ] A header with its own picture and animation for thousands of kinds of mail
 - [x] Icons that say their name and key the moment you point at them
 - [x] Columns you can drag wider or narrower, or hide, and a sidebar of icons only
 - [x] Hold down on the sidebar and everything wiggles, to drag it into order

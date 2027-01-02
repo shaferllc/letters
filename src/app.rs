@@ -393,6 +393,10 @@ pub struct App {
     pub quit: crate::quit::Quit,
     /// Settings being typed, and the style being tried with what was there before it.
     pub sheet: crate::sheet::Sheet,
+    /// Cards someone wrote, by category, and the one being written.
+    pub crafts: crate::craft::Crafts,
+    pub bench: Option<crate::craft::Bench>,
+    pub sort_name: TextEdit,
     pub worn: Option<(String, crate::prefs::Prefs)>,
     /// Conversations just called not junk, which Undo puts back.
     pub freed: Vec<i64>,
@@ -770,6 +774,9 @@ impl App {
             leaves: Default::default(),
             quit: Default::default(),
             sheet: Default::default(),
+            crafts: Default::default(),
+            bench: None,
+            sort_name: TextEdit::new(""),
             worn: None,
             freed: Vec::new(),
             invites: HashMap::new(),
@@ -984,6 +991,7 @@ impl App {
         self.read_searches();
         self.read_profiles();
         self.read_sorts();
+        self.read_crafts();
         self.read_promises();
     }
 

@@ -8105,7 +8105,8 @@ fn cards_on_real_mail() {
                     Hat::Alert { up, .. } => add(format!("alert up {up}")),
                     Hat::Read { heads, .. } => if heads.is_empty() { add("read no heads".into()) },
                     Hat::Post { n: k, .. } => add(format!("post {k}")),
-                    Hat::Trip(_) => {}
+                    Hat::Trip(_) | Hat::Own(_) => {}
+                    Hat::Else(c) => add(format!("else: {}", c.title)),
                 }
             }
         }

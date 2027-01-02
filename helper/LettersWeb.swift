@@ -7,6 +7,7 @@ import CoreImage
 import EventKit
 import FoundationModels
 import ImageIO
+import JavaScriptCore
 import LocalAuthentication
 import MapKit
 import NaturalLanguage
@@ -616,6 +617,59 @@ func pictures() -> Int32 {
     return 0
 }
 
+/// LettersWeb run, with a script and a message as JSON on the way in: what the script says to draw, as JSON. It's given
+/// nothing but the message. There's no network, no files and no clock to wait on, and it's stopped after two seconds.
+func run() -> Int32 {
+    DispatchQueue.global().asyncAfter(deadline: .now() + 2) { exit(9) }
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let script = said["script"] as? String, let mail = said["mail"] as? [String: Any],
+          let data = try? JSONSerialization.data(withJSONObject: mail), let words = String(data: data, encoding: .utf8), let c = JSContext() else { return 2 }
+    var wrong: [String: Any]?
+    c.exceptionHandler = { _, e in
+        if wrong == nil { wrong = ["error": e?.toString() ?? "It stopped.", "line": Int(e?.objectForKeyedSubscript("line")?.toInt32() ?? 0)] }
+    }
+    func give(_ v: [String: Any]) -> Int32 {
+        guard let out = try? JSONSerialization.data(withJSONObject: v), out.count < 400_000 else { return 6 }
+        FileHandle.standardOutput.write(out)
+        return 0
+    }
+    c.setObject(words, forKeyedSubscript: "__said" as NSString)
+    c.evaluateScript("""
+    var console = { log() {}, warn() {}, error() {} };
+    function days(date) {
+      const a = new Date(date), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+      const n = Math.round((a - b) / 864e5);
+      if (isNaN(n)) return "";
+      return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? "in " + n + " days" : -n + " days ago";
+    }
+    var __mail = JSON.parse(__said); __said = undefined;
+    (() => {
+      const sums = t => (String(t).match(/\\$ ?\\d[\\d,]*(\\.\\d\\d?)?/g) || []).map(s => parseFloat(s.replace(/[$, ]/g, "")));
+      const dress = m => {
+        m.when = new Date(m.when);
+        m.money = sums(m.subject + "\\n" + m.text);
+        m.find = r => { const g = (m.subject + "\\n" + m.text).match(r); return g ? (typeof g[1] === "string" && !r.global ? g[1] : g[0]) : ""; };
+        return m;
+      };
+      dress(__mail); __mail.before.forEach(dress);
+    })();
+    """)
+    if let wrong { return give(wrong) }
+    c.evaluateScript(script)
+    if let wrong { return give(wrong) }
+    let out = c.evaluateScript("""
+    (() => {
+      if (typeof card !== "function") throw new Error("There's no function named card.");
+      const c = card(__mail);
+      const t = JSON.stringify(c == null || c === false ? null : c, function (k, v) { return this[k] instanceof Date ? this[k].getTime() : typeof v === "function" ? undefined : v; });
+      return t === undefined ? "null" : t;
+    })()
+    """)?.toString() ?? "null"
+    if let wrong { return give(wrong) }
+    guard let card = try? JSONSerialization.jsonObject(with: Data(out.utf8), options: .fragmentsAllowed) else { return give(["error": "It didn't give back a card.", "line": 0]) }
+    return give(["card": card])
+}
+
 /// LettersWeb check <id> done|open: checks one reminder off, or puts it back.
 func check(_ id: String, _ done: Bool) -> Int32 {
     guard let store = reminders() else { return 7 }
@@ -984,6 +1038,7 @@ if args.count == 2 && args[1] == "remind" { exit(remind()) }
 if args.count == 4 && args[1] == "reminders" { exit(due(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "drive" { drive() }
 if args.count == 2 && args[1] == "map" { map() }
+if args.count == 2 && args[1] == "run" { exit(run()) }
 if args.count == 2 && args[1] == "pictures" { exit(pictures()) }
 if args.count == 4 && args[1] == "check" { exit(check(args[2], args[3] == "done")) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {

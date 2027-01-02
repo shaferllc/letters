@@ -148,7 +148,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Pane::Reading => s.reading(),
         Pane::Writing => s.writing(),
         Pane::Notices => s.notices(),
-        Pane::Sorting => s.sorting(),
+        Pane::Sorting => crate::craft::page(app, &t, hair, wide).unwrap_or_else(|| s.sorting()),
         Pane::Junk => s.junk(),
         Pane::Tidying => s.tidying(),
         Pane::Rules => crate::pages::rules(app, &t, hair),
@@ -697,6 +697,7 @@ impl Set<'_> {
             let said = DAYS.iter().find(|(d, _)| *d == stays).map_or("Stays", |(_, l)| l);
             let (anchor, coming) = (key.clone(), at.clone());
             self.line(s.name(), "", row().gap(8.0)
+                .child(crate::craft::opener(t, s, app.crafts.get(s.word()).is_some_and(|c| !c.script.is_empty())))
                 .children((s != Sort::SignIns).then(|| picker(at, crate::week::hour(comes.unwrap_or(-1)), format!("{} arrive: {}", s.name(), crate::week::hour(comes.unwrap_or(-1))))
                     .on_press(move |_: &mut App, tx: &mut Tx| App::pick_hour(s.word().to_string(), s.name(), &coming, comes, tx))))
                 .child(picker(key, said, format!("{}: {said}", s.name())).on_press(move |_: &mut App, tx: &mut Tx| {
@@ -708,7 +709,8 @@ impl Set<'_> {
                             }, tx);
                         }
                     });
-                })))
+                }))
+                .children(if let Sort::Own(name) = s { Some(crate::craft::goes_away(t, name)) } else { None }))
         }).collect();
         let mut placed: Vec<(&String, &String)> = app.sorted.iter().collect();
         placed.sort();
@@ -719,6 +721,8 @@ impl Set<'_> {
         col().w_full().gap(8.0)
             .child(text("Mail that isn’t from people sorts itself. Choose when each kind comes in, and when it goes. What waits for its hour is on Today, under See Them Now. Anything you put back stays put, and mail from people is never touched.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0).mb(4.0))
             .child(self.card(lines))
+            .child(self.head("A category of your own"))
+            .child(self.card(vec![crate::craft::maker(app, t)]))
             .child(self.head("Senders you sorted yourself"))
             .child(self.card(if placed.is_empty() { vec![self.line("None yet", "Press L on a message, or the category under its sender", el())] } else { placed }))
     }
@@ -1005,6 +1009,7 @@ impl App {
         tx.animated();
         self.pane = pane;
         self.editing = None;
+        self.bench = None;
         self.setting_find.clear();
         if pane == Pane::Text {
             self.open_sheet();
@@ -1024,6 +1029,9 @@ fn save(s: &mut App, tx: &mut Tx) {
 
 /// Draws the live activity again when there's more of it, and each second while something's going on.
 pub fn poll(s: &mut App, clock: f64, _: &mut Tx) -> bool {
+    if crate::craft::poll(s, clock) {
+        return true;
+    }
     if s.pane != Pane::Activity || !s.live {
         return false;
     }

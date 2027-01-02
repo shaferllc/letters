@@ -134,6 +134,8 @@ mod setup;
 mod share;
 mod shelf;
 mod shape;
+mod craft;
+mod plot;
 mod sheet;
 mod show;
 mod side;

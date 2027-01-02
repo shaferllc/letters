@@ -39,6 +39,10 @@ pub enum Hat {
     Trip(Vec<trip::Part>),
     /// Mail that's coming, by the Postal Service's own pictures of it.
     Post { n: usize, day: i64 },
+    /// One someone wrote, for a category.
+    Own(Box<crate::craft::Card>),
+    /// Any of a few thousand other things.
+    Else(Box<crate::craft::Card>),
 }
 
 impl Hat {
@@ -53,6 +57,8 @@ impl Hat {
             Self::Read { .. } => "newsletters",
             Self::Trip(_) => "travel",
             Self::Post { .. } => "post",
+            Self::Own(_) => "own",
+            Self::Else(_) => "else",
         }
     }
 
@@ -68,12 +74,13 @@ impl Hat {
             Self::Read { .. } => (0x4B53C6, 0x2F3B8F),
             Self::Trip(_) => (0x2468B8, 0x3B3F9E),
             Self::Post { .. } => (0x2B4C8C, 0x1D2F63),
+            Self::Own(c) | Self::Else(c) => c.color,
         }
     }
 }
 
 /// The names of them, for turning one off.
-pub const ALL: [(&str, &str); 8] = [("deliveries", "Deliveries"), ("bills", "Bills"), ("orders", "Orders"), ("travel", "Travel"), ("offers", "Offers"), ("systems", "Systems"), ("newsletters", "Newsletters"), ("post", "The Postal Service’s Digest")];
+pub const ALL: [(&str, &str); 9] = [("deliveries", "Deliveries"), ("bills", "Bills"), ("orders", "Orders"), ("travel", "Travel"), ("offers", "Offers"), ("systems", "Systems"), ("newsletters", "Newsletters"), ("post", "The Postal Service’s Digest"), ("else", "Everything Else")];
 
 // Reading
 
@@ -156,7 +163,7 @@ fn heads(html: &str) -> Vec<String> {
 }
 
 /// A link in a page whose words say one of these, on the sender's own site.
-fn link_saying(html: &str, says: &[&str], address: &str) -> Option<String> {
+pub fn link_saying(html: &str, says: &[&str], address: &str) -> Option<String> {
     let low = html.to_ascii_lowercase();
     let home = crate::provider::domain(address);
     let base = |h: &str| h.rsplitn(3, '.').take(2).collect::<Vec<_>>().join(".");
@@ -227,8 +234,19 @@ fn bills_before(store: &Store, m: &Mail) -> Vec<(i64, i64)> {
     out
 }
 
-/// Reads what goes over a message.
+/// Reads what goes over a message: what Letters knows well first, and then anything else it's sure of.
 fn read(store: &Store, l: &Letter, sort: Option<Sort>, boxes: &[crate::money::Delivery], now: i64) -> Option<Hat> {
+    let m = &l.mail;
+    known(store, l, sort, boxes, now).or_else(|| {
+        if matches!(sort, None | Some(Sort::Offers | Sort::Letters)) {
+            return None;
+        }
+        let before = !store.ids_since(&m.address, 0, m.received).is_empty();
+        crate::plot::card(m, &l.body, &store.html(m.id).unwrap_or_default(), before, now).map(|c| Hat::Else(Box::new(c)))
+    })
+}
+
+fn known(store: &Store, l: &Letter, sort: Option<Sort>, boxes: &[crate::money::Delivery], now: i64) -> Option<Hat> {
     let m = &l.mail;
     let html = store.html(m.id).unwrap_or_default();
     if is_post(m) {
@@ -311,7 +329,12 @@ impl App {
             if self.hats.contains_key(&id) || junky || !l.mail.bulk && !is_post(&l.mail) && self.sort_of(&l.mail).is_none() || self.suspects.contains_key(&id) || self.strange.contains_key(&id) || self.in_junk(id) || l.extra.event.is_some() || l.code.is_some() || self.is_mine(&l.mail.account, &l.mail.address) {
                 continue;
             }
-            let hat = read(&self.store, l, self.sort_of(&l.mail), &self.boxes, now()).filter(|h| !self.prefs.hats_off.iter().any(|o| o == h.word()));
+            let (sort, m) = (self.sort_of(&l.mail), l.mail.clone());
+            if self.craft_hat(&m, sort) {
+                self.hats.insert(id, None);
+                continue;
+            }
+            let hat = self.usual_hat(&self.letters[i]);
             match &hat {
                 Some(Hat::Box { city: Some(c), .. }) if self.prefs.maps => { let c = c.clone(); self.get_map(c) }
                 Some(Hat::Post { .. }) => self.get_pieces(id),
@@ -319,6 +342,11 @@ impl App {
             }
             self.hats.insert(id, hat);
         }
+    }
+
+    /// The card a message has without one of someone's own.
+    pub fn usual_hat(&self, l: &Letter) -> Option<Hat> {
+        read(&self.store, l, self.sort_of(&l.mail), &self.boxes, now()).filter(|h| !self.prefs.hats_off.iter().any(|o| o == h.word()))
     }
 
     /// Has the Mac draw a map of a city. Only the city and state are asked about, and each once.
@@ -372,10 +400,18 @@ impl App {
 // Drawing
 
 static BOB: [Beat; 3] = [Beat::new(0.0), Beat::new(0.9).translate(0.0, -4.0), Beat::new(1.8)];
+pub fn bobs() -> LoopSpec {
+    LoopSpec::sequence(Sequence::new(&BOB))
+}
+
+pub fn sways() -> LoopSpec {
+    LoopSpec::sequence(Sequence::new(&TURN))
+}
+
 static TURN: [Beat; 3] = [Beat::new(0.0).rotate(-0.06), Beat::new(1.1).rotate(0.06), Beat::new(2.2).rotate(-0.06)];
 
 /// Keeps something going, unless movement is off.
-fn goes(app: &App, e: El, how: LoopSpec) -> El {
+pub fn goes(app: &App, e: El, how: LoopSpec) -> El {
     if app.prefs.motion == "none" { e } else { crate::lively::goes(app, e, how) }
 }
 
@@ -419,8 +455,12 @@ fn road(app: &App, w: f32, state: &str) -> El {
 /// What's drawn over a message, if anything is.
 pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
     let hat = app.hats.get(&l.mail.id)?.as_ref()?;
-    let (id, now) = (l.mail.id, now());
-    let w = (app.reading_room() - 64.0).clamp(280.0, 760.0);
+    Some(draw(app, t, hat, &l.mail, (app.reading_room() - 64.0).clamp(280.0, 760.0), false).mt(14.0))
+}
+
+/// A card. `tried` is for one that's only being looked at.
+pub fn draw(app: &App, t: &Theme, hat: &Hat, mail: &crate::store::Mail, w: f32, tried: bool) -> El {
+    let (id, now) = (mail.id, now());
     let roomy = w > 470.0;
     let (a, b) = hat.color();
     let key = |s: &str| format!("hat-{s}-{id:x}");
@@ -432,8 +472,14 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
             .on_press(move |_: &mut App, tx: &mut Tx| {
                 let called = ALL.iter().find(|(w, _)| *w == word).map_or("These", |(_, n)| n);
                 let menu = rune::PopupMenu::new().item(rune::PopupItem::new("off", format!("No Cards on {called}"))).item(rune::PopupItem::new("set", "Card Settings…"));
+                let menu = if word == "own" { rune::PopupMenu::new().item(rune::PopupItem::new("change", "Change This Card…")) } else { menu };
                 tx.popup_menu(menu, at.as_str(), move |s: &mut App, picked, tx| match picked {
                     Some("off") => s.turn_off_hat(word, tx),
+                    Some("change") => {
+                        let sort = s.store.get(id).ok().flatten().and_then(|m| s.sort_of(&m));
+                        s.open_settings_at(crate::settings::Pane::Sorting, tx);
+                        if let Some(k) = sort { s.open_bench(k, tx) }
+                    }
                     Some(_) => s.open_settings_at(crate::settings::Pane::Reading, tx),
                     None => {}
                 });
@@ -474,17 +520,17 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
             let cents = crate::subs::cents(sum).unwrap_or(0);
             // It's kept as the start of a day by no clock in particular, and is shown by this one's.
             let due = &due.map(|d| d - i64::from(rune::LocalTime::at(d * 1000).offset));
-            let small = match due { Some(d) if *d < now - DAY => format!("{} · was due {}", l.mail.name, when(*d)), Some(d) => format!("{} · due {}", l.mail.name, day(*d)), None if *paid => format!("Paid · {}", l.mail.name), None => l.mail.name.clone() };
+            let small = match due { Some(d) if *d < now - DAY => format!("{} · was due {}", mail.name, when(*d)), Some(d) => format!("{} · due {}", mail.name, day(*d)), None if *paid => format!("Paid · {}", mail.name), None => mail.name.clone() };
             // Each bill before this one, so a jump is seen at once.
             let most = before.iter().map(|b| b.1).chain([cents]).max().unwrap_or(1).max(1) as f32;
-            let bars = (before.len() > 1).then(|| row().h(58.0).gap(6.0).items_end().children(before.iter().map(|b| (b.0, b.1, false)).chain([(l.mail.received, cents, true)]).enumerate().map(|(i, (at, c, this))| {
+            let bars = (before.len() > 1).then(|| row().h(58.0).gap(6.0).items_end().children(before.iter().map(|b| (b.0, b.1, false)).chain([(mail.received, cents, true)]).enumerate().map(|(i, (at, c, this))| {
                 let h = (46.0 * c as f32 / most).max(4.0);
                 col().gap(3.0).items_center().child(el().key(format!("bar-{id:x}-{i}")).w(14.0).h(h).radius(4.0).fill(if this { WHITE } else { WHITE.alpha(0.4) }).help(format!("{}, {}", when(at), crate::subs::dollars(c))).help_delay(0.0).transition(rune::Transition::offset(0.0, 26.0).combined(rune::Transition::opacity())))
                     .child(text(crate::ui::month(rune::LocalTime::at(at * 1000).month)[..1].to_string()).font(font(9.5, 600.0)).color(WHITE.alpha(0.8)))
             })));
             let change = before.last().map(|(_, c)| cents - c).filter(|d| d.abs() >= 50).map(|d| format!("{} {} than last time", crate::subs::dollars(d.abs()), if d > 0 { "more" } else { "less" }));
             let left = due.map(|d| {
-                let (from, to) = (l.mail.received, d + DAY);
+                let (from, to) = (mail.received, d + DAY);
                 let part = ((now - from) as f32 / (to - from).max(1) as f32).clamp(0.02, 1.0);
                 el().w_full().h(6.0).radius(3.0).fill(WHITE.alpha(0.22)).child(el().w((w - 40.0) * part).h(6.0).radius(3.0).fill(WHITE))
             });
@@ -495,7 +541,7 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
             }
             if due.is_some() {
                 does.push(act(key("paid"), if done { "Paid" } else { "Mark as Paid" }, false).on_press(move |s: &mut App, tx: &mut Tx| if !s.is_done_with("Bill", id) { s.done_with("Bill", id); s.poke(tx); s.done("Marked as paid"); }));
-                let (thread, at) = (l.mail.thread, due.unwrap_or(now) - DAY + 9 * 3600);
+                let (thread, at) = (mail.thread, due.unwrap_or(now) - DAY + 9 * 3600);
                 if at > now { does.push(act(key("remind"), "Remind Me the Day Before", false).on_press(move |s: &mut App, _: &mut Tx| s.remind(thread, at))) }
             }
             col().w_full().gap(12.0).child(head(small, sum.clone(), bars.or_else(|| due.map(|d| leaf(t, d, Color::srgb(a), 52.0))).or_else(|| paid.then(|| tick(app, a))))).children(left).children(change.map(|c| pale(c, 12.5, 550.0))).children((!does.is_empty()).then(|| acts(does)))
@@ -505,11 +551,11 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
             if let Some(url) = page.clone() { does.push(act(key("order"), "View Order", true).on_press(move |_: &mut App, tx: &mut Tx| { tx.open_url(&url).ok(); })) }
             if let Some(n) = number.clone() { does.push(act(key("number"), "Copy Order Number", false).on_press(move |s: &mut App, tx: &mut Tx| { tx.copy(&n); s.say("Copied the order number"); })) }
             let bag = goes(app, el().size(58.0, 58.0).center().child(icon(&icons::BAG, 40.0).color(WHITE)), LoopSpec::sequence(Sequence::new(&TURN)));
-            col().w_full().gap(10.0).child(head([Some(l.mail.name.clone()), number.as_ref().map(|n| format!("Order {n}"))].into_iter().flatten().collect::<Vec<_>>().join("  ·  "), sum.clone().unwrap_or_else(|| "Your order".into()), Some(bag))).child(acts(does))
+            col().w_full().gap(10.0).child(head([Some(mail.name.clone()), number.as_ref().map(|n| format!("Order {n}"))].into_iter().flatten().collect::<Vec<_>>().join("  ·  "), sum.clone().unwrap_or_else(|| "Your order".into()), Some(bag))).child(acts(does))
         }
         Hat::Offer { off, code, last } => {
             let ends = last.map(|d| d - (now + i64::from(rune::LocalTime::at(now * 1000).offset)).div_euclid(DAY));
-            let small = match ends { Some(n) if n < 0 => format!("{} · this has ended", l.mail.name), Some(0) => format!("{} · ends today", l.mail.name), Some(1) => format!("{} · ends tomorrow", l.mail.name), Some(n) => format!("{} · {} left", l.mail.name, plural(n as usize, "day")), None => l.mail.name.clone() };
+            let small = match ends { Some(n) if n < 0 => format!("{} · this has ended", mail.name), Some(0) => format!("{} · ends today", mail.name), Some(1) => format!("{} · ends tomorrow", mail.name), Some(n) => format!("{} · {} left", mail.name, plural(n as usize, "day")), None => mail.name.clone() };
             let tag = goes(app, el().size(58.0, 58.0).center().child(icon(&icons::TAG, 40.0).color(WHITE)), LoopSpec::sequence(Sequence::new(&TURN)));
             let mut does = Vec::new();
             if let Some(c) = code.clone() { does.push(act(key("code"), &format!("Copy {c}"), true).on_press(move |s: &mut App, tx: &mut Tx| { tx.copy(&c); s.poke(tx); s.say("Copied the code"); })) }
@@ -525,14 +571,14 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
                 let downs = past.iter().filter(|(at, u)| !u && (from..to).contains(at)).count();
                 el().grow(1.0).h(if downs > 0 { 24.0 } else { 9.0 }).radius(2.0).fill(if downs > 0 { WHITE } else { WHITE.alpha(0.3) })
             })));
-            let lasted = (*up).then(|| past.iter().filter(|(at, u)| !u && *at < l.mail.received).max_by_key(|p| p.0).map(|p| (l.mail.received - p.0) / 60)).flatten().filter(|m| *m < 2 * 1440)
+            let lasted = (*up).then(|| past.iter().filter(|(at, u)| !u && *at < mail.received).max_by_key(|p| p.0).map(|p| (mail.received - p.0) / 60)).flatten().filter(|m| *m < 2 * 1440)
                 .map(|m| format!("Back after {}", if m < 60 { plural(m.max(1) as usize, "minute") } else { format!("{} h {} min", m / 60, m % 60) }));
             let downs = past.iter().filter(|p| !p.1).count();
-            col().w_full().gap(10.0).child(head(format!("{what} · {}", moment(l.mail.received)), if *up { "Back up".into() } else { "Down".into() }, Some(light))).children(lasted.map(|s| pale(s, 12.5, 550.0))).children(days.map(|d| col().w_full().gap(4.0).child(d).child(text(format!("Down {} in 30 days", if downs == 1 { "once".to_string() } else { format!("{downs} times") })).font(font(11.5, 500.0)).color(WHITE.alpha(0.85)))))
+            col().w_full().gap(10.0).child(head(format!("{what} · {}", moment(mail.received)), if *up { "Back up".into() } else { "Down".into() }, Some(light))).children(lasted.map(|s| pale(s, 12.5, 550.0))).children(days.map(|d| col().w_full().gap(4.0).child(d).child(text(format!("Down {} in 30 days", if downs == 1 { "once".to_string() } else { format!("{downs} times") })).font(font(11.5, 500.0)).color(WHITE.alpha(0.85)))))
         }
         Hat::Read { minutes, heads } => {
             let does = vec![act(key("reader"), "Reader View", true).on_press(|s: &mut App, tx: &mut Tx| s.command("clean", tx)), act(key("later"), "Read Later", false).on_press(|s: &mut App, tx: &mut Tx| s.command("aside", tx))];
-            col().w_full().gap(10.0).child(head(format!("{} · {minutes} min to read", l.mail.name), if heads.is_empty() { l.mail.subject.clone() } else { "In this issue".into() }, None))
+            col().w_full().gap(10.0).child(head(format!("{} · {minutes} min to read", mail.name), if heads.is_empty() { mail.subject.clone() } else { "In this issue".into() }, None))
                 .child(col().w_full().gap(5.0).children(heads.iter().enumerate().map(|(i, h)| row().w_full().gap(10.0).items_center().child(el().size(20.0, 20.0).radius(10.0).center().fill(WHITE.alpha(0.2)).child(pale((i + 1).to_string(), 11.0, 700.0))).child(pale(h.clone(), 13.5, 600.0).truncate().grow(1.0).min_w(0.0)))))
                 .child(acts(does))
         }
@@ -551,6 +597,16 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
                 .child(col().w_full().gap(4.0).children(parts.iter().take(4).map(|p| { let at = p.starts - i64::from(rune::LocalTime::at(p.starts * 1000).offset); pale(format!("{}  {}", moment(at), if p.place.is_empty() { &p.name } else { &p.place }), 12.5, 550.0).truncate().w_full() })))
                 .child(acts(does))
         }
+        Hat::Own(c) => own(app, t, c, &format!("{id:x}"), w, Vec::new()),
+        Hat::Else(c) => {
+            // A day that can go on the calendar.
+            let visit = if app.visit.as_ref().is_none_or(|v| v.id != id) { Vec::new() } else if app.on_calendar().contains(&id) {
+                vec![act(key("show"), "On Your Calendar", true).on_press(|s: &mut App, tx: &mut Tx| s.show_visit(tx))]
+            } else {
+                vec![act(key("add"), "Add to Calendar", true).on_press(|s: &mut App| s.add_visit()), act(key("change"), "Change First…", false).on_press(|s: &mut App, tx: &mut Tx| s.change_visit(tx))]
+            };
+            own(app, t, c, &format!("{id:x}"), w, visit)
+        }
         Hat::Post { n, day: at } => {
             let all = app.pieces.get(&id).map(Vec::as_slice).unwrap_or_default();
             let wide = if roomy { ((w - 40.0 - 16.0) / 2.0).floor().min(330.0) } else { w - 44.0 };
@@ -567,11 +623,77 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
                 .child(letters.unwrap_or_else(|| row().w_full().h(70.0).gap(10.0).items_center().children((0..(*n).min(5)).map(|i| el().w(92.0).h(58.0).radius(4.0).fill(WHITE.alpha(0.85)).rotate([-0.03, 0.02, -0.01, 0.03, 0.0][i]).child(el().pin(Some(8.0), Some(26.0), None, None).w(44.0).h(3.0).fill(Color::srgb(a).alpha(0.5))).child(el().pin(None, Some(6.0), Some(6.0), None).size(14.0, 16.0).radius(2.0).fill(Color::srgb(a).alpha(0.6)))))))
         }
     };
-    Some(el().key(key("card")).role("group").label("What this message is about").w_full().mt(14.0).clip_rounded(16.0).radius(16.0).gradient(Color::srgb(a), Color::srgb(b)).transition(rune::Transition::offset(0.0, -10.0).combined(rune::Transition::opacity()))
+    el().key(key("card")).role("group").label("What this message is about").w_full().clip_rounded(16.0).radius(16.0).gradient(Color::srgb(a), Color::srgb(b)).transition(rune::Transition::offset(0.0, -10.0).combined(rune::Transition::opacity()))
         .child(el().pin(None, Some(-50.0), Some(-30.0), None).size(190.0, 190.0).radius(95.0).fill(WHITE.alpha(0.06)).a11y_hidden())
         .child(el().pin(Some(-40.0), None, None, Some(-70.0)).size(150.0, 150.0).radius(75.0).fill(WHITE.alpha(0.05)).a11y_hidden())
         .child(col().w_full().px(20.0).pt(16.0).pb(16.0).child(inside))
-        .child(el().pin(None, None, Some(7.0), Some(7.0)).child(more)))
+        .children((!tried).then(|| el().pin(None, None, Some(7.0), Some(7.0)).child(more)))
+}
+
+/// Bits of paper that come down over a card, for something worth it.
+fn confetti(app: &App, w: f32) -> El {
+    const C: [u32; 5] = [0xFACC15, 0xF472B6, 0x67E8F9, 0xA3E635, 0xFFFFFF];
+    el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().a11y_hidden().children((0..22_usize).map(|i| {
+        let x = (i * 47 % 101) as f32 / 101.0 * w;
+        el().key(format!("bit-{i}")).pin(Some(x), Some(-14.0 - (i * 31 % 60) as f32), None, None).child(goes(app, el().w(6.0).h(if i % 3 == 0 { 6.0 } else { 10.0 }).radius(if i % 3 == 0 { 3.0 } else { 1.5 }).rotate(i as f32).fill(Color::srgb(C[i % 5]).alpha(0.9)),
+            LoopSpec::slide(3.2 + (i * 13 % 17) as f64 / 7.0, [0.0, 0.0], [(i as f32 - 11.0) * 2.5, 330.0])))
+    }))
+}
+
+/// A card someone wrote.
+fn own(app: &App, t: &Theme, c: &crate::craft::Card, key: &str, w: f32, first: Vec<El>) -> El {
+    use crate::craft::Does;
+    let led = !first.is_empty();
+    let roomy = w > 470.0;
+    let moves = |e: El| match c.motion.as_str() {
+        "sway" => goes(app, e, sways()),
+        "bob" => goes(app, e, bobs()),
+        "pulse" => goes(app, e, LoopSpec::scale(2.6, 0.0, 0.94, 1.08)),
+        "spin" => goes(app, e, LoopSpec::rotation(6.0)),
+        _ => e,
+    };
+    let glyph = crate::kinds::ICONS.iter().find(|(n, _)| n.eq_ignore_ascii_case(&c.icon)).map(|(_, i)| *i);
+    let face = (!c.icon.is_empty() && !c.icon.is_ascii()).then(|| moves(el().size(56.0, 56.0).center().child(text(c.icon.clone()).font(font(40.0, 400.0)))));
+    let side = face.or_else(|| c.day.map(|d| leaf(t, d, Color::srgb(c.color.0), 52.0)).or_else(|| glyph.map(|g| moves(el().size(54.0, 54.0).center().child(icon(g, 38.0).color(WHITE))))));
+    let most = c.chart.iter().map(|b| b.1.abs()).fold(0.0_f32, f32::max).max(f32::MIN_POSITIVE);
+    let bars = (!c.chart.is_empty()).then(|| row().w_full().h(74.0).gap(if c.chart.len() > 12 { 3.0 } else { 7.0 }).items_end().children(c.chart.iter().enumerate().map(|(i, (name, v))| {
+        let last = i + 1 == c.chart.len();
+        col().grow(1.0).max_w(44.0).min_w(0.0).gap(3.0).items_center()
+            .child(el().key(format!("own-bar-{key}-{i}")).w_full().h((54.0 * v.abs() / most).max(3.0)).radius(4.0).fill(WHITE.alpha(if last { 1.0 } else { 0.42 })).help(format!("{name}: {v}")).help_delay(0.0).transition(rune::Transition::offset(0.0, 26.0).combined(rune::Transition::opacity())))
+            .child(text(name.clone()).font(font(10.0, 600.0)).color(WHITE.alpha(0.85)).truncate())
+    })));
+    let n = c.steps.len();
+    let steps = (n > 0).then(|| row().w_full().items_start().children(c.steps.iter().enumerate().map(|(i, s)| {
+        let done = i < c.at;
+        let line = |on: bool, shown: bool| el().grow(1.0).h(3.0).radius(1.5).fill(WHITE.alpha(if !shown { 0.0 } else if on { 0.95 } else { 0.28 }));
+        col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(5.0).items_center()
+            .child(row().w_full().items_center().child(line(done, i > 0)).child(el().size(18.0, 18.0).radius(9.0).center().fill(WHITE.alpha(if done { 1.0 } else { 0.28 })).children(done.then(|| icon(&icons::TICK, 11.0).color(Color::srgb(c.color.0))))).child(line(i + 1 < c.at, i + 1 < n)))
+            .child(text(s.clone()).font(font(11.5, 600.0)).color(WHITE.alpha(if done { 1.0 } else { 0.8 })).truncate())
+    })));
+    let does = first.into_iter().chain(c.buttons.iter().enumerate().map(|(i, (name, does))| {
+        let does = does.clone();
+        let b = act(format!("own-{key}-{i}"), name, i == 0 && !led);
+        let b = if let Does::Open(u) = &does { b.help(crate::tls::parts(u).map_or_else(String::new, |(h, _)| format!("Opens {h}"))).help_delay(0.0) } else { b };
+        b.on_press(move |s: &mut App, tx: &mut Tx| match &does {
+            Does::Open(u) => { tx.open_url(u).ok(); }
+            Does::Copy(c) => { tx.copy(c); s.say("Copied"); }
+        })
+    })).collect::<Vec<_>>();
+    let body = col().w_full().gap(12.0)
+        .children((!c.title.is_empty() || !c.about.is_empty() || side.is_some()).then(|| row().w_full().gap(14.0).items_center()
+            .child(col().grow(1.0).min_w(0.0).gap(2.0).children((!c.about.is_empty()).then(|| pale(c.about.clone(), 12.0, 600.0).truncate().w_full())).children((!c.title.is_empty()).then(|| text(c.title.clone()).font(leaded(if roomy { 25.0 } else { 20.0 }, 750.0, 31.0)).color(WHITE).wrap().max_lines(3).w_full())))
+            .children(side)))
+        .children((!c.note.is_empty()).then(|| text(c.note.clone()).font(leaded(13.0, 500.0, 18.0)).color(WHITE).wrap().w_full()))
+        .children(c.scene.as_ref().filter(|_| !c.behind).map(|(tall, all)| crate::craft::scene(app, w - 40.0, *tall, all)))
+        .children(steps).children(bars)
+        .children(c.progress.map(|p| el().w_full().h(7.0).radius(3.5).fill(WHITE.alpha(0.22)).child(el().w((w - 40.0) * p).h(7.0).radius(3.5).fill(WHITE))))
+        .children((!c.facts.is_empty()).then(|| row().w_full().gap(18.0).flex_wrap().children(c.facts.iter().map(|(n, v)| col().gap(1.0).max_w(w - 40.0).child(text(n.clone()).font(font(11.0, 600.0)).color(WHITE.alpha(0.85))).child(text(v.clone()).font(font(14.0, 650.0)).color(WHITE).truncate())))))
+        .children((!c.list.is_empty()).then(|| col().w_full().gap(5.0).children(c.list.iter().map(|s| row().w_full().gap(8.0).items_start().child(el().size(5.0, 5.0).radius(2.5).mt(7.0).fill(WHITE)).child(text(s.clone()).font(leaded(13.0, 500.0, 19.0)).color(WHITE).wrap().grow(1.0).flex_basis(0.0))))))
+        .children((!does.is_empty()).then(|| row().w_full().gap(8.0).pt(2.0).flex_wrap().children(does)));
+    // What's behind it goes to the card's edges, which the words keep away from.
+    let behind = c.scene.as_ref().filter(|_| c.behind).map(|(tall, all)| el().pin(Some(-20.0), Some(-16.0), None, None).inert().child(crate::craft::scene(app, w, tall.max(190.0), all)));
+    let body = if let Some(b) = behind { el().w_full().child(b).child(body) } else { body };
+    if c.motion == "confetti" { el().w_full().child(body).child(confetti(app, w - 40.0)) } else { body }
 }
 
 /// A tick in a ring that spreads and fades, for what's settled.

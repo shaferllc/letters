@@ -992,6 +992,36 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.list();
         s.wiggle = Some(Default::default());
     }),
+    ("card-write", |s| {
+        *s = game();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Sorting;
+        s.bench_for_show("Team", crate::craft::READY[2].2, &match_card());
+    }),
+    ("card-own", |s| {
+        *s = game();
+        let (links, came) = (Vec::new(), match_card());
+        let c = crate::craft::card(&came, &links).unwrap();
+        s.hats.insert(2100, Some(crate::hat::Hat::Own(Box::new(c))));
+    }),
+    ("else-dentist", |s| {
+        *s = topped("Saguaro Dental", "hello@saguarodental.test", "Your dentist appointment is confirmed", &in_days("We look forward to seeing you on DAY at 9:30 AM.\nConfirmation number: SD-48213"), "<a href=\"https://saguarodental.test/a\">View details</a>", &[]);
+    }),
+    ("else-concert", |s| {
+        *s = topped("Canyon Hall", "box@canyonhall.test", "Your tickets for Ida Lund are ready", &in_days("Concert: DAY at 8:00 PM.\nTotal $84.00. Order number 7715-204"), "<a href=\"https://canyonhall.test/a\">View details</a>", &[]);
+    }),
+    ("else-bus", |s| {
+        *s = topped("Mesa Schools", "bus@mesaschools.test", "School bus 12 is delayed", &in_days("Route 12 is running 15 minutes late."), "<a href=\"https://mesaschools.test/a\">View details</a>", &[]);
+    }),
+    ("else-won", |s| {
+        *s = topped("City Auctions", "bids@cityauctions.test", "You won lot number 48", &in_days("Oak desk. Winning bid $120.00. Pick it up by DAY."), "<a href=\"https://cityauctions.test/a\">View details</a>", &[]);
+    }),
+    ("else-camp", |s| {
+        *s = topped("Parks", "stay@parks.test", "Campsite reservation confirmed", &in_days("Site 14, arriving DAY at 3:00 PM.\nReservation number: 88-10432"), "<a href=\"https://parks.test/a\">View details</a>", &[]);
+    }),
+    ("else-job", |s| {
+        *s = topped("Northfork", "jobs@northfork.test", "We received your application for Designer", &in_days("Your application is under review."), "<a href=\"https://northfork.test/a\">View details</a>", &[]);
+    }),
     ("hat-box", |s| {
         let d = rune::LocalTime::at((now() + 2 * 86_400) * 1000);
         *s = topped("Canyon Supply", "orders@canyonsupply.test", "Your order has shipped", &format!("Good news! Your order #48213 has shipped.\nEstimated delivery {}/{}/{}\nTrack package: 9200190000000000000000\n\nShipping address\nAlex Morgan\n12 W Main St\nMesa, AZ 85201", d.month, d.day, d.year), "", &[]);
@@ -1933,6 +1963,36 @@ fn topped(name: &str, address: &str, subject: &str, body: &str, html: &str, befo
     s.list();
     s.look_at_hats();
     s
+}
+
+/// Words with a day about two weeks away in place of DAY.
+fn in_days(s: &str) -> String {
+    let d = rune::LocalTime::at((now() + 13 * 86_400) * 1000);
+    s.replace("DAY", &format!("{}/{}/{}", d.month, d.day, d.year))
+}
+
+/// A message from a club, in a category of its own.
+fn game() -> App {
+    let mut s = topped("Mesa Rovers", "scores@mesarovers.test", "Final: Rovers 3, Canyon City 1", "What a night. Goals from Ruiz, Okafor and Lind.\nNext match: January 16 at home.\nTable: 2nd, 31 points.", "<a href=\"https://mesarovers.test/report\">Match report</a>", &[]);
+    if let Some(k) = s.new_sort("Team") {
+        s.sort_sender("scores@mesarovers.test", Some(k));
+    }
+    s.refresh();
+    s.open = Some(2100);
+    s.list();
+    s
+}
+
+/// What a script for it would give back.
+fn match_card() -> serde_json::Value {
+    serde_json::json!({
+        "title": "Rovers 3, Canyon City 1", "about": "Mesa Rovers · full time", "color": "teal", "to": "indigo", "motion": "confetti",
+        "scene": {"height": 64, "shapes": [
+            {"shape": "square", "x": 0, "y": 50, "size": 2, "fade": 0.0},
+            {"shape": "circle", "x": 8, "y": 16, "size": 30, "color": "yellow", "move": "bob"}, {"shape": "circle", "x": 22, "y": 22, "size": 22, "color": "white", "move": "bob"}, {"shape": "circle", "x": 34, "y": 26, "size": 16, "color": "white", "fade": 0.7, "move": "bob"},
+            {"shape": "icon", "text": "Star", "x": 88, "y": 8, "size": 44, "color": "yellow", "move": "sway"}]},
+        "facts": [{"name": "Goals", "value": "Ruiz, Okafor, Lind"}, {"name": "Next", "value": "January 16, home"}, {"name": "Table", "value": "2nd, 31 points"}],
+    })
 }
 
 /// A made-up map, since the real one is drawn by the Mac.
