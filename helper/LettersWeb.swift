@@ -83,7 +83,8 @@ func contacts() -> CNContactStore? {
 }
 
 let cardKeys = [CNContactIdentifierKey, CNContactGivenNameKey, CNContactFamilyNameKey, CNContactNicknameKey, CNContactOrganizationNameKey, CNContactJobTitleKey,
-                CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactPostalAddressesKey, CNContactBirthdayKey] as [CNKeyDescriptor]
+                CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactPostalAddressesKey, CNContactBirthdayKey,
+                CNContactUrlAddressesKey, CNContactDatesKey] as [CNKeyDescriptor]
 
 /// A card as Letters reads it. Each line has an id, so a change can say which one it's to.
 func card(_ c: CNContact) -> [String: Any] {
@@ -92,7 +93,14 @@ func card(_ c: CNContact) -> [String: Any] {
         "id": c.identifier, "given": c.givenName, "family": c.familyName, "nick": c.nickname, "company": c.organizationName, "title": c.jobTitle,
         "emails": c.emailAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": $0.value as String] },
         "phones": c.phoneNumbers.map { ["id": $0.identifier, "label": label($0.label), "value": $0.value.stringValue] },
-        "places": c.postalAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress)] },
+        "places": c.postalAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress),
+                                             "street": $0.value.street, "city": $0.value.city, "state": $0.value.state, "zip": $0.value.postalCode, "country": $0.value.country] },
+        "sites": c.urlAddresses.map { ["id": $0.identifier, "label": label($0.label), "value": $0.value as String] },
+        "dates": c.dates.compactMap { d -> [String: Any]? in
+            let (month, day, year) = (d.value.month, d.value.day, d.value.year)
+            guard (1...12).contains(month), (1...31).contains(day) else { return nil }
+            return ["label": label(d.label), "month": month, "day": day, "year": year == NSDateComponentUndefined ? 0 : year]
+        },
     ]
     if let b = c.birthday, let month = b.month, let day = b.day { out["birthday"] = ["month": month, "day": day, "year": b.year ?? 0] }
     return out
@@ -115,6 +123,168 @@ func book() -> Int32 {
     return tell(["cards": all, "lists": lists])
 }
 
+/// The label a word stands for, or the word itself as a label of someone's own.
+func labeled(_ word: String, _ usual: String) -> String {
+    switch word {
+    case "": return usual
+    case "home": return CNLabelHome
+    case "work": return CNLabelWork
+    case "school": return CNLabelSchool
+    case "other": return CNLabelOther
+    case "mobile": return CNLabelPhoneNumberMobile
+    case "iPhone": return CNLabelPhoneNumberiPhone
+    case "main": return CNLabelPhoneNumberMain
+    case "homepage": return CNLabelURLAddressHomePage
+    default: return word
+    }
+}
+
+/// Lines as they were with what was changed. One that wasn't touched stays the same line.
+func changed<T>(_ old: [CNLabeledValue<T>], _ lines: [[String: Any]], _ usual: String, _ value: ([String: Any], T?) -> T?) -> [CNLabeledValue<T>] {
+    lines.compactMap { l in
+        let was = old.first { $0.identifier == l["id"] as? String }
+        guard let v = value(l, was?.value) else { return nil }
+        guard let word = l["label"] as? String else { return was?.settingValue(v) ?? CNLabeledValue(label: usual, value: v) }
+        if let was = was {
+            let said = was.label.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? ""
+            return said == word ? was.settingValue(v) : was.settingLabel(labeled(word, usual), value: v)
+        }
+        return CNLabeledValue(label: labeled(word, usual), value: v)
+    }
+}
+
+/// A street address with the parts that are named put in.
+func placed(_ l: [String: Any], _ was: CNPostalAddress?) -> CNPostalAddress? {
+    let a = (was?.mutableCopy() as? CNMutablePostalAddress) ?? CNMutablePostalAddress()
+    if let v = l["street"] as? String { a.street = v }
+    if let v = l["city"] as? String { a.city = v }
+    if let v = l["state"] as? String { a.state = v }
+    if let v = l["zip"] as? String { a.postalCode = v }
+    if let v = l["country"] as? String { a.country = v }
+    return (a.street + a.city + a.state + a.postalCode).isEmpty ? nil : a
+}
+
+func input() -> [String: Any]? {
+    try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any]
+}
+
+/// Everything a card file takes, and the picture, which one leaves out.
+let wholeKeys = [CNContactVCardSerialization.descriptorForRequiredKeys(), CNContactImageDataKey as CNKeyDescriptor] + cardKeys
+
+/// The groups in Contacts a card is in.
+func groups(_ store: CNContactStore, _ id: String) -> [String] {
+    ((try? store.groups(matching: nil)) ?? []).filter { g in
+        let all = (try? store.unifiedContacts(matching: CNContact.predicateForContactsInGroup(withIdentifier: g.identifier), keysToFetch: [CNContactIdentifierKey as CNKeyDescriptor])) ?? []
+        return all.contains { $0.identifier == id }
+    }.map(\.identifier)
+}
+
+func join(_ store: CNContactStore, _ c: CNContact, _ groups: [String]) {
+    for g in (try? store.groups(matching: CNGroup.predicateForGroups(withIdentifiers: groups))) ?? [] where !groups.isEmpty {
+        let ask = CNSaveRequest()
+        ask.addMember(c, to: g)
+        try? store.execute(ask)
+    }
+}
+
+/// What it takes to put a card back.
+func copied(_ store: CNContactStore, _ c: CNContact) -> [String: Any]? {
+    guard let v = try? CNContactVCardSerialization.data(with: [c]) else { return nil }
+    return ["vcard": v.base64EncodedString(), "image": c.imageData?.base64EncodedString() ?? "", "groups": groups(store, c.identifier)]
+}
+
+/// LettersWeb card-file, with ids on the way in: those cards, as a card file holds them. Only looks.
+func cardFile() -> Int32 {
+    guard let ids = input()?["ids"] as? [String] else { return 2 }
+    guard let store = contacts() else { return 7 }
+    let all = ids.compactMap { try? store.unifiedContact(withIdentifier: $0, keysToFetch: [CNContactVCardSerialization.descriptorForRequiredKeys()]) }
+    guard !all.isEmpty, let said = try? CNContactVCardSerialization.data(with: all) else { return 11 }
+    FileHandle.standardOutput.write(said)
+    return 0
+}
+
+/// LettersWeb card-read, with a card file on the way in: who's in it, and each as a file of its own.
+func cardRead() -> Int32 {
+    guard let all = try? CNContactVCardSerialization.contacts(with: FileHandle.standardInput.readDataToEndOfFile()), !all.isEmpty else { return 12 }
+    return tell(["cards": all.prefix(2000).compactMap { c -> [String: Any]? in
+        guard let v = try? CNContactVCardSerialization.data(with: [c]) else { return nil }
+        return ["card": card(c), "raw": ["vcard": v.base64EncodedString(), "image": c.imageData?.base64EncodedString() ?? "", "groups": [String]()] as [String: Any]]
+    }])
+}
+
+/// LettersWeb card-drop, with ids on the way in: deletes those cards, and says what it takes to put them back. One
+/// that couldn't be put back isn't deleted.
+func cardDrop() -> Int32 {
+    guard let ids = input()?["ids"] as? [String], !ids.isEmpty else { return 2 }
+    guard let store = contacts() else { return 7 }
+    let ask = CNSaveRequest()
+    var was: [[String: Any]] = []
+    for id in ids {
+        guard let c = try? store.unifiedContact(withIdentifier: id, keysToFetch: wholeKeys), let copy = copied(store, c), let m = c.mutableCopy() as? CNMutableContact else { return 11 }
+        was.append(copy)
+        ask.delete(m)
+    }
+    do { try store.execute(ask) } catch { return 9 }
+    return tell(["was": was])
+}
+
+/// LettersWeb card-back, with what card-drop or card-merge said on the way in: puts those cards in, and takes out the
+/// ones named, all at once.
+func cardBack() -> Int32 {
+    guard let said = input(), let was = said["was"] as? [[String: Any]], !was.isEmpty else { return 2 }
+    guard let store = contacts() else { return 7 }
+    let ask = CNSaveRequest()
+    var made: [(CNMutableContact, [String])] = []
+    for w in was {
+        guard let v = (w["vcard"] as? String).flatMap({ Data(base64Encoded: $0) }), let c = try? CNContactVCardSerialization.contacts(with: v).first, let m = c.mutableCopy() as? CNMutableContact else { return 12 }
+        if let i = (w["image"] as? String).flatMap({ Data(base64Encoded: $0) }), !i.isEmpty { m.imageData = i }
+        ask.add(m, toContainerWithIdentifier: nil)
+        made.append((m, w["groups"] as? [String] ?? []))
+    }
+    for id in said["drop"] as? [String] ?? [] {
+        guard let m = (try? store.unifiedContact(withIdentifier: id, keysToFetch: cardKeys))?.mutableCopy() as? CNMutableContact else { continue }
+        ask.delete(m)
+    }
+    do { try store.execute(ask) } catch { return 9 }
+    for (c, g) in made { join(store, c, g) }
+    return tell(["ids": made.map { $0.0.identifier }])
+}
+
+/// LettersWeb card-merge, with the id to keep and the ones to put into it: one card with everything on them, and what
+/// it takes to have them all back.
+func cardMerge() -> Int32 {
+    guard let said = input(), let keep = said["keep"] as? String, let drop = said["drop"] as? [String], !drop.isEmpty, !drop.contains(keep) else { return 2 }
+    guard let store = contacts() else { return 7 }
+    guard let first = try? store.unifiedContact(withIdentifier: keep, keysToFetch: wholeKeys), let one = first.mutableCopy() as? CNMutableContact, let copy = copied(store, first) else { return 11 }
+    var (was, others, into) = ([copy], [CNContact](), [String]())
+    let ask = CNSaveRequest()
+    let tail = { (n: CNPhoneNumber) -> String in String((n.stringValue.lowercased().components(separatedBy: CharacterSet(charactersIn: "x,;")).first ?? "").filter(\.isNumber).suffix(10)) }
+    for id in drop {
+        guard let c = try? store.unifiedContact(withIdentifier: id, keysToFetch: wholeKeys), let copy = copied(store, c), let m = c.mutableCopy() as? CNMutableContact else { return 11 }
+        was.append(copy)
+        others.append(c)
+        into += copy["groups"] as? [String] ?? []
+        ask.delete(m)
+    }
+    for c in others {
+        if one.givenName.isEmpty && one.familyName.isEmpty { (one.givenName, one.familyName) = (c.givenName, c.familyName) }
+        if one.nickname.isEmpty { one.nickname = c.nickname }
+        if one.organizationName.isEmpty { one.organizationName = c.organizationName }
+        if one.jobTitle.isEmpty { one.jobTitle = c.jobTitle }
+        if one.birthday == nil { one.birthday = c.birthday }
+        if one.imageData == nil, let i = c.imageData { one.imageData = i }
+        one.emailAddresses += c.emailAddresses.filter { e in !one.emailAddresses.contains { ($0.value as String).lowercased() == (e.value as String).lowercased() } }.map { CNLabeledValue(label: $0.label, value: $0.value) }
+        one.phoneNumbers += c.phoneNumbers.filter { p in !one.phoneNumbers.contains { tail($0.value) == tail(p.value) } }.map { CNLabeledValue(label: $0.label, value: $0.value) }
+        one.postalAddresses += c.postalAddresses.filter { a in !one.postalAddresses.contains { $0.value == a.value } }.map { CNLabeledValue(label: $0.label, value: $0.value) }
+        one.urlAddresses += c.urlAddresses.filter { u in !one.urlAddresses.contains { $0.value == u.value } }.map { CNLabeledValue(label: $0.label, value: $0.value) }
+        one.dates += c.dates.filter { d in !one.dates.contains { $0.value == d.value } }.map { CNLabeledValue(label: $0.label, value: $0.value) }
+    }
+    ask.update(one)
+    do { try store.execute(ask) } catch { return 9 }
+    join(store, one, Array(Set(into)))
+    return tell(["id": one.identifier, "was": was])
+}
+
 /// LettersWeb contact, with a card as JSON on the way in: adds it, or changes the one it's for. Only what's named
 /// changes, and nothing is ever deleted but a line that was taken off.
 func keep() -> Int32 {
@@ -130,21 +300,12 @@ func keep() -> Int32 {
     if let v = said["family"] as? String { c.familyName = v }
     if let v = said["company"] as? String { c.organizationName = v }
     if let v = said["title"] as? String { c.jobTitle = v }
-    if let lines = said["emails"] as? [[String: Any]] {
-        c.emailAddresses = lines.compactMap { l in
-            guard let v = l["value"] as? String, !v.isEmpty else { return nil }
-            if let old = c.emailAddresses.first(where: { $0.identifier == l["id"] as? String }) { return old.value as String == v ? old : old.settingValue(v as NSString) }
-            return CNLabeledValue(label: CNLabelWork, value: v as NSString)
-        }
-    }
-    if let lines = said["phones"] as? [[String: Any]] {
-        c.phoneNumbers = lines.compactMap { l in
-            guard let v = l["value"] as? String, !v.isEmpty else { return nil }
-            let n = CNPhoneNumber(stringValue: v)
-            if let old = c.phoneNumbers.first(where: { $0.identifier == l["id"] as? String }) { return old.value.stringValue == v ? old : old.settingValue(n) }
-            return CNLabeledValue(label: CNLabelPhoneNumberMobile, value: n)
-        }
-    }
+    let words = { (l: [String: Any]) -> String? in (l["value"] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+    if let v = said["nick"] as? String { c.nickname = v }
+    if let lines = said["emails"] as? [[String: Any]] { c.emailAddresses = changed(c.emailAddresses, lines, CNLabelWork) { l, _ in words(l).map { $0 as NSString } } }
+    if let lines = said["sites"] as? [[String: Any]] { c.urlAddresses = changed(c.urlAddresses, lines, CNLabelURLAddressHomePage) { l, _ in words(l).map { $0 as NSString } } }
+    if let lines = said["phones"] as? [[String: Any]] { c.phoneNumbers = changed(c.phoneNumbers, lines, CNLabelPhoneNumberMobile) { l, was in words(l).map { was?.stringValue == $0 ? was! : CNPhoneNumber(stringValue: $0) } } }
+    if let lines = said["places"] as? [[String: Any]] { c.postalAddresses = changed(c.postalAddresses, lines, CNLabelHome, placed) }
     if let b = said["birthday"] as? [String: Any], let month = b["month"] as? Int, let day = b["day"] as? Int {
         if month == 0 { c.birthday = nil } else {
             var d = DateComponents()
@@ -734,6 +895,11 @@ if args.count == 2 && args[1] == "unlock" { exit(unlock()) }
 if args.count == 4 && args[1] == "day" { exit(day(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "calendars" { exit(places()) }
 if args.count == 2 && args[1] == "contacts" { exit(book()) }
+if args.count == 2 && args[1] == "card-file" { exit(cardFile()) }
+if args.count == 2 && args[1] == "card-read" { exit(cardRead()) }
+if args.count == 2 && args[1] == "card-drop" { exit(cardDrop()) }
+if args.count == 2 && args[1] == "card-back" { exit(cardBack()) }
+if args.count == 2 && args[1] == "card-merge" { exit(cardMerge()) }
 if args.count == 2 && args[1] == "contact" { exit(keep()) }
 if args.count == 2 && args[1] == "change" { exit(change()) }
 if args.count == 2 && args[1] == "remind" { exit(remind()) }

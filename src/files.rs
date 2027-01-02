@@ -203,6 +203,12 @@ impl App {
     fn do_with(&mut self, files: &[(String, Vec<u8>)], want: Want) {
         let named = |n: &str| files.iter().find(|(f, _)| crate::message::tidy(f) == n);
         let said = match want {
+            // A card file shows who's in it, to add or not.
+            Want::Open(name) if self.handle.is_some() && name.to_lowercase().ends_with(".vcf") && named(&name).is_some() => {
+                let bytes = named(&name).map(|(_, b)| b.clone()).unwrap_or_default();
+                self.bring_cards(name, bytes);
+                None
+            }
             Want::Open(name) => {
                 let dir = folder().map(|d| d.join("opened"));
                 let path = named(&name).zip(dir).and_then(|((n, b), d)| put(&d, n, b).ok());

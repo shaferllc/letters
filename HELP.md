@@ -580,9 +580,13 @@ Receipts and invoices are saved as PDFs in a Receipts folder in your home folder
 B puts a message on a board in the Manifest app as something to do. Letters picks the board its subject names, or where that sender’s last one went, and asks when it can’t tell. Manifest has to be on this Mac.
 
 ### People and contacts
-People, on the left under Tools and in the Go menu, lists everyone: who’s in Apple Contacts, and who writes to you. Type a name, an address, a company or part of a number to find someone. J and K, or the arrows, go through the list. Esc, or People at the top, goes back to your groups, birthdays and who’s been quiet.
+People, on the left under Tools and in the Go menu, lists everyone: who’s in Apple Contacts, and who writes to you. Type a name, an address, a company or part of a number to find someone. J and K, or the arrows, go through the list. / or ⌘F goes to the search box, E changes a card, S makes someone a favorite and X picks them. Esc, or People at the top, goes back to your groups, birthdays and who’s been quiet.
 - **Show My Contacts** brings in Apple Contacts. macOS asks you first, and they stay on this Mac. It’s also in Settings, Privacy
-- **Everyone, Contacts** and **Only in Mail** say who’s listed. Right-click someone to write to them, copy their address or change their card
+- **Everyone, Contacts** and **Only in Mail** say who’s listed. Right-click someone to write to them, copy their address, change their card, make them a favorite or save them as a file
+- **Favorites** are at the top of the list. The three dots beside + put everyone in order by first name, last name or who wrote last, and open or save card files. Once there are many people, letters down the side jump to a part of the list
+- **Several at once:** ⌘-press adds one and ⇧-press everyone in between. Then write to them, add them to a group, or save them as a file
+- **The same person twice?** shows cards that look like one person. **Merge** puts everything on the fullest card, and **Not the Same** stops asking. Undo makes them separate again. Apple keeps the notes field from other apps, so a note on the card that goes would be lost. Merge those in Contacts
+- **Card files** end in .vcf. Open one from a message, or with the three dots, and Letters shows who’s in it. Nobody’s added until you press Add
 - **Groups:** people you name together, with a place on the left and a sound of their own. Lists in Contacts can become groups with one press
 - **Birthdays and dates:** from Contacts, and ones Letters finds in mail. Keep the right ones. Today shows them a week ahead, and you’re told on the day
 - **It’s been a while:** people you’ve written with who used to write and have stopped
@@ -595,7 +599,9 @@ Press someone in People, or their name in a message. Their card has every conver
 - Press a number to call it, an address to write to it, or a street address for Maps. Right-click copies it
 - **Edit** and **Add to Contacts** change their card here and save it in Apple Contacts, so it’s on your other devices too. Nothing is saved until you press Save
 - When their signature has a number, a title or a company the card doesn’t, **Add to Card** puts it there
-- To delete a card, or change its picture or street address, press Edit, then Open in Contacts
+- While changing a card, press the word beside a number or address to say what it is, such as mobile, work or home. Street addresses and websites are there too. If you go somewhere else with something unsaved, Letters asks first
+- **Delete** is at the bottom while you’re changing a card. Undo puts it back while Letters is open, all but a note written in Contacts. For its picture or its notes, press Open in Contacts
+- A note, Important, groups and blocking count for every address on someone’s card
 [Show Me](folk)
 
 ### Projects

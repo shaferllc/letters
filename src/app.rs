@@ -2556,11 +2556,19 @@ impl App {
                 Key::Up => return { self.step_person(-1, tx); true },
                 Key::Text(t) if t == "j" => return { self.step_person(1, tx); true },
                 Key::Text(t) if t == "k" => return { self.step_person(-1, tx); true },
+                Key::Escape if !self.book.several.is_empty() => return { self.book.several.clear(); true },
+                Key::Escape if self.book.brought.take().is_some() => return true,
+                Key::Command('f') => return { tx.focus("book-find", true); true },
+                Key::Text(t) if t == "/" => return { tx.focus("book-find", true); true },
+                Key::Text(t) if t == "e" && self.book.picked.is_some() && self.book.several.is_empty() => return { let k = self.book.picked.clone(); self.edit_card(k.as_deref(), tx); true },
+                Key::Text(t) if t == "s" && self.book.picked.is_some() && self.book.several.is_empty() => return { let k = self.book.picked.clone().unwrap_or_default(); let on = !self.is_star(&k); self.star(&[k], on); true },
+                Key::Text(t) if t == "x" && self.book.picked.is_some() && self.book.several.is_empty() => return { let k = self.book.picked.clone().unwrap_or_default(); self.book.several.insert(k.clone()); self.book.anchor = Some(k); true },
                 Key::Escape if self.book.picked.is_some() || (self.book.home && self.is_slim()) => return { (self.book.picked, self.book.home) = (None, false); true },
                 _ => {}
             }
         }
-        if self.page == Page::Folk && e.key == Key::Escape && self.book.edit.take().is_some() {
+        if self.page == Page::Folk && e.key == Key::Escape && self.book.edit.is_some() {
+            self.may_leave(None);
             return true;
         }
         if self.page == Page::Agenda && self.agenda_key(e, tx) {
@@ -2685,7 +2693,7 @@ impl App {
         let left = self.poll_flight(clock, tx);
         let toured = self.poll_tour(clock, tx);
         let swept = self.poll_sweep(clock, tx);
-        let read = self.read_later(tx);
+        let read = self.read_later(tx) | self.poll_book(tx);
         self.set_menus();
         read || typed || ended || time || dealt || left || toured || swept
     }

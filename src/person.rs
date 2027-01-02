@@ -35,6 +35,9 @@ pub struct Person {
     pub theirs: usize,
     pub yours: usize,
     pub first: i64,
+    /// When each of you last wrote.
+    pub last_theirs: i64,
+    pub last_yours: i64,
     /// What their signature says.
     pub card: crate::folk::Card,
 }
@@ -75,11 +78,13 @@ impl App {
             }
             if theirs {
                 p.theirs += 1;
+                p.last_theirs = p.last_theirs.max(m.received);
                 if p.name.is_empty() {
                     p.name.clone_from(&m.name);
                 }
             } else {
                 p.yours += 1;
+                p.last_yours = p.last_yours.max(m.received);
             }
             p.first = m.received;
             let (names, event) = if theirs { self.store.held_in(m.id) } else { Default::default() };

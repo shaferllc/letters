@@ -1,5 +1,17 @@
 # What's new in Letters
 
+## 0.46.0 - 2027-01-01
+
+- **Contacts, much fuller:** change street addresses and websites, say which number is mobile, work or home, and delete a card, all without leaving Letters. [Try It](help-Someone’s card)
+- **The same person twice?** People finds cards that look like one person. Merge them in one press, or say they’re not the same. [Try It](help-People and contacts)
+- **Favorites and order:** keep people at the top, and list everyone by first name, last name or who wrote last. Long lists have letters down the side to jump to.
+- **Several at once:** ⌘-press or ⇧-press people to write to them together, put them in a group, or save them as a file.
+- **Contact card files:** save people as a .vcf, and open one from a message to see who’s in it and add them.
+- **Dates:** anniversaries from Contacts, how old someone turns, and which of you wrote last.
+- **Fixed:** search in People works as you type, and finds José by jose. A first and last name in To finds someone, and so does a nickname or company.
+- **Fixed:** people who share an address each have their own card, pressing Save twice makes one card, and changes you haven’t saved are never lost without asking.
+- **Fixed:** notes, Important, groups and blocking cover every address someone has. Birthdays show once, with no codes on Today.
+
 ## 0.45.3 - 2027-01-01
 
 - **A real panel in the menu bar:** press the envelope for what's new, who's waiting to be let in, bills, packages, your next event, and a code to copy or a call to join. Archive, read or delete right there. [Try It](help-The menu bar)

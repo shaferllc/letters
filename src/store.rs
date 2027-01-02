@@ -1703,6 +1703,11 @@ impl Store {
         Ok(stuck.len() - kept)
     }
 
+    /// When each address last wrote.
+    pub fn heard(&self) -> Result<std::collections::HashMap<String, i64>> {
+        self.db.prepare("SELECT address, max(received) FROM mail WHERE address != '' GROUP BY address")?.query_map([], |r| Ok((r.get::<_, String>(0)?.to_lowercase(), r.get(1)?)))?.collect()
+    }
+
     /// People who have written, the most frequent first.
     pub fn contacts(&self) -> Result<Vec<(String, String)>> {
         (self.db)

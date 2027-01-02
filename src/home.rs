@@ -482,12 +482,14 @@ pub fn person(app: &App, t: &Theme, hair: f32) -> El {
     } else {
         let yours = if p.yours > 0 { format!(", {} from you", p.yours) } else { String::new() };
         let since = when(p.first);
-        format!("{} from them{yours}, since {}", plural(p.theirs, "message"), if since.contains(':') { "today".into() } else { since })
+        let (who, at) = if p.last_yours > p.last_theirs { ("You", p.last_yours) } else { ("They", p.last_theirs) };
+        format!("{} from them{yours}, since {}. {who} wrote last, {}", plural(p.theirs, "message"), if since.contains(':') { "today".into() } else { since }, when(at))
     };
     let work = card.map(crate::book::Contact::work).filter(|w| !w.is_empty()).unwrap_or_else(|| [p.card.title.as_str(), p.card.company.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "));
     let small = |s: String, selectable: bool| (!s.is_empty()).then(|| text(s).font(font(13.5, 400.0)).color(t.soft).truncate().w_full().selectable(selectable));
     let key = p.key.clone();
     let has = card.is_some();
+    let (star_key, star) = (p.key.clone(), app.is_star(&p.key));
     let mut body = col().gap(10.0)
         .child(row().w_full().gap(16.0).items_center().mb(4.0)
             .child(avatar(app, if p.address.is_empty() { &p.key } else { &p.address }, &p.name, false, 64.0))
@@ -495,7 +497,8 @@ pub fn person(app: &App, t: &Theme, hair: f32) -> El {
                 .child(text(p.name.clone()).role("heading").font(font(22.0, 700.0)).color(t.text).truncate().w_full())
                 .children(small(work, true))
                 .children(small(if has { String::new() } else { p.address.clone() }, true))
-                .children((!told.is_empty()).then(|| text(told).font(font(12.5, 400.0)).color(t.soft).truncate().w_full())))
+                .children((!told.is_empty()).then(|| text(told).font(leaded(12.5, 400.0, 17.0)).color(t.soft).wrap().w_full())))
+            .child(button(t, "person-star", if star { "Favorite ✓" } else { "Favorite" }, false).help("At the top of People").on_press(move |s: &mut App| s.star(std::slice::from_ref(&star_key), !star)))
             .child(button(t, "person-contacts", if has { "Edit" } else { "Add to Contacts" }, false).on_press(move |s: &mut App, tx: &mut Tx| {
                 if s.page != crate::app::Page::Folk {
                     s.book.picked = Some(key.clone());

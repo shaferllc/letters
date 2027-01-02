@@ -575,14 +575,19 @@ impl App {
         if last.chars().count() < 2 || last.contains('>') || self.contacts.iter().any(|(_, a)| a == last) || self.book.of(last).is_some() {
             return Vec::new();
         }
-        let fits = |n: &str, a: &str| a.starts_with(last) || n.to_lowercase().split(' ').any(|w| w.starts_with(last));
+        // Each word typed begins a word of the name, so a first and a last name find someone.
+        let last = crate::card::plain(last);
+        let fits = |n: &str, a: &str| a.starts_with(last.as_str()) || {
+            let n = crate::card::plain(n);
+            last.split_whitespace().all(|w| n.split(|c: char| !c.is_alphanumeric()).any(|x| x.starts_with(w)))
+        };
         let mut out: Vec<(String, String)> = self.contacts.iter().filter(|(n, a)| fits(n, a)).take(4).cloned().collect();
-        // Then those in Contacts who haven't written.
+        // Then those in Contacts who haven't written, by what they're called or where they work too.
         for c in &self.book.all {
-            let name = c.name();
+            let (name, known) = (c.name(), format!("{} {} {}", c.name(), c.nick, c.company));
             for e in &c.emails {
                 let a = e.value.to_lowercase();
-                if out.len() < 4 && fits(&name, &a) && !out.iter().any(|(_, x)| x.eq_ignore_ascii_case(&a)) {
+                if out.len() < 6 && fits(&known, &a) && !out.iter().any(|(_, x)| x.eq_ignore_ascii_case(&a)) {
                     out.push((name.clone(), a));
                 }
             }

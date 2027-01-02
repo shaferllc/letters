@@ -453,10 +453,24 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         *s = contacts();
         s.book.picked = Some("priya@northfork.test".into());
         s.person = s.read_person("priya@northfork.test");
-        let line = |l: &crate::book::Line| (l.clone(), rune::TextEdit::new(l.value.clone()));
         let c = s.book.of("priya@northfork.test").unwrap().clone();
-        s.book.edit = Some(crate::book::Edit { id: c.id.clone(), given: rune::TextEdit::new(c.given), family: rune::TextEdit::new(c.family), company: rune::TextEdit::new(c.company), birthday: rune::TextEdit::new("March 3, 1988"),
-            emails: c.emails.iter().map(line).collect(), phones: c.phones.iter().map(line).collect(), ..Default::default() });
+s.book.edit = Some(crate::book::Edit::of(&c));
+    }),
+    ("contacts-home", |s| {
+        *s = contacts();
+        s.find_doubles();
+    }),
+    ("contacts-several", |s| {
+        *s = contacts();
+        for k in ["priya@northfork.test", "dana@whitlock.test", "ben@citymagazine.test"] {
+            s.book.several.insert(k.into());
+        }
+    }),
+    ("contacts-file", |s| {
+        *s = contacts();
+        let line = |label: &str, v: &str| crate::book::Line { label: label.into(), value: v.into(), ..Default::default() };
+        let one = |given: &str, family: &str, mail: &str, phone: &str| crate::card::Coming { card: crate::book::Contact { given: given.into(), family: family.into(), emails: vec![line("work", mail)], phones: vec![line("mobile", phone)], ..Default::default() }, ..Default::default() };
+        s.book.brought = Some(crate::card::Brought { file: "Northfork team.vcf".into(), cards: vec![one("Priya", "Raman", "priya@northfork.test", "(602) 555-0142"), one("Sol", "Navarro", "sol@northfork.test", "(602) 555-0150"), one("Mei", "Tanaka", "mei@northfork.test", "(602) 555-0151")] });
     }),
     ("friend", |s| {
         *s = people();
@@ -1332,7 +1346,8 @@ pub fn contacts() -> App {
     let line = |id: &str, label: &str, value: &str| Line { id: id.into(), label: label.into(), value: value.into() };
     let one = |id: &str, given: &str, family: &str, company: &str, title: &str, emails: Vec<Line>, phones: Vec<Line>| Contact { id: id.into(), given: given.into(), family: family.into(), company: company.into(), title: title.into(), emails, phones, ..Contact::default() };
     let cards = vec![
-        Contact { birthday: Some(Born { month: 3, day: 3, year: 1988 }), places: vec![line("a", "work", "210 Mill Ave\nTempe AZ 85281")],
+        Contact { birthday: Some(Born { month: 3, day: 3, year: 1988 }), places: vec![crate::book::Place { id: "a".into(), label: "work".into(), value: "210 Mill Ave\nTempe AZ 85281".into(), street: "210 Mill Ave".into(), city: "Tempe".into(), state: "AZ".into(), zip: "85281".into() }],
+            sites: vec![line("a", "homepage", "northforkmedia.test")], dates: vec![crate::book::Dated { label: "anniversary".into(), month: 9, day: 9, year: 2014 }],
             ..one("1", "Priya", "Raman", "Northfork Media", "", vec![line("a", "work", "priya@northfork.test"), line("b", "home", "priya.raman@example.test")], vec![line("a", "mobile", "(602) 555-0142")]) },
         Contact { birthday: Some(Born { month: 1, day: 6, year: 0 }), ..one("2", "Dana", "Whitlock", "", "", vec![line("a", "home", "dana@whitlock.test")], vec![line("a", "mobile", "(480) 555-0177"), line("b", "home", "(480) 555-0120")]) },
         one("3", "", "", "Saguaro Vet Clinic", "", vec![], vec![line("a", "main", "(480) 555-0101")]),
@@ -1340,6 +1355,7 @@ pub fn contacts() -> App {
         one("5", "Theo", "Lindqvist", "", "", vec![line("a", "home", "theo@lindqvist.test")], vec![]),
         one("6", "Aunt", "Rosa", "", "", vec![], vec![line("a", "home", "(520) 555-0190")]),
         one("7", "Ben", "Castellano", "City Magazine", "Photo editor", vec![line("a", "work", "ben@citymagazine.test")], vec![line("a", "mobile", "(602) 555-0188")]),
+        one("9", "Ines", "Okafor", "", "", vec![line("a", "home", "ines.okafor@example.test")], vec![line("a", "mobile", "(623) 555-0199")]),
         one("8", "Lena", "Hartmann", "Hartmann & Vale", "Architect", vec![line("a", "work", "lena@hartmannvale.test")], vec![line("a", "work", "(602) 555-0115")]),
     ];
     app.book.take(cards, vec![Listed { name: "Neighbors".into(), emails: vec!["theo@lindqvist.test".into()] }]);

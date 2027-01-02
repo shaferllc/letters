@@ -4675,7 +4675,7 @@ fn contacts_and_the_people_in_the_mail_are_one_list() {
     // Birthdays in Contacts are on the list of days, and lists there can be groups.
     w.with(|s, tx| {
         assert!(s.all_days().iter().any(|(k, d)| k == "dana@whitlock.test" && (d.month, d.day) == (1, 6)));
-        assert!(s.all_days().iter().filter(|(k, _)| k == "priya@northfork.test").all(|(_, d)| (d.month, d.day) == (3, 3)));
+        assert!(s.all_days().iter().filter(|(k, d)| k == "priya@northfork.test" && d.what == "Birthday").all(|(_, d)| (d.month, d.day) == (3, 3)));
         s.bring_lists();
         assert!(s.people.circles.iter().any(|c| c.name == "Neighbors" && c.who == ["theo@lindqvist.test"]) && s.lists_left().is_empty());
         s.book.edit = None;
@@ -6742,7 +6742,7 @@ fn stumbles() -> std::collections::BTreeMap<String, usize> {
         for e in rt.elements() {
             let key = e.key.unwrap_or_default();
             // The same as keys that act on what's pointed at or pick a run of it, drawn for the mouse.
-            let drawn = ["perch-archive-", "perch-read-", "perch-delete-", "offer-", "face-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
+            let drawn = ["az-", "perch-archive-", "perch-read-", "perch-delete-", "offer-", "face-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
             if !drawn && matches!(e.role, "button" | "tab" | "radio" | "switch" | "checkbox" | "link" | "menuitem") && !e.focusable && !e.inert && !e.disabled && !e.exiting {
                 *all.entry(format!("unreachable | {} | {key} | {} | {name}", e.role, e.accessible_name.unwrap_or_default())).or_default() += 1;
             }
@@ -7359,4 +7359,138 @@ fn the_panel_in_the_menu_bar_does_things_without_the_window() {
     assert!(!w.rt.state.perch.peek && w.rt.state.open == Some(next));
     // Locked, it says nothing.
     w.with(|s, _| { s.perch.peek = true; s.lock.on = true; });
+}
+
+#[test]
+fn people_are_found_as_they_are_typed_and_cards_keep_to_themselves() {
+    use crate::book::{Born, Contact, Dated, Line, Row};
+    let line = |v: &str| Line { value: v.into(), ..Line::default() };
+    let mut w = Window::open(demo::contacts);
+    w.with(|s, tx| s.command("folk", tx));
+    w.frames(3);
+    // Typing in the box is enough.
+    w.click("book-find");
+    for c in "okafor".chars() {
+        w.rt.key(KeyEvent::from(Key::Text(c.to_string().into())));
+    }
+    w.frames(3);
+    assert!(!w.rt.state.book.people.is_empty() && w.rt.state.book.people.iter().all(|e| e.name.contains("Okafor")), "{}", w.rt.state.book.people.len());
+    w.with(|s, _| {
+        s.book.query = rune::TextEdit::new("jose nun");
+        // Two people at one address, one with an accent, and someone with a birthday and no address.
+        let mut all = s.book.all.clone();
+        all.push(Contact { id: "a".into(), given: "José".into(), family: "Núñez".into(), emails: vec![line("casa@nunez.test"), line("jose@work.test")], phones: vec![line("(602) 555-0177 x12")], ..Contact::default() });
+        all.push(Contact { id: "b".into(), given: "Luz".into(), family: "Núñez".into(), emails: vec![line("casa@nunez.test")], ..Contact::default() });
+        let t = rune::LocalTime::at(crate::app::now() * 1000);
+        all.push(Contact { id: "c".into(), given: "Abe".into(), family: "Stone".into(), phones: vec![line("602 555 0101")], birthday: Some(Born { month: t.month, day: t.day, year: 1950 }), dates: vec![Dated { label: "anniversary".into(), month: t.month, day: t.day, year: 0 }], ..Contact::default() });
+        s.book.take(all, Vec::new());
+        s.list_book();
+        assert_eq!(s.book.people.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["José Núñez"]);
+        s.book.query = rune::TextEdit::new("nunez");
+        s.list_book();
+        let keys: Vec<String> = s.book.people.iter().map(|e| e.key.clone()).collect();
+        assert_eq!(keys, ["casa@nunez.test", "card b"]);
+        assert_eq!((s.read_person(&keys[0]).name.as_str(), s.read_person(&keys[1]).name.as_str()), ("José Núñez", "Luz Núñez"));
+        // A number with an extension is the one that's known.
+        assert!(s.book.of("card a").unwrap().has_phone("602-555-0177"));
+        // What's known about someone holds at each of their addresses.
+        s.set_folk("jose@work.test", crate::folk::Folk { important: true, note: "Likes tea".into(), ..Default::default() });
+        assert!(s.is_important("casa@nunez.test") && s.folk("CASA@nunez.test").note == "Likes tea");
+        s.set_folk("casa@nunez.test", crate::folk::Folk::default());
+        assert!(!s.is_important("jose@work.test"));
+        // Today says what's coming without any of the insides showing.
+        let days = s.days_soon(crate::app::now());
+        let abe: Vec<_> = days.iter().filter(|d| d.title.starts_with("Abe")).collect();
+        assert_eq!(abe.len(), 2);
+        assert!(abe.iter().any(|d| d.about.starts_with("Turns ")) && days.iter().all(|d| !d.about.contains("card ")));
+        // A message finds someone by both names, by a nickname, and without the accent.
+        s.contacts.push(("Zora Ann Bell".into(), "zb@bell.test".into()));
+        let to = |s: &App, w: &str| s.fitting(w).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+        assert_eq!((to(s, "zora be"), to(s, "jose nu")[0].as_str()), (vec!["Zora Ann Bell".to_string()], "José Núñez"));
+        s.book.query = rune::TextEdit::new("");
+        s.list_book();
+    });
+    // Favorites go on top, and come off again.
+    w.with(|s, _| {
+        s.star(&["card b".into()], true);
+        assert!(s.book.rows[0] == Row::Title("Favorites") && s.book.people[0].name == "Luz Núñez");
+    });
+    w.with(|s, tx| s.undo_deed(tx));
+    assert!(matches!(w.rt.state.book.rows[0], Row::Letter(_)));
+    // Ordered other ways.
+    w.with(|s, tx| {
+        s.order_people("last", tx);
+        let names: Vec<String> = s.book.people.iter().filter(|e| e.card).map(|e| e.name.clone()).collect();
+        assert!(names.iter().position(|n| n == "Abe Stone") > names.iter().position(|n| n == "José Núñez"), "{names:?}");
+        s.order_people("heard", tx);
+        assert!(matches!(s.book.rows[0], Row::Title(_)) && s.book.people[0].about.starts_with("Wrote "));
+        s.order_people("first", tx);
+    });
+}
+
+#[test]
+fn a_card_with_something_unsaved_is_not_lost() {
+    let mut w = Window::open(demo::contacts);
+    w.with(|s, tx| { s.command("folk", tx); s.pick_person("priya@northfork.test", tx); });
+    w.frames(3);
+    w.keys("e");
+    w.frames(3);
+    assert!(w.rt.state.book.edit.as_ref().is_some_and(|e| !e.is_changed()) && w.rt.find("card-place-street-0").is_some());
+    // Nothing changed, so going elsewhere asks nothing.
+    w.with(|s, tx| s.pick_person("dana@whitlock.test", tx));
+    assert!(w.rt.state.book.edit.is_none());
+    w.with(|s, tx| { s.edit_card(Some("dana@whitlock.test"), tx); s.book.edit.as_mut().unwrap().places.push((Default::default(), [rune::TextEdit::new("1 Elm St"), Default::default(), Default::default(), Default::default()])); });
+    w.frames(3);
+    w.click("who-ben@citymagazine.test");
+    w.frames(3);
+    assert!(w.rt.state.book.edit.is_some() && w.rt.find("card-unsaved").is_some());
+    w.click("card-keep-on");
+    w.frames(2);
+    assert!(w.rt.find("card-unsaved").is_none());
+    w.click("who-ben@citymagazine.test");
+    w.frames(3);
+    w.click("card-drop-changes");
+    assert!(w.rt.state.book.edit.is_none() && w.rt.state.person.name == "Ben Castellano");
+    // While one's on its way, pressing Save again does nothing.
+    w.with(|s, tx| {
+        s.edit_card(None, tx);
+        s.book.saving = true;
+        s.save_card();
+        assert!(s.book.edit.as_ref().unwrap().trouble.is_none());
+        s.book.saving = false;
+        s.save_card();
+        assert!(s.book.edit.as_ref().unwrap().trouble.is_some());
+        s.book.edit = None;
+    });
+    for (no, yes) in [("javascript:alert(1)", "shop.test"), ("file:///etc/passwd", "https://a.test/x"), ("two words.com", "HTTP://a.test")] {
+        assert!(crate::book::web_page(no).is_none() && crate::book::web_page(yes).is_some(), "{no}");
+    }
+}
+
+#[test]
+fn several_people_are_dealt_with_together() {
+    let mut w = Window::open(demo::contacts);
+    w.with(|s, tx| {
+        s.command("folk", tx);
+        s.pick_person(&s.book.people[1].key.clone(), tx);
+        let to = s.book.people[3].key.clone();
+        s.pick_more(&to, true, tx);
+        assert_eq!(s.book.several.len(), 3);
+        let one = s.book.people[2].key.clone();
+        s.pick_more(&one, false, tx);
+        assert_eq!(s.book.several.len(), 2);
+        s.book.several = ["priya@northfork.test", "card 6", "dana@whitlock.test"].map(String::from).into();
+        s.write_several(tx);
+        // The one without an address is left out.
+        assert_eq!(&*s.writing.as_ref().unwrap().to.text, "\"Dana Whitlock\" <dana@whitlock.test>, \"Priya Raman\" <priya@northfork.test>");
+        // The same person twice is found, and left alone for good when that's wrong.
+        s.command("folk", tx);
+        assert_eq!(s.book.doubles.len(), 1);
+        let ids = s.book.doubles[0].clone();
+        s.keep_apart(&ids);
+        s.find_doubles();
+        assert!(s.book.doubles.is_empty());
+        s.undo_deed(tx);
+        assert_eq!(s.book.doubles.len(), 1);
+    });
 }

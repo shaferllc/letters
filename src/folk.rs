@@ -187,12 +187,22 @@ impl App {
         self.people.circles = self.store.setting("circles").and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
     }
 
+    /// The address what's known about someone is kept under: this one, or another that's theirs.
+    fn kept_under(&self, address: &str) -> String {
+        let address = address.to_lowercase();
+        if self.people.known.contains_key(&address) {
+            return address;
+        }
+        let other = self.book.same(&address).find(|a| self.people.known.contains_key(a));
+        other.unwrap_or(address)
+    }
+
     pub fn folk(&self, address: &str) -> Folk {
-        self.people.known.get(&address.to_lowercase()).cloned().unwrap_or_default()
+        self.people.known.get(&self.kept_under(address)).cloned().unwrap_or_default()
     }
 
     pub fn set_folk(&mut self, address: &str, f: Folk) {
-        let address = address.to_lowercase();
+        let address = self.kept_under(address);
         let kept = if f == Folk::default() { String::new() } else { serde_json::to_string(&f).unwrap_or_default() };
         self.store.set_setting(&format!("person {address}"), &kept).ok();
         if kept.is_empty() { self.people.known.remove(&address) } else { self.people.known.insert(address, f) };
@@ -204,12 +214,17 @@ impl App {
 
     /// Whether someone's mail gets through at night.
     pub fn is_important(&self, address: &str) -> bool {
-        self.people.known.get(&address.to_lowercase()).is_some_and(|f| f.important) || self.people.circles.iter().any(|c| c.important && c.has(address))
+        self.people.known.get(&self.kept_under(address)).is_some_and(|f| f.important) || self.people.circles.iter().any(|c| c.important && self.is_in(c, address))
+    }
+
+    /// Whether someone's in a group, by any address that's theirs.
+    pub fn is_in(&self, c: &Circle, address: &str) -> bool {
+        c.has(address) || self.book.same(address).any(|a| c.has(&a))
     }
 
     /// The sound of the first group someone's in that has one.
     pub fn sound_for(&self, address: &str) -> Option<&str> {
-        self.people.circles.iter().find(|c| !c.sound.is_empty() && c.has(address)).map(|c| c.sound.as_str())
+        self.people.circles.iter().find(|c| !c.sound.is_empty() && self.is_in(c, address)).map(|c| c.sound.as_str())
     }
 
     /// What someone's called, by Contacts or their mail here, or else their address.
@@ -295,6 +310,8 @@ impl App {
         self.look_for_days();
         self.look_for_lost(now());
         self.contacts = self.store.contacts().unwrap_or_default();
+        self.read_ways();
+        self.find_doubles();
         self.list_book();
         self.read_book();
         if let Some(k) = self.book.picked.clone() {
@@ -380,7 +397,11 @@ impl App {
             if days <= AHEAD {
                 let who = self.store.mail_with(&address, 1).ok().and_then(|m| m.into_iter().next());
                 let name = self.called(&address);
-                out.push(Soon { id: who.map_or(0, |m| m.id), days, order: 0, title: format!("{name}’s {}", d.what.to_lowercase()), about: address, bill: false });
+                let card = self.book.of(&address);
+                // How old they turn, or else how to reach them. What a card goes by inside isn't for anyone to read.
+                let age = card.and_then(|c| c.birthday).filter(|_| d.what == "Birthday").and_then(|b| crate::book::turns(b, now).0).map(|n| format!("Turns {n}"));
+                let about = age.or_else(|| (!address.starts_with("card ")).then(|| address.clone())).or_else(|| card.and_then(|c| c.phones.first()).map(|p| p.value.clone())).unwrap_or_default();
+                out.push(Soon { id: who.map_or(0, |m| m.id), days, order: 0, title: format!("{name}’s {}", d.what.to_lowercase()), about, bill: false });
             }
         }
         out
@@ -396,7 +417,7 @@ impl App {
         }
         self.store.set_setting("days told", &today).ok();
         for s in self.days_soon(now).into_iter().filter(|s| s.days == 0) {
-            crate::app::post_notice(&format!("day {}", s.about), &s.title, "It’s today", 0);
+            crate::app::post_notice(&format!("day {}", s.title), &s.title, "It’s today", 0);
         }
     }
 
@@ -435,7 +456,7 @@ pub fn note(app: &App, t: &Theme, address: &str) -> El {
 
 /// The note on whoever wrote a message, above it.
 pub fn shown(app: &App, t: &Theme, address: &str) -> Option<El> {
-    let said = app.people.known.get(&address.to_lowercase()).map(|f| f.note.clone()).filter(|n| !n.is_empty())?;
+    let said = app.people.known.get(&app.kept_under(address)).map(|f| f.note.clone()).filter(|n| !n.is_empty())?;
     let who = address.to_string();
     Some(row().key("folk-note").role("button").label("Everything with them").focusable(true).w_full().mt(10.0).px(12.0).py(9.0).gap(9.0).items_center().radius(9.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.07 })).hover(t.hover)
         .child(icon(&icons::DRAFT, 15.0).color(t.accent))
@@ -448,7 +469,7 @@ pub fn about(app: &App, t: &Theme, address: &str) -> El {
     let f = app.folk(address);
     let (a, b, w) = (address.to_string(), address.to_string(), address.to_string());
     let watched = app.watched.iter().any(|x| x.eq_ignore_ascii_case(address));
-    let mine: Vec<&str> = app.people.circles.iter().filter(|c| c.has(address)).map(|c| c.name.as_str()).collect();
+    let mine: Vec<&str> = app.people.circles.iter().filter(|c| app.is_in(c, address)).map(|c| c.name.as_str()).collect();
     let looking = app.gathering.contains(&app.person.address);
     row().w_full().gap(8.0).flex_wrap()
         .child(button(t, "person-important", if f.important { "Important ✓" } else { "Mark as Important" }, false).help("Gets through quiet hours, and always makes a notification").on_press(move |s: &mut App| {
@@ -457,7 +478,11 @@ pub fn about(app: &App, t: &Theme, address: &str) -> El {
             s.set_folk(&a, Folk { important: on, ..f });
             s.say(if on { "Their mail gets through quiet hours now" } else { "Quiet hours keep their mail quiet too now" });
         }))
-        .child(button(t, "person-watch", if watched { "Notifying ✓" } else { "Notify Me" }, false).help("A notification for each message from them").on_press(move |s: &mut App| s.watch(&w, !watched)))
+        .child(button(t, "person-watch", if watched { "Notifying ✓" } else { "Notify Me" }, false).help("A notification for each message from them").on_press(move |s: &mut App| {
+            for a in s.book.same(&w).chain([w.clone()]).collect::<std::collections::BTreeSet<_>>() {
+                s.watch(&a, !watched);
+            }
+        }))
         .child(button(t, "person-groups", &if mine.is_empty() { "Groups".to_string() } else { format!("In {}", mine.join(", ")) }, false).on_press(move |s: &mut App, tx: &mut Tx| {
             if s.people.circles.is_empty() {
                 s.open_folk(tx);
@@ -481,6 +506,8 @@ pub fn about(app: &App, t: &Theme, address: &str) -> El {
         }))
         .child(button(t, "person-more", if looking { "Looking…" } else { "More…" }, false).on_press(|s: &mut App, tx: &mut Tx| {
             let a = s.person.address.clone();
+            // Everything that's theirs, so they don't come in by another address.
+            let every: Vec<String> = s.person.addresses.clone();
             let blocked = s.is_blocked(&a);
             let n = s.store.ids_from(&a).map_or(0, |i| i.len());
             let menu = PopupMenu::new().item(PopupItem::new("inbox", "Show Their Mail in the Inbox")).item(PopupItem::new("look", "Look Through All My Mail for Them")).separator();
@@ -494,12 +521,19 @@ pub fn about(app: &App, t: &Theme, address: &str) -> El {
                 }
                 Some("look") => s.look_for_person(),
                 Some("unblock") => {
-                    s.off_the_lists(&a);
+                    for a in &every {
+                        s.off_the_lists(a);
+                    }
                     s.say(&format!("Unblocked {a}"));
                 }
-                Some("all") => s.block_and_forget(&a, tx),
+                Some("all") => {
+                    s.block_and_forget(&a, tx);
+                    if every.len() > 1 {
+                        s.block_now(&every, true, tx);
+                    }
+                }
                 Some(what) => {
-                    s.block_now(&[a.clone()], what == "gone", tx);
+                    s.block_now(&every, what == "gone", tx);
                     s.open_person(&a, tx);
                 }
                 None => {}
@@ -527,16 +561,21 @@ pub fn days_of(app: &App, t: &Theme, address: &str) -> Vec<El> {
 /// Everyone on the left, and on the right whoever's picked, or the groups, birthdays and who's been quiet.
 pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let right = match &app.book.edit {
-        Some(e) => wide(t, kit, "page", crate::book::form(t, e), 560.0),
+        Some(e) => wide(t, kit, "page", crate::book::form(app, t, e), 620.0),
+        None if app.book.brought.is_some() => wide(t, kit, "page", crate::card::brought(app, t, app.book.brought.as_ref().unwrap_or(&Default::default()), hair), 700.0),
+        None if !app.book.several.is_empty() => wide(t, kit, "page", crate::card::several(app, t, hair), 700.0),
         None if app.book.picked.is_some() => wide(t, kit, "page", crate::home::person(app, t, hair), 760.0),
         None => home(app, t, kit, hair),
     };
     if app.is_slim() {
-        if app.book.edit.is_none() && app.book.picked.is_none() && !app.book.home {
+        if app.book.edit.is_none() && app.book.picked.is_none() && app.book.brought.is_none() && app.book.several.is_empty() && !app.book.home {
             return crate::book::list(app, t, kit, hair);
         }
         return col().grow(1.0).min_w(0.0).h_full().fill(t.bg)
-            .child(row().w_full().px(14.0).pt(12.0).child(button(t, "people-list", "‹ Everyone", false).label("Everyone").on_press(|s: &mut App| (s.book.picked, s.book.edit, s.book.home) = (None, None, false))))
+            .child(row().w_full().px(14.0).pt(12.0).child(button(t, "people-list", "‹ Everyone", false).label("Everyone").on_press(|s: &mut App| if s.may_leave(None) {
+                (s.book.picked, s.book.brought, s.book.home) = (None, None, false);
+                s.book.several.clear();
+            })))
             .child(right.h_full().min_h(0.0));
     }
     row().w_full().h_full().grow(1.0).min_w(0.0).child(crate::book::list(app, t, kit, hair)).child(el().w(hair).h_full().fill(t.edge)).child(right)
@@ -544,7 +583,8 @@ pub fn page(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
 fn home(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let p = &app.people;
-    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "People", "Groups, birthdays and who’s been quiet"));
+    let mut body = col().w_full().gap(10.0).child(crate::pages::top(t, "People", "Groups, birthdays and who’s been quiet"))
+        .children(crate::card::twice(app, t, hair));
 
     body = body.child(title(t, &icons::PEOPLE, "Groups"))
         .child(row().w_full().gap(8.0).items_center()

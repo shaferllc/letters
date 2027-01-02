@@ -6,6 +6,12 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Contacts: street addresses, websites and labels to change here, and deleting a card with Undo
+- [x] Contacts: the same person twice, found and merged
+- [x] Contacts: favorites, three orders, and letters to jump to
+- [x] Contacts: several people at once, and card files to save and open
+- [x] Contacts: anniversaries, ages and who wrote last
+- [x] Contacts: ten fixes, from search as you type to people who share an address
 - [x] A fuller menu bar: a panel you can do things in, and an icon that moves
 - [x] Shift-press picks everything up to there, wherever on the row you press
 - [x] Let In asks once, even for someone blocked before
