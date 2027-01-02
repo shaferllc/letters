@@ -10,7 +10,7 @@ use crate::provider::Kind;
 use crate::sorts::Sort;
 use crate::sync::Job;
 use crate::theme::{Theme, font, icons};
-use crate::ui::{BAR_H, SIDE_W, account_menu, command, icon_button, list_icon, pick_for_account, pick_for_box, side_row, status};
+use crate::ui::{BAR_H, account_menu, command, icon_button, list_icon, pick_for_account, pick_for_box, side_row, status};
 
 /// One for each account, told apart in light and dark.
 const COLORS: [u32; 12] = [0x3B82F6, 0xF97316, 0x10B981, 0xA855F7, 0xEC4899, 0xEAB308, 0x14B8A6, 0xEF4444, 0x6366F1, 0x84CC16, 0x92400E, 0x64748B];
@@ -141,6 +141,12 @@ fn mess(app: &App, t: &Theme, m: crate::mess::Mess, n: usize) -> El {
 }
 
 pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
+    if app.wiggle.is_some() {
+        return crate::shape::wiggling(app, t, kit, lights, hair);
+    }
+    if app.prefs.side_show == "icons" && app.pull_wide.is_none() || crate::shape::side_w(app) < 100.0 {
+        return crate::shape::rail(app, t, kit, lights, hair);
+    }
     let top = row().w_full().h(BAR_H).items_center().pl(if lights > 0.0 { lights + 8.0 } else { 18.0 }).window_drag()
         .children((lights <= 0.0).then(|| text("Letters").font(font(15.0, 700.0)).color(t.text)))
         .child(el().grow(1.0))
@@ -156,7 +162,9 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         have.extend(heads.iter().map(|h| (h.as_str(), vec![own_heading(t, word, crate::mine::heading_of(h).unwrap_or_default())])));
         app.arranged(word, have).into_iter().flatten().collect::<Vec<El>>()
     };
-    let can_move = |word: &'static str, id: &'static str, e: El| (id, vec![e.on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu(word, id, at, tx))]);
+    let can_move = |word: &'static str, id: &'static str, e: El| (id, vec![e.on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu(word, id, at, tx))
+        // Held down, it all wiggles, to be dragged into order.
+        .long_press_delay(crate::shape::HOLD).on_long_press_drag(|s: &mut App, d: &mut rune::Drag, tx: &mut Tx| if matches!(d.phase, rune::Phase::Down) { s.start_wiggle(tx) })]);
     let shows = |n: usize| if app.prefs.side_counts { n } else { 0 };
 
     let (every, each) = app.counts();
@@ -339,7 +347,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     }
     let mut all: Vec<El> = crate::profiles::switch(app, t).into_iter().collect();
     all.extend(in_order("parts", vec![("mail", in_order("side", mail)), ("folders", folders), ("searches", searches), ("people", people), ("lists", lists), ("tools", tools)]));
-    col().w(SIDE_W).h_full().fill(t.side)
+    col().w(crate::shape::side_w(app)).h_full().fill(t.side)
         .child(top)
         .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().role("navigation").label("Mailboxes").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))
         .child(el().w_full().h(hair).fill(t.edge))

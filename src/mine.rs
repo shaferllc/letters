@@ -33,6 +33,17 @@ pub struct Place {
     stays: &'static [&'static str],
 }
 
+impl Place {
+    /// Everything that can be there.
+    pub fn ids(&self) -> impl Iterator<Item = &'static str> + use<> {
+        self.all.iter().map(|(i, _)| *i)
+    }
+
+    pub fn has_to_stay(&self, id: &str) -> bool {
+        self.stays.contains(&id)
+    }
+}
+
 const LINE: &str = "Line";
 
 pub const PLACES: [Place; 18] = [
@@ -260,6 +271,7 @@ impl App {
     /// Opens Settings where a place is arranged.
     pub fn make_mine(&mut self, word: &'static str, tx: &mut Tx) {
         self.mine_at = word;
+        self.arranging = true;
         self.setting_find.clear();
         self.open_settings_at(crate::settings::Pane::Mine, tx);
     }
@@ -479,7 +491,7 @@ impl App {
         if COUNTED.contains(&id) {
             menu = menu.submenu("Number Beside It", count_menu(self, id));
         }
-        let menu = menu.item(PopupItem::new("up", "Move Up")).item(PopupItem::new("down", "Move Down")).separator().item(PopupItem::new("mine", "Arrange the Sidebar…"));
+        let menu = menu.item(PopupItem::new("up", "Move Up")).item(PopupItem::new("down", "Move Down")).separator().item(PopupItem::new("wiggle", "Arrange It Here")).item(PopupItem::new("mine", "Arrange in Settings…"));
         tx.popup_menu(menu, at, move |s: &mut Self, picked, tx| match picked {
             Some("hide") => {
                 s.show_mine(word, id, false, tx);
@@ -487,6 +499,7 @@ impl App {
             }
             Some(c) if c.starts_with("count ") => s.count_by(id, &c[6..], tx),
             Some(way @ ("up" | "down")) => s.nudge_mine(word, id, way == "up", tx),
+            Some("wiggle") => s.start_wiggle(tx),
             Some(_) => s.make_mine(word, tx),
             None => {}
         });
@@ -587,7 +600,12 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> El {
     let right = col().grow(1.0).min_w(0.0).gap(10.0)
         .child(text(place.name).role("heading").font(font(16.0, 700.0)).color(t.text))
         .child(soft(t, about))
-        .child(col().w_full().radius(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(rows))
+        .child({
+            let list = col().w_full().radius(12.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.045 })).children(rows);
+            let see = crate::shape::preview(app, t, word);
+            // Beside it, and it changes as this does.
+            if wide < 700.0 { col().w_full().gap(12.0).child(see).child(list) } else { row().w_full().gap(16.0).items_start().child(col().grow(1.0).min_w(0.0).child(list)).child(col().w(210.0).child(see)) }
+        })
         .child(row().gap(8.0).flex_wrap()
             .children(inside.map(|menu| button(t, "mine-up", "Bring One Up…", false).help("Puts something from a menu inside this one where you see it first").on_press(move |_: &mut App, tx: &mut Tx| {
                 // Only menus inside this one, each as it is.

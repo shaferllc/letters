@@ -29,10 +29,7 @@ pub const BAR_H: f32 = 52.0;
 pub const SIDE_W: f32 = 232.0;
 pub const LIST_W: f32 = 372.0;
 
-/// How wide the list is, as it's been set.
-pub fn list_w(app: &App) -> f32 {
-    match app.prefs.wide.as_str() { "narrow" => 320.0, "wide" => 450.0, _ => LIST_W }
-}
+pub use crate::shape::list_w;
 
 /// Whether the clock runs to 24 and the week begins on Monday, for the many places that only have a time to show.
 static DAY_LONG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -88,18 +85,15 @@ pub fn row_h(app: &App, own: bool) -> f32 {
     }
 }
 
-/// The least room for the list beside a message, and beside one being written, whose buttons need more.
-const READS: f32 = 1060.0;
-const WRITES: f32 = 1180.0;
 
 impl App {
     /// Whether the window is too narrow for the list and a message at once, so only the message shows.
     pub fn is_tucked(&self) -> bool {
-        let wide = self.space.get().0;
+        let tight = crate::shape::is_tight(self, self.page == Page::Write) || self.prefs.tucks;
         match self.page {
-            Page::Write => wide < WRITES,
-            Page::Read => wide < READS && self.open.is_some() && !self.letters.is_empty() && self.picked.is_empty(),
-            Page::Feeds => wide < READS && (self.feeds.sites || self.is_open_story().is_some()),
+            Page::Write => tight,
+            Page::Read => tight && self.open.is_some() && !self.letters.is_empty() && self.picked.is_empty(),
+            Page::Feeds => crate::shape::is_tight(self, false) && (self.feeds.sites || self.is_open_story().is_some()),
             _ => false,
         }
     }
@@ -118,7 +112,7 @@ impl App {
     /// How much width a message has.
     pub fn reading_room(&self) -> f32 {
         let alone = (self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write);
-        let rest = self.space.get().0 - if alone { 0.0 } else { SIDE_W } - if self.shows_list() { list_w(self) } else { 0.0 } - if self.prefs.strip && self.uses_calendar() && self.beside().is_none() && matches!(self.page, Page::Read | Page::Write) && self.space.get().0 >= crate::agenda::ROOM { 226.0 } else { 0.0 };
+        let rest = self.space.get().0 - if alone { 0.0 } else { crate::shape::side_w(self) } - if self.shows_list() { list_w(self) } else { 0.0 } - if self.prefs.strip && self.uses_calendar() && self.beside().is_none() && matches!(self.page, Page::Read | Page::Write) && self.space.get().0 >= crate::agenda::ROOM { 226.0 } else { 0.0 };
         if self.beside().is_some() { rest / 2.0 } else { rest }
     }
 
@@ -158,12 +152,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let alone = (app.alone || app.is_inking()) && matches!(app.page, Page::Read | Page::Write);
     let listed = app.shows_list();
+    let (side, lights) = (crate::shape::side_w(app), cx.titlebar_inset());
+    let spread = listed && crate::shape::is_spread(app);
     root = root
-        .children((!alone).then(|| crate::side::sidebar(app, &t, &kit, cx.titlebar_inset(), hair)))
-        .children((!alone).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!alone && side > 0.0).then(|| crate::side::sidebar(app, &t, &kit, lights, hair)))
+        .children((!alone && side > 0.0).then(|| el().w(hair).h_full().fill(t.edge)))
         .children(listed.then(|| conversations(app, &t, &kit, hair)))
-        .children(listed.then(|| el().w(hair).h_full().fill(t.edge)))
-        .child(row().key(format!("at-{:?}", app.page)).grow(1.0).min_w(0.0).h_full().transition(crate::scene::arrives()).transition_opacity_motion(rune::Curve::tween(0.2, rune::Easing::EASE_OUT), rune::Anim::INSTANT).child(match app.page {
+        .children((listed && !spread).then(|| el().w(hair).h_full().fill(t.edge)))
+        .children((!spread).then(|| row().key(format!("at-{:?}", app.page)).grow(1.0).min_w(0.0).h_full().transition(crate::scene::arrives()).transition_opacity_motion(rune::Curve::tween(0.2, rune::Easing::EASE_OUT), rune::Anim::INSTANT).child(match app.page {
             Page::Read if app.beside().is_some() => row().w_full().h_full().child(reader(app, &t, &kit, hair)).child(el().w(hair).h_full().fill(t.edge)).children(crate::reading::beside(app, &t, &kit, hair)),
             Page::Read => reader(app, &t, &kit, hair),
             Page::Write => pages::write(app, &t, &kit, hair),
@@ -197,7 +193,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Page::Quit => crate::quit::page(app, &t, &kit, hair),
             Page::Sweep => crate::sweep::page(app, &t, &kit, hair),
             Page::Gate => crate::deck::page(app, &t, &kit, hair),
-        }));
+        })));
+    if !alone {
+        root = root.child(crate::shape::edge(app, &t, true)).children((listed && !spread).then(|| crate::shape::edge(app, &t, false)));
+        if side == 0.0 {
+            // With no sidebar there's still somewhere for the window's own buttons, and a way to bring it back.
+            root = col().w_full().h_full().fill(t.bg).child(crate::shape::cap(&t, lights, hair)).child(row().w_full().grow(1.0).min_h(0.0).child(root));
+        }
+    }
     if app.prefs.strip && app.uses_calendar() && app.beside().is_none() && matches!(app.page, Page::Read | Page::Write) && app.space.get().0 >= crate::agenda::ROOM {
         root = root.child(el().w(hair).h_full().fill(t.edge)).child(crate::agenda::strip(app, &t, &kit));
     }
@@ -1586,7 +1589,7 @@ fn several(app: &App, t: &Theme) -> El {
                 .child(text(r.subject.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().w_full()))
     }));
     col().w_full().grow(1.0).center().pb(BAR_H).gap(14.0)
-        .children((app.space.get().0 >= READS).then_some(stack))
+        .children((!crate::shape::is_tight(app, false)).then_some(stack))
         .child(text(format!("{} selected", plural(n, "conversation"))).key("several").font(font(18.0, 600.0)).color(t.text))
         .child(
             row().w_full().px(24.0).gap(8.0).flex_wrap().justify_center()
@@ -1898,6 +1901,30 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
     });
 }
 
+/// The picture for something a button does.
+pub fn offer_icon(id: &str) -> &'static Icon {
+    match id {
+        "archive" => &icons::ARCHIVE,
+        "delete" => &icons::TRASH,
+        "block-gone" => &icons::BLOCK,
+        "snooze" => &icons::CLOCK,
+        "junk" => &icons::INBOX,
+        "yes-junk" => &icons::BIN,
+        "leave" => &icons::OUT,
+        "pin" => &icons::PIN,
+        "later" => &icons::HOURGLASS,
+        "aside" => &icons::BOX,
+        "reply" => &icons::REPLY,
+        "reply-all" => &icons::REPLY_ALL,
+        "forward" => &icons::FORWARD,
+        "web" => &icons::OUT,
+        "clean" => &icons::NEWS,
+        "note" => &icons::DRAFT,
+        "more" => &icons::MORE,
+        _ => &icons::UNREAD,
+    }
+}
+
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
     // Pictures, each with its name the moment it's pointed at. Low in the row, so its middle still opens the message,
@@ -1906,21 +1933,7 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
     row().key("offers").a11y_hidden().pin(None, if matches!(target, Target::Group(_)) { Some(3.0) } else { high.then_some(1.0) }, Some(5.0), (matches!(target, Target::Row(_)) && !high).then_some(1.0)).h(28.0).px(2.0).gap(0.0).items_center().radius(8.0).fill(t.bg).border(1.0, t.edge).shadow(1.0, 5.0, t.shadow.alpha(0.5))
         .children(app.aim_offers(target).into_iter().map(|(id, name, key)| {
             let target = target.clone();
-            let glyph = match id {
-                "archive" => &icons::ARCHIVE,
-                "delete" => &icons::TRASH,
-                "block-gone" => &icons::BLOCK,
-                "snooze" => &icons::CLOCK,
-                "junk" => &icons::INBOX,
-                "yes-junk" => &icons::BIN,
-                "leave" => &icons::OUT,
-                "pin" => &icons::PIN,
-                "later" => &icons::HOURGLASS,
-                "aside" => &icons::BOX,
-                "reply" => &icons::REPLY,
-                "more" => &icons::MORE,
-                _ => &icons::UNREAD,
-            };
+            let glyph = offer_icon(id);
             // There's room for a word, and the rest is in the tip.
             let word = match name {
                 "Delete and Block" => "Block",

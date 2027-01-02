@@ -12,7 +12,7 @@ use crate::app::{App, Page, now};
 use crate::cal::{Asked, Busy, midnight};
 use crate::pages::{button, soft};
 use crate::theme::{Theme, font, icons, leaded};
-use crate::ui::{BAR_H, SIDE_W, clock, month};
+use crate::ui::{BAR_H, clock, month};
 
 pub const DAY: i64 = 86_400;
 /// How tall an hour is, and how wide the hours are written.
@@ -859,7 +859,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
     let (first, n) = a.view.days(a.at);
     let marks = crate::diary::by_day(app.marks(first, plus(first, n)));
     let today = midnight(now());
-    let wide = (app.space.get().0 - SIDE_W - side - if n == 1 || a.view == View::Week { SIDE } else { 0.0 } - 12.0).max(260.0);
+    let wide = (app.space.get().0 - crate::shape::side_w(app) - side - if n == 1 || a.view == View::Week { SIDE } else { 0.0 } - 12.0).max(260.0);
     if a.view == View::Month {
         let each = wide / 7.0;
         let shown = LocalTime::at(a.at * 1000).month;

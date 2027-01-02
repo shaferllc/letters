@@ -132,6 +132,7 @@ mod settings;
 mod setup;
 mod share;
 mod shelf;
+mod shape;
 mod sheet;
 mod show;
 mod side;
@@ -260,6 +261,7 @@ fn every_key(id: &str) -> &'static str {
     match id {
         "settings" => "cmd+,",
         "join-next" => "",
+        "side-next" => "cmd+ctrl+s",
         "write" => "cmd+n",
         "own-window" => "cmd+ctrl+o",
         "check" => "cmd+r",
@@ -351,6 +353,9 @@ fn every_item() -> Vec<(&'static str, &'static str, MenuItem<App>)> {
         item!("View", "Invites", "tab-invites", "cmd+2"),
         item!("View", "Other", "tab-rest", "cmd+3"),
         item!("View", "All", "tab-all", "cmd+4"),
+        gap("View"),
+        item!("View", "Sidebar: Full, Pictures or None", "side-next", "cmd+ctrl+s"),
+        item!("View", "Arrange the Sidebar", "wiggle", ""),
         gap("View"),
         item!("View", "Group by Sender, or Don’t", "group", "cmd+g"),
         item!("View", "Fold All Groups", "fold-all", ""),

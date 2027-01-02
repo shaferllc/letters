@@ -974,6 +974,24 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.tab = crate::tabs::Tab::All;
         s.list();
     }),
+    ("rail", |s| {
+        *s = many();
+        s.prefs.side_show = "icons".into();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+    }),
+    ("spread", |s| {
+        *s = two();
+        (s.prefs.side_show, s.prefs.tucks) = ("hidden".into(), true);
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+    }),
+    ("wiggle", |s| {
+        *s = two();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+        s.wiggle = Some(Default::default());
+    }),
     ("keys-own", |s| {
         *s = two();
         s.pane = crate::settings::Pane::Keys;
@@ -992,10 +1010,17 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.pane = crate::settings::Pane::Mine;
         s.peek = true;
     }),
+    ("mine-side", |s| {
+        *s = two();
+        s.pane = crate::settings::Pane::Mine;
+        s.peek = true;
+        s.arranging = true;
+    }),
     ("mine-menu", |s| {
         *s = two();
         s.pane = crate::settings::Pane::Mine;
         s.peek = true;
+        s.arranging = true;
         s.mine_at = "menu-message";
         let mut w = s.way_of("menu-message");
         w.off = vec!["forward".into(), "aside".into()];

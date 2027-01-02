@@ -1126,13 +1126,25 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Remember what’s picked on the map:** each mailbox and tab keeps its own categories.
 - **On a message you point at:** icons, words or nothing.
 - **Width of the list:** narrow, usual or wide.
+- **Sidebar** and **Messages open:** in Menus and Sidebar, under Layouts.
 - **Counts in the sidebar:** how much is in each place, or just the names.
 - **Movement:** Calm keeps the fades and drops the rest.
 - **Sounds:** soft ones for sending, archiving and an empty inbox. They’re off to begin with.
 [Show Me](settings-look)
 
+### Layouts and columns
+- **Drag a column wider or narrower** by the line beside it. Press the line twice to put it back. Drag the sidebar narrow and it becomes pictures, and all the way to hide it.
+- **Sidebar:** ⌃⌘S goes from full to pictures to none. Pictures say their name when you point at them.
+- **Messages open in the list’s place:** in Settings, Menus and Sidebar, the list can have the window to itself until you open something. Esc brings it back.
+- **Ten layouts** are there too, each drawn as it will be: Classic, Minimal, Reader, Calm, Triage, Wide List, Planner, Newsroom, Workshop and Correspondent. Press one to use it. Your own tabs, keys, colors and menus stay as they are, and ⌘Z goes back.
+[Show Me](settings-mine)
+
+### Arrange the sidebar where it is
+Hold the mouse down on a row of the sidebar for a second and everything wiggles. Drag rows where you want them, press × to hide one, and press one at the bottom to bring it back. Press Done, or Esc. Right-click a row and choose Arrange It Here does the same.
+[Show Me](tab-all)
+
 ### Menus and sidebar, your way
-Settings, Menus and Sidebar has a list for each place. Drag something by its handle, or use the arrows, and switch off what you don’t use.
+Settings, Menus and Sidebar, Arrange Each Place has a list for each. Beside it is how it will look, which changes as you do. Drag something by its handle, or use the arrows, and switch off what you don’t use.
 - **Sidebar:** its sections, what’s in each, and the order of your mailboxes. You can also right-click a row in the sidebar to hide it or move it up or down.
 - **Tabs,** the buttons on a message you point at, and the ones over an open message. A few more wait there switched off, such as Pin, Reply Later and Reader View.
 - **Right-click menus:** for a message, several messages, a mailbox, an event and a sender. Each has Change This Menu at the bottom. Bring One Up puts something from a menu inside the message menu at the top of it.
@@ -1343,6 +1355,8 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
+- **Sidebar: Full, Pictures or None**
+- **Arrange the Sidebar:** everything wiggles, to drag into order.
 - **Blocked Mail:** what’s come from people you blocked.
 - **Join the Next Meeting:** opens the call that’s on, or starts within minutes.
 - **Find Time for Something:** open spots for it on your calendar.
@@ -1402,7 +1416,7 @@ A menu leaves out what can’t be done now. With no message open, the items abou
 - **Letters:** Settings…, What’s New and Check for Updates…
 - **File:** New Message, New Message in a Small Window, Open Message in Its Own Window, New Checklist…, New Rule…, Check for Mail, Add Account…, Attach Files…, Dictate, or Stop, Send and Send Later…
 - **Edit:** Copy Sign-In Code, Search, Search All Your Mail and Find Anything…, Talk to Letters
-- **View:** the tabs (People, Invites, Other and All), Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
+- **View:** the tabs (People, Invites, Other and All), Sidebar: Full, Pictures or None, Arrange the Sidebar, Group by Sender, or Don’t, Fold All Groups, Open All Groups, Cover What I’ve Seen, or Lift, Only the Message, or Everything, Focus for an Hour, Focus for Two Hours, End Focus Hours, Your Week Beside the Mail, or Not, Show Hidden Accounts, or Hide Them, and Lock Letters.
 - **Go:** Today, Clear the Inbox, Two-Minute Sweep, Go Through New Mail, This Week’s Reading, Your Week, Pins, Drafts, Sent, Archive, Trash, Snoozed, Set Aside, Reply Later, Junk, Maybe Junk, Files, Feeds, Clips, Subscriptions, Join the Next Meeting, Calendar, Money and Home, Next Profile, Links People Sent, Folders and Labels, Developer, Privacy, Trips, Projects, People, Make Room, Unsubscribe From Several Senders…, Who Gets In, Rules, Activity, AI Activity and Live Server Activity.
 - **Message:** Reply, Reply All, Forward, Archive, Delete, Snooze…, Undo the Last Thing, Mark as Read, Mark as Unread, Mark as Junk, Not Junk, Unsubscribe, Delete and Block Sender, Archive Everything Listed and Open the Wheel.
 - **Conversation:** Sum Up, Reader View, On or Off, Read Aloud, or Stop, Translate, or Go Back, Read Together, Categorize…, Pin to the Top, or Not, Mute, or Not, Set Aside, or Put Back, Reply Later, or Not, Make an Event…, Note to Yourself…, Call It Something Else…, Everything With This Person, Quick Look at the Files, Copy Table for a Spreadsheet, Show Headers, View Source, Save as .eml and Open on the Web.

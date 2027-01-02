@@ -7583,7 +7583,7 @@ fn the_sidebar_tabs_and_menus_can_be_ones_own() {
 
 #[test]
 fn a_row_is_dragged_to_another_place_in_settings() {
-    let mut w = Window::open(|| { let mut s = demo::two(); s.pane = crate::settings::Pane::Mine; s.peek = true; s });
+    let mut w = Window::open(|| { let mut s = demo::two(); s.pane = crate::settings::Pane::Mine; s.arranging = true; s.peek = true; s });
     w.frames(3);
     let was = w.rt.state.in_order("side");
     let (x, y) = w.rt.find("grip-today").unwrap();
@@ -7598,9 +7598,10 @@ fn a_row_is_dragged_to_another_place_in_settings() {
     w.frames(3);
     let now = w.rt.state.in_order("side");
     assert!(w.rt.state.mine_held.is_none() && now[2] == "today" && now[0] == was[1], "{now:?}");
-    w.click("shows-trash");
+    let see = |w: &mut Window, k: &'static str| { w.with(|_, tx| tx.scroll_into_view_in("settings-body", k)); w.frames(30); w.click(k); };
+    see(&mut w, "shows-trash");
     assert!(!w.rt.state.in_order("side").contains(&"trash".to_string()));
-    w.click("mine-usual");
+    see(&mut w, "mine-usual");
     assert_eq!(w.rt.state.in_order("side"), was);
 }
 
@@ -7937,4 +7938,96 @@ fn a_search_finds_what_is_blocked_only_when_asked_to() {
     assert_eq!(find(&mut w), 0);
     w.with(|s, tx| s.prefer(|p| p.finds_blocked = true, tx));
     assert_eq!(find(&mut w), 1);
+}
+
+#[test]
+fn columns_are_pulled_wider_narrower_and_away() {
+    let mut w = Window::open(demo::two);
+    let drag = |w: &mut Window, key: &str, by: f32| {
+        let (x, y) = w.rt.find(key).unwrap();
+        w.rt.pointer_move(x, y);
+        w.rt.pointer_down(x, y);
+        for i in 1..=4 {
+            w.rt.pointer_move(x + by * i as f32 / 4.0, y);
+            w.frames(1);
+        }
+        w.rt.pointer_up(x + by, y);
+        w.frames(3);
+    };
+    let (side, list) = (crate::shape::side_w(&w.rt.state), crate::shape::list_w(&w.rt.state));
+    drag(&mut w, "edge-side", 60.0);
+    assert_eq!(crate::shape::side_w(&w.rt.state), side + 60.0);
+    drag(&mut w, "edge-list", 50.0);
+    assert_eq!(w.rt.state.prefs.list_wide as f32, list + 50.0);
+    // Narrow, it's pictures, and each still goes where it did.
+    drag(&mut w, "edge-side", -190.0);
+    assert!(w.rt.state.prefs.side_show == "icons" && w.rt.find("rail-drafts").is_some());
+    w.click("rail-drafts");
+    assert!(w.rt.state.page == crate::app::Page::Drafts);
+    w.click("rail-inbox");
+    assert!(w.rt.state.page == crate::app::Page::Read);
+    // None, and back again.
+    w.with(|s, tx| s.command("side-next", tx));
+    w.frames(3);
+    assert!(crate::shape::side_w(&w.rt.state) == 0.0 && w.rt.find("rail-drafts").is_none());
+    w.click("side-next");
+    assert!(w.rt.state.prefs.side_show.is_empty() && w.rt.find("drafts").is_some());
+}
+
+#[test]
+fn the_list_has_the_window_until_something_opens() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.prefer(|p| p.tucks = true, tx));
+    w.frames(3);
+    assert!(crate::shape::is_spread(&w.rt.state) && crate::shape::list_w(&w.rt.state) > 900.0);
+    let t = w.rt.state.rows[0].thread;
+    w.with(|s, tx| s.show(t, tx));
+    w.frames(3);
+    assert!(!w.rt.state.shows_list() && w.rt.state.open == Some(t));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(3);
+    assert!(w.rt.state.shows_list() && w.rt.state.open.is_none());
+}
+
+#[test]
+fn held_down_the_sidebar_is_arranged_where_it_is() {
+    let mut w = Window::open(demo::two);
+    let (x, y) = w.rt.find("drafts").unwrap();
+    w.rt.pointer_move(x, y);
+    w.rt.pointer_down(x, y);
+    w.frames(90);
+    assert!(w.rt.state.wiggle.is_some(), "holding a row begins it");
+    w.rt.pointer_up(x, y);
+    w.frames(3);
+    assert!(w.rt.state.page == crate::app::Page::Read, "and doesn't open it");
+    let was = w.rt.state.in_order("side");
+    let (x, y) = w.rt.find("wiggle-today").unwrap();
+    w.rt.pointer_move(x, y);
+    w.rt.pointer_down(x, y);
+    for i in 1..=8 { w.rt.pointer_move(x, y + 8.0 * i as f32); w.frames(1); }
+    w.rt.pointer_up(x, y + 64.0);
+    w.frames(3);
+    let now = w.rt.state.in_order("side");
+    assert!(now[2] == "today" && now[0] == was[1], "{now:?}");
+    w.click("wiggle-off-sent");
+    assert!(!w.rt.state.in_order("side").contains(&"sent".to_string()));
+    w.click("wiggle-on-sent");
+    assert!(w.rt.state.in_order("side").contains(&"sent".to_string()));
+    w.click("wiggle-done");
+    assert!(w.rt.state.wiggle.is_none() && w.rt.find("drafts").is_some());
+}
+
+#[test]
+fn a_ready_made_layout_is_picked_and_taken_back() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.prefer(|p| { p.accent = "green".into(); p.keys.insert("g".into(), "9".into()); }, tx));
+    let was = w.rt.state.prefs.clone();
+    for (i, r) in crate::shape::READY.iter().enumerate() {
+        w.with(|s, tx| s.pick_layout(i, tx));
+        w.frames(3);
+        // What's one's own stays.
+        assert!(w.rt.state.prefs.accent == "green" && w.rt.state.prefs.keys.len() == 1, "{}", r.name);
+        w.with(|s, tx| s.undo(tx));
+        assert!(w.rt.state.prefs == was, "{}", r.name);
+    }
 }

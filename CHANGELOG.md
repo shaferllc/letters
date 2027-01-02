@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.50.0 - 2027-01-01
+
+- **Ten layouts to start from,** each drawn as it will look: from Minimal to Triage to Planner. Press one, and ⌘Z goes back. [Try It](help-Layouts and columns)
+- **Columns you can drag:** make the sidebar and the list wider or narrower. Drag the sidebar narrow for pictures only, or all the way to hide it. ⌃⌘S does the same.
+- **Messages in the list's place:** the list can have the window to itself until you open something.
+- **Hold down on the sidebar** and everything wiggles, to drag into order, hide or bring back. [Try It](help-Arrange the sidebar where it is)
+- **See it as you change it:** Settings draws the sidebar, tabs, buttons and menus beside the list while you arrange them. [Try It](help-Menus and sidebar, your way)
+
 ## 0.49.0 - 2027-01-01
 
 - **Unsubscribe without leaving Letters:** it goes through the list's own page in the background, and no website opens. Pick several and press Unsubscribe once. They queue up while you carry on. [Try It](help-Unsubscribe)

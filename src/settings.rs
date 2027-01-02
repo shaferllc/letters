@@ -137,7 +137,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Pane::General => s.general(),
         Pane::Look => crate::show::looks(app, &t, wide).child(s.looks()),
-        Pane::Mine => col().w_full().gap(14.0).child(crate::mine::page(app, &t, hair, wide)),
+        Pane::Mine => {
+            let tab = |key: &str, name: &str, on: bool| crate::pages::choice(&t, key.to_string(), "tab", name.to_string(), name, app.arranging == on).on_press(move |s: &mut App, tx: &mut Tx| { s.arranging = on; tx.animated(); });
+            let top = row().child(crate::pages::track(&t, "tablist", vec![tab("mine-layouts", "Layouts", false), tab("mine-arrange", "Arrange Each Place", true)]));
+            let page = col().w_full().gap(14.0).child(top);
+            if app.arranging { page.child(crate::mine::page(app, &t, hair, wide)) } else { page.child(crate::shape::gallery(app, &t, wide)).child(s.card(s.shapes())) }
+        }
         Pane::Text => crate::sheet::page(app, &t, hair),
         Pane::Accounts => s.accounts(),
         Pane::Reading => s.reading(),
@@ -319,6 +324,15 @@ impl Set<'_> {
                 self.choose("rows", "List", "Compact shows more at once, without previews", if p.compact { "compact" } else if p.airy { "roomy" } else { "comfortable" }, &[("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")], |p, v| (p.compact, p.airy) = (v == "compact", v == "roomy")),
             ]))
             .child(self.card(self.moves()))
+    }
+
+    /// How the window is divided.
+    fn shapes(&self) -> Vec<El> {
+        let p = &self.app.prefs;
+        vec![
+            self.choose("side-show", "Sidebar", "Pictures say their name when you point at them. ⌃⌘S goes from one to the next", &p.side_show, &[("", "Full"), ("icons", "Pictures"), ("hidden", "None")], |p, v| p.side_show = v.into()),
+            self.choose("tucks", "Messages open", "Drag the line between columns to make them wider or narrower. Press it twice to put it back", if p.tucks { "over" } else { "" }, &[("", "Beside the List"), ("over", "In Its Place")], |p, v| p.tucks = v == "over"),
+        ]
     }
 
     fn moves(&self) -> Vec<El> {

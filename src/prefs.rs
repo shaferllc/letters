@@ -160,6 +160,12 @@ pub struct Prefs {
     /// Whether the clock runs to 24, and the week begins on Monday.
     pub day_long: bool,
     pub monday: bool,
+    /// The sidebar: all of it, pictures only (icons) or none (hidden), and how wide it and the list were pulled. 0 is the usual.
+    pub side_show: String,
+    pub side_wide: i64,
+    pub list_wide: i64,
+    /// Whether the list goes away while a message is open.
+    pub tucks: bool,
     /// Whether blocking someone asks their list to stop too, and whether a search finds what's blocked.
     pub block_leaves: bool,
     pub finds_blocked: bool,
@@ -270,6 +276,10 @@ impl Default for Prefs {
             side_counts: true,
             day_long: false,
             monday: false,
+            side_show: String::new(),
+            side_wide: 0,
+            list_wide: 0,
+            tucks: false,
             block_leaves: true,
             finds_blocked: false,
             feed_mutes: String::new(),

@@ -42,7 +42,7 @@ fn bar(w: f32, h: f32, c: Color) -> El {
 /// How wide what's on a page is, when the page is at most `most` wide with what's around it.
 pub fn room(app: &App, most: f32) -> f32 {
     // The line beside the sidebar takes a little too.
-    (app.space.get().0 - crate::ui::SIDE_W - 1.0).min(most) - 64.0
+    (app.space.get().0 - crate::shape::side_w(app) - 1.0).min(most) - 64.0
 }
 
 /// The top of a page: its name, what there is to say about it, and its picture.

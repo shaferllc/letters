@@ -480,7 +480,12 @@ pub struct App {
     pub kinds: crate::kinds::Kinds,
     /// What's being arranged in Settings, and what's being dragged there.
     pub mine_at: &'static str,
+    /// Whether that page shows the places to arrange, rather than the layouts to pick from.
+    pub arranging: bool,
     pub mine_held: Option<crate::mine::Held>,
+    /// A column being pulled wider, and the sidebar while it's arranged where it is.
+    pub pull_wide: Option<crate::shape::Pull>,
+    pub wiggle: Option<crate::shape::Wiggle>,
     /// What a heading in the sidebar is to say, while it's typed.
     pub mine_name: Option<rune::TextEdit>,
     /// Looking for sites to follow.
@@ -827,7 +832,10 @@ impl App {
             facts: None,
             kinds: Default::default(),
             mine_at: "side",
+            arranging: false,
             mine_held: None,
+            pull_wide: None,
+            wiggle: None,
             mine_name: None,
             here: crate::here::Here::ALL,
             own: (Default::default(), TextEdit::default(), TextEdit::new("").secure()),
@@ -2432,6 +2440,8 @@ impl App {
             "call" => self.edit_name(tx),
             "help" | "tutorials" => self.open_help(tx),
             "practice" => self.start_practice(tx),
+            "side-next" => self.next_side(tx),
+            "wiggle" => self.start_wiggle(tx),
             "join-next" => self.join_next(tx),
             "blocked" => self.open_mess(Some(crate::mess::Mess::Blocked), tx),
             "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
@@ -2574,6 +2584,9 @@ impl App {
         }
         if e.key == Key::Escape && self.naming.take().is_some() {
             tx.blur();
+            return true;
+        }
+        if e.key == Key::Escape && self.wiggle.take().is_some() {
             return true;
         }
         if e.key == Key::Escape && self.quick.take().is_some() {
