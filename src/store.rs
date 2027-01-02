@@ -105,6 +105,10 @@ pub struct Store {
     pub db: Connection,
     /// The words the table of hits was last filled for, how many changes there had been by then, and how many it holds.
     last: std::cell::RefCell<(String, i64, usize)>,
+    /// Settings as they were last read, until something's written, and for a second at most in case another Letters wrote it.
+    told: std::cell::RefCell<(u64, Option<std::time::Instant>, std::collections::HashMap<String, Option<String>>)>,
+    /// Everyone who writes, and what they go by, until mail comes or goes.
+    who: std::cell::RefCell<(i64, Option<Vec<(String, String)>>, Option<HashMap<String, String>>)>,
 }
 
 /// The tables that go in a backup.
@@ -358,7 +362,7 @@ impl Store {
         if !db.prepare("SELECT 1 FROM pragma_table_info('inside') WHERE name = 'read'")?.exists([])? {
             db.execute_batch("ALTER TABLE inside ADD COLUMN read INTEGER NOT NULL DEFAULT 0")?;
         }
-        let s = Self { db, last: Default::default() };
+        let s = Self { db, last: Default::default(), told: Default::default(), who: Default::default() };
         s.index()?;
         if s.setting("faces packed").is_none() {
             let all: Vec<(String, Vec<u8>)> = s.db.prepare("SELECT who, rgba FROM face WHERE rgba IS NOT NULL")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
@@ -1209,6 +1213,16 @@ impl Store {
 
     /// What each sender is called in their newest mail.
     pub fn names(&self) -> Result<HashMap<String, String>> {
+        self.forget_who();
+        if let Some(n) = &self.who.borrow().2 {
+            return Ok(n.clone());
+        }
+        let all = self.names_now()?;
+        self.who.borrow_mut().2 = Some(all.clone());
+        Ok(all)
+    }
+
+    fn names_now(&self) -> Result<HashMap<String, String>> {
         self.db.prepare("SELECT address, name, max(received) FROM mail WHERE name != '' GROUP BY address")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
@@ -1516,6 +1530,37 @@ impl Store {
         self.db.prepare(&sql)?.query_map([most as i64], mail)?.collect()
     }
 
+    /// What may say something about money, of the newest since a time: whatever hasn't been found to say nothing. With
+    /// `known`, only those and what came after a number.
+    pub fn telling(&self, since: i64, known: Option<(i64, &[i64])>) -> Result<Vec<Mail>> {
+        let (upto, ids) = known.map_or((0, "[]".to_string()), |(n, ids)| (n, serde_json::to_string(ids).unwrap_or_default()));
+        let which = if known.is_some() { "(id > ?2 OR id IN (SELECT value FROM json_each(?3)))" } else { "id > ?2 AND ?3 != '' AND id NOT IN (SELECT id FROM purse WHERE said = '0')" };
+        // No further back than the newest 20,000, or more would turn up each time some were done with.
+        let oldest = if known.is_some() { 0 } else { self.db.prepare_cached("SELECT received FROM mail ORDER BY received DESC, id DESC LIMIT 1 OFFSET 19999")?.query_row([], |r| r.get(0)).optional()?.unwrap_or(0) };
+        let since = since.max(oldest);
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE {which} AND received >= ?1 AND {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT 20000");
+        self.db.prepare_cached(&sql)?.query_map(params![since, upto, ids], mail)?.collect()
+    }
+
+    pub fn away(&self) -> (i64, i64) {
+        self.db.prepare_cached("SELECT (SELECT count(*) FROM gone), (SELECT count(*) FROM shut)").and_then(|mut q| q.query_row([], |r| Ok((r.get(0)?, r.get(1)?)))).unwrap_or_default()
+    }
+
+    pub fn newest_id(&self) -> i64 {
+        self.db.prepare_cached("SELECT max(id) FROM mail").and_then(|mut q| q.query_row([], |r| r.get::<_, Option<i64>>(0))).ok().flatten().unwrap_or(0)
+    }
+
+    /// How many changes each account hasn't been told of yet.
+    pub fn unsent(&self) -> usize {
+        self.db.prepare_cached("SELECT count(*) FROM waiting").and_then(|mut q| q.query_row([], |r| r.get::<_, i64>(0))).unwrap_or(0) as usize
+    }
+
+    /// Mail from some addresses, or that's one of these, the newest first.
+    pub fn sorted_into(&self, addresses: &[&String], ids: &[i64]) -> Result<Vec<Mail>> {
+        let sql = format!("SELECT {COLUMNS} FROM mail WHERE (address IN (SELECT value FROM json_each(?1)) OR id IN (SELECT value FROM json_each(?2))) AND {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT 20000");
+        self.db.prepare_cached(&sql)?.query_map(params![json(&addresses), json(&ids)], mail)?.collect()
+    }
+
     /// The same messages by number alone, with when each came.
     pub fn lately_ids(&self, most: usize) -> Result<Vec<(i64, i64)>> {
         let sql = format!("SELECT id, received FROM mail WHERE {SEEN} AND id NOT IN (SELECT id FROM gone) ORDER BY received DESC LIMIT ?");
@@ -1710,6 +1755,25 @@ impl Store {
 
     /// People who have written, the most frequent first.
     pub fn contacts(&self) -> Result<Vec<(String, String)>> {
+        self.forget_who();
+        if let Some(c) = &self.who.borrow().1 {
+            return Ok(c.clone());
+        }
+        let all = self.contacts_now()?;
+        self.who.borrow_mut().1 = Some(all.clone());
+        Ok(all)
+    }
+
+    /// Lets go of who writes once there's newer mail.
+    fn forget_who(&self) {
+        let at = self.db.prepare_cached("SELECT max(id) FROM mail").and_then(|mut q| q.query_row([], |r| r.get::<_, Option<i64>>(0))).ok().flatten().unwrap_or(-1);
+        let mut who = self.who.borrow_mut();
+        if who.0 != at {
+            *who = (at, None, None);
+        }
+    }
+
+    fn contacts_now(&self) -> Result<Vec<(String, String)>> {
         (self.db)
             .prepare("SELECT max(name), address FROM mail WHERE NOT bulk AND address != '' GROUP BY address ORDER BY count(*) DESC, max(received) DESC LIMIT 2000")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -1728,6 +1792,23 @@ impl Store {
     }
 
     pub fn setting(&self, name: &str) -> Option<String> {
+        // Some are asked for at every frame.
+        let writes = self.db.total_changes();
+        {
+            let mut told = self.told.borrow_mut();
+            if told.0 != writes || told.1.is_none_or(|at| at.elapsed().as_millis() > 1000) {
+                *told = (writes, Some(std::time::Instant::now()), std::collections::HashMap::new());
+            }
+            if let Some(v) = told.2.get(name) {
+                return v.clone();
+            }
+        }
+        let v = self.setting_now(name);
+        self.told.borrow_mut().2.insert(name.into(), v.clone());
+        v
+    }
+
+    fn setting_now(&self, name: &str) -> Option<String> {
         self.db.prepare_cached("SELECT value FROM setting WHERE name = ?").ok()?.query_row([name], |r| r.get(0)).optional().ok()?
     }
 
@@ -1756,6 +1837,7 @@ impl Store {
 
     /// Forgets an account and everything kept from it.
     pub fn forget(&mut self, email: &str) -> Result<()> {
+        *self.who.borrow_mut() = Default::default();
         self.together(|s| {
             for sql in [
                 "DELETE FROM waiting WHERE id IN (SELECT id FROM mail WHERE account = ?)",

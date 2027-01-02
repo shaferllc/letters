@@ -6742,7 +6742,7 @@ fn stumbles() -> std::collections::BTreeMap<String, usize> {
         for e in rt.elements() {
             let key = e.key.unwrap_or_default();
             // The same as keys that act on what's pointed at or pick a run of it, drawn for the mouse.
-            let drawn = ["az-", "perch-archive-", "perch-read-", "perch-delete-", "offer-", "face-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
+            let drawn = ["az-", "perch-archive-", "perch-read-", "perch-delete-", "offer-", "map-", "face-", "slide-", "wheel", "slash-"].iter().any(|k| key.starts_with(k));
             if !drawn && matches!(e.role, "button" | "tab" | "radio" | "switch" | "checkbox" | "link" | "menuitem") && !e.focusable && !e.inert && !e.disabled && !e.exiting {
                 *all.entry(format!("unreachable | {} | {key} | {} | {name}", e.role, e.accessible_name.unwrap_or_default())).or_default() += 1;
             }
@@ -7558,4 +7558,27 @@ fn the_sidebar_tabs_and_menus_can_be_ones_own() {
     // And back.
     w.with(|s, tx| for p in ["side", "tabs", "mac-Go"] { s.usual_again(p, tx) });
     assert!(w.rt.state.prefs.mine.is_empty());
+}
+
+#[test]
+fn a_row_is_dragged_to_another_place_in_settings() {
+    let mut w = Window::open(|| { let mut s = demo::two(); s.pane = crate::settings::Pane::Mine; s.peek = true; s });
+    w.frames(3);
+    let was = w.rt.state.in_order("side");
+    let (x, y) = w.rt.find("grip-today").unwrap();
+    w.rt.pointer_move(x, y);
+    w.rt.pointer_down(x, y);
+    for i in 1..=8 {
+        w.rt.pointer_move(x, y + 10.0 * i as f32);
+        w.frames(1);
+    }
+    assert!(w.rt.state.mine_held.is_some());
+    w.rt.pointer_up(x, y + 80.0);
+    w.frames(3);
+    let now = w.rt.state.in_order("side");
+    assert!(w.rt.state.mine_held.is_none() && now[2] == "today" && now[0] == was[1], "{now:?}");
+    w.click("shows-trash");
+    assert!(!w.rt.state.in_order("side").contains(&"trash".to_string()));
+    w.click("mine-usual");
+    assert_eq!(w.rt.state.in_order("side"), was);
 }

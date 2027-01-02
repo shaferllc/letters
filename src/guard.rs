@@ -111,10 +111,8 @@ impl App {
     pub fn read_guard(&mut self) {
         match self.guard.tab {
             Tab::Trackers => {
-                self.guard.trackers = self.store.trackers().unwrap_or_default();
-                if !self.guard.counting {
-                    self.count_more();
-                }
+                // Counting more lists them too.
+                if self.guard.counting { self.guard.trackers = self.store.trackers().unwrap_or_default() } else { self.count_more() }
             }
             Tab::Addresses => self.guard.used = self.addresses_used(),
             Tab::Breaches => self.read_breaches(),

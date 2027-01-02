@@ -18,8 +18,10 @@ use crate::today::Soon;
 
 const DAY: i64 = 86_400;
 const BACK: i64 = 420 * DAY;
+/// What's kept for a message that says nothing about money.
+const NOTHING: &str = "0";
 /// How many messages are read before anything is shown. The rest are read a few at a time.
-const AT_ONCE: usize = 300;
+const AT_ONCE: usize = 60;
 /// How many days ahead a trial is told of, and how many a return or a trial shows on Today.
 const WARN: i64 = 2;
 const SHOWS: i64 = 4;
@@ -88,6 +90,11 @@ pub struct Purse {
     loaded: bool,
     /// Messages that say nothing about money, which needn't be fetched again, and what each bill came to.
     dull: HashSet<i64>,
+    /// The newest message looked at, and the ones up to there that may still say something.
+    upto: i64,
+    /// How much is thrown out and how many accounts are locked. When that changes, what was passed over may count again.
+    away: (i64, i64),
+    live: Vec<i64>,
     sums: HashMap<i64, Option<i64>>,
     /// Just read, and not kept yet.
     fresh: Vec<(i64, String)>,
@@ -397,20 +404,22 @@ impl App {
         let done = self.purse_done();
         if !self.purse.loaded {
             self.purse.loaded = true;
-            self.purse.seen = self.store.purse_read(READER).unwrap_or_default().into_iter().map(|(id, s)| (id, if s.is_empty() { Vec::new() } else { serde_json::from_str(&s).unwrap_or_default() })).collect();
+            self.purse.seen = self.store.purse_read(READER).unwrap_or_default().into_iter().filter(|(_, s)| s != NOTHING).map(|(id, s)| (id, if s.is_empty() { Vec::new() } else { serde_json::from_str(&s).unwrap_or_default() })).collect();
         }
         let own = self.all_own();
         let mut things: Vec<Thing> = Vec::new();
         let mut bills: HashMap<String, Vec<i64>> = HashMap::new();
         let (mut new, mut later) = (0, Vec::new());
-        // All of it the first time. After that, only what's new and what had something to say.
-        let all = if self.purse.dull.is_empty() { self.store.lately(20_000).unwrap_or_default() } else {
-            self.store.lately_ids(20_000).unwrap_or_default().into_iter().take_while(|(_, at)| *at >= now - BACK).filter(|(id, _)| !self.purse.dull.contains(id)).filter_map(|(id, _)| self.store.get(id).ok().flatten()).collect()
-        };
+        // Whatever hasn't been found to say nothing, the first time. After that, only what's new and what had something to say.
+        let newest = self.store.newest_id();
+        let away = self.store.away();
+        if away != self.purse.away {
+            (self.purse.away, self.purse.upto) = (away, 0);
+        }
+        let all = self.store.telling(now - BACK, (self.purse.upto > 0).then_some((self.purse.upto, self.purse.live.as_slice()))).unwrap_or_default();
+        self.purse.upto = newest;
+        self.purse.live = all.iter().map(|m| m.id).collect();
         for m in all {
-            if m.received < now - BACK {
-                break;
-            }
             if self.suspects.contains_key(&m.id) || self.held.contains(&m.id) || own.has(&m.account, &m.address) {
                 continue;
             }
@@ -429,7 +438,9 @@ impl App {
                     bills.entry(m.name.clone()).or_default().push(c);
                 }
             } else if self.purse.seen[&m.id].is_empty() {
-                self.purse.dull.insert(m.id);
+                if self.purse.dull.insert(m.id) {
+                    self.purse.fresh.push((m.id, NOTHING.into()));
+                }
                 continue;
             }
             for s in &self.purse.seen[&m.id] {
@@ -437,6 +448,7 @@ impl App {
             }
         }
         self.keep_read();
+        self.purse.live.retain(|id| !self.purse.dull.contains(id));
         self.purse.later = later;
         // Mail is newest first, so the first word on each is the one that counts.
         let mut seen: HashSet<String> = HashSet::new();

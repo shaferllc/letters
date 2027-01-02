@@ -154,6 +154,10 @@ pub struct Tells {
 }
 
 impl Tells {
+    fn is_nothing(&self) -> bool {
+        !self.paid && self.owes.is_none() && self.ships.is_none()
+    }
+
     fn of(m: &crate::store::Mail, body: &str) -> Self {
         let start: String = body.chars().take(4000).collect();
         let text = format!("{}\n{start}", m.subject);
@@ -177,8 +181,16 @@ impl App {
         let done: std::collections::HashSet<String> = self.store.setting("money done").and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
         let (mut bills, mut boxes): (Vec<Bill>, Vec<Delivery>) = (Vec::new(), Vec::new());
         let own = self.all_own();
-        for m in self.store.lately(1500).unwrap_or_default() {
-            if m.received < now - BACK || self.suspects.contains_key(&m.id) || own.has(&m.account, &m.address) {
+        for (id, at) in self.store.lately_ids(1500).unwrap_or_default() {
+            if at < now - BACK {
+                break;
+            }
+            // Most mail says nothing of the kind, and is only looked at once.
+            if self.tells.get(&id).is_some_and(Tells::is_nothing) {
+                continue;
+            }
+            let Some(m) = self.store.get(id).ok().flatten() else { continue };
+            if self.suspects.contains_key(&m.id) || own.has(&m.account, &m.address) {
                 continue;
             }
             if !self.tells.contains_key(&m.id) {

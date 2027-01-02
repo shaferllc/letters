@@ -506,7 +506,7 @@ fn pick_for_sender(s: &mut App, accounts: &[String], address: &str, picked: Opti
 
 pub fn status(app: &App, t: &Theme) -> El {
     let now_status = app.status();
-    let unsent: usize = app.accounts.iter().map(|a| app.unsent(&a.email)).sum();
+    let unsent = app.store.unsent();
     let (what, color) = match &now_status {
         Status::Checking => ("Checking for mail…".to_string(), t.soft),
         Status::Checked(at) => match (now() - at) / 60 {

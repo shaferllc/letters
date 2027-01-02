@@ -1,6 +1,6 @@
 [package]
 name = "letters"
-version = "0.46.1"
+version = "0.47.0"
 edition = "2024"
 publish = false
 
@@ -26,6 +26,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 webpki-roots = "1"
 mail-builder = { version = "2.1", default-features = false }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "22b484a2f18bfcabee83166f44f3e084381db019", version = "0.0.1" }
+
+[build-dependencies]
+miniz_oxide = "0.8"
 
 [profile.dev]
 debug = "line-tables-only"

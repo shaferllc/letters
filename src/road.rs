@@ -9,7 +9,9 @@ use crate::app::{App, Page};
 use crate::pages::{button, group, words};
 use crate::theme::{Theme, font, icons, leaded};
 
-const FILE: &str = include_str!("../ROADMAP.md");
+fn file() -> &'static str {
+    crate::page!("ROADMAP.md")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stage {
@@ -60,7 +62,7 @@ impl Road {
 impl App {
     pub fn open_road(&mut self, tx: &mut Tx) {
         self.turn_to(Page::Road, tx);
-        self.road.stages = stages(FILE);
+        self.road.stages = stages(file());
         self.road.wanted = self.store.setting("road next").filter(|s| !s.is_empty());
     }
 
@@ -141,13 +143,13 @@ mod tests {
 
     #[test]
     fn the_roadmap_reads_and_every_item_is_said_once() {
-        let all = stages(FILE);
+        let all = stages(file());
         assert!(all.len() >= 16 && all[0].name == "You asked for" && all[1].name.starts_with("0.27"));
         let mut each: Vec<&String> = all.iter().flat_map(|s| s.items.iter().map(|(w, _)| w)).collect();
         let n = each.len();
         each.sort();
         each.dedup();
         assert_eq!(each.len(), n, "what is next is kept by what an item says");
-        assert!(!FILE.contains('\\'));
+        assert!(!file().contains('\\'));
     }
 }

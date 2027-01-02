@@ -424,7 +424,7 @@ pub fn rail(app: &App, t: &Theme, kit: &Kit) -> El {
     let (from, n) = a.view.days(a.at);
     let to = plus(from, n);
     let each = (RAIL - 28.0) / 7.0;
-    let heads = row().w_full().children(["S", "M", "T", "W", "T", "F", "S"].map(|w| text(w).font(font(10.5, 600.0)).color(t.faint).w(each).align(Align::Center)));
+    let heads = row().w_full().children((0..7).map(|i| text(["S", "M", "T", "W", "T", "F", "S"][(i + usize::from(crate::ui::is_monday_first())) % 7]).font(font(10.5, 600.0)).color(t.faint).w(each).align(Align::Center)));
     let marked = crate::diary::days_marked(app, first, plus(first, 42));
     let weeks = (0..6).map(|w| row().w_full().children((0..7).map(|i| {
         let day = plus(first, w * 7 + i);

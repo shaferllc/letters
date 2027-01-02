@@ -6,6 +6,12 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [ ] An app for iPhone and iPad, simpler than this one
+- [x] A map of categories to filter the list
+- [x] Every menu, the tabs, the buttons and the sidebar in your own order
+- [x] More settings: clock, week, list width and sidebar counts
+- [x] Buttons on a message that cover less and say their name right away
+- [x] Ten speed-ups, and a smaller app
 - [x] Feeds: search for sites on a subject
 - [x] Feeds: ask Claude for good ones, each checked before it’s shown
 - [x] Meetings: tell people in Telegram, Google Chat, Slack and other chat apps, with the words ready

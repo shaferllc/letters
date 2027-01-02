@@ -11,12 +11,12 @@ app=dist/Letters.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$target/ship/letters" "$app/Contents/MacOS/Letters"
-swiftc -O -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
+swiftc -Osize -swift-version 5 helper/LettersWeb.swift -o "$app/Contents/MacOS/LettersWeb"
 
 # What macOS hands links and Spotlight results to.
 link="$app/Contents/Library/LettersLink.app"
 mkdir -p "$link/Contents/MacOS" "$link/Contents/Resources"
-swiftc -O -swift-version 5 helper/LettersLink.swift -o "$link/Contents/MacOS/LettersLink"
+swiftc -Osize -swift-version 5 helper/LettersLink.swift -o "$link/Contents/MacOS/LettersLink"
 cat > "$link/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -51,7 +51,10 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) assets/icon.png --out "$set/icon_${size}x$size@2x.png" >/dev/null
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/icon.icns"
-cp "$app/Contents/Resources/icon.icns" "$link/Contents/Resources/"
+# That one is only ever seen small, in a list of apps.
+rm "$set"/icon_256x256@2x.png "$set"/icon_512x512*.png
+iconutil -c icns "$set" -o "$link/Contents/Resources/icon.icns"
+strip -x "$app/Contents/MacOS/LettersWeb" "$link/Contents/MacOS/LettersLink"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

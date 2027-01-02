@@ -156,6 +156,11 @@ If something is in the wrong section, press L on it and choose where that sender
 To have one list again, press the button beside the search box and choose Group By, Nothing. Sections by Kind brings them back. Settings, General has the tab to begin on.
 [Show Me](tab-all)
 
+### The map of categories
+Over Other and All is a strip with a color for each category, longer where there’s more mail, and a chip with each one’s name and count. Press a chip to see only that category, and press more to add them. Press the strip for just one. Unread shows only what you haven’t read, and works with the rest. Show All, or Esc, brings everything back.
+Right-click a chip to mark all of a category read, archive it or delete it. Settings, Look can hide the map.
+[Show Me](tab-all)
+
 ### What’s on a message in the list
 Messages show what they’re about, and most of it can be pressed without opening them:
 - **A sign-in code** copies. It’s there for ten minutes, while it might still work.
@@ -316,7 +321,7 @@ Z or the left arrow goes back a step. Esc stops.
 [Try It](pass)
 
 ### Keys on what you point at
-Point at a message in the list and its buttons show, each with its name and its key. Press one, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk.
+Point at a message in the list and a few small buttons show. Point at one and its name and key come up right away. Press it, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk. Settings, Look has **On a message you point at**, to have words instead of icons, or nothing. Which buttons there are is in Settings, Menus and Sidebar.
 Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, ⇧D deletes and blocks, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
 Settings, Reading can turn this off, so keys act on the open conversation.
 
@@ -343,7 +348,7 @@ Right-click a conversation for what’s done most: reply, archive, delete, snooz
 - **From:** everything with them, archive or delete all, Always Archive, Make a Rule, Make a Checklist, Show In, the daily digest, Notify Me, Show Only Their Mail and Write Them a New Message.
 - **Copy and Find:** the address, name or subject, and mail like it.
 - **Save Attachments to Downloads,** when there are some.
-With several picked, the menu is for all of them. Group headings, tabs, accounts, checklists, and categories you made have menus of their own.
+To move things in this menu or take some out, choose Change This Menu at the bottom. With several picked, the menu is for all of them. Group headings, tabs, accounts, checklists, and categories you made have menus of their own.
 
 ### Delete and block
 ⇧D, or the crossed circle beside Delete, blocks whoever wrote last and deletes what they have in your inbox. Undo in the note that follows takes back both.
@@ -1055,13 +1060,28 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Appearance:** light, dark, or the same as your Mac. Press the picture you like.
 - **Look** and **Accent:** five looks and eight colors, each drawn as it will be.
 - **List:** compact, comfortable or roomy. Compact shows more at once, without previews.
+- **Map of categories:** the colored strip over the Other and All tabs.
+- **On a message you point at:** icons, words or nothing.
+- **Width of the list:** narrow, usual or wide.
+- **Counts in the sidebar:** how much is in each place, or just the names.
 - **Movement:** Calm keeps the fades and drops the rest.
 - **Sounds:** soft ones for sending, archiving and an empty inbox. They’re off to begin with.
 [Show Me](settings-look)
 
+### Menus and sidebar, your way
+Settings, Menus and Sidebar has a list for each place. Drag something by its handle, or use the arrows, and switch off what you don’t use.
+- **Sidebar:** its sections, what’s in each, and the order of your mailboxes. You can also right-click a row in the sidebar to hide it or move it up or down.
+- **Tabs,** the buttons on a message you point at, and the ones over an open message. A few more wait there switched off, such as Pin, Reply Later and Reader View.
+- **Right-click menus:** for a message, several messages, a mailbox, an event and a sender. Each has Change This Menu at the bottom. Bring One Up puts something from a menu inside the message menu at the top of it.
+- **The menus at the top of the screen:** File, Edit, View, Go and Message.
+
+Back to the Usual undoes it all for that place. Hiding something never turns it off: ⌘K still finds it.
+[Show Me](settings-mine)
+
 ### General
 - **Open on Today:** otherwise Letters opens on your mail.
 - **First tab:** the one the inbox starts on.
+- **24-hour clock** and **Weeks begin on Monday:** for times everywhere, and for the calendar.
 - **Show Letters in the menu bar:** and keep running when the window closes.
 - **Move the icon:** the envelope in the menu bar rocks when mail comes and flies off when you send.
 - **Count:** which unread conversations the number is for.

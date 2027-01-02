@@ -168,7 +168,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("help", |s| {
         *s = two();
         s.page = Page::Help;
-        s.help.areas = crate::help::areas(crate::help::FILE);
+        s.help.areas = crate::help::areas(crate::help::file());
         s.help.open.insert("Around the window".into());
         s.tour.far = [("first".to_string(), 6), ("clear".to_string(), 2)].into();
         s.offer_tour();
@@ -182,7 +182,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("help-find", |s| {
         *s = two();
         s.page = Page::Help;
-        s.help.areas = crate::help::areas(crate::help::FILE);
+        s.help.areas = crate::help::areas(crate::help::file());
         s.help.find = TextEdit::new("agent");
         s.help.open.insert("Connect Claude or another agent".into());
     }),

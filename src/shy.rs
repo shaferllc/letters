@@ -25,12 +25,12 @@ fn ours() -> &'static (HashSet<String>, String) {
     OURS.get_or_init(|| {
         let mut out: HashSet<String> = WORDS.lines().map(plain).collect();
         out.extend(crate::bar::COMMANDS.iter().map(|(n, _)| plain(n)));
-        for b in crate::help::FILE.split("**").skip(1).step_by(2) {
+        for b in crate::help::file().split("**").skip(1).step_by(2) {
             out.insert(plain(b));
             out.extend(b.split(", ").map(plain));
         }
         out.remove("");
-        (out, crate::help::FILE.replace("**", "").to_lowercase())
+        (out, crate::help::file().replace("**", "").to_lowercase())
     })
 }
 

@@ -8,7 +8,18 @@ use crate::app::{App, Page};
 use crate::pages::{button, soft, words};
 use crate::theme::{Theme, font, icons, leaded};
 
-pub const FILE: &str = include_str!("../HELP.md");
+/// A page that's packed in the app, opened the first time it's read.
+#[macro_export]
+macro_rules! page {
+    ($name:literal) => {{
+        static OPEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        OPEN.get_or_init(|| String::from_utf8(miniz_oxide::inflate::decompress_to_vec(include_bytes!(concat!(env!("OUT_DIR"), "/", $name))).unwrap_or_default()).unwrap_or_default()).as_str()
+    }};
+}
+
+pub fn file() -> &'static str {
+    page!("HELP.md")
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Topic {
@@ -88,7 +99,7 @@ fn plain(s: &str) -> String {
 /// Whether there's a topic of this name.
 #[cfg(test)]
 pub fn has_topic(name: &str) -> bool {
-    areas(FILE).iter().flat_map(|a| &a.topics).any(|t| t.name == name)
+    areas(file()).iter().flat_map(|a| &a.topics).any(|t| t.name == name)
 }
 
 #[derive(Default)]
@@ -120,7 +131,7 @@ impl App {
     pub fn open_help(&mut self, tx: &mut Tx) {
         self.turn_to(Page::Help, tx);
         self.stop_pointing();
-        let file: Vec<&str> = FILE.lines().filter(|l| self.here.covers(l)).collect();
+        let file: Vec<&str> = file().lines().filter(|l| self.here.covers(l)).collect();
         let mut areas = areas(&file.join("\n"));
         // One about nothing that's here has nothing left in it.
         areas.iter_mut().for_each(|a| a.topics.retain(|t| !t.lines.is_empty() && (self.here.claude || t.name != "Open an alert in Claude Code")));
@@ -246,7 +257,7 @@ mod tests {
     use super::*;
 
     fn said(name: &str) -> String {
-        let all = areas(FILE);
+        let all = areas(file());
         let t = all.iter().flat_map(|a| &a.topics).find(|t| t.name == name).unwrap_or_else(|| panic!("{name}"));
         t.lines.iter().map(|l| l.said().replace("**", "")).collect::<Vec<_>>().join("\n")
     }
@@ -258,7 +269,7 @@ mod tests {
 
     #[test]
     fn the_file_reads_and_every_topic_is_whole() {
-        let all = areas(FILE);
+        let all = areas(file());
         assert!(all.len() >= 10 && all.iter().all(|a| !a.topics.is_empty()));
         let topics: Vec<&Topic> = all.iter().flat_map(|a| &a.topics).collect();
         let names: HashSet<&str> = topics.iter().map(|t| t.name.as_str()).collect();
@@ -287,7 +298,7 @@ mod tests {
         ];
         let app = include_str!("app.rs");
         let handled = app.split("pub fn command(").nth(1).unwrap().split("pub fn set_background").next().unwrap();
-        for t in areas(FILE).iter().flat_map(|a| &a.topics) {
+        for t in areas(file()).iter().flat_map(|a| &a.topics) {
             let Some((name, id)) = &t.open else { continue };
             assert!(name == "Show Me" || name == "Try It", "{name}");
             if let Some(p) = id.strip_prefix("settings-") {
@@ -315,7 +326,7 @@ mod tests {
         for name in named(include_str!("lib.rs"), "        item!(\"").into_iter().filter(|n| !n.starts_with('$')) {
             assert!(menus.contains(&name), "{name} is in a menu and not in Help");
         }
-        let all = plain(FILE);
+        let all = plain(file());
         let code = include_str!("settings.rs");
         for name in named(code, "self.flips(\"").into_iter().chain(named(code, "self.choose(\"")) {
             assert!(all.contains(&plain(&name)), "{name} is in Settings and not in Help");
@@ -324,7 +335,7 @@ mod tests {
 
     #[test]
     fn topics_are_found_by_any_of_their_words() {
-        let mut h = Help { areas: areas(FILE), ..Help::default() };
+        let mut h = Help { areas: areas(file()), ..Help::default() };
         h.find = TextEdit::new("snooze");
         assert_eq!(h.found()[0].1.name, "Snooze", "the one named for it is first");
         h.find = TextEdit::new("what's app-specific apple");

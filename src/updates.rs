@@ -16,7 +16,9 @@ const REPO: &str = "shaferllc/letters";
 /// Who Letters comes from, as Apple knows them, whichever of their certificates signed it.
 const MAKER: &str = "identifier \"app.letters\" and anchor apple generic and certificate leaf[subject.OU] = \"4BM8GL6K74\"";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const LOG: &str = include_str!("../CHANGELOG.md");
+fn log() -> &'static str {
+    crate::page!("CHANGELOG.md")
+}
 /// How often to look, in seconds.
 const EVERY: i64 = 6 * 3600;
 const MOST: u64 = 300 << 20;
@@ -321,7 +323,7 @@ impl App {
 
     /// What this version brought, or every version's changes when it isn't new.
     pub fn news(&self) -> Vec<Changes> {
-        let all = changes(LOG);
+        let all = changes(log());
         match &self.updates.since {
             Some(s) => all.into_iter().filter(|c| newer(&c.version, s)).collect(),
             None => all,
@@ -341,7 +343,7 @@ mod tests {
 
     #[test]
     fn this_version_says_what_changed() {
-        let all = changes(LOG);
+        let all = changes(log());
         assert_eq!(all[0].version, VERSION, "add it to CHANGELOG.md");
         assert!(all.iter().all(|c| !c.items.is_empty() && !c.day.is_empty()));
         assert!(all.windows(2).all(|w| newer(&w[0].version, &w[1].version)));

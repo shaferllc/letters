@@ -329,6 +329,12 @@ impl App {
 
     /// Everything kept here that's in a category, archived or not.
     pub fn all_in(&self, sort: Sort) -> Vec<Mail> {
+        if let Sort::Own(name) = sort {
+            // Mail is only in one of these because someone put it there, or its sender.
+            let from: Vec<&String> = self.sorted.iter().filter(|(_, w)| *w == name).map(|(a, _)| a).collect();
+            let ids: Vec<i64> = self.sorted_one.iter().filter(|(_, w)| *w == name).map(|(id, _)| *id).collect();
+            return self.store.sorted_into(&from, &ids).unwrap_or_default().into_iter().filter(|m| self.sort_of(m) == Some(sort)).collect();
+        }
         self.store.lately(20_000).unwrap_or_default().into_iter().filter(|m| self.sort_of(m) == Some(sort)).collect()
     }
 
@@ -420,5 +426,19 @@ mod tests {
         ] {
             assert_eq!(guess(subject, "", address, list), want, "{subject}");
         }
+    }
+}
+
+#[cfg(test)]
+mod money_and_talks {
+    use super::{Sort, guess};
+
+    #[test]
+    fn a_transfer_is_not_a_package_and_a_webinar_is_not_a_bill() {
+        assert_eq!(guess("Your scheduled transfer is on the way", "", "no-reply@sofi.test", false), Sort::Bills);
+        assert_eq!(guess("[On demand] Monetizing payments and improving revenue", "", "news@stripe.test", true), Sort::Letters);
+        assert_eq!(guess("Your package is on the way", "", "a@shop.test", false), Sort::Deliveries);
+        assert_eq!(guess("Your domain transfer is complete", "", "a@names.test", false), Sort::Updates);
+        assert_eq!(guess("Your invoice from Acme", "", "a@acme.test", true), Sort::Bills);
     }
 }
