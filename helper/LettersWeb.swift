@@ -554,6 +554,68 @@ func drive() {
     dispatchMain()
 }
 
+/// LettersWeb map, with a city, a size and whether it's dark as JSON on the way in: a picture of where it is, as dots, with
+/// a pin. Apple Maps is asked about the city and nothing else.
+func map() {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let place = said["place"] as? String, let w = (said["width"] as? NSNumber)?.doubleValue, let h = (said["height"] as? NSNumber)?.doubleValue,
+          (50...1000).contains(w), (50...1000).contains(h) else { exit(2) }
+    let ask = MKLocalSearch.Request()
+    ask.naturalLanguageQuery = place
+    ask.resultTypes = .address
+    MKLocalSearch(request: ask).start { got, _ in
+        guard let at = got?.mapItems.first?.placemark.coordinate else { exit(9) }
+        let o = MKMapSnapshotter.Options()
+        o.region = MKCoordinateRegion(center: at, latitudinalMeters: 26_000, longitudinalMeters: 26_000 * w / h)
+        o.size = NSSize(width: w, height: h)
+        if said["dark"] as? Bool == true { o.appearance = NSAppearance(named: .darkAqua) }
+        MKMapSnapshotter(options: o).start { shot, _ in
+            guard let shot else { exit(9) }
+            guard let dots = dots(Int(w * 2), Int(h * 2), { c in
+                c.scaleBy(x: 2, y: 2)
+                shot.image.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
+                let p = shot.point(for: at)
+                for (r, color) in [(15.0, NSColor.systemOrange.withAlphaComponent(0.28)), (7.5, NSColor.white), (5.5, NSColor.systemOrange)] {
+                    color.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)).fill()
+                }
+            }) else { exit(6) }
+            FileHandle.standardOutput.write(dots)
+            exit(0)
+        }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(9) }
+    dispatchMain()
+}
+
+/// Draws something and gives its dots, a row after another from the top.
+func dots(_ w: Int, _ h: Int, _ draw: (CGContext) -> Void) -> Data? {
+    var bytes = [UInt8](repeating: 255, count: w * h * 4)
+    let done = bytes.withUnsafeMutableBytes { b -> Bool in
+        guard let c = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        draw(c)
+        NSGraphicsContext.restoreGraphicsState()
+        return true
+    }
+    return done ? Data(bytes) : nil
+}
+
+/// LettersWeb pictures, with pictures as base64 and a width on the way in: each as its width and height, and its dots.
+func pictures() -> Int32 {
+    guard let said = try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as? [String: Any],
+          let all = said["pictures"] as? [String], let wide = (said["width"] as? NSNumber)?.intValue, (32...1400).contains(wide) else { return 2 }
+    for one in all.prefix(40) {
+        guard let data = Data(base64Encoded: one, options: .ignoreUnknownCharacters), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: wide] as CFDictionary),
+              let dots = dots(image.width, image.height, { $0.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height)) }) else { continue }
+        for n in [UInt32(image.width), UInt32(image.height)] { withUnsafeBytes(of: n.littleEndian) { FileHandle.standardOutput.write(Data($0)) } }
+        FileHandle.standardOutput.write(dots)
+    }
+    return 0
+}
+
 /// LettersWeb check <id> done|open: checks one reminder off, or puts it back.
 func check(_ id: String, _ done: Bool) -> Int32 {
     guard let store = reminders() else { return 7 }
@@ -921,6 +983,8 @@ if args.count == 2 && args[1] == "change" { exit(change()) }
 if args.count == 2 && args[1] == "remind" { exit(remind()) }
 if args.count == 4 && args[1] == "reminders" { exit(due(Double(args[2]) ?? 0, Double(args[3]) ?? 0)) }
 if args.count == 2 && args[1] == "drive" { drive() }
+if args.count == 2 && args[1] == "map" { map() }
+if args.count == 2 && args[1] == "pictures" { exit(pictures()) }
 if args.count == 4 && args[1] == "check" { exit(check(args[2], args[3] == "done")) }
 if (args.count == 4 || args.count == 5) && args[1] == "words" {
     quick = args.count == 5

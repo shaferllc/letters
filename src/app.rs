@@ -286,6 +286,10 @@ pub struct App {
     /// Pages drawn for the open conversation, whether each message is shown as one, and which
     /// have been allowed their pictures.
     pub webs: HashMap<i64, crate::web::Web>,
+    /// The cards over messages, the maps they have by city, and the letters in the Postal Service's digests.
+    pub hats: crate::hat::Hats,
+    pub maps: HashMap<String, Option<rune::Pixels>>,
+    pub pieces: HashMap<i64, Vec<(rune::Pixels, f32)>>,
     pub designed: HashMap<i64, bool>,
     pub with_pictures: HashSet<i64>,
     pub wheel: Option<crate::wheel::Wheel>,
@@ -701,6 +705,9 @@ impl App {
             suspects: store.verdicts().unwrap_or_default(),
             shelf: Shelf::Inbox,
             webs: HashMap::new(),
+            hats: HashMap::new(),
+            maps: HashMap::new(),
+            pieces: HashMap::new(),
             designed: HashMap::new(),
             with_pictures: HashSet::new(),
             wheel: None,
@@ -1880,6 +1887,7 @@ impl App {
         }
         self.open = Some(thread);
         self.load();
+        self.look_at_hats();
         self.hush_reading();
         // What's on screen, wherever it's kept: junk and what a search finds are read by opening too.
         let unread: Vec<i64> = (self.letters.iter().map(|l| &l.mail))

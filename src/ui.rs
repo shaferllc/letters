@@ -2116,6 +2116,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
             out = out.child(text(format!("Replaces {n}")).font(font(12.5, 400.0)).color(t.soft).mt(8.0));
         }
     }
+    out = out.children(crate::hat::over(app, t, l));
     if let Some(found) = app.within.get(&m.id) {
         out = out.child(col().key(format!("within-{:x}", m.id)).w_full().mt(12.0).px(12.0).py(9.0).gap(2.0).radius(9.0).fill(t.accent.alpha(if t.dark { 0.14 } else { 0.08 }))
             .child(row().w_full().gap(8.0).items_center()

@@ -992,6 +992,32 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.list();
         s.wiggle = Some(Default::default());
     }),
+    ("hat-box", |s| {
+        let d = rune::LocalTime::at((now() + 2 * 86_400) * 1000);
+        *s = topped("Canyon Supply", "orders@canyonsupply.test", "Your order has shipped", &format!("Good news! Your order #48213 has shipped.\nEstimated delivery {}/{}/{}\nTrack package: 9200190000000000000000\n\nShipping address\nAlex Morgan\n12 W Main St\nMesa, AZ 85201", d.month, d.day, d.year), "", &[]);
+        s.maps.insert("Mesa, AZ".into(), Some(drawn_map()));
+    }),
+    ("hat-bill", |s| {
+        let d = rune::LocalTime::at((now() + 11 * 86_400) * 1000);
+        let m = |n: i64| n * 30 * 86_400;
+        *s = topped("Desert Power", "billing@desertpower.test", "Your January bill is ready", &format!("Amount due: $142.18. Payment due {}/{}/{}.", d.month, d.day, d.year), "<a href='https://pay.desertpower.test/b/1'>Pay your bill</a>",
+            &[(m(6), "Your July bill is ready", "Amount due: $214.60"), (m(5), "Your August bill is ready", "Amount due: $231.05"), (m(4), "Your September bill is ready", "Amount due: $188.40"), (m(3), "Your October bill is ready", "Amount due: $126.90"), (m(2), "Your November bill is ready", "Amount due: $98.75"), (m(1), "Your December bill is ready", "Amount due: $118.32")]);
+    }),
+    ("hat-post", |s| {
+        let scan = |c: &str| format!("<img id=\"mailpiece-image-src-id\" src=\"data:image/jpeg;base64,{}\" alt=\"Mailpiece Image\">", c.repeat(500));
+        *s = topped("USPS Informed Delivery", "USPSInformeddelivery@email.informeddelivery.usps.com", "Your Daily Digest for Fri, 1/1 is ready to view", "Informed Delivery", &["A", "B", "C"].map(scan).concat(), &[]);
+        s.pieces.insert(2100, (0..3).map(drawn_letter).collect());
+    }),
+    ("hat-alert", |s| {
+        *s = topped("Lookout", "alerts@lookout.test", "northfork.test is back up", "It answered again.", "", &[(3600 * 10, "northfork.test is down", "x"), (6 * 86_400, "northfork.test is down", "x"), (6 * 86_400 - 900, "northfork.test is back up", "x"), (19 * 86_400, "northfork.test is down", "x")]);
+    }),
+    ("hat-offer", |s| {
+        *s = topped("Stackyard", "deals@stackyard.test", "30% off everything, this weekend only", "Use code CANYON30 at checkout. Sale ends tomorrow.\nUnsubscribe", "", &[]);
+    }),
+    ("hat-trip", |s| {
+        let (html, _) = crate::trip::sample(now() + 6 * 86_400);
+        *s = topped("Sonoran Air", "trips@sonoranair.test", "You’re booked: Phoenix to Denver", "Your flight is confirmed.", &html, &[]);
+    }),
     ("keys-own", |s| {
         *s = two();
         s.pane = crate::settings::Pane::Keys;
@@ -1887,6 +1913,59 @@ pub fn newsletters() -> App {
     }
     s.refresh();
     s
+}
+
+/// Opens one message with a card over it: who it's from, its subject, its words, its page, and the category it's in.
+fn topped(name: &str, address: &str, subject: &str, body: &str, html: &str, before: &[(i64, &str, &str)]) -> App {
+    let mut s = two();
+    let put = |id: i64, ago: i64, subject: &str, body: &str, html: &str, inbox: bool| {
+        let m = Parsed { name: name.into(), address: address.into(), subject: subject.into(), body: body.into(), html: html.into(), bulk: true, ..Parsed::default() };
+        s.store.add(GMAIL, &Entry { uid: 0, id, key: id.to_string(), thread: id, link: String::new(), seen: true }, now() - ago, &m, inbox).unwrap();
+    };
+    for (i, (ago, subject, body)) in before.iter().enumerate() {
+        put(2200 + i as i64, *ago, subject, body, "", false);
+    }
+    put(2100, 3600 * 9, subject, body, html, true);
+    s.refresh();
+    s.find_money();
+    s.tab = crate::tabs::Tab::All;
+    s.open = Some(2100);
+    s.list();
+    s.look_at_hats();
+    s
+}
+
+/// A made-up map, since the real one is drawn by the Mac.
+fn drawn_map() -> rune::Pixels {
+    let (w, h) = (640_u32, 300_u32);
+    let mut dots = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let road = (x + y / 3) % 97 < 5 || (y + x / 9) % 71 < 4 || (x * 2 + 300 - y).abs_diff(620) < 7;
+            let water = (f64::from(y) - 215.0 - (f64::from(x) / 46.0).sin() * 22.0).abs() < 13.0;
+            let d = f64::from(x.abs_diff(320)).hypot(f64::from(y.abs_diff(150)));
+            let c = if d < 10.0 { [255, 149, 0] } else if d < 15.0 { [255, 255, 255] } else if water { [150, 196, 230] } else if road { [255, 255, 255] } else if (x / 97 + y / 71) % 5 == 0 { [207, 226, 200] } else { [236, 233, 226] };
+            dots.extend_from_slice(&[c[0], c[1], c[2], 255]);
+        }
+    }
+    rune::Pixels::from_rgba(w, h, dots)
+}
+
+/// A letter as a sorting machine sees it, with lines for words.
+fn drawn_letter(i: u32) -> (rune::Pixels, f32) {
+    let (w, h) = (480_u32, [210_u32, 220, 300][i as usize % 3]);
+    let mut dots = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let line = |a: u32, b: u32, l: u32, r: u32| (a..b).contains(&y) && (l..r).contains(&x);
+            let mid = h / 2;
+            let dark = line(24, 31, 24, 130 + i * 9) || line(38, 43, 24, 110) || line(50, 55, 24, 96) || line(mid, mid + 8, 180, 330 + i * 7) || line(mid + 16, mid + 23, 180, 350) || line(mid + 31, mid + 38, 180, 310)
+                || line(h - 22, h - 10, 180, 400) && x % 7 < 3 || (line(20, 74, 400, 456) && !line(24, 70, 404, 452)) || (line(28, 66, 408, 448) && (x + y) % 9 < 4);
+            let v = if dark { 70 } else { 226 + ((x * 7 + y * 13) % 11) as u8 };
+            dots.extend_from_slice(&[v, v, v, 255]);
+        }
+    }
+    (rune::Pixels::from_rgba(w, h, dots), h as f32 / w as f32)
 }
 
 /// One more message, for a scene that needs a lot of them.

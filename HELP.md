@@ -323,6 +323,21 @@ In Privacy, Company Addresses, type who it’s for and press Make and Copy. Mail
 ### Hide an account
 Right-click an account and choose Hide Until Touch ID. It leaves the sidebar, Today, search, notifications, the menu bar, Spotlight, and whatever Claude and agents can see. Its mail still comes and its rules still run. Show Hidden Accounts, or Hide Them, in the View menu, brings it back after Touch ID or your Mac’s password. It’s hidden again when Letters locks or quits, or has been in the background for five minutes. To stop, show it, right-click it and choose Stop Hiding This Account. Its mail is still in Letters’ own folder on this Mac, so this keeps it from someone looking over your shoulder, not from someone who can open your files.
 
+### Cards over messages
+Some mail says one thing in a lot of words. Letters finds that one thing and draws it over the message. The message is still below, whole.
+- **Deliveries:** how far along it is, the day it comes, and a map of the city it’s going to. Track opens the carrier’s own page. Copy Number copies the tracking number.
+- **Bills:** what it comes to, when it’s due, and what the ones before came to. Mark as Paid and Remind Me the Day Before are there too.
+- **Orders, offers and trips:** the total, the code to copy, or the next flight and its confirmation number.
+- **Alerts:** whether it’s up or down, how long it was out, and the last 30 days.
+- **Newsletters:** how long it takes to read, and its stories.
+All of it comes from the mail you have. Carriers aren’t asked, so a delivery moves along when they write to you. Mail from people has no card, and neither does a message that looks like a trick.
+The ⋯ on a card turns that kind off.
+[Show Me](settings-reading)
+
+### The Postal Service’s Daily Digest
+If you’ve signed up for Informed Delivery, its morning message opens as one picture: how many letters are coming, and each one large enough to read. Point at one and it lifts. The pictures come inside the message, so nothing is fetched.
+[Show Me](settings-reading)
+
 ## Clear the inbox
 
 ### Archive, delete and undo
@@ -1189,6 +1204,8 @@ Back to the Usual undoes it all for that place. Hiding something never turns it 
 - **Darken designed mail**
 - **Right-click opens:** the menu or the wheel.
 - **A long swipe to the right** and **A long swipe to the left:** archive, delete, read, snooze or nothing.
+- **Cards over messages:** what a delivery, a bill, an order, a trip, an offer or an alert is about, drawn over it. Under it, choose which have one.
+- **Maps on deliveries:** of the city it’s going to, drawn by Apple Maps. Only the city and state are asked about, never the street. Turned off, nothing is asked.
 [Show Me](settings-reading)
 
 ### Writing

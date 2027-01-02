@@ -91,6 +91,8 @@ pub const ALL: [Group; 12] = [
         one("arrangement", "layout", "How your mail is grouped and sorted", Kind::Layout),
         one("otherTabArrangement", "rest", "The same, for the Other tab", Kind::Layout),
         one("groupsStartFolded", "folded", "Groups begin shut", Kind::Yes),
+        one("cardsOverMessages", "hats", "A card about a bill, a delivery or a trip is drawn over its message", Kind::Yes),
+        one("mapsOnDeliveries", "maps", "A delivery’s card has a map of the city it’s going to, from Apple", Kind::Yes),
         one("showWhatMailIsAbout", "glance", "Bills, codes, packages and files show on each message, to press there", Kind::Yes),
         one("categoryMap", "map", "A map of categories over the Other and All tabs", Kind::Yes),
         one("sidebar", "side_show", "How much of the sidebar shows", Kind::One(&[("full", ""), ("icons", "icons"), ("hidden", "hidden")])),
@@ -157,7 +159,7 @@ pub const ALL: [Group; 12] = [
 ];
 
 /// Settings that do something the moment they're chosen, or say where a server is. Those stay in their own place.
-pub const OUT: [&str; 18] = ["mine", "made", "kind_looks", "count_as", "keys", "menu_keys", "mine_each", "thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
+pub const OUT: [&str; 19] = ["hats_off", "mine", "made", "kind_looks", "count_as", "keys", "menu_keys", "mine_each", "thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
 /// What's about this Mac, this person or what they pay for, which a file for someone else leaves out.
 const MINE: [&str; 7] = ["menu_bar", "badge", "receipts", "anywhere", "updates", "follows", "from"];
 /// How many versions are kept.

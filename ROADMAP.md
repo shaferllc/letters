@@ -9,10 +9,10 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] Icons that say their name and key the moment you point at them
 - [x] Columns you can drag wider or narrower, or hide, and a sidebar of icons only
 - [x] Hold down on the sidebar and everything wiggles, to drag it into order
-- [ ] A card at the top for bills, orders, trips and every other category
+- [x] A card at the top for bills, orders, trips and every other category
 - [ ] Your own categories with a card you or Claude write as a small script
-- [ ] The Postal Service’s Daily Digest drawn properly, above the message
-- [ ] A delivery’s route, day and map at the top of its message
+- [x] The Postal Service’s Daily Digest drawn properly, above the message
+- [x] A delivery’s route, day and map at the top of its message
 - [x] See the sidebar, menus and buttons as you arrange them
 - [x] Ten ready-made layouts, and more ways to lay things out
 - [ ] A theme builder, with themes as JSON files

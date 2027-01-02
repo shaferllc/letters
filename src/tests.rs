@@ -8033,3 +8033,34 @@ fn a_ready_made_layout_is_picked_and_taken_back() {
         assert!(w.rt.state.prefs == was, "{}", r.name);
     }
 }
+
+#[test]
+fn cards_say_what_a_message_is_about() {
+    use crate::hat::Hat;
+    let of = |name: &str| { let mut s = demo::two(); scene(name, &mut s); s.hats.get(&2100).cloned().flatten() };
+    let Some(Hat::Box { state, tracking, arrives, city, .. }) = of("hat-box") else { panic!() };
+    assert!(state == "On its way" && tracking.unwrap().1.contains("usps.com") && arrives.is_some() && city.as_deref() == Some("Mesa, AZ"));
+    let Some(Hat::Bill { sum, due, before, pay }) = of("hat-bill") else { panic!() };
+    assert!(sum == "$142.18" && due.is_some() && before.len() == 6 && before[5].1 == 11_832 && pay.as_deref() == Some("https://pay.desertpower.test/b/1"));
+    assert!(matches!(of("hat-post"), Some(Hat::Post { n: 3, .. })));
+    assert!(matches!(of("hat-alert"), Some(Hat::Alert { up: true, past, .. }) if past.iter().filter(|p| !p.1).count() == 3));
+    assert!(matches!(of("hat-offer"), Some(Hat::Offer { code: Some(c), .. }) if c == "CANYON30"));
+    assert!(matches!(of("hat-trip"), Some(Hat::Trip(p)) if p.len() == 2));
+}
+
+#[test]
+fn a_card_marks_a_bill_paid_and_can_be_turned_off() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| scene("hat-bill", s));
+    w.frames(3);
+    w.click("hat-paid-834");
+    assert!(w.rt.state.is_done_with("Bill", 2100));
+    w.with(|s, tx| { s.prefer(|p| p.hats_off.push("bills".into()), tx); s.hats.clear(); s.look_at_hats(); });
+    w.frames(2);
+    assert!(w.rt.find("hat-card-834").is_none());
+    // A person's mail, and what may be a trick, has none.
+    w.with(|s, _| { s.prefs.hats_off.clear(); s.hats.clear(); s.suspects.insert(2100, "It looks odd".into()); s.look_at_hats(); });
+    assert!(!w.rt.state.hats.contains_key(&2100));
+    w.with(|s, tx| { s.show(1001, tx); });
+    assert!(w.rt.state.hats.get(&1001).cloned().flatten().is_none());
+}

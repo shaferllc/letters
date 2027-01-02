@@ -57,6 +57,7 @@ mod gist;
 mod glance;
 mod groups;
 mod google;
+mod hat;
 mod heads;
 mod hero;
 mod help;

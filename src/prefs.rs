@@ -44,6 +44,10 @@ pub struct Prefs {
     pub points: bool,
     /// Whether rows show what a message is about, to press there.
     pub glance: bool,
+    /// Whether a card about it is drawn over a message, which kinds have none, and whether a delivery's has a map.
+    pub hats: bool,
+    pub hats_off: Vec<String>,
+    pub maps: bool,
     /// How the list is arranged, and how Everything Else is.
     pub layout: Layout,
     pub rest: Layout,
@@ -214,6 +218,9 @@ impl Default for Prefs {
             sounds: false,
             points: true,
             glance: true,
+            hats: true,
+            hats_off: Vec::new(),
+            maps: true,
             layout: Layout::default(),
             rest: Layout { group: "category".into(), ..Layout::default() },
             folded: false,

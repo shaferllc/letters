@@ -506,6 +506,12 @@ impl Set<'_> {
             ]))
             .child(self.head("The list"))
             .child(self.card(vec![
+                self.flips("hats", "Cards over messages", "What a delivery, a bill, an order, a trip, an offer or an alert is about, drawn over its message", p.hats, |p, on| p.hats = on),
+                self.line("Which have one", "", row().gap(6.0).flex_wrap().justify_end().children(crate::hat::ALL.iter().map(|(word, name)| {
+                    let on = !p.hats_off.iter().any(|o| o == word);
+                    crate::pages::choice(self.t, format!("hat-on-{word}"), "checkbox", (*name).to_string(), name, on).on_press(move |s: &mut App, tx: &mut Tx| { s.prefer(|p| if on { p.hats_off.push((*word).into()) } else { p.hats_off.retain(|o| o != word) }, tx); s.hats.clear(); s.look_at_hats(); })
+                }))),
+                self.flips("maps", "Maps on deliveries", "Of the city it’s going to, drawn by Apple Maps. Only the city and state are asked about, never the street", p.maps, |p, on| p.maps = on),
                 self.flips("glance", "Show what mail is about", "Bills, codes, packages, events, prices and files show on each message, to press there", p.glance, |p, on| p.glance = on),
             ]))
             .child(self.head("With the mouse"))

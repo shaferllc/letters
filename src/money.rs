@@ -144,6 +144,11 @@ fn state(text: &str) -> Option<&'static str> {
     }
 }
 
+/// What a message says about a package: its number and page, how it's going, and the day it comes.
+pub fn ships(m: &crate::store::Mail, body: &str) -> Option<(Option<(String, String)>, &'static str, Option<i64>)> {
+    Tells::of(m, body).ships
+}
+
 /// What a message says about money and packages. It doesn't change, so it's read once.
 #[derive(Clone, Debug)]
 pub struct Tells {

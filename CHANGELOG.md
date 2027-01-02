@@ -1,5 +1,13 @@
 # What's new in Letters
 
+## 0.51.0 - 2027-01-01
+
+- **What it’s about, at the top:** a delivery, a bill, an order, a trip, an offer, an alert or a newsletter has a card over it with the one thing you opened it for. [Try It](help-Cards over messages)
+- **Deliveries:** the steps so far, the day it comes, a map of where it’s going, and Track.
+- **Bills:** the amount, the days left, and a chart of the ones before, with Mark as Paid and a reminder.
+- **The Postal Service’s Daily Digest** opens as the letters themselves, large, with how many are coming. [Try It](help-The Postal Service’s Daily Digest)
+- **Yours to choose:** the ⋯ on a card turns that kind off, and maps have a switch.
+
 ## 0.50.0 - 2027-01-01
 
 - **Ten layouts to start from,** each drawn as it will look: from Minimal to Triage to Planner. Press one, and ⌘Z goes back. [Try It](help-Layouts and columns)

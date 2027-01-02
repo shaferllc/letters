@@ -763,6 +763,11 @@ impl Store {
     }
 
     /// Earlier mail from someone, or from where they work, that may say where to pay. Newest first.
+    /// Messages from an address between two moments, oldest first.
+    pub fn ids_since(&self, address: &str, from: i64, to: i64) -> Vec<(i64, i64)> {
+        self.db.prepare_cached("SELECT id, received FROM mail WHERE address = ? AND received >= ? AND received < ? ORDER BY received LIMIT 200").and_then(|mut q| q.query_map(params![address, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()).unwrap_or_default()
+    }
+
     pub fn paid_into(&self, address: &str, place: &str, before: i64) -> Result<Vec<(i64, String)>> {
         let at = if place.is_empty() { address.to_string() } else { format!("%@{place}") };
         self.db.prepare_cached("SELECT received, body FROM mail WHERE (address = ?1 OR address LIKE ?2) AND received < ?3 AND id NOT IN (SELECT id FROM junk) \
