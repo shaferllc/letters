@@ -200,8 +200,10 @@ impl App {
         let gate = self.store.gate().unwrap_or_default();
         let who = |yes: bool| gate.iter().filter(|e| e.allowed == yes).take(4000).map(|e| e.who.clone()).collect::<Vec<_>>();
         let placed: serde_json::Map<String, Value> = self.placed.iter().filter_map(|(a, w)| Some((a.clone(), json!(match w.as_str() { "tab-people" => "people", "tab-rest" => "other", _ => return None })))).collect();
+        // Whoever is waiting to be let in here waits there too.
+        let waiting: std::collections::BTreeSet<&str> = self.mail.iter().filter(|m| self.held.contains(&m.id)).map(|m| m.address.as_str()).collect();
         let n = skipped.len();
-        (json!({"version": 1, "accounts": accounts, "allowed": who(true), "blocked": who(false), "placed": placed, "sorted": self.sorted, "skipped": skipped}), n)
+        (json!({"version": 1, "accounts": accounts, "allowed": who(true), "blocked": who(false), "waiting": waiting, "placed": placed, "sorted": self.sorted, "skipped": skipped}), n)
     }
 
     /// Asks for Touch ID or the Mac's password, and then shows the code.
@@ -330,6 +332,28 @@ mod tests {
             assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
         });
         assert_eq!(said, [State::Sent("Alex's iPhone".into()), State::Done("Alex's iPhone".into(), 3)]);
+    }
+
+    /// Sets up the real app on the other end, with made-up accounts. Run by hand: it writes what the code says, read back
+    /// from the drawn code when the helper's there, to the file LETTERS_PHONE names.
+    #[test]
+    #[ignore]
+    fn a_real_phone_can_be_set_up() {
+        let to = std::env::var("LETTERS_PHONE").unwrap();
+        let s = crate::demo::two();
+        for a in &s.accounts {
+            s.given.borrow_mut().insert(a.email.clone(), "word-word".into());
+        }
+        let all = s.for_phone().0.to_string();
+        let on = TcpListener::bind("0.0.0.0:0").unwrap();
+        let words = format!("letters-setup://1/{}", url64(json!({"h": [here().unwrap().to_string()], "p": on.local_addr().unwrap().port(), "k": url64(&KEY)}).to_string().as_bytes()));
+        let rows = code(&words).map(|r| r.iter().map(|r| r.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+        std::fs::write(format!("{to}.rows"), rows).unwrap();
+        std::fs::write(&to, &words).unwrap();
+        let said = Mutex::new(Vec::new());
+        serve(&on, &KEY, all.as_bytes(), &AtomicBool::new(false), Duration::from_secs(240), &|s| said.lock().unwrap().push(s));
+        println!("{:?}", said.lock().unwrap());
+        assert!(matches!(said.lock().unwrap().last(), Some(State::Done(_, n)) if *n == s.accounts.len()));
     }
 
     #[test]
