@@ -472,7 +472,7 @@ impl App {
         });
     }
 
-    fn save_bench(&mut self, tx: &mut Tx) {
+    pub fn save_bench(&mut self, tx: &mut Tx) {
         let Some(b) = &self.bench else { return };
         let (name, word, c) = (b.sort.name(), b.sort.word().to_string(), Craft { script: b.edit.text.chars().take(LONGEST).collect(), takes: b.takes.text.trim().into() });
         let was = self.crafts.clone();

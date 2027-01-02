@@ -330,9 +330,21 @@ Some mail says one thing in a lot of words. Letters finds that one thing and dra
 - **Orders, offers and trips:** the total, the code to copy, or the next flight and its confirmation number.
 - **Alerts:** whether it’s up or down, how long it was out, and the last 30 days.
 - **Newsletters:** how long it takes to read, and its stories.
-All of it comes from the mail you have. Carriers aren’t asked, so a delivery moves along when they write to you. Mail from people has no card, and neither does a message that looks like a trick.
+All of it comes from the mail you have. Carriers aren’t asked, so a delivery moves along when they write to you. - **Everything Else:** about 200 subjects, from a dentist visit to a lost bid, and what happened to each: confirmed, moved, cancelled, approved, due. Together that’s thousands of headers, each with its own picture, color and movement, and the day, place, amount and number when the message has them.
+Mail from people has no card, and neither does a message that looks like a trick. When Letters isn’t sure what a message is about, it shows none. One about a bank, a password or taxes needs someone who’s written to you before, and never has a link.
 The ⋯ on a card turns that kind off.
 [Show Me](settings-reading)
+
+### Write a card of your own
+Any category can have your own card in place of the usual one. Open Settings, Categories and press Card… beside it. To make a category first, type a name under A Category of Your Own and press New Category. Words under Mail That Goes in It, such as school.org or lunch menu, put mail there by itself.
+Press one of the starters, such as Count Down or Over Time, and it’s drawn on a real message as you type. The arrows go through your other mail in that category. A mistake says what’s wrong and on which line. Save keeps it, and Remove goes back to the usual card.
+With AI turned on, say what you’d like and press Write It for Me. Claude sees your words, the script and the one message on the page. That counts toward your usage. Nothing is kept until you save.
+A script is JavaScript with one function, card(mail). It gives back what to draw, or null for no card.
+- **What it gets:** mail.subject, mail.from, mail.address, mail.text, mail.when, mail.links, mail.money with the amounts in it, and mail.before with up to 12 earlier messages from the same sender. mail.find finds words by a pattern, and days turns a date into “in 3 days”.
+- **What it can draw:** title, about, note, icon or an emoji, color, to for a second color, day, progress, steps with at, chart, facts, list and buttons.
+- **How it moves:** motion can be sway, bob, pulse, spin or confetti. scene has shapes you place and move yourself. The starter A Scene shows how.
+It runs on this Mac with no internet and none of your files, and is stopped after two seconds. Its buttons can copy words, or open a link that’s in the message, and nowhere else. Save File and Open File share one.
+[Show Me](settings-sorting)
 
 ### The Postal Service’s Daily Digest
 If you’ve signed up for Informed Delivery, its morning message opens as one picture: how many letters are coming, and each one large enough to read. Point at one and it lifts. The pictures come inside the message, so nothing is fetched.

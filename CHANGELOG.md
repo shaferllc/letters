@@ -1,5 +1,12 @@
 # What's new in Letters
 
+## 0.52.0 - 2027-01-01
+
+- **Headers for thousands of kinds of mail:** a dentist visit confirmed, a bus delayed, an auction won. Each has its own picture, color and movement, with the day, place, amount and number it found. [Try It](help-Cards over messages)
+- **Your own categories, with your own card:** make one in Settings, Categories, and choose which mail goes in. [Try It](help-Write a card of your own)
+- **Cards are small scripts:** start from one of six, see it on your real mail as you type, or have Claude write it.
+- **Add to Calendar** is on the header of an appointment.
+
 ## 0.51.0 - 2027-01-01
 
 - **What it’s about, at the top:** a delivery, a bill, an order, a trip, an offer, an alert or a newsletter has a card over it with the one thing you opened it for. [Try It](help-Cards over messages)

@@ -6,12 +6,12 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
-- [ ] A header with its own picture and animation for thousands of kinds of mail
+- [x] A header with its own picture and animation for thousands of kinds of mail
 - [x] Icons that say their name and key the moment you point at them
 - [x] Columns you can drag wider or narrower, or hide, and a sidebar of icons only
 - [x] Hold down on the sidebar and everything wiggles, to drag it into order
 - [x] A card at the top for bills, orders, trips and every other category
-- [ ] Your own categories with a card you or Claude write as a small script
+- [x] Your own categories with a card you or Claude write as a small script
 - [x] The Postal Service’s Daily Digest drawn properly, above the message
 - [x] A delivery’s route, day and map at the top of its message
 - [x] See the sidebar, menus and buttons as you arrange them

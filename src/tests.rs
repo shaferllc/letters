@@ -8152,3 +8152,30 @@ fn wording_of_real_mail() {
         println!("    links that say track: {links}");
     }
 }
+
+#[test]
+fn a_card_is_written_saved_and_taken_away() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| scene("card-write", s));
+    w.frames(3);
+    let word = w.rt.state.bench.as_ref().unwrap().sort.word();
+    w.with(|s, tx| s.save_bench(tx));
+    assert!(w.rt.state.crafts[word].script.contains("card(mail)") && w.rt.state.crafts[word].takes == "rovers, match day");
+    // Mail that says so goes in it, and a person's doesn't.
+    let m = |address: &str, subject: &str, bulk: bool| crate::store::Mail { id: 77_000 + i64::from(bulk), account: demo::GMAIL.into(), address: address.into(), subject: subject.into(), bulk, ..Default::default() };
+    assert_eq!(w.rt.state.sort_of(&m("news@other.test", "Match Day at four", true)).map(crate::sorts::Sort::name), Some("Team"));
+    assert!(w.rt.state.sort_of(&m("news@other.test", "A rematch", true)).is_none_or(|k| k.name() != "Team"));
+    w.with(|s, tx| s.undo(tx));
+    assert!(!w.rt.state.crafts.contains_key(word), "and it can be taken back");
+}
+
+#[test]
+fn a_header_has_the_day_and_puts_it_on_the_calendar() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, _| { scene("else-dentist", s); s.look_for_visit(); });
+    w.frames(3);
+    assert!(w.rt.find("hat-add-834").is_some() && w.rt.find("visit").is_none(), "one place for it, not two");
+    w.with(|s, _| { s.hats.clear(); });
+    w.frames(2);
+    assert!(w.rt.find("visit").is_some());
+}

@@ -998,6 +998,11 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.pane = crate::settings::Pane::Sorting;
         s.bench_for_show("Team", crate::craft::READY[2].2, &match_card());
     }),
+    ("set-sorting", |s| {
+        *s = game();
+        s.peek = true;
+        s.pane = crate::settings::Pane::Sorting;
+    }),
     ("card-own", |s| {
         *s = game();
         let (links, came) = (Vec::new(), match_card());

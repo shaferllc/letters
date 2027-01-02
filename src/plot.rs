@@ -114,6 +114,7 @@ pub fn find(name: &str, subject: &str, body: &str) -> Option<(&'static Topic, Op
 fn title(t: &Topic, m: &Moment) -> String {
     let (name, said) = (t.name, m.said);
     match said {
+        "failed" if name == "Error" => return "Something broke".into(),
         "welcome" => return "Welcome".into(),
         "thank you" => return "Thank you".into(),
         _ => {}
@@ -147,7 +148,7 @@ pub fn card(m: &Mail, body: &str, html: &str, known: bool, now: i64) -> Option<C
     let quiet = t.name == "Memorial" || t.name == "Emergency";
     let when = crate::visit::when(&own, false, m.received).or_else(|| crate::visit::when(&m.subject, false, m.received)).filter(|(s, _)| (m.received - 86_400..m.received + 400 * 86_400).contains(s));
     // A name alone is worth a header only with a day to go with it.
-    if moment.is_none() && when.is_none() {
+    if moment.is_none() && (when.is_none() || DAYS.contains(&t.name)) {
         return None;
     }
     let tone = moment.map_or(Tone::Plain, |m| m.tone);
@@ -237,7 +238,9 @@ mod tests {
     fn the_lists_are_whole() {
         let bad = |f: &'static str, n: usize| lines(f).filter(|p| p.len() != n || p.iter().any(|s| s.trim().is_empty())).count();
         assert_eq!((bad(include_str!("scenarios.txt"), 5), bad(include_str!("moments.txt"), 3)), (0, 0));
-        assert!(topics().len() * moments().len() > 10_000, "{}", topics().len() * moments().len());
+        let real = topics().iter().map(|t| moments().iter().filter(|m| fits(t, m)).count()).sum::<usize>();
+        println!("{real} headers");
+        assert!(real > 9_000, "{real}");
         for t in topics() {
             assert!(crate::kinds::COLORS.iter().any(|c| c.0.eq_ignore_ascii_case(t.color)), "{}", t.color);
             assert!(t.scene == "calm" || !scene(t.scene, 9).is_empty(), "{}", t.scene);
