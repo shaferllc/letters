@@ -6876,6 +6876,7 @@ fn where_the_time_goes() {
         all.sort_by(f64::total_cmp);
         println!("{what:>14}: {:.2}", all[4]);
     };
+    time("purse again", &mut |s, _| { s.purse = Default::default(); s.read_purse(); });
     time("refresh", &mut |s, _| s.refresh());
     time("list", &mut |s, _| s.list());
     time("find_money", &mut |s, _| s.find_money());
