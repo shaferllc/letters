@@ -6945,10 +6945,12 @@ fn a_right_click_on_the_calendar_copies_moves_and_takes_back() {
     w.with(|s, tx| s.event_menu(&call, (100.0, 100.0), tx));
     pick(&mut w, "copy");
     assert!(w.copied().unwrap().starts_with("Call Dana\n"));
-    right(&mut w, "col-5");
+    // Not on today, whose hours hold something else late in the evening.
+    let free = if crate::agenda::weekday(crate::app::now()) == 5 { 6 } else { 5 };
+    right(&mut w, &format!("col-{free}"));
     pick(&mut w, "paste");
     let two = find(&w, "Call Dana");
-    assert!(two.len() == 2 && two[1].ends - two[1].starts == 3600 && two[1].starts % 1800 == 0 && crate::agenda::weekday(two[1].starts) == 5);
+    assert!(two.len() == 2 && two[1].ends - two[1].starts == 3600 && two[1].starts % 1800 == 0 && crate::agenda::weekday(two[1].starts) == free);
     let monday = crate::agenda::plus(crate::agenda::View::Week.days(w.rt.state.agenda.at).0, 1);
     right(&mut w, &format!("head-{monday}"));
     pick(&mut w, "paste");

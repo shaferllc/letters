@@ -95,6 +95,13 @@ if [ "${LETTERS_SIGN:-}" = developer-id ]; then
 else
   sign=${LETTERS_SIGN:-$(have "Apple Development")}
 fi
-for part in "$app/Contents/MacOS/LettersWeb" "$link" "$app"; do codesign --force --sign "${sign:--}" ${extra[@]+"${extra[@]}"} "$part"; done
+for part in "$app/Contents/MacOS/LettersWeb" "$link" "$app"; do
+  # Apple's time stamp doesn't always answer, and one miss shouldn't lose a whole build.
+  for try in 1 2 3 4 5 6; do
+    codesign --force --sign "${sign:--}" ${extra[@]+"${extra[@]}"} "$part" && break
+    [ "$try" = 6 ] && exit 1
+    sleep $((try * 20))
+  done
+done
 codesign --verify --strict "$app"
 du -sh "$app"
