@@ -104,7 +104,8 @@ fn account(app: &App, t: &Theme, email: &str, count: usize, denied: bool, about:
         .on_press(move |s: &mut App, tx: &mut Tx| s.choose(Some(pick.clone()), tx))
         .on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| {
             let email = menu.clone();
-            tx.popup_menu(account_menu(s, &email), at, move |s: &mut App, picked, tx| pick_for_account(s, &email, picked, tx));
+            let menu = account_menu(s, &email);
+            s.popup("menu-account", menu, at, tx, move |s: &mut App, picked, tx| pick_for_account(s, &email, picked, tx));
         });
     let e = if on { crate::ui::behind(e.current(rune::Current::Page), "side", t.accent.alpha(if t.dark { 0.18 } else { 0.11 }), 7.0) } else { e.hover(t.hover) };
     row().w_full().pl(30.0).child(e)
@@ -132,23 +133,28 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
     let open = |part: &str| !app.prefs.shut.iter().any(|p| p == part);
     let listing = app.page == Page::Read;
     let on = |s: Shelf| listing && app.shelf == s;
-    let gap = || el().w_full().h(12.0);
+    // Every row someone can move or hide, in the order they like.
+    let in_order = |word: &'static str, have: Vec<(&'static str, Vec<El>)>| {
+        app.arranged(word, have).into_iter().flatten()
+    };
+    let can_move = |word: &'static str, id: &'static str, e: El| (id, vec![e.on_secondary_press(move |s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu(word, id, at, tx))]);
+    let shows = |n: usize| if app.prefs.side_counts { n } else { 0 };
 
     let (every, each) = app.counts();
     let whole = app.sender.is_none() && app.only.is_none() && app.sort.is_none() && on(Shelf::Inbox);
-    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, every, whole)
+    let inbox = side_row(t, "all-senders", &icons::INBOX, if app.accounts.iter().filter(|a| app.shows(None, &a.email)).count() > 1 { "All Inboxes" } else { "Inbox" }, shows(every), whole)
         .on_press(|s: &mut App, tx: &mut Tx| s.choose(None, tx))
         .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| {
-            tx.popup_menu(box_menu(s, None), at, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
+            let menu = box_menu(s, None);
+            s.popup("menu-account", menu, at, tx, |s: &mut App, picked, tx| pick_for_box(s, None, picked, tx));
         });
-    let mut all: Vec<El> = crate::profiles::switch(app, t).into_iter().collect();
-    all.extend([
-        place(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)),
+    let mut mail = vec![can_move("side", "today", place(t, "today", &icons::SUN, "Today", 0, matches!(app.page, Page::Today | Page::Pass)))];
+    let mut boxes: Vec<El> = vec![
         row().w_full().child(arrow(t, "inbox", "Accounts", open("inbox"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(inbox)),
-    ]);
+    ];
     if open("inbox") {
         // With many, the ones with nothing new fold away.
-        let shown: Vec<_> = app.accounts.iter().filter(|a| app.shows(None, &a.email)).collect();
+        let shown: Vec<_> = app.arranged("mailboxes", app.accounts.iter().filter(|a| app.shows(None, &a.email)).map(|a| (a.email.as_str(), a)).collect());
         let quiet = |a: &&&crate::app::Account| each.get(a.email.as_str()).copied().unwrap_or_default() == 0 && a.status != Status::Denied && app.only.as_deref() != Some(a.email.as_str());
         let hidden: Vec<_> = if shown.len() > MANY { shown.iter().filter(quiet).collect() } else { Vec::new() };
         let whole_list = app.prefs.shut.iter().any(|p| p == QUIET);
@@ -161,66 +167,69 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
                 .on_press(|s: &mut App, tx: &mut Tx| s.fold_side(QUIET, tx)))
         });
         let fold = more.is_some() && !whole_list;
-        all.extend(shown.iter().filter(|a| !fold || !quiet(a)).map(|a| {
+        boxes.extend(shown.iter().filter(|a| !fold || !quiet(a)).map(|a| {
             let about = match &a.status {
                 Status::Denied => format!("{} needs signing in again", a.email),
                 Status::Offline(why) => format!("{}: {why}", a.email),
                 _ => format!("{}, {}", a.email, a.kind.web()),
             };
-            account(app, t, &a.email, each.get(a.email.as_str()).copied().unwrap_or_default(), a.status == Status::Denied, about)
+            account(app, t, &a.email, shows(each.get(a.email.as_str()).copied().unwrap_or_default()), a.status == Status::Denied, about)
         }));
-        all.extend(more);
+        boxes.extend(more);
     }
+    mail.push(("inbox", boxes));
     let callers = app.callers(None).len();
     if callers > 0 || app.page == Page::Gate || on(Shelf::Door) {
-        all.push(place(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || on(Shelf::Door)));
+        mail.push(can_move("side", "gate", place(t, "gate", &icons::PEOPLE, "Who Gets In", callers, app.page == Page::Gate || on(Shelf::Door))));
     }
-
-    all.push(gap());
-    all.push(place(t, "pins", &icons::PIN, "Pins", app.pins.len(), on(Shelf::Pins)));
+    mail.push(("-1", vec![el().w_full().h(12.0)]));
+    mail.push(can_move("side", "pins", place(t, "pins", &icons::PIN, "Pins", shows(app.pins.len()), on(Shelf::Pins))));
     for (shelf, id, glyph, name, n) in [
         (Shelf::Later, "show-later", &icons::REPLY, "Reply Later", app.in_pile(Pile::Later)),
         (Shelf::Aside, "show-aside", &icons::BOX, "Set Aside", app.in_pile(Pile::Aside)),
         (Shelf::Snoozed, "snoozed", &icons::CLOCK, "Snoozed", app.snoozed()),
     ] {
         if n > 0 || app.shelf == shelf {
-            all.push(place(t, id, glyph, name, n, on(shelf)));
+            mail.push(can_move("side", id, place(t, id, glyph, name, shows(n), on(shelf))));
         }
     }
-    all.push(place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda).radius(7.0).fill(if app.agenda.held { t.accent.alpha(0.18) } else { Color::TRANSPARENT })
+    mail.push(can_move("side", "agenda", place(t, "agenda", &icons::CALENDAR, "Calendar", 0, app.page == Page::Agenda).radius(7.0).fill(if app.agenda.held { t.accent.alpha(0.18) } else { Color::TRANSPARENT })
         .on_payload_hover(|s: &mut App, h: &rune::PayloadHover, _: &mut Tx| s.agenda.held = h.over())
-        .on_payload_drop_as(|s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, None, tx)));
-    all.push(place(t, "drafts", &icons::DRAFT, "Drafts", app.drafts.len() + app.scheduled.len(), app.page == Page::Drafts));
-    all.push(place(t, "sent", &icons::SENT, "Sent", 0, on(Shelf::Sent)));
+        .on_payload_drop_as(|s: &mut App, d: &crate::diary::Dragged, _, tx: &mut Tx| s.plan_mail(d.0, None, tx))));
+    mail.push(can_move("side", "drafts", place(t, "drafts", &icons::DRAFT, "Drafts", shows(app.drafts.len() + app.scheduled.len()), app.page == Page::Drafts)));
+    mail.push(can_move("side", "sent", place(t, "sent", &icons::SENT, "Sent", 0, on(Shelf::Sent))));
     let trash = app.page == Page::Room && app.room.tab == crate::room::Tab::Trash;
-    all.push(place(t, "trash", &icons::TRASH, "Trash", 0, trash));
+    mail.push(can_move("side", "trash", place(t, "trash", &icons::TRASH, "Trash", 0, trash)));
 
-    all.push(heading(app, t, "folders", "Folders", None));
+    let mut folders = vec![heading(app, t, "folders", "Folders", None)];
     if open("folders") {
-        all.push(place(t, "folders", &icons::BOX, "All Folders", 0, app.page == Page::Places));
-        all.push(place(t, "kept", &icons::ARCHIVE, "Archive", 0, on(Shelf::Archive)));
+        let mut have = Vec::new();
+        have.push(can_move("side-folders", "folders", place(t, "folders", &icons::BOX, "All Folders", 0, app.page == Page::Places)));
+        have.push(can_move("side-folders", "kept", place(t, "kept", &icons::ARCHIVE, "Archive", 0, on(Shelf::Archive))));
         let bundled = if app.digest.is_empty() { 0 } else { app.mail.iter().filter(|m| app.is_digested(&m.address)).count() };
         if bundled > 0 || app.shelf == Shelf::Digest {
-            all.push(place(t, "digest", &icons::NEWS, "Digest", bundled, on(Shelf::Digest)));
+            have.push(can_move("side-folders", "digest", place(t, "digest", &icons::NEWS, "Digest", shows(bundled), on(Shelf::Digest))));
         }
         // Its folders, once there's more than one kind in it.
         let messes: Vec<_> = crate::mess::Mess::EACH.into_iter().zip(app.mess_counts).filter(|(m, n)| *n > 0 || app.mess == Some(*m)).collect();
-        let junk = side_row(t, "junk", &icons::BIN, "Junk", app.junk_count, on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"));
+        let junk = side_row(t, "junk", &icons::BIN, "Junk", shows(app.junk_count), on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"))
+            .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu("side-folders", "junk", at, tx));
         if messes.len() > 1 {
-            all.push(row().w_full().child(arrow(t, "junk", "Folders in Junk", open("junk"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(junk)));
+            let mut those = vec![row().w_full().child(arrow(t, "junk", "Folders in Junk", open("junk"))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).child(junk))];
             if open("junk") {
-                all.extend(messes.into_iter().map(|(m, n)| mess(app, t, m, n)));
+                those.extend(messes.into_iter().map(|(m, n)| mess(app, t, m, n)));
             }
+            have.push(("junk", those));
         } else {
-            all.push(row().w_full().pl(18.0).child(junk));
+            have.push(("junk", vec![row().w_full().pl(18.0).child(junk)]));
         }
         let suspected = app.suspected();
         if suspected > 0 || app.shelf == Shelf::Suspects {
-            all.push(place(t, "suspects", &icons::SHIELD, "Maybe Junk", suspected, on(Shelf::Suspects)));
+            have.push(can_move("side-folders", "suspects", place(t, "suspects", &icons::SHIELD, "Maybe Junk", shows(suspected), on(Shelf::Suspects))));
         }
-        all.extend(app.own_sorts.iter().filter_map(|n| Sort::of(n)).map(|k| {
+        have.push(("own", app.own_sorts.iter().filter_map(|n| Sort::of(n)).map(|k| {
             let n = app.mail.iter().filter(|m| app.sort_of(m) == Some(k)).count();
-            row().w_full().pl(18.0).child(side_row(t, &format!("own-{}", k.word()), &icons::TAG, k.name(), n, app.sort == Some(k) && listing)
+            row().w_full().pl(18.0).child(side_row(t, &format!("own-{}", k.word()), &icons::TAG, k.name(), shows(n), app.sort == Some(k) && listing)
                 .on_press(move |s: &mut App, tx: &mut Tx| {
                     s.turn_to(Page::Read, tx);
                     s.show_sort(k, tx);
@@ -232,31 +241,34 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
                         }
                     });
                 }))
-        }));
+        }).collect()));
+        folders.extend(in_order("side-folders", have));
     }
 
+    let mut searches = Vec::new();
     if !app.searches.is_empty() {
-        all.push(heading(app, t, "searches", "Searches", None));
+        searches.push(heading(app, t, "searches", "Searches", None));
         if open("searches") {
-            all.extend(crate::seek::side(app, t));
+            searches.extend(crate::seek::side(app, t));
         }
     }
 
+    let mut people = Vec::new();
     if !app.people.circles.is_empty() {
-        all.push(heading(app, t, "people", "People", Some(icon_button(t, "folk-add", "Groups and People", &icons::ADD).size(28.0, 26.0).on_press(command("folk")))));
+        people.push(heading(app, t, "people", "People", Some(icon_button(t, "folk-add", "Groups and People", &icons::ADD).size(28.0, 26.0).on_press(command("folk")))));
         if open("people") {
-            all.extend(app.people.circles.iter().enumerate().map(|(i, c)| {
+            people.extend(app.people.circles.iter().enumerate().map(|(i, c)| {
                 let n = app.mail.iter().filter(|m| c.has(&m.address)).count();
-                row().w_full().pl(18.0).child(side_row(t, &format!("group-{i}"), &icons::PEOPLE, &c.name, n, on(Shelf::Group) && app.people.open == i).on_press(move |s: &mut App, tx: &mut Tx| s.open_circle(i, tx)))
+                row().w_full().pl(18.0).child(side_row(t, &format!("group-{i}"), &icons::PEOPLE, &c.name, shows(n), on(Shelf::Group) && app.people.open == i).on_press(move |s: &mut App, tx: &mut Tx| s.open_circle(i, tx)))
             }));
         }
     }
 
-    all.push(heading(app, t, "lists", "Checklists", Some(icon_button(t, "new-list", "New Checklist", &icons::ADD).size(28.0, 26.0))));
+    let mut lists = vec![heading(app, t, "lists", "Checklists", Some(icon_button(t, "new-list", "New Checklist", &icons::ADD).size(28.0, 26.0)))];
     if open("lists") {
-        all.extend(app.lists.iter().map(|l| {
+        lists.extend(app.lists.iter().map(|l| {
             let n = l.n;
-            row().w_full().pl(18.0).child(side_row(t, &format!("list-{n}"), list_icon(l), &l.name, app.left_on(n), app.page == Page::Tasks && app.list_open == n)
+            row().w_full().pl(18.0).child(side_row(t, &format!("list-{n}"), list_icon(l), &l.name, shows(app.left_on(n)), app.page == Page::Tasks && app.list_open == n)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.open_list(n, tx))
                 .on_secondary_press(move |_: &mut App, at: PointerPress, tx: &mut Tx| {
                     let menu = PopupMenu::new().item(PopupItem::new("change", "Change This Checklist…")).separator().item(PopupItem::new("drop", "Remove This Checklist"));
@@ -273,23 +285,27 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
         }));
     }
 
-    all.push(heading(app, t, "tools", "Tools", None));
+    let mut tools = vec![heading(app, t, "tools", "Tools", None)];
     if open("tools") {
-        all.push(place(t, "feeds", &icons::FEED, "Feeds", app.feeds.new, app.page == Page::Feeds));
-        all.push(place(t, "files", &icons::CLIP, "Files and Links", 0, app.page == Page::Files));
-        all.push(place(t, "money", &icons::MONEY, "Money and Home", 0, matches!(app.page, Page::Subs | Page::Purse)));
-        all.push(place(t, "privacy", &icons::SHIELD, "Privacy", 0, app.page == Page::Guard));
+        let mut have = Vec::new();
+        have.push(can_move("side-tools", "feeds", place(t, "feeds", &icons::FEED, "Feeds", shows(app.feeds.new), app.page == Page::Feeds)));
+        have.push(can_move("side-tools", "files", place(t, "files", &icons::CLIP, "Files and Links", 0, app.page == Page::Files)));
+        have.push(can_move("side-tools", "money", place(t, "money", &icons::MONEY, "Money and Home", 0, matches!(app.page, Page::Subs | Page::Purse))));
+        have.push(can_move("side-tools", "privacy", place(t, "privacy", &icons::SHIELD, "Privacy", 0, app.page == Page::Guard)));
         if app.here.tools {
-            all.push(place(t, "dev", &icons::BUG, "Developer", 0, app.page == Page::Dev));
+            have.push(can_move("side-tools", "dev", place(t, "dev", &icons::BUG, "Developer", 0, app.page == Page::Dev)));
         }
-        all.push(place(t, "trips", &icons::PLANE, "Trips", 0, app.page == Page::Trips));
-        all.push(place(t, "projects", &icons::LIST, "Projects", 0, app.page == Page::Plans));
-        all.push(place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk));
-        all.push(place(t, "room", &icons::BAG, "Make Room", 0, app.page == Page::Room && !trash));
+        have.push(can_move("side-tools", "trips", place(t, "trips", &icons::PLANE, "Trips", 0, app.page == Page::Trips)));
+        have.push(can_move("side-tools", "projects", place(t, "projects", &icons::LIST, "Projects", 0, app.page == Page::Plans)));
+        have.push(can_move("side-tools", "folk", place(t, "folk", &icons::PERSON, "People", 0, app.page == Page::Folk)));
+        have.push(can_move("side-tools", "room", place(t, "room", &icons::BAG, "Make Room", 0, app.page == Page::Room && !trash)));
         if app.can_ask() || !app.uses.is_empty() {
-            all.push(place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai));
+            have.push(can_move("side-tools", "ai", place(t, "ai", &icons::ASK, "AI Activity", app.thinking.len(), app.page == Page::Ai)));
         }
+        tools.extend(in_order("side-tools", have));
     }
+    let mut all: Vec<El> = crate::profiles::switch(app, t).into_iter().collect();
+    all.extend(in_order("parts", vec![("mail", in_order("side", mail).collect()), ("folders", folders), ("searches", searches), ("people", people), ("lists", lists), ("tools", tools)]));
     col().w(SIDE_W).h_full().fill(t.side)
         .child(top)
         .child(col().key("side").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(26.0).child(col().role("navigation").label("Mailboxes").focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical).focus_group_memory(true).w_full().pl(4.0).pr(10.0).pb(10.0).children(all)).scroll_bar(kit))

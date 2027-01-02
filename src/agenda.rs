@@ -158,16 +158,21 @@ pub fn weekday(at: i64) -> i64 {
     ((at + i64::from(LocalTime::at(at * 1000).offset)).div_euclid(DAY) + 4).rem_euclid(7)
 }
 
+/// How many days into the week a day is, whichever day it begins on.
+fn into_week(at: i64) -> i64 {
+    (weekday(at) - i64::from(crate::ui::is_monday_first())).rem_euclid(7)
+}
+
 impl View {
     /// The first day shown, and how many.
     pub fn days(self, at: i64) -> (i64, i64) {
         let day = midnight(at);
         match self {
             Self::Day => (day, 1),
-            Self::Week => (plus(day, -weekday(day)), 7),
+            Self::Week => (plus(day, -into_week(day)), 7),
             Self::Month => {
                 let first = plus(day, 1 - i64::from(LocalTime::at(day * 1000).day));
-                (plus(first, -weekday(first)), 42)
+                (plus(first, -into_week(first)), 42)
             }
             Self::List => (day, 28),
         }
@@ -848,7 +853,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
         let shown = LocalTime::at(a.at * 1000).month;
         let tall = ((app.space.get().1 - BAR_H - 36.0 - if a.adding.is_some() { 92.0 } else { 0.0 }) / 6.0).max(64.0);
         let most = (((tall - 28.0) / 19.0) as usize).clamp(1, 6);
-        let heads = row().w_full().px(6.0).children(WEEK.map(|w| text(w).font(font(12.0, 600.0)).color(t.soft).w(each).px(8.0)));
+        let heads = row().w_full().px(6.0).children((0..7).map(|i| text(WEEK[(i + usize::from(crate::ui::is_monday_first())) % 7]).font(font(12.0, 600.0)).color(t.soft).w(each).px(8.0)));
         let weeks = (0..6).map(|w| row().w_full().px(6.0).h(tall).children((0..7).map(|i| {
             let day = plus(first, w * 7 + i);
             let l = LocalTime::at(day * 1000);
@@ -913,7 +918,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
     // Where the first hour shown would be if the night weren't folded away.
     let up = from_h as f32;
     let tall = (to_h - from_h) as f32 * HOUR;
-    let hours = col().w(SIDE).h(tall).children((from_h..to_h).map(|h| el().w_full().h(HOUR).px(8.0).child(text(if h == from_h { String::new() } else { format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) }).font(font(11.0, 500.0)).color(t.soft).offset(0.0, -7.0))));
+    let hours = col().w(SIDE).h(tall).children((from_h..to_h).map(|h| el().w_full().h(HOUR).px(8.0).child(text(if h == from_h { String::new() } else { crate::ui::hour(h) }).font(font(11.0, 500.0)).color(t.soft).offset(0.0, -7.0))));
     let columns = days.iter().enumerate().map(|(i, day)| {
         let day = *day;
         let (_, some) = on(&all, day);
@@ -1037,7 +1042,7 @@ fn days_shown(app: &App, t: &Theme, kit: &Kit, hair: f32, side: f32) -> El {
 
 /// A thin line where hours with nothing on are folded away, and the way to fold them again.
 fn band(t: &Theme, key: &'static str, there: bool, open: bool, from: i64, to: i64) -> Option<El> {
-    let said = |h: i64| match h { 0 | 24 => "Midnight".to_string(), h => format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) };
+    let said = |h: i64| match h { 0 | 24 => "Midnight".to_string(), h => crate::ui::hour(h) };
     there.then(|| {
         let name = format!("{} to {}", said(from), said(to).replace("Midnight", "midnight"));
         row().key(key).role("button").expanded(open).label(format!("{}: {name}", if open { "Fold" } else { "Show" })).focusable(true).w_full().h(24.0).pl(SIDE).gap(6.0).items_center().fill(t.field.alpha(if t.dark { 0.04 } else { 0.03 })).hover(t.hover)

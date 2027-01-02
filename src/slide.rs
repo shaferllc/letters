@@ -38,6 +38,7 @@ impl Slide {
 impl App {
     /// Follows the fingers. False leaves the movement to the list, which scrolls.
     pub fn slide_row(&mut self, key: &str, e: WheelEvent, tx: &mut Tx) -> bool {
+        let wide = crate::ui::list_w(self);
         // A mouse wheel has no fingers to let go.
         if e.touch || !e.precise || self.shelf == crate::app::Shelf::Junk {
             return false;
@@ -53,7 +54,7 @@ impl App {
             if e.phase == GesturePhase::Ended {
                 self.let_go(e.cancelled, tx);
             } else if let Some(s) = &mut self.slide {
-                s.x = (s.x + e.dx).clamp(-crate::ui::LIST_W, crate::ui::LIST_W);
+                s.x = (s.x + e.dx).clamp(-wide, wide);
                 self.slid.snap([s.x, 0.0]);
             }
             return true;

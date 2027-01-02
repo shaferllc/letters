@@ -420,7 +420,7 @@ pub struct App {
     pub pull: f32,
     pub scrolled: std::rc::Rc<std::cell::Cell<f32>>,
     /// Which of the menu items that come and go are there.
-    menus: u64,
+    pub menus: u64,
     /// When checklists were last looked for.
     pub lists_looked: i64,
     /// Who was just blocked, for Undo.
@@ -469,6 +469,11 @@ pub struct App {
     pub visit: Option<crate::visit::Visit>,
     /// Which other apps are on this Mac.
     pub here: crate::here::Here,
+    /// What the map over the list shows.
+    pub kinds: crate::kinds::Kinds,
+    /// What's being arranged in Settings, and what's being dragged there.
+    pub mine_at: &'static str,
+    pub mine_held: Option<crate::mine::Held>,
     /// Looking for sites to follow.
     pub scout: crate::scout::Scout,
     /// The form for an AI of one's own: what was found, the address and a new key.
@@ -806,6 +811,9 @@ impl App {
             api: crate::api::Api::default(),
             visit: None,
             scout: Default::default(),
+            kinds: Default::default(),
+            mine_at: "side",
+            mine_held: None,
             here: crate::here::Here::ALL,
             own: (Default::default(), TextEdit::default(), TextEdit::new("").secure()),
             ai_key: None,
@@ -1702,6 +1710,7 @@ impl App {
             self.tab_counts = Tab::EACH.map(|t| rows.iter().filter(|r| t == Tab::All || r.tab == t).count());
             rows.retain(|r| self.tab == Tab::All || r.tab == self.tab);
         }
+        self.keep_kinds(&mut rows);
         // What's been read goes under the cover, but for what's pinned or being read now.
         self.covered = 0;
         if self.prefs.cover && self.is_tabbed() && query.is_empty() && self.sender.is_none() && self.sort.is_none() {
@@ -2185,7 +2194,7 @@ impl App {
         }
         self.menus = now;
         if let Some(handle) = self.handle.clone().filter(|_| !cfg!(test)) {
-            handle.set_menu(crate::menus(|id| self.can(id))).ok();
+            handle.set_menu(crate::menus(|id| self.can(id), |m| { let w = format!("mac-{m}"); self.prefs.mine.contains_key(&w).then(|| self.way_of(&w)) })).ok();
         }
     }
 
@@ -2609,6 +2618,7 @@ impl App {
             Key::Escape if self.beside().is_some() => self.close_beside(),
             Key::Escape if self.alone => self.alone = false,
             Key::Escape if self.is_tucked() && self.page != Page::Write => self.back_to_list(tx),
+            Key::Escape if self.is_narrowed() => self.every_kind(tx),
             Key::Escape if self.sender.is_some() => self.filter(None, tx),
             Key::Backspace | Key::Delete => self.delete(tx),
             Key::Text(t) => match t.as_str() {

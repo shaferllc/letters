@@ -127,6 +127,14 @@ pub fn guess(subject: &str, snippet: &str, address: &str, list: bool) -> Sort {
     if says(&["verification code", "security code", "sign-in", "sign in", "log in", "login", "password", "passcode", "verify your", "two-factor", "2fa", "new device", "security alert", "one-time"]) {
         return Sort::SignIns;
     }
+    // Money that's on its way isn't a package.
+    if !from(&domain, &SHIPPERS) && !subject.contains("domain") && says(&["your transfer", "scheduled transfer", "transfer is", "direct deposit", "deposit is", "deposited", "withdrawal", "zelle", "ach transfer", "wire transfer"]) {
+        return Sort::Bills;
+    }
+    // Something to watch or sign up for borrows the words of whatever it's about.
+    if list && says(&["webinar", "[on demand]", "on-demand", "webcast", "register now", "save your seat", "virtual event", "ebook", "e-book", "whitepaper"]) {
+        return Sort::Letters;
+    }
     if from(&domain, &SHIPPERS) || says(&["shipped", "out for delivery", "delivered", "tracking number", "on its way", "on the way", "your package", "arriving", "delivery update"]) {
         return Sort::Deliveries;
     }

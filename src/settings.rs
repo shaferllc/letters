@@ -18,6 +18,7 @@ pub enum Pane {
     Home,
     General,
     Look,
+    Mine,
     Accounts,
     Reading,
     Writing,
@@ -35,14 +36,15 @@ pub enum Pane {
 }
 
 #[cfg(test)]
-pub fn every() -> [Pane; 16] {
+pub fn every() -> [Pane; 17] {
     PANES.map(|(p, ..)| p)
 }
 
-const PANES: [(Pane, &str, &str, &Icon); 16] = [
+const PANES: [(Pane, &str, &str, &Icon); 17] = [
     (Pane::Home, "home", "Overview", &icons::SENT),
     (Pane::General, "general", "General", &icons::GEAR),
     (Pane::Look, "look", "Look", &icons::SUN),
+    (Pane::Mine, "mine", "Menus and Sidebar", &icons::ARRANGE),
     (Pane::Accounts, "accounts", "Accounts", &icons::PERSON),
     (Pane::Reading, "reading", "Reading", &icons::LETTER),
     (Pane::Writing, "writing", "Writing", &icons::WRITE),
@@ -59,7 +61,7 @@ const PANES: [(Pane, &str, &str, &Icon); 16] = [
 ];
 
 /// The groups they're listed in, and where each begins.
-const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 4), ("Keeping It Tidy", 7), ("Letters Itself", 11)];
+const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 5), ("Keeping It Tidy", 8), ("Letters Itself", 12)];
 
 /// How many years of mail to keep here.
 const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
@@ -135,6 +137,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Pane::General => s.general(),
         Pane::Look => crate::show::looks(app, &t, wide).child(s.looks()),
+        Pane::Mine => col().w_full().gap(14.0).child(crate::mine::page(app, &t, hair, wide)),
         Pane::Text => crate::sheet::page(app, &t, hair),
         Pane::Accounts => s.accounts(),
         Pane::Reading => s.reading(),
@@ -234,14 +237,22 @@ impl Set<'_> {
 
     /// A switch, for something that's on or off.
     fn switch(&self, key: &str, name: &str, on: bool, go: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-        let t = self.t;
+        switch(self.t, key, name, on).on_press(go)
+    }
+}
+
+/// A switch by itself.
+pub fn switch(t: &Theme, key: &str, name: &str, on: bool) -> El {
+    {
         let track = if on { t.accent } else { t.faint.alpha(0.45) };
         row().key(key.to_string()).role("switch").checked(on).label(name.to_string()).focusable(true)
             .size(42.0, 25.0).px(3.0).items_center().radius(12.5).fill(track).press_scale(0.94)
             // It slides across rather than being somewhere else.
             .child(el().size(19.0, 19.0).radius(9.5).fill(rune::Color::srgb(0xFFFFFF)).shadow(1.0, 3.0, rune::Color::srgba(0x00000040)).offset(if on { 17.0 } else { 0.0 }, 0.0))
-            .on_press(go)
     }
+}
+
+impl Set<'_> {
 
     fn flips(&self, key: &'static str, name: &str, about: &str, on: bool, change: fn(&mut Prefs, bool)) -> El {
         self.line(name, about, self.switch(key, name, on, move |s: &mut App, tx: &mut Tx| s.prefer(|p| change(p, !on), tx)))
@@ -295,7 +306,7 @@ impl Set<'_> {
     fn looks(&self) -> El {
         let p = &self.app.prefs;
         if self.find.is_none() {
-            return col().w_full().gap(8.0).child(self.head("Movement and sound")).child(self.card(self.moves()));
+            return col().w_full().gap(8.0).child(self.head("The list, movement and sound")).child(self.card(self.moves()));
         }
         col().w_full().gap(8.0)
             .child(self.card(vec![
@@ -314,6 +325,10 @@ impl Set<'_> {
         let p = &self.app.prefs;
         vec![
             self.choose("motion", "Movement", "Calm keeps the fades and drops the rest", &p.motion, &[("", "Match Mac"), ("all", "Full"), ("none", "Calm")], |p, v| p.motion = v.into()),
+            self.flips("map", "Map of categories", "A bar and a chip for each category over the Other and All tabs, to show only some", p.map, |p, on| p.map = on),
+            self.choose("hover", "On a message you point at", "Pictures say their name right away. Which ones there are is in Menus and Sidebar", &p.hover, &[("icons", "Icons"), ("words", "Words"), ("off", "Nothing")], |p, v| p.hover = v.into()),
+            self.choose("wide", "Width of the list", "", &p.wide, &[("narrow", "Narrow"), ("", "Usual"), ("wide", "Wide")], |p, v| p.wide = v.into()),
+            self.flips("side-counts", "Counts in the sidebar", "How much is in each place", p.side_counts, |p, on| p.side_counts = on),
             self.flips("sounds", "Sounds", "A soft one for sending, archiving and an empty inbox", p.sounds, |p, on| p.sounds = on),
         ]
     }
@@ -324,6 +339,11 @@ impl Set<'_> {
             .child(self.card(vec![
                 self.flips("home", "Open on Today", "Who’s waiting, what’s due and what broke. Otherwise Letters opens on your mail", p.home, |p, on| p.home = on),
                 self.choose("tab", "First tab", "", &p.tab, &[("tab-people", "People"), ("tab-rest", "Other"), ("tab-all", "All")], |p, v| p.tab = v.into()),
+            ]))
+            .child(self.head("Time"))
+            .child(self.card(vec![
+                self.flips("day-long", "24-hour clock", "17:30 instead of 5:30 PM", p.day_long, |p, on| p.day_long = on),
+                self.flips("monday", "Weeks begin on Monday", "In the calendar", p.monday, |p, on| p.monday = on),
             ]))
             .child(self.head("Menu bar and Dock"))
             .child(self.card(vec![

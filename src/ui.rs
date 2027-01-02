@@ -28,6 +28,33 @@ use crate::welcome::welcome;
 pub const BAR_H: f32 = 52.0;
 pub const SIDE_W: f32 = 232.0;
 pub const LIST_W: f32 = 372.0;
+
+/// How wide the list is, as it's been set.
+pub fn list_w(app: &App) -> f32 {
+    match app.prefs.wide.as_str() { "narrow" => 320.0, "wide" => 450.0, _ => LIST_W }
+}
+
+/// Whether the clock runs to 24 and the week begins on Monday, for the many places that only have a time to show.
+static DAY_LONG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MONDAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn keep_time(p: &crate::prefs::Prefs) {
+    DAY_LONG.store(p.day_long, std::sync::atomic::Ordering::Relaxed);
+    MONDAY.store(p.monday, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_monday_first() -> bool {
+    MONDAY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// An hour by itself, such as beside the calendar.
+pub fn hour(h: i64) -> String {
+    hour_as(h, DAY_LONG.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn hour_as(h: i64, long: bool) -> String {
+    if long { format!("{h}:00") } else { format!("{} {}", (h + 11) % 12 + 1, if h < 12 { "AM" } else { "PM" }) }
+}
 const ROW_H: f32 = 82.0;
 /// The most of a message to lay out. Hardly any are longer, and the web can show those.
 const LONGEST: usize = 60_000;
@@ -89,7 +116,7 @@ impl App {
     /// How much width a message has.
     pub fn reading_room(&self) -> f32 {
         let alone = (self.alone || self.is_inking()) && matches!(self.page, Page::Read | Page::Write);
-        let rest = self.space.get().0 - if alone { 0.0 } else { SIDE_W } - if self.shows_list() { LIST_W } else { 0.0 } - if self.prefs.strip && self.uses_calendar() && self.beside().is_none() && matches!(self.page, Page::Read | Page::Write) && self.space.get().0 >= crate::agenda::ROOM { 226.0 } else { 0.0 };
+        let rest = self.space.get().0 - if alone { 0.0 } else { SIDE_W } - if self.shows_list() { list_w(self) } else { 0.0 } - if self.prefs.strip && self.uses_calendar() && self.beside().is_none() && matches!(self.page, Page::Read | Page::Write) && self.space.get().0 >= crate::agenda::ROOM { 226.0 } else { 0.0 };
         if self.beside().is_some() { rest / 2.0 } else { rest }
     }
 
@@ -648,7 +675,9 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
 
     let th = *t;
     let body = if app.rows.is_empty() {
-        let why = if narrowed {
+        let why = if app.is_narrowed() {
+            "Nothing like that here now"
+        } else if narrowed {
             if app.everywhere.as_ref().is_some_and(|e| e.waiting > 0) { "" } else { "Nothing matches" }
         } else if app.shelf == Shelf::Suspects {
             "Nothing looks like junk"
@@ -723,7 +752,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .scroll_bar(kit)
     };
     col()
-        .w(LIST_W)
+        .w(list_w(app))
         .h_full()
         .fill(t.list)
         .child(top)
@@ -732,6 +761,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(crate::seek::filters(app, t))
         .children(wider(app, t))
+        .children(crate::kinds::strip(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
         .children(crate::hours::banner(app, t))
         .children((app.pull > 0.0).then(|| pulled(t, app.pull)))
@@ -762,13 +792,13 @@ fn junk_accounts(app: &App, t: &Theme) -> Option<El> {
     }
     let bar = crate::whose::bar(app, t, &each, now).map(|b| row().w_full().px(2.0).child(b));
     Some(col().w_full().px(12.0).pt(10.0).pb(8.0).gap(9.0).children(bar).child(crate::whose::line(app, t, crate::whose::Whose {
-        id: "junk", room: LIST_W - 32.0, all: "All".into(), now, each, fill: true, news: |_, _| false, pick: App::junk_of,
+        id: "junk", room: list_w(app) - 32.0, all: "All".into(), now, each, fill: true, news: |_, _| false, pick: App::junk_of,
     })))
 }
 
 /// People, invitations, everything else, or all of it: one switch across the top of the list.
 fn tabs(app: &App, t: &Theme) -> El {
-    let all = Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| {
+    let all = app.arranged("tabs", Tab::EACH.into_iter().zip(app.tab_counts).map(|(tab, n)| (tab.word(), (tab, n))).collect()).into_iter().map(|(tab, n)| {
         let on = app.tab == tab;
         let e = row().key(tab.word()).role("tab").checked(on).focus_selected(on).label(format!("{}, {n}", tab.name())).focusable(true)
             .grow(1.0).h(28.0).px(8.0).gap(6.0).center().radius(7.0)
@@ -953,7 +983,7 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
         .on_pointer_move(move |s: &mut App, _| s.point(over.clone()))
         .on_hover_change(move |s: &mut App, on, _| s.point_change(left.clone(), on))
         .child(e)
-        .children(app.aims_at(&target).then(|| offers(app, t, &target, false)))
+        .children((app.aims_at(&target) && app.prefs.hover != "off").then(|| offers(app, t, &target, false)))
 }
 
 /// The button under a section that has more than it shows.
@@ -1094,7 +1124,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             let threads = if several { s.meant() } else { vec![thread] };
             let menu = if several { several_menu(s, &threads) } else { { let r = s.rows.iter().find(|r| r.key == menu_key); thread_menu(s, thread, &account, &menu_address, r.map_or("", |r| &r.name), PopupMenu::new()) } };
             let (address, account) = (menu_address.clone(), account.clone());
-            tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
+            s.popup(if several { "menu-several" } else { "menu-message" }, menu, at, tx, move |s: &mut App, picked, tx| {
                 pick_for_row(s, &threads, &account, &address, picked, tx);
             });
         })
@@ -1129,7 +1159,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         })
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
-        return row.child(e).children((aimed && !app.picks_more).then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
+        return row.child(e).children((aimed && !app.picks_more && app.prefs.hover != "off").then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
     };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
@@ -1339,7 +1369,7 @@ fn menu_inside(s: &mut App, at: PointerPress, tx: &mut Tx) {
         menu = menu.item(PopupItem::new("open-link", "Open Link")).item(PopupItem::new("copy-link", "Copy Link")).separator();
     }
     let menu = thread_menu(s, m.thread, &m.account, &m.address, &m.name, menu);
-    tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match (picked, &link) {
+    s.popup("menu-message", menu, at, tx, move |s: &mut App, picked, tx| match (picked, &link) {
         (Some("open-link"), Some(url)) => {
             let shown = s.said_there(url);
             s.follow(url, &shown, tx);
@@ -1577,6 +1607,13 @@ pub fn moment(at: i64) -> String {
 }
 
 pub fn clock(t: &LocalTime) -> String {
+    clock_as(t, DAY_LONG.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn clock_as(t: &LocalTime, long: bool) -> String {
+    if long {
+        return format!("{}:{:02}", t.hour, t.minute);
+    }
     let half = if t.hour < 12 { "AM" } else { "PM" };
     format!("{}:{:02} {half}", (t.hour + 11) % 12 + 1, t.minute)
 }
@@ -1615,6 +1652,20 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
     let web = app.open_account().map_or(Kind::Google, |a| a.kind).web();
     let sums = app.fits("gist") && !(list && app.space.get().0 < 1190.0) && app.is_long() && !app.gists.get(&last.mail.thread).is_some_and(|g| g.messages == app.letters.len());
     let roomy = app.reading_room() >= 560.0 + if list { 120.0 } else { 0.0 } + if sums { 80.0 } else { 0.0 };
+    // Each that fits what's open, in the order someone likes.
+    let on_web = format!("See pictures in {web} (O)");
+    let it = last.mail.thread;
+    let pile = app.mail.iter().find(|m| m.thread == it).and_then(|m| app.pile_of(m));
+    let does: Vec<El> = app.arranged("bar", [
+        ("reply", "Reply (R)", &icons::REPLY, "Reply", true), ("reply-all", "Reply All (A)", &icons::REPLY_ALL, "All", true), ("forward", "Forward (F)", &icons::FORWARD, "Forward", true),
+        ("archive", "Archive (E)", &icons::ARCHIVE, "Archive", here), ("delete", "Delete (Delete)", &icons::TRASH, "Delete", true), ("block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK, "Block", here && !own),
+        ("snooze", "Snooze (S)", &icons::CLOCK, "Snooze", here), ("unread", "Mark as Unread (U)", &icons::UNREAD, "Unread", here), ("web", on_web.as_str(), &icons::OUT, "Web", true),
+        ("pin", if app.pins.contains(&it) { "Unpin (.)" } else { "Pin to the Top (.)" }, &icons::PIN, "Pin", here), ("later", if pile == Some(Pile::Later) { "Take Off Reply Later (Q)" } else { "Reply Later (Q)" }, &icons::HOURGLASS, "Later", here),
+        ("aside", if pile == Some(Pile::Aside) { "Back to the Inbox (D)" } else { "Set Aside (D)" }, &icons::BOX, "Aside", here), ("clean", "Reader View (V)", &icons::NEWS, "Reader", true), ("note", "Note to Yourself (Y)", &icons::DRAFT, "Note", true),
+    ].into_iter().filter(|x| x.4).map(|(id, label, glyph, name, _)| {
+        let b = named_button(t, id, label, glyph, name, roomy);
+        (id, if id == "snooze" { b.on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx)) } else { b })
+    }).collect());
     let bar = row()
         .role("toolbar")
         .label("This conversation")
@@ -1626,18 +1677,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .items_center()
         .window_drag()
         .children(app.is_tucked().then(|| back(t).mr(6.0)))
-        .child(named_button(t, "reply", "Reply (R)", &icons::REPLY, "Reply", roomy))
-        .child(named_button(t, "reply-all", "Reply All (A)", &icons::REPLY_ALL, "All", roomy))
-        .child(named_button(t, "forward", "Forward (F)", &icons::FORWARD, "Forward", roomy))
-        .children(here.then(|| named_button(t, "archive", "Archive (E)", &icons::ARCHIVE, "Archive", roomy)))
-        .child(named_button(t, "delete", "Delete (Delete)", &icons::TRASH, "Delete", roomy))
-        .children((here && !own).then(|| named_button(t, "block-gone", "Delete and Block Sender (⇧D)", &icons::BLOCK, "Block", roomy)))
-        .children(here.then(|| {
-            named_button(t, "snooze", "Snooze (S)", &icons::CLOCK, "Snooze", roomy).on_press(|s: &mut App, tx: &mut Tx| ask_when(s, tx))
-        }))
-        .children(here.then(|| named_button(t, "unread", "Mark as Unread (U)", &icons::UNREAD, "Unread", roomy)))
         .children((!here && !own).then(|| named_button(t, "to-inbox", "Move to Inbox", &icons::INBOX, "To Inbox", roomy)))
-        .child(named_button(t, "web", &format!("See pictures in {web} (O)"), &icons::OUT, "Web", roomy))
+        .children(does)
         .child(el().grow(1.0))
         .children(sums.then(|| {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Sums up this conversation (M)").on_press(command("gist"))
@@ -1660,7 +1701,8 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .child(icon(&icons::MORE, 18.0).color(t.soft))
                 .on_press(move |s: &mut App, tx: &mut Tx| {
                     let (address, accounts) = (address.clone(), [account.clone()]);
-                    tx.popup_menu(sender_menu(s, &accounts, &address), "more", move |s: &mut App, picked, tx| {
+                    let menu = sender_menu(s, &accounts, &address);
+                    s.popup("menu-sender", menu, "more", tx, move |s: &mut App, picked, tx| {
                         pick_for_sender(s, &accounts, &address, picked, tx);
                     });
                 }),
@@ -1834,9 +1876,10 @@ pub fn snooze_from(s: &mut App, target: &Target, threads: Vec<i64>, tx: &mut Tx)
 
 /// What can be done with the conversation being pointed at, with the key for each.
 fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
-    // Its picture and its key, over what it's called. Low in the row, so its middle still opens the message, or
-    // high when there's something else to press down there.
-    row().key("offers").a11y_hidden().pin(None, if matches!(target, Target::Group(_)) { Some(3.0) } else { high.then_some(1.0) }, Some(5.0), (matches!(target, Target::Row(_)) && !high).then_some(1.0)).h(34.0).px(2.0).gap(0.0).items_center().radius(9.0).fill(t.bg).border(1.0, t.edge).shadow(2.0, 8.0, t.shadow)
+    // Pictures, each with its name the moment it's pointed at. Low in the row, so its middle still opens the message,
+    // or high when there's something else to press down there.
+    let words = app.prefs.hover == "words";
+    row().key("offers").a11y_hidden().pin(None, if matches!(target, Target::Group(_)) { Some(3.0) } else { high.then_some(1.0) }, Some(5.0), (matches!(target, Target::Row(_)) && !high).then_some(1.0)).h(28.0).px(2.0).gap(0.0).items_center().radius(8.0).fill(t.bg).border(1.0, t.edge).shadow(1.0, 5.0, t.shadow.alpha(0.5))
         .children(app.aim_offers(target).into_iter().map(|(id, name, key)| {
             let target = target.clone();
             let glyph = match id {
@@ -1847,6 +1890,10 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                 "junk" => &icons::INBOX,
                 "yes-junk" => &icons::BIN,
                 "leave" => &icons::OUT,
+                "pin" => &icons::PIN,
+                "later" => &icons::HOURGLASS,
+                "aside" => &icons::BOX,
+                "reply" => &icons::REPLY,
                 _ => &icons::UNREAD,
             };
             // There's room for a word, and the rest is in the tip.
@@ -1854,17 +1901,14 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                 "Delete and Block" => "Block",
                 other => other,
             };
-            col().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name} ({key})"))
-                .h(30.0).min_w(40.0).px(5.0).gap(0.0).center().radius(7.0).hover(t.hover).press(t.press)
-                .child(row().gap(3.0).items_center()
-                    .child(icon(glyph, 14.0).color(t.text))
-                    .child(text(key).font(font(10.5, 650.0)).color(t.soft)))
-                .child(text(word).font(font(10.5, 600.0)).color(t.text))
-                .on_press(move |s: &mut App, tx: &mut Tx| {
-                    if !matches!(target, Target::Row(t) if s.picked_instead(t, tx)) {
-                        s.aim_does(&target, id, tx);
-                    }
-                })
+            let e = row().key(format!("offer-{id}")).role("button").label(name.to_string()).help(format!("{name}  {key}")).help_delay(0.0)
+                .h(24.0).center().radius(6.0).hover(t.hover).press(t.press).hover_group();
+            let e = if words { e.px(6.0).child(text(word).font(font(11.0, 600.0)).color(t.text)) } else { e.w(27.0).child(icon(glyph, 15.0).color(t.soft).group_color(t.text)) };
+            e.on_press(move |s: &mut App, tx: &mut Tx| {
+                if !matches!(target, Target::Row(t) if s.picked_instead(t, tx)) {
+                    s.aim_does(&target, id, tx);
+                }
+            })
         }))
 }
 

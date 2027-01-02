@@ -6792,7 +6792,7 @@ fn the_keyboard_reaches_mail_in_a_few_steps_and_works_there() {
             break;
         }
     }
-    assert!(seen.last().unwrap().starts_with("Unread, Priya Raman, Re: Listing pages for January, ") && seen.len() <= 9, "{seen:#?}");
+    assert!(seen.last().unwrap().starts_with("Unread, Priya Raman, Re: Listing pages for January, ") && seen.len() <= 10, "{seen:#?}");
     // The arrows move among the conversations without opening any, and Return opens one.
     w.rt.key(KeyEvent::from(Key::Down));
     w.frames(3);
@@ -7494,4 +7494,68 @@ fn several_people_are_dealt_with_together() {
         s.undo_deed(tx);
         assert_eq!(s.book.doubles.len(), 1);
     });
+}
+
+#[test]
+fn the_map_shows_only_what_is_picked() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| s.turn_tab(crate::tabs::Tab::All, tx));
+    w.frames(2);
+    let all = w.rt.state.rows.len();
+    let kinds = w.rt.state.kinds.all.clone();
+    assert!(kinds.len() > 2 && kinds.iter().map(|k| k.1).sum::<usize>() == all);
+    w.click("kind-Bills");
+    w.click("kind-Offers");
+    let n = |name: &str| kinds.iter().find(|k| k.0.name() == name).unwrap().1;
+    assert_eq!(w.rt.state.rows.len(), n("Bills") + n("Offers"));
+    assert_eq!(w.rt.state.kinds.all.len(), kinds.len(), "the map still shows the rest");
+    w.click("kind-Bills");
+    assert_eq!(w.rt.state.rows.len(), n("Offers"));
+    // Archiving what's listed leaves what isn't.
+    w.with(|s, _| assert!(s.is_narrowed()));
+    w.rt.key(KeyEvent::from(Key::Escape));
+    w.frames(2);
+    assert_eq!(w.rt.state.rows.len(), all);
+    w.click("kind-new");
+    assert!(w.rt.state.rows.iter().all(|r| r.unread) && w.rt.state.rows.len() < all);
+    // People has no map, and isn't narrowed by one.
+    w.with(|s, tx| s.turn_tab(crate::tabs::Tab::People, tx));
+    w.frames(2);
+    assert!(w.rt.find("map").is_none() && !w.rt.state.is_narrowed());
+}
+
+#[test]
+fn the_sidebar_tabs_and_menus_can_be_ones_own() {
+    let mut w = Window::open(demo::two);
+    let ids = |w: &Window, word: &str| w.rt.state.in_order(word);
+    w.with(|s, tx| s.show_mine("side", "pins", false, tx));
+    w.with(|s, tx| s.move_mine("side", "trash", -20, tx));
+    w.frames(2);
+    assert!(w.rt.find("pins").is_none() && ids(&w, "side")[0] == "trash");
+    assert!(w.rt.find("trash").unwrap().1 < w.rt.find("today").unwrap().1, "it's drawn where it was put");
+    // What has to stay does, whatever's kept.
+    w.with(|s, tx| s.show_mine("side", "inbox", false, tx));
+    w.frames(2);
+    assert!(w.rt.find("all-senders").is_some());
+    // A tab that's gone isn't the one that's open.
+    w.with(|s, tx| { s.turn_tab(crate::tabs::Tab::People, tx); s.show_mine("tabs", "tab-people", false, tx); });
+    w.frames(2);
+    assert!(w.rt.find("tab-people").is_none() && w.rt.state.tab == crate::tabs::Tab::All);
+    // Every line at the top of a menu is one that can be moved.
+    for (word, m) in w.rt.state.sample_menus() {
+        let known = crate::mine::catalog(&w.rt.state, word);
+        for id in crate::mine::tops(&m) {
+            assert!(known.iter().any(|(k, _)| *k == id), "{id} in {word} can't be arranged");
+        }
+        assert_eq!(m.validate(&mut Default::default()), Ok(()));
+    }
+    // The menus at the top of the screen.
+    w.with(|s, tx| { s.show_mine("mac-Go", "trips", false, tx); s.move_mine("mac-Go", "feeds", -99, tx); });
+    let s = &w.rt.state;
+    let all = crate::menus(|_| true, |m| (m == "Go").then(|| s.way_of("mac-Go")));
+    let go: Vec<&str> = all.iter().filter(|i| matches!(i.location(), rune::MenuLocation::Named(n) if n == "Go")).map(|i| i.item_id()).collect();
+    assert!(go[0] == "feeds" && !go.contains(&"trips") && go.contains(&"today"));
+    // And back.
+    w.with(|s, tx| for p in ["side", "tabs", "mac-Go"] { s.usual_again(p, tx) });
+    assert!(w.rt.state.prefs.mine.is_empty());
 }

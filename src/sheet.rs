@@ -62,12 +62,16 @@ pub const ALL: [Group; 12] = [
         one("accent", "accent", "The color of buttons and what’s picked", Kind::One(&[("blue", ""), ("violet", "violet"), ("pink", "pink"), ("red", "red"), ("orange", "orange"), ("green", "green"), ("teal", "teal"), ("graphite", "graphite")])),
         one("listSize", "density", "How tall the rows in the list are", Kind::One(&[("compact", "compact"), ("comfortable", "comfortable"), ("roomy", "roomy")])),
         one("movement", "motion", "How much moves. Calm keeps only the fades", Kind::One(&[("match-mac", ""), ("full", "all"), ("calm", "none")])),
+        one("listWidth", "wide", "How wide the list of mail is", Kind::One(&[("narrow", "narrow"), ("usual", ""), ("wide", "wide")])),
+        one("sidebarCounts", "side_counts", "Say how much is in each place in the sidebar", Kind::Yes),
         one("sounds", "sounds", "Soft sounds for sending, archiving and a clear inbox", Kind::Yes),
     ] },
     Group { key: "general", about: "How Letters starts, and where it shows", all: &[
         one("openOnToday", "home", "Open on Today instead of your mail", Kind::Yes),
         one("firstTab", "tab", "The tab your mail opens on", Kind::One(&[("people", "tab-people"), ("invites", "tab-invites"), ("other", "tab-rest"), ("all", "tab-all")])),
         one("weekBesideMail", "strip", "Show your week beside your mail", Kind::Yes),
+        one("clock24Hours", "day_long", "17:30 instead of 5:30 PM", Kind::Yes),
+        one("weekBeginsMonday", "monday", "The calendar’s weeks begin on Monday", Kind::Yes),
         one("showInMenuBar", "menu_bar", "Keep Letters in the menu bar. This Mac only", Kind::Yes),
         one("menuBarIconMoves", "rings", "Move the icon in the menu bar when mail comes or goes", Kind::Yes),
         one("count", "counts", "What the number in the menu bar counts", Kind::One(&[("people", "people"), ("everything", "all"), ("nothing", "none")])),
@@ -88,6 +92,8 @@ pub const ALL: [Group; 12] = [
         one("otherTabArrangement", "rest", "The same, for the Other tab", Kind::Layout),
         one("groupsStartFolded", "folded", "Groups begin shut", Kind::Yes),
         one("showWhatMailIsAbout", "glance", "Bills, codes, packages and files show on each message, to press there", Kind::Yes),
+        one("categoryMap", "map", "A map of categories over the Other and All tabs", Kind::Yes),
+        one("whenPointedAt", "hover", "What shows on a message you point at", Kind::One(&[("icons", "icons"), ("words", "words"), ("nothing", "off")])),
         one("coverWhatYouSaw", "cover", "Put what you’ve seen under a cover", Kind::Yes),
     ] },
     Group { key: "mouse", about: "Pointing, pressing and swiping", all: &[
@@ -143,7 +149,7 @@ pub const ALL: [Group; 12] = [
 ];
 
 /// Settings that do something the moment they're chosen, or say where a server is. Those stay in their own place.
-pub const OUT: [&str; 11] = ["thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
+pub const OUT: [&str; 12] = ["mine", "thinker", "own_at", "own_model", "own_key", "lock", "offline", "offline_most", "spotlight", "inside", "receipts_dir", "shut"];
 /// What's about this Mac, this person or what they pay for, which a file for someone else leaves out.
 const MINE: [&str; 7] = ["menu_bar", "badge", "receipts", "anywhere", "updates", "follows", "from"];
 /// How many versions are kept.

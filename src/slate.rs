@@ -208,7 +208,7 @@ impl App {
         }
         let at: PopupAnchor = at.into();
         let chat_at = at.clone();
-        tx.popup_menu(menu, at, move |s: &mut App, picked, tx| {
+        self.popup("menu-event", menu, at, tx, move |s: &mut App, picked, tx| {
             let Some(picked) = picked else { return };
             let (what, n) = picked.split_once(' ').unwrap_or((picked, ""));
             let many: i64 = n.parse().unwrap_or_default();

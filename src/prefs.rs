@@ -149,6 +149,19 @@ pub struct Prefs {
     pub wary: bool,
     /// Whether the week stands beside the mail.
     pub strip: bool,
+    /// Whether the map of categories is over the list.
+    pub map: bool,
+    /// What's shown on a message that's pointed at: icons, words, or nothing when off.
+    pub hover: String,
+    /// How wide the list is: narrow, wide, or nothing for the usual.
+    pub wide: String,
+    /// Whether the sidebar says how much is in each place.
+    pub side_counts: bool,
+    /// Whether the clock runs to 24, and the week begins on Monday.
+    pub day_long: bool,
+    pub monday: bool,
+    /// How each menu, bar and part of the sidebar has been arranged, by its name in `mine.rs`.
+    pub mine: std::collections::BTreeMap<String, crate::mine::Way>,
     /// Whether conversations are summed up by this Mac's own model instead of Claude.
     pub gist_here: bool,
     /// Who answers what Letters asks: claude, mac for the model macOS has, or own for one at an address.
@@ -232,6 +245,13 @@ impl Default for Prefs {
             each_brief: false,
             follows: false,
             strip: false,
+            map: true,
+            hover: "icons".into(),
+            wide: String::new(),
+            side_counts: true,
+            day_long: false,
+            monday: false,
+            mine: std::collections::BTreeMap::new(),
             gist_here: false,
             thinker: "claude".into(),
             own_at: String::new(),
@@ -252,6 +272,7 @@ impl Prefs {
         if !kept.contains("\"layout\"") {
             p.layout = serde_json::from_str(&kept).unwrap_or_default();
         }
+        crate::ui::keep_time(&p);
         p
     }
 
@@ -275,6 +296,7 @@ impl App {
     pub fn prefer(&mut self, change: impl FnOnce(&mut Prefs), tx: &mut Tx) {
         let keys = self.prefs.anywhere.clone();
         change(&mut self.prefs);
+        crate::ui::keep_time(&self.prefs);
         if keys != self.prefs.anywhere {
             self.set_shortcut();
         }

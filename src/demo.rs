@@ -907,6 +907,34 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.peek = true;
         s.pane = crate::settings::Pane::Activity;
     }),
+    ("map", |s| {
+        *s = many();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+    }),
+    ("map-picked", |s| {
+        *s = many();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+        s.kinds.only = s.kinds.all.iter().map(|k| k.0).skip(1).take(2).collect();
+        s.list();
+    }),
+    ("mine", |s| {
+        *s = two();
+        s.pane = crate::settings::Pane::Mine;
+        s.peek = true;
+    }),
+    ("mine-menu", |s| {
+        *s = two();
+        s.pane = crate::settings::Pane::Mine;
+        s.peek = true;
+        s.mine_at = "menu-message";
+        let mut w = s.way_of("menu-message");
+        w.off = vec!["forward".into(), "aside".into()];
+        w.up = vec![("note".into(), "Note to Yourself…".into())];
+        w.order.insert(0, "note".into());
+        s.prefs.mine.insert("menu-message".into(), w);
+    }),
     ("groups", |s| {
         *s = two();
         s.tab = crate::tabs::Tab::All;

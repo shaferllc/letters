@@ -17,6 +17,7 @@ pub const fn colors(p: Pane) -> (u32, u32) {
         Pane::Home => (0x4057C9, 0x6A2FA0),
         Pane::General => (0x3E5BC4, 0x2A3E93),
         Pane::Look => (0xB0358A, 0x6636B0),
+        Pane::Mine => (0x2F6F8F, 0x3B3F9E),
         Pane::Accounts => (0x1A719E, 0x154E86),
         Pane::Reading => (0x2A62D6, 0x1C43A0),
         Pane::Writing => (0x7C47D1, 0x4C2BA0),
@@ -226,6 +227,7 @@ pub fn summary(app: &App, pane: Pane) -> String {
             let bad = app.in_sight().filter(|a| matches!(a.status, crate::app::Status::Denied)).count();
             if bad > 0 { format!("{} to sign in to", plural(bad, "account")) } else { plural(app.in_sight().count(), "account") }
         }
+        Pane::Mine => match p.mine.len() { 0 => "As they come".into(), n => format!("{} arranged your way", plural(n, "place")) },
         Pane::Reading => format!("{} point type", p.size),
         Pane::Writing => format!("{} seconds to undo", p.wait),
         Pane::Notices => on(p.quiet, "Quiet at night", "Any time of day"),
@@ -303,6 +305,7 @@ pub fn banner(app: &App, t: &Theme, pane: Pane, name: &str, wide: f32) -> El {
         Pane::Home => "",
         Pane::General => "How Letters starts, and where it shows",
         Pane::Look => "Press a picture, and that’s how it looks",
+        Pane::Mine => "Your order, and only what you use",
         Pane::Accounts => "Your mailboxes, names and signatures",
         Pane::Reading => "Type, swipes and what opens next",
         Pane::Writing => "Before it goes, and after",
@@ -370,6 +373,8 @@ fn art(app: &App, t: &Theme, pane: Pane) -> El {
             .child(round(70.0, 66.0, 30.0, &icons::TICK, Color::srgb(0x1F8A5B), WHITE)).child(round(166.0, 72.0, 30.0, &icons::BLOCK, Color::srgb(0xC22B21), WHITE)),
         Pane::Tidying => all.children([(0.0, 0.10), (1.0, 0.04), (2.0, -0.03)].map(|(i, r): (f32, f32)| card(38.0 + i * 6.0, 18.0 + i * 11.0, 110.0, 44.0, r).child(row().px(11.0).pt(12.0).gap(8.0).child(el().size(18.0, 18.0).radius(5.0).fill(pale(0.3))).child(col().gap(5.0).child(bar(58.0, 4.5, pale(0.4))).child(bar(40.0, 4.0, pale(0.2)))))))
             .child(round(138.0, 58.0, 42.0, &icons::ARCHIVE, WHITE, ink)),
+        Pane::Mine => all.children([(0.0, 104.0, -4.0), (1.0, 84.0, 9.0), (2.0, 118.0, 0.0)].map(|(i, w, x): (f32, f32, f32)| card(26.0 + x, 15.0 + i * 31.0, 150.0, 26.0, if i == 1.0 { 0.04 } else { 0.0 }).child(row().h_full().px(9.0).gap(9.0).items_center()
+            .child(col().gap(2.5).children((0..3).map(|_| bar(10.0, 1.5, pale(0.45))))).child(bar(w - 24.0, 5.0, pale(0.4)))))),
         Pane::Rules => all.child(round(18.0, 38.0, 44.0, &icons::SENT, WHITE, ink)).child(el().pin(Some(70.0), Some(50.0), None, None).child(icon(&icons::CHEVRON, 20.0).color(WHITE))).child(round(92.0, 38.0, 44.0, &icons::RULES, WHITE, ink))
             .child(el().pin(Some(142.0), Some(50.0), None, None).child(icon(&icons::CHEVRON, 20.0).color(WHITE))).child(round(160.0, 40.0, 40.0, &icons::ARCHIVE, WHITE, ink)),
         Pane::Privacy => all.child(el().pin(Some(52.0), Some(8.0), None, None).size(102.0, 102.0).radius(51.0).fill(WHITE.alpha(0.14))).child(el().pin(Some(66.0), Some(22.0), None, None).size(74.0, 74.0).radius(37.0).fill(WHITE.alpha(0.2))).child(round(80.0, 36.0, 46.0, &icons::SHIELD, WHITE, ink)),

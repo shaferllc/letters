@@ -37,6 +37,8 @@ mod compose;
 mod date;
 mod diary;
 mod mess;
+mod kinds;
+mod mine;
 #[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
 mod demo;
 mod desk;
@@ -194,12 +196,29 @@ fn build(init: fn() -> App) -> rune::App<App> {
         })
         .on_modifiers(|s: &mut App, mods, _| s.picks_more = mods.shift || mods.cmd)
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
-    menus(|_| true).into_iter().fold(app, rune::App::menu_item)
+    menus(|_| true, |_| None).into_iter().fold(app, rune::App::menu_item)
 }
 
 /// The menus, without what can't be done now.
-pub fn menus(shows: impl Fn(&str) -> bool) -> Vec<MenuItem<App>> {
-    let all: Vec<(&'static str, &'static str, MenuItem<App>)> = every_item().into_iter().filter(|(_, id, _)| id.is_empty() || shows(id)).collect();
+pub fn menus(shows: impl Fn(&str) -> bool, way: impl Fn(&str) -> Option<mine::Way>) -> Vec<MenuItem<App>> {
+    let mut all: Vec<(&'static str, &'static str, MenuItem<App>)> = Vec::new();
+    let mut from = every_item().into_iter().peekable();
+    while let Some(first) = from.next() {
+        let menu = first.0;
+        let mut these = vec![first];
+        while let Some(next) = from.next_if(|(m, ..)| *m == menu) {
+            these.push(next);
+        }
+        if let Some(w) = way(menu) {
+            // A line goes by how many came before it.
+            let mut lines = 0;
+            let mut named: Vec<(String, _)> = these.into_iter().map(|x| (if x.1.is_empty() { lines += 1; format!("-{lines}") } else { x.1.to_string() }, x)).collect();
+            named.retain(|(id, _)| !w.off.contains(id));
+            named.sort_by_key(|(id, _)| w.order.iter().position(|o| o == id).unwrap_or(usize::MAX));
+            these = named.into_iter().map(|(_, x)| x).collect();
+        }
+        all.extend(these.into_iter().filter(|(_, id, _)| id.is_empty() || shows(id)));
+    }
     let mut out: Vec<(&'static str, &'static str, MenuItem<App>)> = Vec::new();
     for (menu, id, item) in all {
         // A line with nothing above it in its menu, or another line, has nothing to part.
@@ -215,6 +234,12 @@ pub fn menus(shows: impl Fn(&str) -> bool) -> Vec<MenuItem<App>> {
         out.pop();
     }
     out.into_iter().map(|(.., item)| item).collect()
+}
+
+/// What's in a menu, by id and name, with its lines.
+pub fn mac_items(menu: &str) -> Vec<(String, String)> {
+    let mut lines = 0;
+    every_item().into_iter().filter(|(m, ..)| *m == menu).map(|(_, id, item)| if id.is_empty() { lines += 1; (format!("-{lines}"), "Line".into()) } else { (id.into(), item.title().to_string()) }).collect()
 }
 
 /// Every item, with its menu and what it does.

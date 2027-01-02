@@ -169,7 +169,15 @@ impl App {
         let mut out = match self.shelf {
             Shelf::Junk => vec![("junk", "Not Junk", "N"), ("delete", "Delete", "⌫")],
             Shelf::Suspects => vec![("junk", "Not Junk", "N"), ("yes-junk", "Junk", "!"), ("delete", "Delete", "⌫")],
-            _ => vec![("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", if unread { "Read" } else { "Unread" }, "U")],
+            _ => {
+                let mut all = vec![("archive", "Archive", "E"), ("delete", "Delete", "⌫"), ("block-gone", "Delete and Block", "⇧D"), ("snooze", "Snooze", "S"), ("mark", if unread { "Read" } else { "Unread" }, "U"), ("later", "Reply Later", "Q"), ("aside", "Set Aside", "D")];
+                all.extend(leave);
+                // These are for one conversation.
+                if matches!(t, Target::Row(_)) {
+                    all.extend([("pin", if threads.first().is_some_and(|t| self.pins.contains(t)) { "Unpin" } else { "Pin" }, "."), ("reply", "Reply", "R")]);
+                }
+                return self.arranged("hover", all.into_iter().map(|o| (o.0, o)).collect());
+            }
         };
         out.extend(leave);
         out
