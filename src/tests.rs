@@ -8112,3 +8112,41 @@ fn cards_on_real_mail() {
     }
     println!("{} looked at, {:.2} ms each, slowest {slow:.1} ms\n{n:#?}", ids.len(), all / ids.len().max(1) as f64);
 }
+
+/// How bills and deliveries word it, with every other word and number blanked.
+#[test]
+#[ignore = "needs LETTERS_DB, a copy"]
+fn wording_of_real_mail() {
+    use crate::hat::Hat;
+    let mut s = App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory());
+    s.list();
+    let known = ["due", "by", "on", "amount", "payment", "pay", "bill", "invoice", "balance", "total", "date", "track", "tracking", "number", "package", "shipment", "usps", "ups", "fedex", "dhl", "estimated", "delivery", "arriving", "arrives", "expected", "statement", "autopay", "will", "be", "is", "your", "the", "a", "of", "minimum", "new", "ready", "view", "charged", "paid", "order", "to", "for", "has", "shipped", "jan", "january", "dec", "december", "nov", "november", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    let blank = |t: &str| t.split_whitespace().map(|w| {
+        let low: String = w.chars().filter(|c| c.is_alphabetic()).collect::<String>().to_lowercase();
+        if known.contains(&low.as_str()) { w.to_string() } else { w.chars().map(|c| if c.is_ascii_digit() { '9' } else if c.is_alphabetic() { 'x' } else { c }).collect() }
+    }).collect::<Vec<_>>().join(" ");
+    for m in s.store.lately(4000).unwrap() {
+        let id = m.id;
+        s.hats.clear();
+        s.letters = s.letter_of(m).into_iter().collect();
+        s.look_at_hats();
+        let (what, looks): (&str, &[&str]) = match s.hats.get(&id).cloned().flatten() {
+            Some(Hat::Bill { due: None, .. }) => ("BILL", &["due", "pay"]),
+            Some(Hat::Box { tracking: None, .. }) => ("BOX", &["track", "arriv", "deliver"]),
+            _ => continue,
+        };
+        let body = s.letters[0].body.to_string();
+        println!("--- {what} {} chars: {}", body.len(), blank(&s.letters[0].mail.subject));
+        let low = body.to_lowercase();
+        for l in looks {
+            for (i, _) in low.match_indices(l).take(3) {
+                let (mut a, mut b) = (i.saturating_sub(50), (i + 90).min(body.len()));
+                while !body.is_char_boundary(a) { a -= 1 }
+                while !body.is_char_boundary(b) { b += 1 }
+                println!("    {l}: {}", blank(&body[a..b]));
+            }
+        }
+        let links = s.store.html(id).map_or(0, |h| h.matches("track").count());
+        println!("    links that say track: {links}");
+    }
+}
