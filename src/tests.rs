@@ -7301,3 +7301,29 @@ fn undo_keeps_what_was_known_before_and_gives_drafts_back() {
         assert_eq!(s.deeds.len(), 1);
     });
 }
+
+#[test]
+fn letting_in_a_place_lets_in_who_was_blocked_there_before() {
+    let mut w = Window::open(demo::inbox);
+    w.with(|s, tx| {
+        (s.prefs.door, s.prefs.strict) = (true, true);
+        s.learned_sent(demo::GMAIL, &["priya@northfork.test".into()]);
+        s.refresh();
+        // Theirs is the only card, and it's for everyone where they are.
+        for c in s.waiting_cards() {
+            s.set_gate(&c.address, true, "You let them in");
+        }
+        put(s, 991, "info@bids.test", "You won", 1, true);
+        s.set_gate("info@bids.test", false, "You blocked them");
+        s.refresh();
+        let c = s.waiting_cards().into_iter().next().unwrap();
+        assert_eq!(c.address, "info@bids.test");
+        if !s.whole_place(&c) { s.deck.turned.insert(c.address.clone()); }
+        assert!(s.whole_place(&c));
+        s.decide(true, tx);
+        s.deck.leaving = None;
+        assert!(s.waiting_cards().is_empty() && !s.is_blocked("info@bids.test") && !s.is_blocked("other@bids.test"));
+        s.undo(tx);
+        assert!(s.is_blocked("info@bids.test") && s.waiting_cards().len() == 1);
+    });
+}

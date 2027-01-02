@@ -56,6 +56,18 @@ impl App {
         tx.blur();
     }
 
+    /// With Shift or Command down, a press on something in a row picks the row. True when it did.
+    pub fn picked_instead(&mut self, thread: i64, tx: &mut Tx) -> bool {
+        let how = match tx.mods() {
+            m if m.shift => How::Through,
+            m if m.cmd => How::Also,
+            _ => return false,
+        };
+        let Some(key) = self.rows.iter().find(|r| r.thread == thread).map(|r| r.key.clone()) else { return false };
+        self.pick(&key, how, tx);
+        true
+    }
+
     pub fn unpick(&mut self) {
         self.picked.clear();
         self.anchor = None;

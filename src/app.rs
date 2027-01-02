@@ -591,6 +591,8 @@ pub struct App {
     pub opened: HashSet<String>,
     pub picked: HashSet<String>,
     pub anchor: Option<String>,
+    /// Shift or Command is down, so a press anywhere on a row picks it.
+    pub picks_more: bool,
     pub open: Option<i64>,
     pub letters: Vec<Letter>,
     /// What a wider search found.
@@ -888,6 +890,7 @@ impl App {
             opened: HashSet::new(),
             picked: HashSet::new(),
             anchor: None,
+            picks_more: false,
             open: None,
             letters: Vec::new(),
             results: Vec::new(),

@@ -323,7 +323,7 @@ With two fingers on a trackpad, move across a conversation in the list. To the r
 [Show Me](settings-reading)
 
 ### Pick several
-⌘-click adds one, and ⇧-click adds everything in between. What’s picked gathers into a stack on the right. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
+⌘-press adds one, and ⇧-press picks everything from the message that’s open to the one you press. Anywhere on the message will do: its buttons step aside while you hold the key. What’s picked gathers into a stack on the right. ⇧ with the up or down arrow grows it, and ⌘A picks everything listed. Then archive, delete, snooze, mark or junk them together. Esc lets go.
 
 ### The wheel
 Hold the mouse down on a conversation in the list. Eight things circle the pointer: Reply, Snooze, Archive, Pin, More, Delete and Block, Delete, and Read or Unread. Move toward one and let go. It’s the direction that counts, so there’s nothing to aim at, and archive is to the right and delete to the left, as with swipes. Let go in the middle and it stays open to click on.
@@ -792,6 +792,7 @@ A card can be for one address or for everyone at a company. See as a List shows 
 [Show Me](gate)
 
 ### The allow and block lists
+Letting in everyone at a company lets in whoever there is waiting too, even if you’d blocked their address before.
 Under the cards on Who Gets In are Allowed and Blocked. Type an address, or a place like shop.com, to add it. The x takes someone off, so they wait again. Mail from someone blocked goes to Junk.
 Letters also points out senders whose mail you keep deleting unread, to block or keep.
 To have everyone come in, or only first messages wait, change Who gets in under Settings, Junk and New Senders.

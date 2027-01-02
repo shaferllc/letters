@@ -4,6 +4,8 @@
 
 - **Undo whatever you did last:** Z or ⌘Z takes back reading, pinning, snoozing, muting, piles, categories, bills marked paid, blocking, rules, calendar events and thrown-away drafts, as well as moves. Press again for the one before. [Try It](help-Undo the last thing)
 - **See what Undo would do:** the curved arrow at the bottom of the sidebar says what’s next, and a right-click lists the last ten.
+- **Let In sticks:** letting in everyone at a company asked again each time when one of their addresses had been blocked before. One press is enough now. [Try It](help-The allow and block lists)
+- **Shift-press anywhere on a message:** it picks everything from the one you have open. The buttons that show under the mouse get out of the way while you hold Shift or ⌘, so you can’t press Delete by mistake. [Try It](help-Pick several)
 - **Empty screens came to life:** the picture floats, its dots go round, and it all leans toward your mouse. Press it for a burst of color and a tip, and press again for another. [Try It](help-The pictures on empty screens)
 - **Banners and the desert lean too:** the ones on Money, Trips, Files and the rest, the sky on Today, and the desert when you're all caught up.
 - **It rests by itself:** everything stops moving after a minute or so, so it doesn't use your battery. With Reduce Motion on, it stays still.

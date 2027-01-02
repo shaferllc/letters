@@ -239,14 +239,24 @@ impl App {
         (self.deck.x, self.deck.y, self.deck.held) = (0.0, 0.0, false);
         self.deck.later.retain(|l| *l != c.address);
         self.notice = None;
+        // What the lists say about one address counts for more than about the place, so whoever's waiting and was
+        // decided on alone before is decided on again, or their card would come straight back.
+        let mut alone: Vec<String> = self.mail.iter().filter(|m| ids.contains(&m.id) && says(&self.lists_say, &m.address).is_some_and(|a| a != allow)).map(|m| m.address.clone()).collect();
+        alone.sort_unstable();
+        alone.dedup();
+        alone.retain(|a| *a != who);
         let since = self.deed_mark();
-        self.did_gate(std::slice::from_ref(&who));
+        self.did_gate(&alone.iter().cloned().chain([who.clone()]).collect::<Vec<_>>());
         let address = c.address.clone();
         self.did("The card", move |s, _| s.deck.inside.retain(|(a, _)| *a != address));
+        for a in &alone {
+            self.set_gate(a, allow, if allow { "You let them in" } else { "You blocked them" });
+        }
         if allow {
             self.set_gate(&who, true, "You let them in");
             self.deck.bursts += 1;
             self.deck.bursting = true;
+            self.deck.inside.retain(|(a, _)| *a != c.address);
             self.deck.inside.insert(0, (c.address.clone(), c.name.clone()));
         } else {
             self.set_gate(&who, false, "You blocked them");

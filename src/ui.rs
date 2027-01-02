@@ -1035,12 +1035,13 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
                 )
                 .children((!own).then(|| row().w_full().gap(8.0).items_center()
                     .child(text(r.subject.clone()).font(font(13.0, strong)).color(if r.unread { t.text } else { t.text.alpha(0.82) }).truncate().grow(1.0).min_w(0.0))
-                    .children(compact.then(|| crate::glance::brief(t, r)).flatten())))
+                    .children(compact.then(|| crate::glance::brief(t, r)).flatten().map(|c| if app.picks_more { c.inert() } else { c }))))
                 .children((!compact).then(|| {
                     // With nothing to read in it, such as one that's all pictures, the address says who it is.
                     let said = if r.snippet.trim().is_empty() && !own { &r.address } else { &r.snippet };
                     let begins = || text(said.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().grow(1.0).min_w(0.0);
-                    let chips = crate::glance::bits(t, r);
+                    // While more are being picked, nothing on a row is in the way of pressing it.
+                    let chips: Vec<El> = crate::glance::bits(t, r).into_iter().map(|c| if app.picks_more { c.inert() } else { c }).collect();
                     let many = chips.len() > 1;
                     let line = || row().w_full().gap(7.0).items_center();
                     if chips.is_empty() {
@@ -1124,7 +1125,7 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
         })
         .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
-        return row.child(e).children(aimed.then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
+        return row.child(e).children((aimed && !app.picks_more).then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
     };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
@@ -1855,7 +1856,11 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                     .child(icon(glyph, 14.0).color(t.text))
                     .child(text(key).font(font(10.5, 650.0)).color(t.soft)))
                 .child(text(word).font(font(10.5, 600.0)).color(t.text))
-                .on_press(move |s: &mut App, tx: &mut Tx| s.aim_does(&target, id, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    if !matches!(target, Target::Row(t) if s.picked_instead(t, tx)) {
+                        s.aim_does(&target, id, tx);
+                    }
+                })
         }))
 }
 

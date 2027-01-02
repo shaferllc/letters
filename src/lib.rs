@@ -187,6 +187,7 @@ fn build(init: fn() -> App) -> rune::App<App> {
             s.watch_focus(front);
             s.shut_after(front, app::now(), tx);
         })
+        .on_modifiers(|s: &mut App, mods, _| s.picks_more = mods.shift || mods.cmd)
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request));
     menus(|_| true).into_iter().fold(app, rune::App::menu_item)
 }
