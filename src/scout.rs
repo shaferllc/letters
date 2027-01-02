@@ -96,7 +96,7 @@ fn check(name: &str, site: &str, about: &str) -> Option<Hit> {
     // The newest ones say how often. An old one kept at the end would throw it off.
     times.truncate(10);
     let (last, first) = (times.first().copied().unwrap_or_default(), times.last().copied().unwrap_or_default());
-    if (last > 0 && now() - last > QUIET) {
+    if last > 0 && now() - last > QUIET {
         return None;
     }
     let weeks = ((last - first) as f64 / 604_800.0).max(1.0 / 7.0);
