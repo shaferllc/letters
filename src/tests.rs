@@ -8064,3 +8064,43 @@ fn a_card_marks_a_bill_paid_and_can_be_turned_off() {
     w.with(|s, tx| { s.show(1001, tx); });
     assert!(w.rt.state.hats.get(&1001).cloned().flatten().is_none());
 }
+
+/// Counts the cards on a copy of real mail, and says nothing of what's in it.
+#[test]
+#[ignore = "needs LETTERS_DB, a copy"]
+fn cards_on_real_mail() {
+    use crate::hat::Hat;
+    let mut s = App::with(Store::open(std::path::Path::new(&std::env::var("LETTERS_DB").unwrap())).unwrap(), Credentials::memory());
+    s.list();
+    let ids: Vec<i64> = s.store.lately(4000).unwrap().iter().map(|m| m.id).collect();
+    let mut n: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let (mut slow, mut all) = (0.0_f64, 0.0_f64);
+    for id in &ids {
+        s.open = Some(*id);
+        s.hats.clear();
+        s.load();
+        let t = std::time::Instant::now();
+        s.look_at_hats();
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        (slow, all) = (slow.max(ms), all + ms);
+        let hat = s.hats.get(id).cloned().flatten();
+        let mut add = |k: String| *n.entry(k).or_default() += 1;
+        match hat {
+            None => add("none".into()),
+            Some(h) => {
+                add(h.word().into());
+                match h {
+                    Hat::Box { tracking, arrives, city, state, .. } => { add(format!("box {state}")); if tracking.is_some() { add("box tracking".into()) } if arrives.is_some() { add("box day".into()) } if city.is_some() { add("box city".into()) } }
+                    Hat::Bill { due, before, pay, .. } => { if due.is_some() { add("bill due".into()) } if !before.is_empty() { add("bill before".into()) } if pay.is_some() { add("bill pay".into()) } }
+                    Hat::Order { sum, number, page } => { if sum.is_some() { add("order sum".into()) } if number.is_some() { add("order number".into()) } if page.is_some() { add("order page".into()) } }
+                    Hat::Offer { off, code, last } => { if off.is_some() { add("offer off".into()) } if code.is_some() { add("offer code".into()) } if last.is_some() { add("offer last".into()) } }
+                    Hat::Alert { up, .. } => add(format!("alert up {up}")),
+                    Hat::Read { heads, .. } => if heads.is_empty() { add("read no heads".into()) },
+                    Hat::Post { n: k, .. } => add(format!("post {k}")),
+                    Hat::Trip(_) => {}
+                }
+            }
+        }
+    }
+    println!("{} looked at, {:.2} ms each, slowest {slow:.1} ms\n{n:#?}", ids.len(), all / ids.len().max(1) as f64);
+}
