@@ -180,6 +180,7 @@ impl App {
             ("snooze", _) => ui::snooze_from(self, t, threads, tx),
             ("pick", _) => self.picked = self.rows.iter().filter(|r| threads.contains(&r.thread)).map(|r| r.key.clone()).collect(),
             ("pin", Target::Row(t)) => self.pin(*t),
+            ("more", Target::Row(_)) => self.menu_here(tx),
             ("mute", _) => self.mute(&threads, tx),
             ("aside", _) => self.to_pile(&threads, crate::piles::Pile::Aside, tx),
             ("later", _) => self.to_pile(&threads, crate::piles::Pile::Later, tx),
@@ -219,7 +220,7 @@ impl App {
                 all.extend(leave);
                 // These are for one conversation.
                 if matches!(t, Target::Row(_)) {
-                    all.extend([("pin", if threads.first().is_some_and(|t| self.pins.contains(t)) { "Unpin" } else { "Pin" }, "."), ("reply", "Reply", "R")]);
+                    all.extend([("pin", if threads.first().is_some_and(|t| self.pins.contains(t)) { "Unpin" } else { "Pin" }, "."), ("reply", "Reply", "R"), ("more", "More", "X")]);
                 }
                 return self.arranged("hover", all.into_iter().map(|o| (o.0, o)).collect());
             }

@@ -100,7 +100,7 @@ impl App {
         let menu = if several { crate::ui::several_menu(self, &threads) } else { crate::ui::thread_menu(self, threads[0], &account, &address, &name, rune::PopupMenu::new()) };
         // In a narrow window the list may be out of sight.
         let at = if self.shows_list() { key } else { "more".into() };
-        tx.popup_menu(menu, at.as_str(), move |s: &mut App, picked, tx| crate::ui::pick_for_row(s, &threads, &account, &address, picked, tx));
+        self.popup(if several { "menu-several" } else { "menu-message" }, menu, at.as_str(), tx, move |s: &mut App, picked, tx| crate::ui::pick_for_row(s, &threads, &account, &address, picked, tx));
     }
 
     pub fn wheel_here(&mut self, tx: &mut Tx) {

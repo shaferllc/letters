@@ -38,6 +38,7 @@ mod date;
 mod diary;
 mod mess;
 mod keys;
+mod leave;
 mod kinds;
 mod mine;
 #[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
@@ -83,6 +84,7 @@ mod visit;
 mod wary;
 mod shy;
 mod wish;
+mod with;
 mod lock;
 mod mcp;
 mod md;

@@ -212,6 +212,8 @@ Feeds, under Tools in the sidebar, brings new stories from the sites you like, i
 - **Read:** J and K go down and up, S saves a story, U marks it unread, O opens it on the web, and Shift A marks everything listed as read.
 - **Get the Whole Story:** some feeds have only the first lines. This, or V, fetches the story’s page and keeps the main part.
 - **One site or folder:** press the name at the top of the list.
+- **Skip stories with a word:** right-click a story and choose Skip Stories With, or type words under the plus. They count as read and aren’t listed, unless you saved them. Press a word there to stop.
+- **Send in a Chat:** right-click a story to pass it on in Messages, Telegram or another chat app on this Mac. You pick who it goes to there.
 Pictures in stories load by themselves, because you chose the site. Turn that off with Pictures under the plus. Trackers are taken out either way.
 [Show Me](feeds)
 
@@ -343,7 +345,7 @@ Z or the left arrow goes back a step. Esc stops.
 [Try It](pass)
 
 ### Keys on what you point at
-Rest the mouse on a message in the list and a few small buttons show. A quick press anywhere on a message always opens it, even on a label such as a date or a bill. Point at one and its name and key come up right away. Press it, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk. Settings, Look has **On a message you point at**, to have words instead of icons, or nothing. Which buttons there are is in Settings, Menus and Sidebar.
+Rest the mouse on a message in the list and a few small buttons show. A quick press anywhere on a message always opens it, even on a label such as a date or a bill. Point at one and its name and key come up right away. Press it, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk. Settings, Look has **On a message you point at**, to have words instead of icons, or nothing. Which buttons there are is in Settings, Menus and Sidebar. The ⋯ at the end has everything a right-click does. Right-click one of the buttons and choose Change These Buttons to pick which there are.
 Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, ⇧D deletes and blocks, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
 Settings, Reading can turn this off, so keys act on the open conversation.
 
@@ -377,6 +379,12 @@ To move things in this menu or take some out, choose Change This Menu at the bot
 To only block, right-click and choose Block, for one address or everyone at a place. Their mail goes to Junk from then on. The same menu says Unblock later.
 Someone’s own page (I) has Block… too, which can also delete everything from them that Letters keeps, archived or not. The lists are on Who Gets In.
 [Show Me](gate)
+
+### Blocked mail
+Mail from anyone you’ve blocked goes to Blocked, under Folders, and never reaches your inbox or Junk’s list. Type in the search box there to look through it. To have every search look there too, turn on Search finds blocked mail in Settings, Junk and New Senders.
+Blocking unsubscribes too: when a real list is blocked, Letters also asks it to stop, in the background. A scam is never asked, since an answer tells them someone’s there. Blocking unsubscribes too, in the same place in Settings, turns this off.
+Your mail service keeps all of this in its one junk folder, which it empties about once a month.
+[Show Me](settings-junk)
 
 ### Snooze
 S puts a conversation away until later today, tomorrow, Monday, a week, a month, a day you pick, or until they write again. It comes back to the top at 8 in the morning, or 3 hours from now for Later Today. An answer brings it back early.
@@ -427,9 +435,16 @@ Settings, Categories can have a category arrive at 7 AM, noon, 5 PM or 8 PM inst
 [Show Me](settings-sorting)
 
 ### Unsubscribe
-The Unsubscribe button shows on mail from lists that say how to stop it. Everything from that list in your inbox and Junk goes to the trash at the same time, and Undo brings back what was in the inbox. Some lists open a page for you to finish on. Some only take an email, which Letters sends for you after the usual wait.
+The Unsubscribe button shows on mail from lists that say how to stop it. Everything from that list in your inbox and Junk goes to the trash at the same time, and Undo brings back what was in the inbox. 
+It all happens in the background, and no website opens. Some lists take one request. Some have a page with a button to confirm, which Letters goes through itself. Some only take an email, which Letters sends for you after the usual wait.
+Pick as many messages as you like and press Unsubscribe, or ⇧U. They join a queue, a few at a time, and you can add more while it goes. Quit partway and it carries on next time.
+When a list wants a sign-in or checks that you’re a person, it waits under These Need You, on Unsubscribe From Several Senders in the Go menu. Its page opens only when you press Open Page. Block Instead works there too.
 Or point at a message in the list and press ⇧U. When a message doesn’t say how to stop it, Letters looks for the link at the bottom.
 In Junk, a list that’s who it says it is gets asked to stop and is blocked too. For the rest the button says Block, since unsubscribing from a scam tells them someone’s there.
+
+### Worth dropping
+Once a week, Today lists up to five senders who wrote at least three times in a month and whose mail you never opened. Unsubscribe stops one, Keep means it’s never suggested again, and Not This Week puts the list away. Bills, orders, sign-in codes and travel are never on it.
+[Show Me](today)
 
 ### Unsubscribe from several senders
 Everyone who sent you lists or junk in two months, in one place: the ones still writing after you left, what’s in Junk, the ones you never open, and the rest. Tick who you’re done with, then press the button at the top. It says how many it will unsubscribe from and how many it will block.
@@ -522,6 +537,13 @@ Type a colon and the start of a word, such as :tada or :thumbs, and choose with 
 ### Call a message back
 After you press Send, a note stays at the bottom for as long as you can stop it. Press Undo in it, or Z when you aren’t typing. The message opens again as you left it.
 
+### Write to the right people
+- **Often with:** once someone’s in To, the people who are usually on the same messages are offered. Press one to add them.
+- **After an introduction:** when you answer one, press Thank, Write to. It writes to whoever you were introduced to, thanks the person who did it, and moves them to Bcc so they don’t get the rest.
+- **Bcc:** press it at the end of the Cc line. Nobody else on the message can see who’s there.
+- **Send Then:** late at night, when it’s to one person who’s written to you at least six times, Letters offers the hour they’re usually up.
+[Show Me](drafts)
+
 ### Send later
 ⌘⇧Return, or Later beside Send, picks a time. It waits in Drafts under Going later, where Don’t Send takes it back.
 When the message is to one person who’s written to you at least six times, the first choice is the hour they usually write, worked out on this Mac.
@@ -555,7 +577,14 @@ Press Dictate above the message, or ⌘⇧I, and speak. The words go in where th
 [Try It](write)
 
 ### Saved replies
-Type / while writing to put one in. The arrows and Return choose. To make one, write it, type / and choose Save this as a reply, or add it in Settings, Writing. {name} becomes the first name of whoever it’s to.
+Type / while writing to put one in. The arrows and Return choose. To make one, write it, type / and choose Save this as a reply, or add it in Settings, Writing.
+These fill themselves in:
+- **{name}, {full name}** and **{company}:** who it’s to, from the message and their card
+- **{subject}, {my name}** and **{mailbox}:** the subject, your name, and the address it goes from
+- **{today}, {tomorrow}, {next week}** and **{monday}** to **{sunday}:** dates, such as Friday, January 8
+- **{times}:** three times you’re free, from your calendar
+
+One that can’t be filled in stays as it is, so you’ll see it.
 [Show Me](settings-writing)
 
 ### Open email links here
@@ -808,6 +837,7 @@ Press Focus on Today, or choose Focus for an Hour in the View menu. New mail wai
 macOS doesn’t tell other apps which Focus is on, so a shortcut passes it on. First press Add the letters Command, on the Automation page. Then in the Shortcuts app, under Automation, make one for your Focus being turned on, with Run Shell Script and this line:
     ~/.local/bin/letters focus on
 Make another for it being turned off, with letters focus off. While it’s on, new mail waits as in focus hours.
+It can pick a profile too. Letters focus on Work picks the one called Work, and off goes back to what you had. Or press Any Focus beside a profile in Settings, Accounts, and plain focus on picks that one.
 [Show Me](dev-terminal)
 
 ### Plan tomorrow
@@ -817,6 +847,10 @@ From 5 PM, Today offers what could matter tomorrow: who’s waiting, what you pr
 ### Join a meeting
 From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the panel in the menu bar. Press an event in Calendar to join it from there.
 [Show Me](agenda)
+
+### Before a meeting
+Ten minutes before a meeting with other people, a notification says who’s on it and the last thing one of them wrote you. Press it to open that conversation. From half an hour before, Today has the same at the top, with Join. Settings, Notifications turns it off under Meetings with people. It works while Letters is open.
+[Show Me](today)
 
 ### Chat with people on a meeting
 Running late, or need to send the link? Letters opens the chat app you already use with the words written. You press send there.
@@ -855,7 +889,7 @@ Letters moves mail there by itself only when it’s sure.
 [Show Me](junk)
 
 ### Folders in Junk
-What’s in Junk is sorted into folders: Scams and Fakes, Dating, Loans and Money, Cures and Diets, Sales Pitches, Mailing Lists, Blocked Senders and Everything Else. They’re under Junk on the left when there’s more than one kind, with how many are in each. Press one to see only that, and Delete All deletes only that.
+What’s in Junk is sorted into folders: Scams and Fakes, Dating, Loans and Money, Cures and Diets, Sales Pitches, Mailing Lists and Everything Else. They’re under Junk on the left when there’s more than one kind, with how many are in each. Press one to see only that, and Delete All deletes only that.
 Right-click a message in Junk and choose Folder in Junk to put its sender somewhere else from now on.
 The folders are only in Letters. Your mail service still has one junk folder.
 Delete All, with all of Junk showing, moves what’s there to the trash. When the folder holds more than is listed, it asks whether to empty all of it.
@@ -1309,6 +1343,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **People: Groups, Birthdays and Who’s Been Quiet**
 - **Projects:** conversations that belong together, by step.
 - **Calendar**
+- **Blocked Mail:** what’s come from people you blocked.
 - **Join the Next Meeting:** opens the call that’s on, or starts within minutes.
 - **Find Time for Something:** open spots for it on your calendar.
 - **Find an Event:** by any words in it.

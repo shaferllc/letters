@@ -71,7 +71,7 @@ impl Chat {
             Self::Messages => {
                 let all: Vec<&str> = to.iter().map(|w| if w.phone.is_empty() { w.address.as_str() } else { w.phone.as_str() }).filter(|a| !a.is_empty()).collect();
                 let all = all.iter().map(|a| encode(a)).collect::<Vec<_>>().join(",");
-                if to.len() > 1 { (format!("sms://open?addresses={all}{}", if some { format!("&body={text}") } else { String::new() }), false) } else if all.is_empty() { return None } else { (format!("sms:{all}{}", if some { format!("&body={text}") } else { String::new() }), false) }
+                if to.len() > 1 { (format!("sms://open?addresses={all}{}", if some { format!("&body={text}") } else { String::new() }), false) } else if to.is_empty() { ("sms:".into(), some) } else if all.is_empty() { return None } else { (format!("sms:{all}{}", if some { format!("&body={text}") } else { String::new() }), false) }
             }
             Self::Telegram => match phone {
                 Some(p) => (format!("tg://resolve?phone={}{}", whole(p), if some { format!("&text={text}") } else { String::new() }), false),

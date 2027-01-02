@@ -54,7 +54,7 @@ impl Mess {
             Self::Health => "Cures and Diets",
             Self::Selling => "Sales Pitches",
             Self::Lists => "Mailing Lists",
-            Self::Blocked => "Blocked Senders",
+            Self::Blocked => "Blocked",
             Self::Rest => "Everything Else",
         }
     }
@@ -213,6 +213,12 @@ pub fn begin(store: &Store) {
 impl App {
     /// The folder in Junk a message goes in: where its sender was put, or what it looks like.
     pub fn mess_of(&self, m: &Mail) -> Mess {
+        // Whoever was blocked by hand has a place of their own, whatever it is they send.
+        if self.is_turned_away(&m.address) { Mess::Blocked } else { self.looks(m) }
+    }
+
+    /// What it looks like, whoever it's from.
+    pub fn looks(&self, m: &Mail) -> Mess {
         if let Some(x) = self.messes.get(&m.address).and_then(|w| Mess::of(w)) {
             return x;
         }

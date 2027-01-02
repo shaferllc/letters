@@ -39,7 +39,7 @@ pub fn first_name(name: &str) -> String {
 }
 
 /// A person the way a To line has them.
-fn spelled(name: &str, address: &str) -> String {
+pub fn spelled(name: &str, address: &str) -> String {
     if name.is_empty() { address.into() } else { format!("\"{}\" <{address}>", name.replace('"', "")) }
 }
 
@@ -286,7 +286,7 @@ pub fn blanks(app: &App, t: &Theme) -> Option<El> {
 
 /// Under the To line, once there's more than one person: whether each gets their own.
 pub fn apart(app: &App, t: &Theme) -> Option<El> {
-    let w = app.writing.as_ref().filter(|w| w.draft.answers.is_empty() && !w.draft.forwards)?;
+    let w = app.writing.as_ref().filter(|w| w.draft.answers.is_empty() && !w.draft.forwards && w.bcc.text.trim().is_empty())?;
     let n = people(&w.to.text).ok().map_or(0, |p| p.len());
     let on = w.draft.apart;
     (n > 1).then(|| row().key("apart").role("checkbox").label("Send to each alone").checked(on).focusable(true).w_full().pl(66.0).py(8.0).gap(9.0).items_center()

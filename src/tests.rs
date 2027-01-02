@@ -1079,10 +1079,10 @@ fn unsubscribing_clears_only_that_senders_lists() {
     let mut w = Window::open(demo::inbox);
     w.with(|s, tx| s.show(1003, tx));
     w.click("unsubscribe");
-    assert!(w.rt.state.leaving);
+    assert!(w.rt.state.leave.has("deals@stackyard.test"));
     assert_eq!(w.rt.state.mail.len(), 9, "it's gone at once, whenever the list answers");
-    w.with(|s, tx| s.unsubscribed("deals@stackyard.test", "https://x.test", Ok(()), tx));
-    assert!(!w.rt.state.leaving);
+    w.with(|s, tx| s.left_one("deals@stackyard.test", crate::leave::Went::Done, tx));
+    assert!(w.rt.state.leave.left() == 0);
     assert_eq!(w.rt.state.mail.len(), 9);
     w.click("undo");
     assert_eq!(w.rt.state.mail.len(), 13);
@@ -7031,18 +7031,23 @@ fn several_senders_are_left_at_once_and_fakes_are_only_blocked() {
     }
     let mail = w.rt.state.mail.len();
     w.click("quit-go");
-    assert!(w.rt.state.quit.busy == 2 && w.rt.state.leaving);
+    assert_eq!(w.rt.state.leave.left(), 3);
+    // It's kept until it's been asked, so quitting doesn't lose it.
+    assert!(w.rt.state.store.setting("leave queue").unwrap().contains("hello@gardenclub.test"));
     assert!(w.rt.state.is_blocked("prize@winners.test") && w.rt.state.is_blocked("offers@bigsavings.test"));
-    w.with(|s, _| {
-        let ok = |a: &str| (demo::GMAIL.to_string(), a.to_string(), "https://x.test".to_string(), Ok(()));
-        s.all_stopped(vec![ok("deals@stackyard.test"), ok("offers@bigsavings.test")], Vec::new(), 1, 1);
+    w.with(|s, tx| {
+        use crate::leave::Went;
+        s.left_one("deals@stackyard.test", Went::Done, tx);
+        s.left_one("hello@gardenclub.test", Went::Page("It asks you to sign in".into(), "https://gardenclub.test/u".into()), tx);
+        // One that's blocked needs nothing more, even if it couldn't be asked.
+        s.left_one("offers@bigsavings.test", Went::Failed("No answer".into()), tx);
+        s.left_one("nobody@x.test", Went::Done, tx);
     });
-    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Unsubscribed from 2 senders and deleted what they sent, blocked 1 sender. One finishes on its own page");
+    assert_eq!(w.rt.state.notice.as_ref().unwrap().text, "Unsubscribed from 2 senders and deleted what they sent, blocked 1 sender. One needs you, under Go, Unsubscribe From Several Senders");
     assert!(w.rt.state.mail.len() < mail && w.rt.state.mail.iter().all(|m| m.address != "deals@stackyard.test"));
-    assert!(w.rt.state.quit.sites.contains("hello@gardenclub.test"));
     assert!(w.rt.state.junk.is_empty(), "what was in Junk is deleted");
-    assert!(w.rt.state.mail.iter().any(|m| m.address == "hello@gardenclub.test"), "one that isn't left yet keeps its mail");
-    w.click("quit-one-hello@gardenclub.test");
+    w.frames(2);
+    assert!(w.rt.find("stuck-open-0").is_some() && w.rt.state.leave.stuck.len() == 1 && w.rt.state.store.setting("leave queue").unwrap().is_empty());
     assert!(w.rt.state.mail.iter().all(|m| m.address != "hello@gardenclub.test"));
     w.click("undo");
     assert!(w.rt.state.mail.iter().any(|m| m.address == "hello@gardenclub.test"));
@@ -7069,7 +7074,7 @@ fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
     w.with(|s, tx| s.open_junk(tx));
     w.with(|s, _| s.point(crate::aim::Target::Row(t)));
     w.keys("U");
-    assert!(w.rt.state.leaving && w.rt.state.junk.iter().all(|m| m.thread != t) && w.rt.state.is_blocked("offers@bigsavings.test"));
+    assert!(w.rt.state.leave.has("offers@bigsavings.test") && w.rt.state.junk.iter().all(|m| m.thread != t) && w.rt.state.is_blocked("offers@bigsavings.test"));
 }
 
 #[test]
@@ -7756,4 +7761,180 @@ fn the_sidebar_has_headings_numbers_and_a_layout_for_each_profile() {
     w.with(|s, tx| s.pick_profile(None, tx));
     w.frames(2);
     assert!(w.rt.find("trash").is_some());
+}
+
+fn scene(name: &str, s: &mut App) {
+    (demo::SCENES.iter().find(|(n, _)| *n == name).unwrap().1)(s);
+}
+
+#[test]
+fn an_introduction_is_thanked_for_and_moved_to_bcc() {
+    let mut w = Window::open(|| { let mut s = demo::two(); scene("intro", &mut s); s });
+    // Turning to a tab closed what was open.
+    w.with(|s, _| scene("intro", s));
+    w.frames(3);
+    assert!(w.rt.state.introduced().is_some(), "{:?}", w.rt.state.letters.iter().map(|l| &l.extra.message_id).collect::<Vec<_>>());
+    w.click("intro-go");
+    let d = w.with(|s, _| { s.look_with(); s.writing.as_ref().map(|w| (w.to.text.to_string(), w.cc.text.to_string(), w.bcc.text.to_string(), w.body.text.to_string())).unwrap() });
+    assert!(d.0.contains("dana@whitlock.test") && !d.0.contains("priya") && d.1.is_empty() && d.2.contains("priya@northfork.test"), "{d:?}");
+    assert!(d.3.starts_with("Thanks for the introduction, Priya. Moving you to Bcc.\n\nHi"), "{}", d.3);
+    // Lee is usually on what goes to Dana, and one press adds them.
+    assert_eq!(w.rt.state.often().iter().map(|(_, a)| a.as_str()).collect::<Vec<_>>(), ["lee@northfork.test"]);
+    w.frames(2);
+    w.click("often-lee@northfork.test");
+    w.with(|s, _| { s.look_with(); });
+    assert!(w.rt.state.often().is_empty() && w.rt.state.writing.as_ref().unwrap().to.text.contains("lee@northfork.test") && w.rt.state.introduced().is_none());
+}
+
+#[test]
+fn bcc_goes_to_the_server_and_nowhere_in_the_message() {
+    let d = crate::compose::Draft { from: "alex@example.test".into(), to: "dana@whitlock.test".into(), bcc: "Priya <priya@northfork.test>, dana@whitlock.test".into(), subject: "Hi".into(), body: "Hello".into(), ..Default::default() };
+    let (to, raw) = crate::compose::made(&d);
+    assert_eq!(to, ["dana@whitlock.test", "priya@northfork.test"]);
+    let raw = String::from_utf8_lossy(&raw).to_lowercase();
+    assert!(!raw.contains("priya") && !raw.contains("bcc"), "{raw}");
+}
+
+#[test]
+fn a_saved_reply_fills_itself_in() {
+    let mut w = Window::open(|| { let mut s = demo::two(); scene("intro", &mut s); s });
+    w.with(|s, _| {
+        s.writing.as_mut().unwrap().to = rune::TextEdit::new("\"Dana Whitlock\" <dana@whitlock.test>");
+        // Friday, January 1, 2027, at noon or so wherever this runs.
+        let at = crate::cal::midnight(1_798_830_000) + 12 * 3600;
+        let (said, times) = s.filled("Hi {name} ({full name}), about {subject}: {today}, {tomorrow}, {friday}, {monday}, {next week}. {my name} {odd} { x", at);
+        assert_eq!(said, "Hi Dana (Dana Whitlock), about Re: Alex, meet Dana: Friday, January 1, Saturday, January 2, Friday, January 8, Monday, January 4, Monday, January 4. Alex Morgan {odd} { x");
+        assert!(!times && s.filled("{times}", at) == ("{times}".into(), true));
+        // Every one that Help lists is one that's known.
+        for (word, _) in crate::with::FILLS {
+            let (out, _) = s.filled(&format!("{{{word}}}"), at);
+            assert!(word == "times" || word == "company" || !out.contains('{'), "{word}: {out}");
+        }
+    });
+}
+
+#[test]
+fn a_meeting_is_told_of_once_with_what_was_last_said() {
+    let mut w = Window::open(|| { let mut s = demo::two(); scene("meeting-soon", &mut s); s });
+    w.with(|s, _| s.page = crate::app::Page::Today);
+    w.frames(3);
+    assert!(w.rt.find("meet-join").is_some() && w.rt.find("meet-0").is_some());
+    w.with(|s, _| {
+        let at = crate::app::now();
+        let due = s.meetings_due(at);
+        assert!(due.len() == 1 && due[0].1.starts_with("Design review at ") && due[0].2.starts_with("With Priya and Dana. Last: “"), "{due:?}");
+        assert!(s.meetings_due(at).is_empty());
+        s.store.set_setting("meetings told", "").unwrap();
+        assert!(s.meetings_due(at - 3600).is_empty());
+        s.set_told("meetings", false);
+        assert!(s.meetings_due(at).is_empty());
+    });
+}
+
+#[test]
+fn senders_never_opened_are_offered_once_a_week() {
+    let mut w = Window::open(|| { let mut s = demo::two(); scene("meeting-soon", &mut s); s });
+    w.with(|s, _| s.page = crate::app::Page::Today);
+    w.frames(3);
+    let who = |w: &Window| w.rt.state.drops.all.iter().map(|d| d.address.clone()).collect::<Vec<_>>();
+    assert!(who(&w).contains(&"deals@canyonoutlet.test".to_string()), "{:?}", who(&w));
+    let again = |s: &mut App| { s.drops = Default::default(); s.look_for_drops(crate::app::now()); };
+    w.with(|_, tx| tx.scroll_into_view_in("page", "drop-keep-0"));
+    w.frames(20);
+    w.click("drop-keep-0");
+    w.with(|s, _| again(s));
+    assert!(!who(&w).contains(&"deals@canyonoutlet.test".to_string()));
+    w.with(|s, _| { s.store.set_setting("drops kept", "").unwrap(); again(s); });
+    w.frames(2);
+    w.with(|_, tx| tx.scroll_into_view_in("page", "drop-later"));
+    w.frames(20);
+    w.click("drop-later");
+    w.with(|s, _| again(s));
+    assert!(who(&w).is_empty());
+}
+
+#[test]
+fn the_macs_focus_picks_a_profile_and_puts_back_what_was_there() {
+    let mut w = Window::open(demo::two);
+    w.with(|s, tx| {
+        let p = |name: &str, focus: bool| crate::profiles::Profile { name: name.into(), accounts: vec![s.accounts[0].email.clone()], focus, ..Default::default() };
+        s.profiles.all = vec![p("Home", false), p("Work", true)];
+        s.pick_profile(Some(0), tx);
+        s.focus_with_mac(true, "", tx).unwrap();
+        assert!(s.profiles.on == Some(1) && s.is_focused(crate::app::now()));
+        s.focus_with_mac(false, "", tx).unwrap();
+        assert!(s.profiles.on == Some(0) && !s.is_focused(crate::app::now()));
+        s.focus_with_mac(true, "work", tx).unwrap();
+        assert!(s.focus_with_mac(true, "Nobody", tx).is_err() && s.profiles.on == Some(1));
+        let (n, a) = crate::dev::typed(&["focus".into(), "on".into(), "Home".into()], String::new).unwrap();
+        s.agent_asks("Terminal", n, &a, tx).unwrap();
+        assert_eq!(s.profiles.on, Some(0));
+    });
+}
+
+#[test]
+fn stories_with_a_muted_word_are_skipped_unless_saved() {
+    let mut w = Window::open(|| { let mut s = demo::two(); scene("feeds", &mut s); s });
+    w.with(|s, tx| {
+        s.feeds.tab = crate::feeds::Tab::All;
+        s.feeds.open = None;
+        s.list_stories();
+        let (title, n) = (s.feeds.stories[0].title.clone(), s.feeds.stories.len());
+        let word = title.split_whitespace().find(|w| w.len() > 4 && w.chars().all(char::is_alphanumeric)).unwrap().to_string();
+        s.mute_word(&word, tx);
+        assert!(s.feeds.stories.len() < n && s.feeds.stories.iter().all(|x| x.title != title), "{word}");
+        // Only as a word of its own.
+        s.prefer(|p| p.feed_mutes = word[..word.len() - 1].to_string(), tx);
+        s.list_stories();
+        assert!(s.feeds.stories.iter().any(|x| x.title == title));
+    });
+}
+
+#[test]
+fn several_are_picked_and_left_in_the_background() {
+    let mut w = Window::open(demo::quit);
+    w.with(|s, _| s.refresh());
+    let of = |w: &Window, a: &str| w.rt.state.mail.iter().find(|m| m.address == a).unwrap().thread;
+    let all = [of(&w, "deals@stackyard.test"), of(&w, "hello@gardenclub.test")];
+    w.with(|s, tx| s.leave_threads(&all, tx));
+    w.frames(3);
+    assert!(w.rt.state.leave.left() == 2 && w.rt.find("leaving").is_some());
+    assert!(w.rt.state.mail.iter().all(|m| !all.contains(&m.thread)));
+    // Asked again, it isn't in twice. And it's read back after quitting.
+    let again: Vec<_> = w.rt.state.leave.waiting.iter().cloned().collect();
+    w.with(|s, _| { s.leave_these(again); s.leave = Default::default(); s.read_leaving(); });
+    assert_eq!(w.rt.state.leave.left(), 2);
+}
+
+#[test]
+fn blocking_asks_a_real_list_to_stop_and_its_mail_has_a_place() {
+    let mut w = Window::open(demo::quit);
+    let who = "deals@stackyard.test";
+    w.with(|s, tx| s.block_now(&[who.into()], false, tx));
+    assert!(w.rt.state.leave.waiting.iter().any(|j| j.address == who && j.quiet));
+    // A scam isn't asked, whoever blocks it.
+    w.with(|s, tx| s.block_now(&["prize@winners.test".into()], false, tx));
+    assert!(!w.rt.state.leave.has("prize@winners.test"));
+    // Taken back before it's been asked, it isn't.
+    w.with(|s, tx| { s.undo(tx); s.undo(tx); });
+    assert!(!w.rt.state.leave.has(who) && !w.rt.state.is_turned_away(who));
+    w.with(|s, tx| { s.prefer(|p| p.block_leaves = false, tx); s.block_now(&["offers@bigsavings.test".into()], false, tx); });
+    assert_eq!(w.rt.state.leave.left(), 0);
+    // It's in Blocked, and not in Junk.
+    w.with(|s, tx| { s.open_junk(tx); s.mess = None; s.list(); });
+    let from = |w: &Window| w.rt.state.rows.iter().filter(|r| r.address == "offers@bigsavings.test").count();
+    assert_eq!(from(&w), 0);
+    w.with(|s, tx| s.command("blocked", tx));
+    w.frames(3);
+    assert!(from(&w) == 1 && w.rt.find("blocked").is_some());
+}
+
+#[test]
+fn a_search_finds_what_is_blocked_only_when_asked_to() {
+    let mut w = Window::open(demo::quit);
+    w.with(|s, tx| { s.block_now(&["offers@bigsavings.test".into()], false, tx); s.choose(None, tx); });
+    let find = |w: &mut Window| { w.with(|s, _| { s.search = rune::TextEdit::new("bigsavings"); s.list(); }); w.rt.state.rows.iter().filter(|r| r.address == "offers@bigsavings.test").count() };
+    assert_eq!(find(&mut w), 0);
+    w.with(|s, tx| s.prefer(|p| p.finds_blocked = true, tx));
+    assert_eq!(find(&mut w), 1);
 }

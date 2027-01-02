@@ -24,6 +24,8 @@ pub struct Draft {
     pub from: String,
     pub to: String,
     pub cc: String,
+    /// Who gets it without the others seeing.
+    pub bcc: String,
     pub subject: String,
     pub body: String,
     /// The message it answers, as it will be repeated underneath.
@@ -72,6 +74,9 @@ pub struct Writing {
     pub name: TextEdit,
     pub to: TextEdit,
     pub cc: TextEdit,
+    pub bcc: TextEdit,
+    /// Whether the line for Bcc is open.
+    pub bcc_shown: bool,
     pub subject: TextEdit,
     pub body: TextEdit,
     pub files: Vec<PathBuf>,
@@ -95,6 +100,8 @@ impl Writing {
             name: TextEdit::new(name),
             to: TextEdit::new(draft.to.clone()),
             cc: TextEdit::new(draft.cc.clone()),
+            bcc: TextEdit::new(draft.bcc.clone()),
+            bcc_shown: !draft.bcc.is_empty(),
             subject: TextEdit::new(draft.subject.clone()),
             body: TextEdit::new(draft.body.clone()),
             files: draft.files.clone(),
@@ -114,6 +121,7 @@ impl Writing {
         Draft {
             to: self.to.text.to_string(),
             cc: self.cc.text.to_string(),
+            bcc: self.bcc.text.to_string(),
             subject: self.subject.text.to_string(),
             body: self.body.text.to_string(),
             files: self.files.clone(),
@@ -181,7 +189,13 @@ fn kind_of(f: &std::path::Path) -> &'static str {
 
 fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64, rich: bool) -> Result<(Vec<String>, Vec<u8>), String> {
     let (to, cc) = (people(&d.to)?, people(&d.cc)?);
-    let all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
+    let mut all: Vec<String> = to.iter().chain(&cc).map(|(_, a)| a.clone()).collect();
+    // Given to the mail server and nowhere in the message, which is what keeps them from being seen.
+    for (_, a) in people(&d.bcc)? {
+        if !all.contains(&a) {
+            all.push(a);
+        }
+    }
     let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     // A picture that isn't attached any more leaves nothing behind.
     let mut body = d.body.clone();
@@ -231,6 +245,12 @@ fn mime(d: &Draft, name: &str, sign: &str, message_id: &str, now: i64, rich: boo
         ))
     };
     m.write_to_vec().map(|raw| (all, raw)).map_err(|e| e.to_string())
+}
+
+/// Who a draft goes to and what's sent, for tests.
+#[cfg(test)]
+pub fn made(d: &Draft) -> (Vec<String>, Vec<u8>) {
+    mime(d, "Alex", "", "m@x", 1_798_830_000, true).unwrap()
 }
 
 impl App {
@@ -617,11 +637,12 @@ impl App {
         }
         let Some(w) = &mut self.writing else { return };
         let checked = people(&w.draft.to).and_then(|to| {
-            let cc = people(&w.draft.cc)?;
+            let mut cc = people(&w.draft.cc)?;
+            cc.extend(people(&w.draft.bcc)?);
             if to.is_empty() {
                 Err("Add who it’s to.".into())
             } else if w.draft.apart && to.len() > 1 && !cc.is_empty() {
-                Err("Each gets their own, so there’s no one to copy. Move the people in Cc to To, or turn off Send to Each Alone.".to_string())
+                Err("Each gets their own, so there’s no one to copy. Move the people in Cc and Bcc to To, or turn off Send to Each Alone.".to_string())
             } else if w.draft.apart && to.len() > crate::pen::MOST_APART {
                 Err(format!("That’s {} people. Letters sends to each alone for up to {}. More than that needs a mailing service, or yours may take it for junk.", to.len(), crate::pen::MOST_APART))
             } else {
@@ -842,7 +863,7 @@ impl App {
                 }
                 self.store.set_answered(&d.answers).ok();
                 // Someone written to is someone known.
-                for (_, a) in people(&d.to).into_iter().chain(people(&d.cc)).flatten() {
+                for (_, a) in people(&d.to).into_iter().chain(people(&d.cc)).chain(people(&d.bcc)).flatten() {
                     self.store.trust(&a, true).ok();
                 }
                 // Gmail puts what it sends in Sent by itself. iCloud leaves that to the app.

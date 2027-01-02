@@ -240,7 +240,7 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
             have.push(can_move("side-folders", "digest", place(t, "digest", &icons::NEWS, "Digest", app.side_count("digest", bundled, || new_in(&|m| app.is_digested(&m.address))), on(Shelf::Digest))));
         }
         // Its folders, once there's more than one kind in it.
-        let messes: Vec<_> = crate::mess::Mess::EACH.into_iter().zip(app.mess_counts).filter(|(m, n)| *n > 0 || app.mess == Some(*m)).collect();
+        let messes: Vec<_> = crate::mess::Mess::EACH.into_iter().zip(app.mess_counts).filter(|(m, n)| *m != crate::mess::Mess::Blocked && (*n > 0 || app.mess == Some(*m))).collect();
         let junk = side_row(t, "junk", &icons::BIN, "Junk", app.side_count("junk", app.junk_count, || app.junk.iter().filter(|m| !m.seen).count()), on(Shelf::Junk) && app.mess.is_none()).on_press(command("junk"))
             .on_secondary_press(|s: &mut App, at: PointerPress, tx: &mut Tx| s.side_menu("side-folders", "junk", at, tx));
         if messes.len() > 1 {
@@ -251,6 +251,10 @@ pub fn sidebar(app: &App, t: &Theme, kit: &Kit, lights: f32, hair: f32) -> El {
             have.push(("junk", those));
         } else {
             have.push(("junk", vec![row().w_full().pl(18.0).child(junk)]));
+        }
+        let blocked = app.mess_counts[crate::mess::Mess::EACH.iter().position(|m| *m == crate::mess::Mess::Blocked).unwrap_or(0)];
+        if blocked > 0 || app.mess == Some(crate::mess::Mess::Blocked) {
+            have.push(can_move("side-folders", "blocked", place(t, "blocked", &icons::BLOCK, "Blocked", app.side_count("blocked", blocked, || app.junk.iter().filter(|m| !m.seen && app.is_turned_away(&m.address)).count()), on(Shelf::Junk) && app.mess == Some(crate::mess::Mess::Blocked))));
         }
         let suspected = app.suspected();
         if suspected > 0 || app.shelf == Shelf::Suspects {

@@ -106,6 +106,35 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.writing = Some(Writing::new(d, "Alex Morgan".into()));
         s.page = Page::Write;
     }),
+    ("intro", |s| {
+        *s = two();
+        let m = Parsed { name: "Priya Raman".into(), address: "priya@northfork.test".into(), subject: "Alex, meet Dana".into(), body: "Hi both,\n\nI’d like to introduce you two. Dana runs the spring issue, and Alex builds the site.\n\nPriya".into(), extra: crate::message::Extra { message_id: "intro@x".into(), to: vec![GMAIL.into(), "dana@whitlock.test".into()], ..Default::default() }, ..Parsed::default() };
+        // Lee is usually on what goes to Dana.
+        for n in 0..3_i64 {
+            let sent = Parsed { name: "Alex Morgan".into(), address: GMAIL.into(), subject: format!("Plans {n}"), body: "x".into(), extra: crate::message::Extra { message_id: format!("p{n}@x"), to: vec!["dana@whitlock.test".into(), "lee@northfork.test".into()], ..Default::default() }, ..Parsed::default() };
+            s.store.add(GMAIL, &Entry { uid: 0, id: 730 + n, key: (730 + n).to_string(), thread: 730 + n, link: String::new(), seen: true }, now() - 9 * 86_400 - n, &sent, false).unwrap();
+        }
+        s.store.add(GMAIL, &Entry { uid: 0, id: 720, key: "720".into(), thread: 720, link: String::new(), seen: true }, now() - 900, &m, true).unwrap();
+        s.refresh();
+        s.open = Some(720);
+        s.list();
+        let d = Draft { id: 1, ..s.answer(&s.letters[0], true, "") };
+        s.writing = Some(Writing::new(d, "Alex Morgan".into()));
+        s.page = Page::Write;
+        s.look_with();
+    }),
+    ("meeting-soon", |s| {
+        (SCENES.iter().find(|(n, _)| *n == "today").unwrap().1)(s);
+        s.store.set_setting("calendar", "on").unwrap();
+        let guest = |name: &str, address: &str| crate::cal::Guest { name: name.into(), address: address.into(), said: "yes".into(), me: false };
+        s.agenda.coming = vec![crate::cal::Busy { id: "soon".into(), title: "Design review".into(), starts: now() + 540, ends: now() + 4140, words: "https://meet.google.com/abc-defg-hij".into(), people: vec![guest("Priya Raman", "priya@northfork.test"), guest("Dana Whitlock", "dana@whitlock.test")], ..Default::default() }];
+        for n in 0..4_i64 {
+            let m = Parsed { name: "Canyon Outlet".into(), address: "deals@canyonoutlet.test".into(), subject: format!("{}0% off this weekend", n + 2), body: "x".into(), bulk: true, extra: crate::message::Extra { leave: Some(crate::message::Leave { web: "https://canyonoutlet.test/stop".into(), at_once: true, ..Default::default() }), ..Default::default() }, ..Parsed::default() };
+            s.store.add(GMAIL, &Entry { uid: 0, id: 740 + n, key: (740 + n).to_string(), thread: 740 + n, link: String::new(), seen: false }, now() - 86_400 * (n + 1), &m, false).unwrap();
+        }
+        s.drops = Default::default();
+        s.look_for_drops(now());
+    }),
     ("practice", |s| *s = crate::practice::app()),
     ("thread", |s| {
         *s = two();
@@ -657,7 +686,7 @@ s.book.edit = Some(crate::book::Edit::of(&c));
     ("profiles", |s| {
         *s = two();
         s.profiles.all = vec![
-            crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true },
+            crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true, focus: false },
             crate::profiles::Profile { name: "Home".into(), accounts: vec![ICLOUD.into()], ..Default::default() },
         ];
         s.profiles.on = Some(1);
@@ -666,7 +695,7 @@ s.book.edit = Some(crate::book::Edit::of(&c));
     ("profiles-settings", |s| {
         *s = two();
         s.peek = true;
-        s.profiles.all = vec![crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true }];
+        s.profiles.all = vec![crate::profiles::Profile { name: "Work".into(), accounts: vec![GMAIL.into()], sound: "Glass".into(), from: 9, to: 17, weekdays: true, focus: false }];
         s.pane = crate::settings::Pane::Accounts;
     }),
     ("folders", |s| {

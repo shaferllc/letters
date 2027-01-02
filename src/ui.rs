@@ -42,7 +42,7 @@ pub fn keep_time(p: &crate::prefs::Prefs) {
     DAY_LONG.store(p.day_long, std::sync::atomic::Ordering::Relaxed);
     MONDAY.store(p.monday, std::sync::atomic::Ordering::Relaxed);
     crate::kinds::keep_looks(&p.kind_looks);
-    crate::keys::keep(&p.keys);
+    crate::keys::keep(&p.keys, &p.menu_keys);
 }
 
 pub fn is_monday_first() -> bool {
@@ -233,11 +233,12 @@ pub fn command(id: &'static str) -> impl Fn(&mut App, &mut Tx) {
 }
 
 pub fn icon_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Icon) -> El {
-    let label = &crate::keys::said(label);
+    let label = &crate::keys::tip(id, label);
     el().key(id)
         .role("button")
         .label(label.to_string())
-        .help(label.to_string())
+        // Right away, since a picture alone doesn't say what it does.
+        .help(label.to_string()).help_delay(0.0)
         .focusable(true)
         .size(32.0, 30.0)
         .center()
@@ -255,8 +256,8 @@ pub fn named_button(t: &Theme, id: &'static str, label: &str, glyph: &'static Ic
     if !roomy {
         return icon_button(t, id, label, glyph);
     }
-    let label = &crate::keys::said(label);
-    col().key(id).role("button").label(label.to_string()).help(label.to_string()).focusable(true).h(42.0).min_w(44.0).px(6.0).gap(1.0).center().radius(8.0).hover(t.hover).press(t.press).press_scale(0.94).hover_group()
+    let label = &crate::keys::tip(id, label);
+    col().key(id).role("button").label(label.to_string()).help(label.to_string()).help_delay(0.0).focusable(true).h(42.0).min_w(44.0).px(6.0).gap(1.0).center().radius(8.0).hover(t.hover).press(t.press).press_scale(0.94).hover_group()
         .child(icon(glyph, 18.0).color(t.soft).group_color(t.text))
         .child(text(name.to_string()).font(font(10.5, 550.0)).color(t.soft))
         .on_press(command(id))
@@ -774,6 +775,7 @@ fn conversations(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
         .children(junk_accounts(app, t))
         .children(crate::seek::filters(app, t))
         .children(wider(app, t))
+        .children(crate::leave::strip(app, t))
         .children(crate::kinds::naming(app, t))
         .children(crate::kinds::strip(app, t))
         .children(app.code.as_ref().map(|c| fresh_code(t, c)))
@@ -1249,7 +1251,7 @@ pub fn several_menu(app: &App, threads: &[i64]) -> PopupMenu {
     let menu = if threads.len() == 2 { menu.separator().item(PopupItem::new("beside", "Open Side by Side")) } else { menu.separator() };
     let menu = menu.item(PopupItem::new("later", "Reply Later")).item(PopupItem::new("aside", "Set Aside")).item(PopupItem::new("together", "Read Together"));
     let menu = if app.fits("compare") { menu.item(PopupItem::new("compare", app.named("Compare With Claude"))) } else { menu }.item(PopupItem::new("merge", "Make These One Conversation"));
-    mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("spam", "Mark as Junk"))
+    mark_and_snooze(app, menu.separator(), threads).separator().item(PopupItem::new("leave", "Unsubscribe From These")).item(PopupItem::new("spam", "Mark as Junk"))
         .item(PopupItem::new("block-all", "Block Everyone Who Sent These"))
         .submenu("Add to Checklist", app.lists.iter().fold(PopupMenu::new(), |m, l| m.item(PopupItem::new(format!("to-list {}", l.n), l.name.clone()))))
         .submenu("Add to Project", app.project_menu())
@@ -1595,6 +1597,7 @@ fn several(app: &App, t: &Theme) -> El {
                 .child(does("read-picked", "Read", false, "read"))
                 .child(does("unread-picked", "Unread", false, "unread"))
                 .child(does("spam-picked", "Junk", false, "spam"))
+                .children(threads.iter().any(|t| app.can_leave(*t)).then(|| pages::button(t, "leave-picked", "Unsubscribe", false).help("Stops all of these in the background, and deletes what they sent (⇧U)").on_press(|s: &mut App, tx: &mut Tx| { let all = s.meant(); s.leave_threads(&all, tx); })))
                 .child(does("unpick", "Cancel", false, "unpick")),
         )
         .child(row().w_full().px(24.0).child(text("⌘-click adds one. Shift-click adds everything in between.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().align(Align::Center).w_full()))
@@ -1705,7 +1708,7 @@ fn reader(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             pages::button(t, "gist", if app.reading == Some(last.mail.thread) { "Reading…" } else { "Sum Up" }, false).help("Sums up this conversation (M)").on_press(command("gist"))
         }))
         .children(list.then(|| {
-            let name = if app.leaving { "Unsubscribing…" } else { leave.unwrap_or_default() };
+            let name = leave.unwrap_or_default();
             pages::button(t, "unsubscribe", name, false).help("Stops this sender (⇧U)").on_press(command("unsubscribe"))
         }))
         .child(
@@ -1915,6 +1918,7 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                 "later" => &icons::HOURGLASS,
                 "aside" => &icons::BOX,
                 "reply" => &icons::REPLY,
+                "more" => &icons::MORE,
                 _ => &icons::UNREAD,
             };
             // There's room for a word, and the rest is in the tip.
@@ -1929,6 +1933,9 @@ fn offers(app: &App, t: &Theme, target: &Target, high: bool) -> El {
                 if !matches!(target, Target::Row(t) if s.picked_instead(t, tx)) {
                     s.aim_does(&target, id, tx);
                 }
+            }).on_secondary_press(|_: &mut App, at: PointerPress, tx: &mut Tx| {
+                // Which of these there are is up to whoever uses them.
+                tx.popup_menu(PopupMenu::new().item(PopupItem::new("mine", "Change These Buttons…")), at, |s: &mut App, picked, tx| if picked.is_some() { s.make_mine("hover", tx) });
             })
         }))
 }

@@ -124,6 +124,8 @@ pub const ALL: [Group; 12] = [
     Group { key: "junk", about: "Who gets in, and what doesn’t", all: &[
         one("whoGetsIn", "gate", "Whose first message reaches your inbox", Kind::One(&[("people-i-allow", "allowed"), ("people-who-wrote-before", "known"), ("everyone", "all")])),
         one("moveToJunk", "junk", "What Letters moves to Junk by itself", Kind::One(&[("when-sure", "sure"), ("any-suspect", "all"), ("never", "never")])),
+        one("blockingUnsubscribes", "block_leaves", "Blocking a sender also unsubscribes, where that’s safe", Kind::Yes),
+        one("searchFindsBlocked", "finds_blocked", "Search finds mail from blocked senders too", Kind::Yes),
         one("suspect", "spam", "How much mail to suspect", Kind::One(&[("less", "low"), ("normal", "normal"), ("more", "high")])),
     ] },
     Group { key: "tidying", about: "What puts itself away", all: &[
@@ -137,6 +139,7 @@ pub const ALL: [Group; 12] = [
     ] },
     Group { key: "privacy", about: "What senders can tell, and what’s looked at first", all: &[
         one("loadPictures", "pictures", "Load pictures in mail. Senders can tell when you open it", Kind::Yes),
+        one("skipStoriesWith", "feed_mutes", "Words whose stories are skipped in Feeds, with commas between", Kind::Words),
         one("loadPicturesInFeeds", "feed_pictures", "Load pictures in feeds", Kind::Yes),
         one("checkLinks", "wary", "Say when a link isn’t what it seems", Kind::Yes),
     ] },

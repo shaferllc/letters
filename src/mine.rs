@@ -41,14 +41,14 @@ pub const PLACES: [Place; 18] = [
     Place { word: "side", name: "Your Mail", part: "Sidebar", extra: &[], stays: &["inbox"],
         all: &[("today", "Today"), ("inbox", "Inboxes"), ("gate", "Who Gets In"), ("-1", LINE), ("pins", "Pins"), ("show-later", "Reply Later"), ("show-aside", "Set Aside"), ("snoozed", "Snoozed"), ("agenda", "Calendar"), ("drafts", "Drafts"), ("sent", "Sent"), ("trash", "Trash")] },
     Place { word: "side-folders", name: "Folders", part: "Sidebar", extra: &[], stays: &[],
-        all: &[("folders", "All Folders"), ("kept", "Archive"), ("digest", "Digest"), ("junk", "Junk"), ("suspects", "Maybe Junk"), ("own", "Your Categories")] },
+        all: &[("folders", "All Folders"), ("kept", "Archive"), ("digest", "Digest"), ("junk", "Junk"), ("blocked", "Blocked"), ("suspects", "Maybe Junk"), ("own", "Your Categories")] },
     Place { word: "side-tools", name: "Tools", part: "Sidebar", extra: &[], stays: &[],
         all: &[("feeds", "Feeds"), ("files", "Files and Links"), ("money", "Money and Home"), ("privacy", "Privacy"), ("dev", "Developer"), ("trips", "Trips"), ("projects", "Projects"), ("folk", "People"), ("room", "Make Room"), ("ai", "AI Activity")] },
     Place { word: "mailboxes", name: "Mailboxes", part: "Sidebar", extra: &[], stays: &[], all: &[] },
     Place { word: "tabs", name: "Tabs", part: "Buttons", extra: &[], stays: &["tab-all"],
         all: &[("tab-people", "People"), ("tab-invites", "Invites"), ("tab-rest", "Other"), ("tab-all", "All")] },
     Place { word: "hover", name: "On a Message You Point At", part: "Buttons", extra: &["pin", "later", "aside", "reply"], stays: &[],
-        all: &[("archive", "Archive"), ("delete", "Delete"), ("block-gone", "Delete and Block"), ("snooze", "Snooze"), ("mark", "Read or Unread"), ("leave", "Unsubscribe"), ("pin", "Pin"), ("later", "Reply Later"), ("aside", "Set Aside"), ("reply", "Reply")] },
+        all: &[("archive", "Archive"), ("delete", "Delete"), ("block-gone", "Delete and Block"), ("snooze", "Snooze"), ("mark", "Read or Unread"), ("leave", "Unsubscribe"), ("pin", "Pin"), ("later", "Reply Later"), ("aside", "Set Aside"), ("reply", "Reply"), ("more", "More")] },
     Place { word: "bar", name: "Over an Open Message", part: "Buttons", extra: &["pin", "later", "aside", "clean", "note"], stays: &[],
         all: &[("reply", "Reply"), ("reply-all", "Reply All"), ("forward", "Forward"), ("archive", "Archive"), ("delete", "Delete"), ("block-gone", "Delete and Block"), ("snooze", "Snooze"), ("unread", "Mark as Unread"), ("web", "Open on the Web"), ("pin", "Pin"), ("later", "Reply Later"), ("aside", "Set Aside"), ("clean", "Reader View"), ("note", "Note to Yourself")] },
     Place { word: "menu-message", name: "A Message", part: "Right-Click Menus", extra: &[], stays: &[],
@@ -57,7 +57,7 @@ pub const PLACES: [Place; 18] = [
             (">read", "Read"), (">organize", "Organize"), (">from", "From the Sender"), (">copy and find", "Copy and Find"), (">scripts", "Scripts"), ("save-files", "Save Attachments")] },
     Place { word: "menu-several", name: "Several Messages", part: "Right-Click Menus", extra: &[], stays: &[],
         all: &[("archive", "Archive"), ("delete", "Delete"), ("-1", LINE), ("beside", "Open Side by Side"), ("later", "Reply Later"), ("aside", "Set Aside"), ("together", "Read Together"), ("compare", "Compare"), ("merge", "Make One Conversation"), ("-2", LINE),
-            ("read", "Mark as Read or Unread"), (">snooze", "Snooze"), ("-3", LINE), ("spam", "Mark as Junk"), ("block-all", "Block Everyone"), (">add to checklist", "Add to Checklist"), (">add to project", "Add to Project")] },
+            ("read", "Mark as Read or Unread"), (">snooze", "Snooze"), ("-3", LINE), ("leave", "Unsubscribe From These"), ("spam", "Mark as Junk"), ("block-all", "Block Everyone"), (">add to checklist", "Add to Checklist"), (">add to project", "Add to Project")] },
     Place { word: "menu-account", name: "A Mailbox", part: "Right-Click Menus", extra: &[], stays: &["remove"],
         all: &[("today", "Today and Brief"), ("brief", "Brief Me"), ("-1", LINE), ("pass", "Clear the Inbox"), ("read", "Mark All as Read"), ("junk", "Show Junk"), ("check", "Check for Mail"), ("write", "New Message From Here"), ("-2", LINE),
             ("copy", "Copy Address"), ("web", "Open on the Web"), ("away", "Away Message"), (">color", "Color"), ("settings", "Account Settings"), ("hide", "Hide Until Touch ID"), ("-3", LINE), ("again", "Sign In Again"), ("-4", LINE), ("remove", "Remove Account"), (">number beside them", "Number Beside Them")] },
@@ -93,7 +93,7 @@ fn can_head(word: &str) -> bool {
 }
 
 /// Where the number beside a row can count something else.
-const COUNTED: [&str; 9] = ["inbox", "pins", "show-later", "show-aside", "snoozed", "digest", "junk", "suspects", "feeds"];
+const COUNTED: [&str; 10] = ["blocked", "inbox", "pins", "show-later", "show-aside", "snoozed", "digest", "junk", "suspects", "feeds"];
 
 /// The choices for what a number counts.
 pub fn count_menu(app: &App, id: &str) -> PopupMenu {

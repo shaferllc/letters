@@ -222,7 +222,7 @@ impl App {
         // The Mac's own Focus, passed on by a shortcut. Agents aren't offered it.
         if name == "focus" {
             let on = args["on"] == true;
-            self.focus_with_mac(on);
+            self.focus_with_mac(on, args["profile"].as_str().unwrap_or_default(), tx)?;
             return Ok(json!({"focused": on}));
         }
         // Worded first, since what it does may move the message.

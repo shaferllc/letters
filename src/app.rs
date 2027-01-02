@@ -315,6 +315,8 @@ pub struct App {
     pub boxes: Vec<crate::money::Delivery>,
     /// Sent messages nobody answered in time, by Message-ID, and when the next one is due.
     pub unanswered: Vec<(String, Draft)>,
+    pub with: crate::with::With,
+    pub drops: crate::with::Drops,
     pub next_unanswered: Option<i64>,
     /// The bar that finds anything, and the line of it that's picked.
     pub bar: Option<TextEdit>,
@@ -391,7 +393,7 @@ pub struct App {
     /// Conversations just called not junk, which Undo puts back.
     pub freed: Vec<i64>,
     /// Whether an unsubscribe is under way.
-    pub leaving: bool,
+    pub leave: crate::leave::Queue,
     pub writing: Option<Writing>,
     pub jot: crate::jot::Jot,
     pub desks: crate::desk::Desks,
@@ -714,6 +716,8 @@ impl App {
             tells: HashMap::new(),
             boxes: Vec::new(),
             unanswered: Vec::new(),
+            with: crate::with::With::default(),
+            drops: crate::with::Drops::default(),
             next_unanswered: None,
             bar: None,
             bar_at: 0,
@@ -762,7 +766,7 @@ impl App {
             slide: None,
             slid: rune::Live::new([0.0, 0.0]),
             lively: Default::default(),
-            leaving: false,
+            leave: crate::leave::Queue::default(),
             jot: crate::jot::Jot::default(),
             desks: crate::desk::Desks::default(),
             people: crate::folk::People::default(),
@@ -994,6 +998,7 @@ impl App {
             }
         });
         self.handle = Some(handle);
+        self.read_leaving();
         self.read_breaches();
         self.wake_api();
         if self.tells() {
@@ -1509,7 +1514,7 @@ impl App {
         }
         self.leavable = self.store.leavable().unwrap_or_default();
         self.junk = self.store.junk().unwrap_or_default();
-        self.junk_count = self.junk.iter().map(|m| m.thread).collect::<HashSet<_>>().len();
+        self.junk_count = self.junk.iter().filter(|m| !self.is_turned_away(&m.address)).map(|m| m.thread).collect::<HashSet<_>>().len();
         self.count_messes();
         self.read_invites();
         self.answer_door();
@@ -1617,13 +1622,18 @@ impl App {
             None if self.is_kept_sort() => self.sort.map(|s| self.all_in(s)).unwrap_or_default(),
             _ => Vec::new(),
         };
+        if let Some(ids) = found.as_ref().filter(|_| far && self.prefs.finds_blocked) {
+            let more: Vec<Mail> = self.junk.iter().filter(|m| ids.contains(&m.id) && self.is_turned_away(&m.address)).cloned().collect();
+            self.results.extend(more);
+        }
         let far = far || ((self.is_kept_sort() || self.shelf.is_wide()) && found.is_none());
         let now = now();
         let pool = if self.shelf == Shelf::Junk { &self.junk } else if far { &self.results } else { &self.mail };
         let inboxed: HashSet<i64> = if self.shelf == Shelf::Archive { self.mail.iter().map(|m| m.thread).collect() } else { HashSet::new() };
         let wanted: HashSet<i64> = (pool.iter())
             .filter(|m| self.shows(self.only.as_deref(), &m.account))
-            .filter(|m| self.shelf != Shelf::Junk || self.mess.is_none_or(|f| self.mess_of(m) == f))
+            // What was blocked has a place of its own, and isn't among the junk.
+            .filter(|m| self.shelf != Shelf::Junk || self.mess.map_or_else(|| !self.is_turned_away(&m.address), |f| self.mess_of(m) == f))
             .filter(|m| self.sender.as_ref().is_none_or(|s| *s == m.address))
             .filter(|m| self.sort.is_none_or(|s| self.sort_of(m) == Some(s)))
             .filter(|m| match &found {
@@ -2423,6 +2433,7 @@ impl App {
             "help" | "tutorials" => self.open_help(tx),
             "practice" => self.start_practice(tx),
             "join-next" => self.join_next(tx),
+            "blocked" => self.open_mess(Some(crate::mess::Mess::Blocked), tx),
             "keys" => self.open_settings_at(crate::settings::Pane::Keys, tx),
             "person" => {
                 // The other side of the conversation, even when the last word was one's own.
@@ -2735,7 +2746,7 @@ impl App {
         let left = self.poll_flight(clock, tx);
         let toured = self.poll_tour(clock, tx);
         let swept = self.poll_sweep(clock, tx);
-        let read = self.read_later(tx) | self.poll_book(tx) | self.poll_rest();
+        let read = self.read_later(tx) | self.poll_book(tx) | self.poll_rest() | self.look_with();
         self.set_menus();
         read || typed || ended || time || dealt || left || toured || swept
     }
@@ -2797,6 +2808,7 @@ impl App {
                 self.tell_trials();
                 self.follow_up_if_wanted();
                 self.look_ahead(now);
+                self.tell_meetings(now);
                 // What's next shows while nothing is open, so it's kept up with new mail.
                 if self.page == Page::Read && self.open.is_none() && self.shelf == Shelf::Inbox && self.today.looked == 0 {
                     self.look_at_today();

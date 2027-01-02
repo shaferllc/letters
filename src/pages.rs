@@ -262,9 +262,12 @@ pub fn write(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 .on_press(move |s: &mut App, tx: &mut Tx| s.take_suggestion(&pick, tx)),
         );
     }
-    body = body.children(crate::pen::apart(app, t));
+    body = body.children(crate::with::hints(app, t)).children(crate::pen::apart(app, t));
     body = body
-        .child(line("Cc", vec![field(t, "cc", "Cc", "", &w.cc, |s| &mut writing(s).cc, "subject")]))
+        .child(line("Cc", vec![field(t, "cc", "Cc", "", &w.cc, |s| &mut writing(s).cc, if w.bcc_shown { "bcc" } else { "subject" })]
+            .into_iter().chain((!w.bcc_shown).then(|| text("Bcc").key("show-bcc").role("button").label("Add Bcc").help("Someone who gets it without the others seeing").focusable(true).align_y(Align::Center).h(24.0).px(7.0).radius(6.0).hover(t.hover).font(font(12.5, 600.0)).color(t.soft)
+                .on_press(|s: &mut App, tx: &mut Tx| { writing(s).bcc_shown = true; tx.focus("bcc", false); }))).collect()))
+        .children(w.bcc_shown.then(|| line("Bcc", vec![field(t, "bcc", "Bcc", "", &w.bcc, |s| &mut writing(s).bcc, "subject")])))
         .child(line("From", vec![
             from,
             text("as").font(font(13.0, 400.0)).color(t.soft),

@@ -68,7 +68,26 @@ impl App {
     }
 
     /// Follows the Mac's own Focus. It says when it ends, so this only has an end in case that's missed.
-    pub fn focus_with_mac(&mut self, on: bool) {
+    /// It can pick a profile too: the one named, or the one set to go with it.
+    pub fn focus_with_mac(&mut self, on: bool, named: &str, tx: &mut Tx) -> Result<(), String> {
+        let named = named.trim();
+        let all = &self.profiles.all;
+        let want = if named.is_empty() { all.iter().position(|p| p.focus) } else {
+            Some(all.iter().position(|p| p.name.eq_ignore_ascii_case(named)).ok_or_else(|| format!("There’s no profile called {named}. Settings, Accounts has the ones there are."))?)
+        };
+        if on && let Some(i) = want {
+            if self.profiles.before.is_none() {
+                self.profiles.before = Some(self.profiles.on);
+            }
+            self.pick_profile(Some(i), tx);
+        } else if !on && let Some(was) = self.profiles.before.take() {
+            self.pick_profile(was.filter(|i| *i < self.profiles.all.len()), tx);
+        }
+        self.hold_with_mac(on);
+        Ok(())
+    }
+
+    fn hold_with_mac(&mut self, on: bool) {
         if !on {
             if self.is_focused(now()) {
                 self.end_focus();

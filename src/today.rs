@@ -45,9 +45,9 @@ impl Soon {
     }
 }
 
-const WEEK: [&str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+pub const WEEK: [&str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
 
-fn weekday(at: i64) -> usize {
+pub fn weekday(at: i64) -> usize {
     // 1970 began on a Thursday.
     (at + i64::from(LocalTime::at(at * 1000).offset)).div_euclid(86_400).rem_euclid(7) as usize
 }
@@ -150,6 +150,7 @@ impl App {
             self.read_purse();
             self.today.looked = now;
         }
+        self.look_for_drops(now);
         let here = now + i64::from(LocalTime::at(now * 1000).offset);
         let day = here.div_euclid(86_400);
 

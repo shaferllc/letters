@@ -312,6 +312,62 @@ pub fn get_if(url: &str, most: usize, accept: &str, etag: &str, changed: &str) -
     Err(io::Error::other("Sent on too many times."))
 }
 
+/// What sites asked to have sent back, for as long as one visit lasts.
+#[derive(Default)]
+pub struct Jar(Vec<(String, String, String)>);
+
+/// Opens a page of a site, or sends it a form, going on to wherever it leads. Gives where that was and what it says.
+pub fn page(url: &str, form: Option<&str>, most: usize, jar: &mut Jar) -> io::Result<(String, String)> {
+    use std::io::{Read, Write};
+    let (mut url, mut form) = (url.to_string(), form.map(String::from));
+    for _ in 0..7 {
+        let (host, path) = parts(&url).ok_or_else(|| io::Error::other("Not a link to a website."))?;
+        let tcp = dial_public(&host, 443)?;
+        tcp.set_read_timeout(Some(CONNECT))?;
+        let mut s = secure(tcp, &host)?;
+        let has: Vec<String> = jar.0.iter().filter(|(h, ..)| *h == host).map(|(_, n, v)| format!("{n}={v}")).collect();
+        let cookies = if has.is_empty() { String::new() } else { format!("Cookie: {}\r\n", has.join("; ")) };
+        let (verb, heads, body) = match &form {
+            Some(f) => ("POST", format!("Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nOrigin: https://{host}\r\n", f.len()), f.as_str()),
+            None => ("GET", String::new(), ""),
+        };
+        write!(s, "{verb} {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0 (Macintosh) Letters\r\nAccept: text/html,*/*;q=0.1\r\nAccept-Language: en-US,en;q=0.9\r\nAccept-Encoding: gzip\r\n{cookies}{heads}Connection: close\r\n\r\n{body}")?;
+        s.flush()?;
+        let mut all = Vec::new();
+        let read = s.take((most + (64 << 10)) as u64).read_to_end(&mut all);
+        let (code, heads, body) = split_answer(&all).ok_or_else(|| read.err().unwrap_or_else(|| io::Error::other("No answer.")))?;
+        for (_, v) in heads.iter().filter(|(n, _)| n == "set-cookie") {
+            let Some((n, v)) = v.split(';').next().and_then(|c| c.split_once('=')) else { continue };
+            // It goes back in a header, so nothing that could end the line does.
+            if jar.0.len() < 40 && n.len() + v.len() < 4096 && !n.chars().chain(v.chars()).any(char::is_control) {
+                jar.0.retain(|(h, m, _)| !(*h == host && m == n.trim()));
+                jar.0.push((host.clone(), n.trim().into(), v.trim().into()));
+            }
+        }
+        let head = |name: &str| heads.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
+        match code {
+            200..=299 => {
+                let mut body = if head("transfer-encoding").contains("chunked") { unchunk(body) } else { body.to_vec() };
+                if body.starts_with(&[0x1f, 0x8b]) {
+                    body = unzip(&body, most).ok_or_else(|| io::Error::other("What came couldn’t be unpacked."))?;
+                }
+                body.truncate(most);
+                return Ok((url, String::from_utf8_lossy(&body).into_owned()));
+            }
+            301 | 302 | 303 | 307 | 308 => {
+                let to = join(&url, &head("location")).ok_or_else(|| io::Error::other("Sent somewhere odd."))?;
+                // Only these two mean the form goes along, and never to another site.
+                if !matches!(code, 307 | 308) || parts(&to).map(|p| p.0) != Some(host) {
+                    form = None;
+                }
+                url = to;
+            }
+            n => return Err(io::Error::other(format!("The site said {n}"))),
+        }
+    }
+    Err(io::Error::other("Sent on too many times"))
+}
+
 /// Unpacks gzip, up to a size.
 fn unzip(from: &[u8], most: usize) -> Option<Vec<u8>> {
     let flags = *from.get(3)?;

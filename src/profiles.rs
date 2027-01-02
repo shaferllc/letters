@@ -19,6 +19,8 @@ pub struct Profile {
     pub from: u32,
     pub to: u32,
     pub weekdays: bool,
+    /// Whether it's picked while the Mac's own Focus is on.
+    pub focus: bool,
 }
 
 impl Profile {
@@ -45,6 +47,8 @@ pub struct Profiles {
     pub all: Vec<Profile>,
     /// The one picked.
     pub on: Option<usize>,
+    /// What was picked before the Mac's Focus picked another.
+    pub before: Option<Option<usize>>,
     pub new: TextEdit,
 }
 
@@ -211,6 +215,11 @@ pub fn lines(app: &App, t: &Theme) -> Vec<El> {
                             s.change_profile(i, |x| x.sound = p);
                         }
                     });
+                }))
+                .child(button(t, &at("focus"), if p.focus { "With Your Mac’s Focus" } else { "Any Focus" }, false).help("Picks this profile while your Mac’s Focus is on. Needs the shortcut in Help, Follow your Mac’s Focus").on_press(move |s: &mut App| {
+                    let on = !s.profiles.all.get(i).is_some_and(|p| p.focus);
+                    for (j, p) in s.profiles.all.iter_mut().enumerate() { p.focus = on && i == j }
+                    s.keep_profiles();
                 }))
                 .child(button(t, &at("drop"), "Remove", false).on_press(move |s: &mut App, tx: &mut Tx| s.drop_profile(i, tx))))
     }).collect();

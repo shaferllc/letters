@@ -6,6 +6,23 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Icons that say their name and key the moment you point at them
+- [ ] Columns you can drag wider or narrower, or hide, and a sidebar of icons only
+- [ ] Hold down on the sidebar and everything wiggles, to drag it into order
+- [ ] A card at the top for bills, orders, trips and every other category
+- [ ] Your own categories with a card you or Claude write as a small script
+- [ ] The Postal Service’s Daily Digest drawn properly, above the message
+- [ ] A delivery’s route, day and map at the top of its message
+- [ ] See the sidebar, menus and buttons as you arrange them
+- [ ] Ten ready-made layouts, and more ways to lay things out
+- [ ] A theme builder, with themes as JSON files
+- [ ] Turn off whole features you don’t use
+- [ ] Alerts to Slack and other places, with webhooks and callbacks
+- [ ] What HEY has and Letters doesn’t
+- [x] Unsubscribe in the background, from as many as you pick, without opening a site
+- [x] Blocking someone unsubscribes too
+- [x] A place for blocked mail, with search
+- [x] More on the buttons you point at, the same as a right-click
 - [x] Much more about a message: who, whether it’s really them, how it came, why it’s here
 - [x] A quick press anywhere on a message opens it, with no buttons in the way
 - [x] Your own tabs, from a search or some categories
@@ -18,16 +35,16 @@ What people ask for lands here first, and is checked off when it ships.
 - [x] A different layout for work and home
 - [x] Any keyboard shortcut changed
 - [x] Your layout as a file to share
-- [ ] Thank who introduced you, and move them to Bcc
-- [ ] Saved replies that fill in names and dates
-- [ ] People you usually write to together
-- [ ] Send when they’re likely to be up
+- [x] Thank who introduced you, and move them to Bcc
+- [x] Saved replies that fill in names and dates
+- [x] People you usually write to together
+- [x] Send when they’re likely to be up
 - [x] One key to join a meeting
-- [ ] A note before each meeting: who, and your last emails
-- [ ] Your Mac’s Focus picks a profile
-- [ ] Words muted in feeds
-- [ ] A story sent to someone in a chat app
-- [ ] A weekly page of senders worth dropping
+- [x] A note before each meeting: who, and your last emails
+- [x] Your Mac’s Focus picks a profile
+- [x] Words muted in feeds
+- [x] A story sent to someone in a chat app
+- [x] A weekly page of senders worth dropping
 - [ ] An app for iPhone and iPad, simpler than this one
 - [x] Mailboxes that go to the phone from here, with nothing to type again
 - [x] A map of categories to filter the list

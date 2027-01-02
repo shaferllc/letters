@@ -98,8 +98,16 @@ impl App {
         self.blocked.contains(address) || says(&self.lists_say, address) == Some(false)
     }
 
+    /// Whether someone was blocked on purpose, rather than their mail marked as junk.
+    pub fn is_turned_away(&self, address: &str) -> bool {
+        says(&self.lists_say, address) == Some(false)
+    }
+
     /// Puts someone on a list, or everyone at a place.
     pub fn set_gate(&mut self, who: &str, allowed: bool, why: &str) {
+        if !allowed {
+            self.ask_to_stop(who);
+        }
         self.store.set_gate(who, allowed, why, now()).ok();
         self.lists_say.insert(who.into(), allowed);
         if allowed {
@@ -117,6 +125,8 @@ impl App {
         let was: Vec<_> = who.iter().map(|w| (w.clone(), all.iter().find(|e| e.who == *w).cloned(), self.blocked.contains(w), self.store.has_met(w))).collect();
         self.did("Changed who gets in", move |s, _| {
             for (w, listed, junked, met) in was {
+                // A list that hasn't been asked yet isn't.
+                s.leave.waiting.retain(|j| !(j.quiet && (j.address == w || w.strip_prefix('@') == Some(domain(&j.address)))));
                 s.off_the_lists(&w);
                 if let Some(e) = listed {
                     s.store.set_gate(&w, e.allowed, &e.why, e.at).ok();

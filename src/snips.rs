@@ -111,30 +111,19 @@ impl App {
         out
     }
 
-    /// The first name of who's being written to, for a reply that says {name}.
-    fn their_name(&self) -> String {
-        let to = match &self.quick {
-            Some((id, _)) => self.store.get(*id).ok().flatten().map(|m| m.name),
-            None => self.writing.as_ref().and_then(|w| {
-                let (name, address) = crate::compose::people(&w.to.text).ok()?.into_iter().next()?;
-                Some(if name.is_empty() { self.contacts.iter().find(|(_, a)| *a == address).map(|(n, _)| n.clone()).unwrap_or_default() } else { name })
-            }),
-        };
-        to.filter(|n| !n.contains('@')).and_then(|n| n.split_whitespace().next().map(ToString::to_string)).unwrap_or_else(|| "there".into())
-    }
-
     pub fn take_offer(&mut self, i: usize, tx: &mut Tx) {
         let mut all = self.offers();
         if i >= all.len() {
             return;
         }
-        let name = self.their_name();
+        // Filled in before anything is changed, since who it's to is part of what's being written.
+        let (filled, times) = match &all[i] { Offer::Put(s) => self.filled(&s.text, crate::app::now()), _ => Default::default() };
         let key = self.next_snip();
         let Some(e) = self.typing_mut() else { return };
         let Some((at, _)) = colon(e).or_else(|| slash(e)) else { return };
         let to = e.focus;
         let put = match all.swap_remove(i) {
-            Offer::Put(s) => s.text.replace("{name}", &name),
+            Offer::Put(_) => filled,
             Offer::Keep => String::new(),
             Offer::Emoji(face, _) => format!("{face} "),
         };
@@ -147,6 +136,12 @@ impl App {
             let title: String = kept.split_whitespace().take(5).collect::<Vec<_>>().join(" ");
             self.store.set_setting(&key, &format!("{title}\n{kept}")).ok();
             self.say(&format!("Saved. Type / to use it again, and rename it in Settings under Writing"));
+        }
+        if times && let Some(e) = self.typing_mut() && let Some(i) = e.text.find("{times}") {
+            // Free times are read from the calendar, and go where they were asked for.
+            e.text.replace_range(i..i + "{times}".len(), "");
+            e.set_selection(i, i);
+            self.offer_times();
         }
         tx.instant();
     }

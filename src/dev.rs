@@ -698,9 +698,9 @@ pub fn typed(args: &[String], piped: impl FnOnce() -> String) -> Result<(&'stati
         }
         Some("open") => rest.first().map(|w| ("open", json!({"link": if w.contains(':') { (*w).to_string() } else if w.parse::<i64>().is_ok() { format!("letters://message/{w}") } else { format!("letters://{w}") }}))).ok_or_else(|| "Say what to open: an id that letters list shows, or a page such as today.".into()),
         Some("focus") => match rest.first() {
-            Some(&"on") => Ok(("focus", json!({"on": true}))),
+            Some(&"on") => Ok(("focus", json!({"on": true, "profile": rest[1..].join(" ")}))),
             Some(&"off") => Ok(("focus", json!({"on": false}))),
-            _ => Err("Say letters focus on, or letters focus off.".into()),
+            _ => Err("Say letters focus on, letters focus on Work, or letters focus off.".into()),
         },
         Some("senders") => Ok(("list_senders", json!({}))),
         Some("read") => rest.first().map(|id| ("read_message", json!({"id": id}))).ok_or_else(|| "Say which message, by the id that letters list shows.".into()),

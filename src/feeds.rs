@@ -110,6 +110,8 @@ pub struct Feeds {
     /// Whether the sites are shown, to add and drop them.
     pub sites: bool,
     pub typed: TextEdit,
+    /// A word to skip, as it's typed.
+    pub mute: TextEdit,
     pub finding: bool,
     pub trouble: Option<String>,
     /// Several feeds at one site, to choose from.
@@ -292,14 +294,57 @@ impl App {
         self.draw_story();
     }
 
+    /// The words whose stories are skipped.
+    pub fn feed_mutes(&self) -> Vec<String> {
+        self.prefs.feed_mutes.split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect()
+    }
+
+    /// Marks new stories with a muted word as read, so they're neither listed nor counted.
+    fn mute_stories(&mut self) {
+        let mutes = self.feed_mutes();
+        if mutes.is_empty() {
+            return;
+        }
+        let gone: Vec<i64> = self.store.stories(Tab::New, None, None).unwrap_or_default().iter().filter(|s| is_muted(&mutes, s)).map(|s| s.id).collect();
+        if !gone.is_empty() {
+            self.store.together(|st| st.read_stories(&gone)).ok();
+        }
+    }
+
+    pub fn mute_word(&mut self, word: &str, tx: &mut Tx) {
+        let word = word.trim().trim_matches(',').to_lowercase();
+        if word.chars().count() < 2 {
+            return self.say("Type a word of two letters or more");
+        }
+        let mut all = self.feed_mutes();
+        if !all.contains(&word) {
+            all.push(word.clone());
+        }
+        self.prefer(|p| p.feed_mutes = all.join(", "), tx);
+        self.mute_stories();
+        self.read_feeds();
+        self.list_stories();
+        self.feeds.mute = TextEdit::new("");
+        self.say(&format!("Stories with “{word}” are skipped. The plus in Feeds has the list"));
+    }
+
+    fn unmute_word(&mut self, word: &str, tx: &mut Tx) {
+        let all: Vec<String> = self.feed_mutes().into_iter().filter(|w| w != word).collect();
+        self.prefer(|p| p.feed_mutes = all.join(", "), tx);
+        self.list_stories();
+    }
+
     /// Lists what the tab and the site chosen have. A story stays while it's being read.
     pub fn list_stories(&mut self) {
+        let mutes = self.feed_mutes();
         let f = &mut self.feeds;
         if f.only.is_some_and(|o| f.all.iter().all(|x| x.id != o)) {
             f.only = None;
         }
         let was = f.open.and_then(|o| f.stories.iter().find(|s| s.id == o).cloned());
         f.stories = self.store.stories(f.tab, f.only, f.folder.as_deref()).unwrap_or_default();
+        // One that was saved is wanted, whatever it says.
+        f.stories.retain(|s| s.saved || !is_muted(&mutes, s));
         if let Some(w) = was.filter(|w| f.stories.iter().all(|s| s.id != w.id)) {
             let at = f.stories.iter().position(|s| (s.at, s.id) < (w.at, w.id)).unwrap_or(f.stories.len());
             f.stories.insert(at, w);
@@ -497,6 +542,9 @@ impl App {
                 0
             }
         };
+        if new > 0 {
+            self.mute_stories();
+        }
         if new > 0 || self.feeds.asking == 0 {
             self.read_feeds();
             if self.page == Page::Feeds {
@@ -641,9 +689,35 @@ fn which(s: &App, tx: &mut Tx) {
     });
 }
 
+/// Whether a story has a muted word in its title or its first lines, as a word of its own.
+fn is_muted(mutes: &[String], s: &Story) -> bool {
+    if mutes.is_empty() {
+        return false;
+    }
+    let said = format!("{} {}", s.title, s.about).to_lowercase();
+    mutes.iter().any(|w| said.match_indices(w.as_str()).any(|(i, _)| !said[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !said[i + w.len()..].chars().next().is_some_and(char::is_alphanumeric)))
+}
+
+/// Words in a title someone might want no more of.
+fn notable(title: &str) -> Vec<String> {
+    const PLAIN: [&str; 44] = ["about", "after", "again", "also", "been", "before", "being", "could", "does", "down", "every", "from", "have", "here", "into", "just", "like", "make", "more", "most", "much", "only", "other", "over", "should", "some", "than", "that", "their", "them", "then", "there", "these", "they", "this", "what", "when", "where", "which", "will", "with", "would", "your", "were"];
+    let mut out: Vec<String> = Vec::new();
+    for w in title.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 3 || w.len() > 1 && w.chars().all(|c| c.is_ascii_uppercase())) {
+        if !PLAIN.contains(&w.to_lowercase().as_str()) && !w.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|x| x.eq_ignore_ascii_case(w)) {
+            out.push(w.into());
+        }
+    }
+    out.truncate(8);
+    out
+}
+
 fn story_menu(id: i64, at: PointerPress, s: &App, tx: &mut Tx) {
     let Some(x) = s.feeds.stories.iter().find(|x| x.id == id) else { return };
-    let (feed, url) = (x.feed, x.url.clone());
+    let (feed, url, said) = (x.feed, x.url.clone(), format!("{} {}", x.title, x.url));
+    let chats = s.chats();
+    let chat = chats.iter().enumerate().fold(PopupMenu::new(), |m, (i, c)| m.item(PopupItem::new(format!("chat {i}"), c.name())));
+    let words = notable(&x.title);
+    let mute = words.iter().fold(PopupMenu::new(), |m, w| m.item(PopupItem::new(format!("mute {w}"), format!("“{w}”")))).separator().item(PopupItem::new("mutes", "Muted Words…"));
     let menu = PopupMenu::new()
         .item(PopupItem::new("saved", if x.saved { "Don’t Keep It Saved" } else { "Save" }))
         .item(PopupItem::new("read", if x.read { "Mark as Unread" } else { "Mark as Read" }))
@@ -652,7 +726,9 @@ fn story_menu(id: i64, at: PointerPress, s: &App, tx: &mut Tx) {
         .item(PopupItem::new("open", "Open on the Web"))
         .item(PopupItem::new("copy", "Copy the Link"))
         .item(PopupItem::new("mail", "Mail the Link…"))
+        .submenu("Send in a Chat", chat)
         .separator()
+        .submenu("Skip Stories With", mute)
         .item(PopupItem::new("only", "Show Only This Site"))
         .item(PopupItem::new("drop", "Stop Following This Site"));
     tx.popup_menu(menu, at, move |s: &mut App, picked, tx| match picked {
@@ -675,6 +751,10 @@ fn story_menu(id: i64, at: PointerPress, s: &App, tx: &mut Tx) {
             s.list_stories();
         }
         Some("drop") => s.stop_following(feed),
+        Some("mutes") => { s.feeds.sites = true; tx.focus("feed-mute", false); }
+        Some(p) if p.starts_with("mute ") => s.mute_word(&p[5..], tx),
+        // Whoever it's for is picked in the app.
+        Some(p) if p.starts_with("chat ") => if let Some(c) = p[5..].parse::<usize>().ok().and_then(|i| chats.get(i)) { s.chat_with(*c, &[], &said, tx) },
         Some(what) => s.turn_story(id, what),
         None => {}
     });
@@ -846,6 +926,20 @@ fn sites(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                     .child(text(if x.folder.is_empty() { about } else { format!("{} · {about}", x.folder) }).font(font(12.5, 400.0)).color(if bad { t.danger } else { t.soft }).truncate().w_full()))
                 .child(button(t, &format!("feed-drop-{id}"), "Stop Following", false).on_press(move |s: &mut App| s.stop_following(id)))
         }).collect()));
+    }
+    if !f.all.is_empty() {
+        let mutes = app.feed_mutes();
+        body = body.child(text("Skip stories with these words").font(font(13.0, 600.0)).color(t.soft).mt(14.0))
+            .child(row().w_full().gap(8.0).items_center()
+                .child(row().w(230.0).h(32.0).px(12.0).items_center().radius(8.0).fill(t.field).child(text_input(&f.mute, font(13.5, 400.0)).key("feed-mute").label("A word or a few to skip").placeholder("A word or a few", t.faint)
+                    .on_edit(|s: &mut App| &mut s.feeds.mute).single_line().color(t.text).caret(t.accent, t.accent.alpha(0.25)).no_focus_ring().w_full().h_full().align_y(rune::Align::Center).on_submit(|s: &mut App, tx: &mut Tx| { let w = s.feeds.mute.text.to_string(); s.mute_word(&w, tx) })))
+                .child(button(t, "feed-mute-add", "Skip", false).on_press(|s: &mut App, tx: &mut Tx| { let w = s.feeds.mute.text.to_string(); s.mute_word(&w, tx) })))
+            .child(row().w_full().gap(7.0).flex_wrap().children(mutes.into_iter().map(|w| {
+                let gone = w.clone();
+                row().key(format!("muted-{w}")).role("button").label(format!("Stop skipping {w}")).help("Stop skipping it").focusable(true).h(26.0).px(10.0).gap(6.0).items_center().radius(13.0).fill(t.field).hover(t.hover)
+                    .child(text(w).font(font(12.5, 600.0)).color(t.text)).child(icon(&icons::CLOSE, 10.0).color(t.soft))
+                    .on_press(move |s: &mut App, tx: &mut Tx| s.unmute_word(&gone, tx))
+            })));
     }
     let on = app.prefs.feed_pictures;
     body = body.child(row().w_full().gap(8.0).flex_wrap().mt(8.0)

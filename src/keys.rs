@@ -20,7 +20,25 @@ const FREE: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 
 static NOW: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
 
-pub fn keep(k: &BTreeMap<String, String>) {
+/// The same for what's in the menus.
+static MENUS: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
+
+/// What a button's tip says: its name, and the key that does the same if there is one.
+pub fn tip(id: &str, label: &str) -> String {
+    if label.ends_with(')') {
+        return said(label);
+    }
+    let own = MENUS.read().ok().and_then(|m| m.get(id).cloned());
+    match own.as_deref().unwrap_or_else(|| crate::every_key(id)) {
+        "" => label.into(),
+        k => format!("{label} ({})", drawn(k)),
+    }
+}
+
+pub fn keep(k: &BTreeMap<String, String>, menus: &BTreeMap<String, String>) {
+    if !cfg!(test) && let Ok(mut all) = MENUS.write() && *all != *menus {
+        all.clone_from(menus);
+    }
     // Tests run side by side, and share this.
     if !cfg!(test) && let Ok(mut all) = NOW.write() && *all != *k {
         all.clone_from(k);

@@ -1,5 +1,18 @@
 # What's new in Letters
 
+## 0.49.0 - 2027-01-01
+
+- **Unsubscribe without leaving Letters:** it goes through the list's own page in the background, and no website opens. Pick several and press Unsubscribe once. They queue up while you carry on. [Try It](help-Unsubscribe)
+- **Blocked has its own place:** mail from people you blocked goes there, and you can search it. Blocking a real list unsubscribes from it too. [Try It](help-Blocked mail)
+- **Icons say what they do right away,** with the key for it.
+- **⋯ on a message you point at:** everything a right-click does. Right-click the buttons to choose which there are.
+- **Before a meeting:** who's on it and what they last wrote you, ten minutes ahead and on Today. [Try It](help-Before a meeting)
+- **Write to the right people:** who's usually on it too, Bcc, a one-press thanks for an introduction, and a better hour late at night. [Try It](help-Write to the right people)
+- **Saved replies fill in more:** dates, their company, your free times. [Try It](help-Saved replies)
+- **Worth dropping:** once a week, the senders whose mail you never open. [Try It](help-Worth dropping)
+- **Feeds:** skip stories with a word, and send one in a chat app.
+- **Your Mac's Focus can pick a profile.** [Try It](help-Follow your Mac’s Focus)
+
 ## 0.48.0 - 2027-01-01
 
 - **Tabs of your own:** make one from a search or from categories you pick, and name it. [Try It](help-Tabs of your own)

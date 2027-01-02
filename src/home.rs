@@ -48,6 +48,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
             .child(text(format!("{} at {}", if n == 1 { "1 message comes".to_string() } else { format!("{n} messages come") }, crate::ui::clock(&rune::LocalTime::at(next * 1000)))).font(font(13.5, 500.0)).color(t.text).grow(1.0))
             .child(button(t, "see-coming", "See Them Now", false).on_press(go("coming"))));
     }
+    if of.is_none() {
+        body = body.children(crate::with::next_up(app, t, hair));
+    }
     body = asking(app, t, hair, body);
     let brief = app.brief_of(of);
     if let Some(b) = brief {
@@ -228,6 +231,9 @@ pub fn today(app: &App, t: &Theme, kit: &Kit, hair: f32) -> El {
                 })
         }).collect();
         body = body.child(part(t, &icons::NEWS, 0x6D48C4, "Today’s digest").child(button(t, "clear-digest", "Archive All", false).h(26.0).on_press(go("clear-digest")))).child(group(t, hair, lines));
+    }
+    if of.is_none() {
+        body = body.children(crate::with::worth_dropping(app, t, hair));
     }
     if let Some(e) = &app.brief_trouble {
         body = body.child(text(e.clone()).key("trouble").role("alert").font(leaded(13.0, 500.0, 19.0)).color(t.danger).wrap().w_full().mt(14.0));

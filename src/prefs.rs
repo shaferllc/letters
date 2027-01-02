@@ -160,6 +160,11 @@ pub struct Prefs {
     /// Whether the clock runs to 24, and the week begins on Monday.
     pub day_long: bool,
     pub monday: bool,
+    /// Whether blocking someone asks their list to stop too, and whether a search finds what's blocked.
+    pub block_leaves: bool,
+    pub finds_blocked: bool,
+    /// Words whose stories are skipped in Feeds, with commas between.
+    pub feed_mutes: String,
     /// Tabs and buttons made from a search or some categories.
     pub made: Vec<crate::kinds::Made>,
     /// Whether each mailbox and tab keeps what was picked on its map.
@@ -265,6 +270,9 @@ impl Default for Prefs {
             side_counts: true,
             day_long: false,
             monday: false,
+            block_leaves: true,
+            finds_blocked: false,
+            feed_mutes: String::new(),
             made: Vec::new(),
             keeps_kinds: true,
             kind_looks: std::collections::BTreeMap::new(),

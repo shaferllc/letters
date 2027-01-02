@@ -533,9 +533,9 @@ impl Set<'_> {
         lines.push(self.choose("anywhere", "Write from any app", self.app.jot.trouble.as_deref().unwrap_or("Opens a small window for a new message, wherever you are"), &p.anywhere, &crate::jot::KEYS, |p, v| p.anywhere = v.into()));
         lines.push(self.flips("rich", "Formatting", "Bold, links and lists while you write, with **marks** or the buttons. A message with none still goes as plain text", p.rich, |p, on| p.rich = on));
         lines.push(self.flips("promises", "Notice promises", "When you write something like “I’ll send it Friday”, Letters offers to remind you", p.promises, |p, on| p.promises = on));
-        let mut saved: Vec<El> = self.app.snips().into_iter().map(|s| self.kept(s.key, &s.name, "Its name\nThe reply. {name} becomes who you’re writing to", true)).collect();
+        let mut saved: Vec<El> = self.app.snips().into_iter().map(|s| self.kept(s.key, &s.name, "Its name\nThe reply. {name}, {company}, {today}, {friday}, {times} and more fill themselves in", true)).collect();
         if let Some((key, _)) = self.app.editing.as_ref().filter(|(k, _)| k.starts_with("reply ") && self.app.store.setting(k).is_none_or(|v| v.is_empty())) {
-            saved.push(self.kept(key.clone(), "New reply", "Its name\nThe reply. {name} becomes who you’re writing to", true));
+            saved.push(self.kept(key.clone(), "New reply", "Its name\nThe reply. {name}, {company}, {today}, {friday}, {times} and more fill themselves in", true));
         }
         if saved.is_empty() {
             saved.push(self.line("None yet", "Type / while writing to put one in, or to save what you’ve written", el()));
@@ -606,6 +606,8 @@ impl Set<'_> {
             .child(self.card(vec![
                 self.choose("gate", "Who gets in", "Mail from everyone else waits, untouched, in Who Gets In. Codes, invitations and answers to you come straight through", if !p.door { "all" } else if p.strict { "allowed" } else { "known" }, &[("allowed", "Only people I allow"), ("known", "Anyone who’s written before"), ("all", "Everyone")], |p, v| (p.door, p.strict) = (v != "all", v == "allowed")),
                 self.kept("pass phrase".into(), "Pass phrase", "Six letters or more, such as: blue heron", false),
+                self.flips("block-leaves", "Blocking unsubscribes too", "Asks a real list to stop when you block it, in the background. A scam is never asked, since that tells them someone’s there", p.block_leaves, |p, on| p.block_leaves = on),
+                self.flips("finds-blocked", "Search finds blocked mail", "Mail from people you blocked waits in Blocked, under Folders. This has the search box look there too", p.finds_blocked, |p, on| p.finds_blocked = on),
                 self.choose("junk", "Move junk for me", "To the junk folder at your mail service. Every move is in Activity, and Not Junk brings it back", &p.junk, &[("sure", "When it’s sure"), ("all", "Any suspect"), ("never", "Never")], |p, v| p.junk = v.into()),
                 self.choose("spam", "Suspect mail", "What it isn’t sure about waits in Maybe Junk, with the reason", &p.spam, &[("low", "Less"), ("normal", "Normal"), ("high", "More")], |p, v| p.spam = v.into()),
             ]))
