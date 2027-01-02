@@ -919,6 +919,12 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.kinds.only = s.kinds.all.iter().map(|k| k.0).skip(1).take(2).collect();
         s.list();
     }),
+    ("phone", |s| {
+        *s = two();
+        s.pane = crate::settings::Pane::Accounts;
+        s.peek = true;
+        s.phone = Some(crate::phone::sample());
+    }),
     ("mine", |s| {
         *s = two();
         s.pane = crate::settings::Pane::Mine;

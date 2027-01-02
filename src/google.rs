@@ -53,6 +53,11 @@ impl Key {
     }
 }
 
+/// A kept key taken apart: what gets new ones, and the client it was given to.
+pub fn parts(kept: &str) -> Option<(String, String, String)> {
+    Key::read(kept).map(|k| (k.refresh, k.client.id, k.client.secret))
+}
+
 /// Whether what's kept for an account is a key from Google and not a password.
 pub fn is_key(kept: &str) -> bool {
     kept.starts_with(MARK)

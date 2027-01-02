@@ -960,6 +960,12 @@ An agent can list and read the inbox, search all your mail, read whole conversat
 
 ## Privacy
 
+### Set up an iPhone or iPad
+In Settings, Accounts, press Set Up. After Touch ID or your Mac’s password, a code shows. On the phone, open Letters, press Bring My Mail From My Mac, and point it at the code. Choose which mailboxes to add there.
+Both have to be on the same Wi-Fi. What goes across is your mailboxes with their passwords or Google keys, your name and signature on each, who gets in, and how you’ve sorted senders. It goes straight from this Mac to the phone, sealed with a key that’s in the code and works once, for five minutes. Don’t show the code to anyone else.
+Proton stays behind, because it only works through Bridge on a Mac. Letters for iPhone and iPad is new and isn’t in the App Store yet.
+[Show Me](settings-accounts)
+
 ### What stays on this Mac
 Your mail is in Letters’ own folder, which other people who use this Mac can’t open. Passwords and Google’s keys are in the Keychain.
 Letters has no server of its own. It talks to:

@@ -3,6 +3,7 @@
 import AppKit
 import AVFoundation
 import Contacts
+import CoreImage
 import EventKit
 import FoundationModels
 import ImageIO
@@ -885,10 +886,25 @@ func listen(_ pause: Double) -> Never {
     exit(0)
 }
 
+/// LettersWeb code: reads some words and writes the code a camera reads them from, a line for each row, 1 for dark.
+func code() -> Int32 {
+    let words = FileHandle.standardInput.readDataToEndOfFile()
+    guard let f = CIFilter(name: "CIQRCodeGenerator") else { return 3 }
+    f.setValue(words, forKey: "inputMessage")
+    f.setValue("M", forKey: "inputCorrectionLevel")
+    guard let image = f.outputImage else { return 4 }
+    let (w, h) = (Int(image.extent.width), Int(image.extent.height))
+    var dots = [UInt8](repeating: 255, count: w * h)
+    CIContext(options: [.useSoftwareRenderer: true]).render(image, toBitmap: &dots, rowBytes: w, bounds: image.extent, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray())
+    for y in 0..<h { print(String((0..<w).map { dots[y * w + $0] < 128 ? "1" : "0" })) }
+    return 0
+}
+
 let args = CommandLine.arguments
 if args.count == 2 && args[1] == "think" { think() }
 if args.count == 3 && args[1] == "listen" { listen(Double(args[2]) ?? 0) }
 if args.count == 2 && args[1] == "translate" { translate() }
+if args.count == 2 && args[1] == "code" { exit(code()) }
 if args.count == 2 && args[1] == "near" { exit(near()) }
 if args.count == 5 && args[1] == "show" { show(args[2], Int(args[3]) ?? 1, args[4]) }
 if args.count == 2 && args[1] == "unlock" { exit(unlock()) }

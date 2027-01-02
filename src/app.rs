@@ -243,7 +243,7 @@ pub struct App {
     pub store: Store,
     pub creds: Credentials,
     /// Passwords the Keychain has given since Letters opened, by account, so it's asked for each once.
-    given: std::cell::RefCell<HashMap<String, String>>,
+    pub given: std::cell::RefCell<HashMap<String, String>>,
     pub handle: Option<AppHandle<Self>>,
     /// Whether the mail here is made up, to try things on.
     pub practice: bool,
@@ -469,6 +469,9 @@ pub struct App {
     pub visit: Option<crate::visit::Visit>,
     /// Which other apps are on this Mac.
     pub here: crate::here::Here,
+    /// Setting up a phone, and how many times that's begun.
+    pub phone: Option<crate::phone::Setup>,
+    pub phones: u64,
     /// What the map over the list shows.
     pub kinds: crate::kinds::Kinds,
     /// What's being arranged in Settings, and what's being dragged there.
@@ -811,6 +814,8 @@ impl App {
             api: crate::api::Api::default(),
             visit: None,
             scout: Default::default(),
+            phone: None,
+            phones: 0,
             kinds: Default::default(),
             mine_at: "side",
             mine_held: None,

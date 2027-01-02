@@ -99,6 +99,7 @@ mod pages;
 mod pass;
 mod perch;
 mod pick;
+mod phone;
 mod piles;
 mod places;
 mod plan;

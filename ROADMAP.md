@@ -7,6 +7,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 What people ask for lands here first, and is checked off when it ships.
 
 - [ ] An app for iPhone and iPad, simpler than this one
+- [x] Mailboxes that go to the phone from here, with nothing to type again
 - [x] A map of categories to filter the list
 - [x] Every menu, the tabs, the buttons and the sidebar in your own order
 - [x] More settings: clock, week, list width and sidebar counts

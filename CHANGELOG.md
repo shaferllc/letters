@@ -1,5 +1,9 @@
 # What's new in Letters
 
+## 0.47.1 - 2027-01-01
+
+- **Set up an iPhone or iPad from here:** Settings, Accounts shows a code, the phone reads it, and your mailboxes go straight across your own Wi-Fi, sealed. Letters for iPhone isn't in the App Store yet. [Try It](help-Set up an iPhone or iPad)
+
 ## 0.47.0 - 2027-01-01
 
 - **A map of your categories:** a strip of color and a chip for each category, over Other and All. Press one or several to see only those, or only what's unread. [Try It](help-The map of categories)

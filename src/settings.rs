@@ -412,6 +412,9 @@ impl Set<'_> {
                 .child(text("Accounts that belong together, such as work and home. Pick one on top of the sidebar to see only its mail. Outside its hours it doesn’t notify, except for people you marked as important.").font(leaded(12.5, 400.0, 18.0)).color(t.soft).wrap().w_full().px(2.0))
                 .child(self.head("Accounts"));
         }
+        if app.accounts.iter().any(|a| a.kind != crate::provider::Kind::Proton) && self.find.is_none() {
+            out = out.child(self.card(vec![crate::phone::part(app, t)])).child(el().h(6.0));
+        }
         for a in app.in_sight() {
             let (again, gone) = (a.email.clone(), a.email.clone());
             let how = match &a.status {
