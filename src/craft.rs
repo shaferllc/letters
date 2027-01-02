@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::hat::Hat;
 use crate::kinds::ICONS;
-use crate::pages::{button, choice};
+use crate::pages::button;
 use crate::sorts::Sort;
 use crate::store::Mail;
 use crate::theme::{Theme, font, icons, leaded};
@@ -635,7 +635,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> Option<El> {
     };
     let step = |key: &'static str, glyph: &'static rune::Icon, label: &'static str, by: i64| el().key(key).role("button").label(label).focusable(true).size(28.0, 28.0).center().radius(8.0).hover(t.hover).child(icon(glyph, 14.0).color(t.soft))
         .on_press(move |s: &mut App, tx: &mut Tx| if let Some(b) = s.bench.as_mut() { b.at = (b.at as i64 + by).rem_euclid(b.mail.len().max(1) as i64) as usize; tx.animated(); });
-    let look = col().w_full().gap(10.0).px(16.0).py(14.0).radius(14.0).fill(t.field.alpha(if t.dark { 0.06 } else { 0.5 })).border(hair, t.edge)
+    let look = col().w_full().gap(10.0).px(16.0).py(14.0).radius(14.0).fill(t.field).border(hair, t.edge)
         .child(row().w_full().gap(6.0).items_center()
             .child(text(on.map_or_else(|| "No mail yet".to_string(), |m| m.subject.clone())).test_id(crate::shy::PICTURE).font(font(12.5, 600.0)).color(t.soft).truncate().grow(1.0).min_w(0.0))
             .children((n > 1).then(|| text(format!("{} of {n}", b.at + 1)).font(font(12.0, 500.0)).color(t.soft)))
@@ -682,7 +682,7 @@ pub fn page(app: &App, t: &Theme, hair: f32, wide: f32) -> Option<El> {
 
 /// The line for a category in Settings: whether it has a card, and the way to it.
 pub fn opener(t: &Theme, s: Sort, has: bool) -> El {
-    choice(t, format!("card-{}", s.word()), "button", format!("{}: {}", s.name(), if has { "change its card" } else { "make a card" }), if has { "Your Card" } else { "Card…" }, has).on_press(move |a: &mut App, tx: &mut Tx| { a.open_bench(s, tx); tx.animated(); })
+    button(t, &format!("card-{}", s.word()), if has { "Your Card" } else { "Card…" }, has).h(30.0).label(format!("{}: {}", s.name(), if has { "change its card" } else { "make a card" })).on_press(move |a: &mut App, tx: &mut Tx| { a.open_bench(s, tx); tx.animated(); })
 }
 
 /// The line that makes a category.
