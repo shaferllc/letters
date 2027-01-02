@@ -7183,6 +7183,13 @@ fn a_row_shows_what_it_is_about_to_press_there() {
     w.rt.pointer_move(x, y);
     w.with(|s, _| { s.point(crate::aim::Target::Row(thread)); s.rest_now(); });
     w.frames(1);
+    // What was over the list has gone, so it's moved up.
+    w.frames(20);
+    let (x, y) = w.rt.find(&key).unwrap();
+    w.rt.pointer_move(x, y);
+    w.frames(3);
+    w.with(|s, _| s.rest_now());
+    w.frames(1);
     w.rt.pointer_down(x, y);
     w.rt.pointer_up(x, y);
     w.frames(3);
