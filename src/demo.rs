@@ -61,6 +61,23 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.agenda.coming = vec![crate::cal::Busy { id: "next".into(), title: "Design review".into(), starts: b(50), ends: b(110), color: 0x8A3FB5, ..crate::cal::Busy::default() }];
     }),
     ("mailboxes", |s| *s = many()),
+    ("perch", |s| {
+        *s = glance();
+        s.prefs.counts = "all".into();
+        s.look_at_today();
+        s.set_shown();
+        s.perch.peek = true;
+    }),
+    ("perch-calm", |s| {
+        *s = two();
+        s.prefs.counts = "all".into();
+        let all: Vec<i64> = s.mail.iter().map(|m| m.id).collect();
+        s.change(&all, crate::store::Change::Read);
+        s.refresh();
+        s.look_at_today();
+        s.set_shown();
+        s.perch.peek = true;
+    }),
     ("undo", |s| {
         *s = two();
         let t = s.rows[0].thread;

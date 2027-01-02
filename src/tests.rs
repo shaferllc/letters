@@ -7327,3 +7327,36 @@ fn letting_in_a_place_lets_in_who_was_blocked_there_before() {
         assert!(s.is_blocked("info@bids.test") && s.waiting_cards().len() == 1);
     });
 }
+
+#[test]
+fn the_panel_in_the_menu_bar_does_things_without_the_window() {
+    let mut w = Window::open(|| {
+        let mut s = App::with(Store::memory(), Credentials::memory());
+        demo::SCENES.iter().find(|(n, _)| *n == "perch").unwrap().1(&mut s);
+        s
+    });
+    let first = w.rt.state.lately(1)[0].0.thread;
+    assert!(w.rt.find("perch-new").is_some() && w.rt.find("perch-code").is_some() && w.rt.find("perch-box").is_some());
+    // Put away from there, whatever the window's on, and back again.
+    w.with(|s, _| s.shelf = crate::app::Shelf::Junk);
+    let here = |w: &Window| w.rt.state.mail.iter().any(|m| m.thread == first);
+    let (x, y) = w.rt.find(&format!("perch-mail-{first}")).unwrap();
+    w.rt.pointer_move(x, y);
+    w.frames(10);
+    w.click(&format!("perch-archive-{first}"));
+    assert!(!here(&w) && w.rt.state.shelf == crate::app::Shelf::Junk);
+    w.frames(5);
+    w.click("perch-undo");
+    assert!(here(&w));
+    // Read there, it's off the list.
+    w.frames(5);
+    w.click(&format!("perch-read-{first}"));
+    assert!(w.rt.state.lately(9).iter().all(|(m, _)| m.thread != first));
+    // Pressing one opens it in the window.
+    let next = w.rt.state.lately(1)[0].0.thread;
+    w.frames(5);
+    w.click(&format!("perch-mail-{next}"));
+    assert!(!w.rt.state.perch.peek && w.rt.state.open == Some(next));
+    // Locked, it says nothing.
+    w.with(|s, _| { s.perch.peek = true; s.lock.on = true; });
+}

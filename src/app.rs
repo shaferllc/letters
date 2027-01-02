@@ -501,7 +501,13 @@ pub struct App {
     pub settings_open: bool,
     /// Shows Settings in the main window, for tests and pictures of it.
     pub peek: bool,
-    pub tray: Option<rune::Tray>,
+    pub tray: Option<std::sync::Arc<std::sync::Mutex<rune::Tray>>>,
+    /// Whether the icon there is the solid one, and whether it's moving.
+    pub solid: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub ringing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub perch: crate::perch::Perch,
+    /// Whether macOS has been asked for less motion.
+    pub calm: std::cell::Cell<bool>,
     pub shown: crate::menubar::Shown,
     /// A code to copy by itself.
     pub to_copy: Option<String>,
@@ -821,6 +827,10 @@ impl App {
             settings_open: false,
             peek: false,
             tray: None,
+            solid: Default::default(),
+            ringing: Default::default(),
+            perch: Default::default(),
+            calm: Default::default(),
             shown: crate::menubar::Shown::default(),
             to_copy: None,
             contacts: Vec::new(),
@@ -2193,7 +2203,10 @@ impl App {
             return;
         }
         match id {
-            "check" => self.check(),
+            "check" => {
+                self.check();
+                self.ring(crate::ring::Ring::Looks);
+            }
             "archive" => self.archive_open(tx),
             "read" => {
                 let threads = self.meant();
@@ -2707,6 +2720,9 @@ impl App {
             }
             let had = self.outbox.len();
             self.post(now);
+            if self.outbox.len() < had {
+                self.ring(crate::ring::Ring::Went);
+            }
             changed |= had != self.outbox.len();
             if now - self.cleared > 900 {
                 self.cleared = now;

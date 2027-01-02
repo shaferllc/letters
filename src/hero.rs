@@ -129,7 +129,7 @@ pub fn greeting(app: &App, t: &Theme, w: f32) -> El {
 // Today
 
 /// The sky over Today: its two colors, which white reads on, and the sun or the moon.
-const fn sky(hour: u32) -> (u32, u32, u32) {
+pub const fn sky(hour: u32) -> (u32, u32, u32) {
     match hour {
         5..=7 => (0x46589E, 0xA44B3F, 0xFFD9A0),
         8..=16 => (0x1F6BB8, 0x2A5499, 0xFFE9A8),

@@ -93,6 +93,7 @@ mod menubar;
 mod notices;
 mod pages;
 mod pass;
+mod perch;
 mod pick;
 mod piles;
 mod places;
@@ -110,6 +111,7 @@ mod quit;
 mod cells;
 mod reading;
 mod receipts;
+mod ring;
 mod road;
 mod room;
 mod rss;
@@ -402,7 +404,28 @@ pub fn start() {
 
 /// Opens the practice inbox by itself. It has no way to reach the mail kept here.
 pub fn practice() {
-    build(practice::app).run();
+    let app = build(practice::app);
+    // Shows the panel under the menu bar for a few seconds, to see it on a real screen without any real mail.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("LETTERS_PERCH").is_some() {
+        let handle = app.handle();
+        let app = app.open_inactive().on_ready(move |_| {
+            let me = handle.clone();
+            handle.update(move |app, _| app.try_perch(me));
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                let wait = |s| std::thread::sleep(std::time::Duration::from_secs(s));
+                wait(2);
+                h.update(|app, tx| app.toggle_perch(tx));
+                wait(3);
+                h.update(|app, _| app.ring(ring::Ring::Came));
+                wait(6);
+                h.quit();
+            });
+        });
+        return app.run();
+    }
+    app.run();
 }
 
 /// Does what the rules say while the app is closed.

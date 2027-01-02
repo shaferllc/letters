@@ -780,7 +780,7 @@ From 5 PM, Today offers what could matter tomorrow: who’s waiting, what you pr
 [Show Me](today)
 
 ### Join a meeting
-From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the menu bar item. Press an event in Calendar to join it from there.
+From 15 minutes before a meeting with a Zoom, Google Meet, Teams, Webex, Whereby or FaceTime link, Join is at the top of the panel in the menu bar. Press an event in Calendar to join it from there.
 [Show Me](agenda)
 
 ## Who gets in, and junk
@@ -987,8 +987,15 @@ Each day Letters keeps a copy of your settings, rules, checklists and what the j
 You can read, search what’s kept here, archive, delete, snooze and write. The bottom left says what’s wrong. Letters tries again by itself, and sends your changes when it’s connected.
 A message can’t be sent without a connection. It goes back to Drafts with the reason, and Letters doesn’t try it again by itself.
 
+### The menu bar
+Press the envelope in the menu bar for a panel with what’s new, who’s waiting to be let in, bills due within two weeks and packages on the way. Press a number to go to it. Under them are your newest messages, your next event, the next bill and the next package.
+Point at a message there to archive it, mark it read or delete it, and press Undo at the bottom to take that back. Press the message itself to open it in Letters. A code that just came, or a call about to start, is at the top.
+**Focus 1 Hour** holds notifications. Esc, or a press anywhere else, closes the panel. Right-click the envelope for a plain menu, with Quit.
+The envelope is solid while something is unread. It rocks when mail comes, flies off when a message goes, and breathes while you check. Settings, General has **Move the icon**, to keep it still, and Reduce Motion on your Mac does too.
+[Show Me](settings-general)
+
 ### With the window closed
-Closing the window leaves Letters running in the menu bar, so mail and notifications keep coming. The menu there has how many are unread, the newest of them, the latest code and New Message. Settings, General can turn the menu bar off, and then closing the window quits.
+Closing the window leaves Letters running in the menu bar, so mail and notifications keep coming. Settings, General can turn the menu bar off, and then closing the window quits.
 [Show Me](settings-general)
 
 ### After you quit
@@ -1036,6 +1043,7 @@ Type in the box at the top of Settings. What’s found can be changed right ther
 - **Open on Today:** otherwise Letters opens on your mail.
 - **First tab:** the one the inbox starts on.
 - **Show Letters in the menu bar:** and keep running when the window closes.
+- **Move the icon:** the envelope in the menu bar rocks when mail comes and flies off when you send.
 - **Count:** which unread conversations the number is for.
 - **Show the count on the Dock icon**
 - **Look for new versions**

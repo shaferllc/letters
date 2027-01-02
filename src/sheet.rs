@@ -69,6 +69,7 @@ pub const ALL: [Group; 12] = [
         one("firstTab", "tab", "The tab your mail opens on", Kind::One(&[("people", "tab-people"), ("invites", "tab-invites"), ("other", "tab-rest"), ("all", "tab-all")])),
         one("weekBesideMail", "strip", "Show your week beside your mail", Kind::Yes),
         one("showInMenuBar", "menu_bar", "Keep Letters in the menu bar. This Mac only", Kind::Yes),
+        one("menuBarIconMoves", "rings", "Move the icon in the menu bar when mail comes or goes", Kind::Yes),
         one("count", "counts", "What the number in the menu bar counts", Kind::One(&[("people", "people"), ("everything", "all"), ("nothing", "none")])),
         one("countOnDock", "badge", "Show that number on the Dock icon. This Mac only", Kind::Yes),
         one("lookForUpdates", "updates", "Look for new versions. This Mac only", Kind::Yes),

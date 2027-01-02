@@ -328,6 +328,7 @@ impl Set<'_> {
             .child(self.head("Menu bar and Dock"))
             .child(self.card(vec![
                 self.flips("menu-bar", "Show Letters in the menu bar", "Closing the window leaves it running there. Without this, closing the window quits", p.menu_bar, |p, on| p.menu_bar = on),
+                self.flips("rings", "Move the icon", "It rocks when mail comes and flies off when you send", p.rings, |p, on| p.rings = on),
                 self.choose("counts", "Count", "Unread conversations", &p.counts, &[("people", "People"), ("all", "Everything"), ("none", "Nothing")], |p, v| p.counts = v.into()),
                 self.flips("badge", "Show the count on the Dock icon", "", p.badge, |p, on| p.badge = on),
             ]))

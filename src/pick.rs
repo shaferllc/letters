@@ -132,6 +132,19 @@ impl App {
         }
     }
 
+    /// Marks messages read, which can be taken back.
+    pub fn read_these(&mut self, ids: Vec<i64>) {
+        if ids.is_empty() {
+            return;
+        }
+        self.change(&ids, Change::Read);
+        self.refresh();
+        self.did(&format!("Marked {} as read", plural(ids.len(), "message")), move |s, _| {
+            s.change(&ids, Change::Unread);
+            s.refresh();
+        });
+    }
+
     /// Snoozes several conversations, or wakes them.
     pub fn snooze_all(&mut self, threads: &[i64], until: Option<i64>, tx: &mut Tx) {
         if let [one] = threads {

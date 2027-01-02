@@ -1,5 +1,11 @@
 # What's new in Letters
 
+## 0.45.3 - 2027-01-01
+
+- **A real panel in the menu bar:** press the envelope for what's new, who's waiting to be let in, bills, packages, your next event, and a code to copy or a call to join. Archive, read or delete right there. [Try It](help-The menu bar)
+- **An icon that moves:** it rocks when mail comes, flies off when you send, and is solid while something's unread. Settings, General can keep it still.
+- **Focus from the menu bar:** hold notifications for an hour in one press. The old plain menu is a right-click away.
+
 ## 0.45.2 - 2027-01-01
 
 - **Undo whatever you did last:** Z or ⌘Z takes back reading, pinning, snoozing, muting, piles, categories, bills marked paid, blocking, rules, calendar events and thrown-away drafts, as well as moves. Press again for the one before. [Try It](help-Undo the last thing)

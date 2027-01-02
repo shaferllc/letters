@@ -93,6 +93,8 @@ pub struct Prefs {
     pub receipts: bool,
     pub receipts_dir: String,
     pub menu_bar: bool,
+    /// Whether the icon there moves.
+    pub rings: bool,
     /// What the number in the menu bar counts: people, all or none.
     pub counts: String,
     /// Whether the Dock shows that number too.
@@ -201,6 +203,7 @@ impl Default for Prefs {
             receipts: true,
             receipts_dir: String::new(),
             menu_bar: true,
+            rings: true,
             counts: "people".into(),
             badge: true,
             spam: "normal".into(),

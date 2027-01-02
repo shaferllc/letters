@@ -1,13 +1,16 @@
 //! The item in the Mac's menu bar: how much is waiting, the newest of it, and a few things to do.
 
-use rune::{Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+use rune::{Tray, TrayEvent, TrayItem, TraySpec};
 
 use crate::app::App;
 use crate::codes::spaced;
+use crate::ring::{self, Ring};
+use crate::store::Mail;
 use crate::tabs::Tab;
 
-const WIDE: u32 = 44;
-const TALL: u32 = 36;
 /// How many of the newest messages it lists.
 const LISTED: usize = 6;
 
@@ -58,36 +61,60 @@ fn short(s: &str, most: usize) -> String {
 }
 
 impl App {
+    /// The newest unread message of each conversation that counts, and how many are unread in it, newest first.
+    pub fn lately(&self, most: usize) -> Vec<(Mail, usize)> {
+        let now = crate::app::now();
+        let mut out: Vec<(Mail, usize)> = Vec::new();
+        let mut at: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+        for m in self.mail.iter().filter(|m| !m.seen && !self.is_aside(m, now)) {
+            if let Some(i) = at.get(&m.thread) {
+                out[*i].1 += 1;
+                continue;
+            }
+            if out.len() == most {
+                continue;
+            }
+            // With no number, what's new from people still counts here.
+            let wanted = match self.prefs.counts.as_str() {
+                "all" => true,
+                "people" => matches!(self.tab_of(m), Tab::People | Tab::Invites),
+                _ => self.tab_of(m) == Tab::People,
+            };
+            if wanted {
+                at.insert(m.thread, out.len());
+                out.push((m.clone(), 1));
+            }
+        }
+        out
+    }
+
+    /// Moves the icon, unless less motion is wanted.
+    pub fn ring(&self, ring: Ring) {
+        let still = !self.prefs.rings || match self.prefs.motion.as_str() { "none" => true, "all" => false, _ => self.calm.get() };
+        if let Some(tray) = self.tray.as_ref().filter(|_| !still) {
+            ring::play(tray, ring, self.solid.clone(), &self.ringing);
+        }
+    }
+
     /// What's unread and counted, by conversation.
     pub fn shown_in_menu_bar(&self) -> Shown {
         if self.lock.on {
             return Shown::default();
         }
-        let now = crate::app::now();
-        let mut threads: Vec<i64> = Vec::new();
-        let mut newest = Vec::new();
-        for m in self.mail.iter().filter(|m| !m.seen && !self.is_aside(m, now)) {
-            let wanted = match self.prefs.counts.as_str() {
-                "people" => matches!(self.tab_of(m), Tab::People | Tab::Invites),
-                "all" => true,
-                _ => false,
-            };
-            // With no number, the menu still lists what's new from people.
-            let listed = wanted || (self.prefs.counts == "none" && self.tab_of(m) == Tab::People);
-            if threads.contains(&m.thread) || !listed {
-                continue;
-            }
-            threads.push(m.thread);
-            if newest.len() < LISTED {
-                newest.push((m.thread, format!("{}: {}", short(&m.name, 24), short(&m.subject, 44))));
-            }
-        }
+        let all = self.lately(usize::MAX);
+        let newest = all.iter().take(LISTED).map(|(m, _)| (m.thread, format!("{}: {}", short(&m.name, 24), short(&m.subject, 44)))).collect();
         Shown {
-            count: if self.prefs.counts == "none" { 0 } else { threads.len() },
+            count: if self.prefs.counts == "none" { 0 } else { all.len() },
             code: self.code.as_ref().map(|c| (c.id, c.code.clone(), c.who.clone())),
             newest,
-            join: self.next_meeting(now),
+            join: self.next_meeting(crate::app::now()),
         }
+    }
+
+    /// What the panel counts from, where there's no menu bar: in tests and pictures.
+    #[cfg(debug_assertions)]
+    pub fn set_shown(&mut self) {
+        self.shown = self.shown_in_menu_bar();
     }
 
     /// Adds the menu bar item, takes it away, or brings it up to date.
@@ -102,17 +129,34 @@ impl App {
         }
         if let Some(tray) = &self.tray {
             if self.shown != shown {
-                tray.set_title(shown.title());
-                tray.set_menu(shown.menu());
+                if let Ok(tray) = tray.lock() {
+                    tray.set_title(shown.title());
+                    tray.set_menu(shown.menu());
+                }
+                let solid = !shown.newest.is_empty();
+                if self.solid.swap(solid, Ordering::AcqRel) != solid && !self.ringing.load(Ordering::Acquire) {
+                    ring::put(tray, ring::still(solid));
+                }
+                // Something that wasn't there, above what was.
+                let came = shown.newest.first().is_some_and(|(t, _)| self.shown.newest.iter().all(|(w, _)| w != t)) && shown.count >= self.shown.count;
                 self.shown = shown;
+                if came {
+                    self.ring(Ring::Came);
+                }
             }
             return;
         }
-        let icon = TrayIcon::rgba(WIDE, TALL, include_bytes!("../assets/menubar.rgba").to_vec()).template(true);
-        let spec = TraySpec::new(crate::app::APP_ID, "Letters", icon).tooltip("Letters").menu(shown.menu()).menu_on_primary_click(true);
+        let solid = !shown.newest.is_empty();
+        self.solid.store(solid, Ordering::Release);
+        // A press opens the panel, and a right-click the plain menu.
+        let spec = TraySpec::new(crate::app::APP_ID, "Letters", ring::still(solid)).tooltip("Letters").menu(shown.menu()).menu_on_primary_click(false);
         let tray = Tray::new(spec, move |e| {
-            let TrayEvent::Menu(id) = e else { return };
             let h = handle.clone();
+            let id = match e {
+                TrayEvent::Activate { .. } => return h.update(|app, tx| app.toggle_perch(tx)),
+                TrayEvent::Menu(id) => id,
+                _ => return,
+            };
             match id.split_once(' ') {
                 Some(("code", rest)) => {
                     if let Some((id, code)) = rest.split_once(' ').and_then(|(i, c)| Some((i.parse().ok()?, c.to_string()))) {
@@ -144,7 +188,7 @@ impl App {
         });
         if let Ok(tray) = tray {
             tray.set_title(shown.title());
-            self.tray = Some(tray);
+            self.tray = Some(Arc::new(Mutex::new(tray)));
             self.shown = shown;
         }
     }

@@ -6,7 +6,7 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
-- [ ] A fuller menu bar: a dropdown you can do things in, and an icon that moves
+- [x] A fuller menu bar: a panel you can do things in, and an icon that moves
 - [x] Shift-press picks everything up to there, wherever on the row you press
 - [x] Let In asks once, even for someone blocked before
 - [x] Undo the last thing you did, whatever it was, and the ones before it

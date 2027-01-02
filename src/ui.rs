@@ -39,6 +39,7 @@ pub fn look(app: &App, cx: &Cx<App>) -> (Theme, Kit, f32) {
         "dark" => true,
         _ => cx.system_dark(),
     };
+    app.calm.set(cx.system_reduced_motion());
     web::DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
     // Someone who has asked macOS for more contrast gets it here too, unless they've picked a look.
     let more = app.prefs.look.is_empty() && cx.system_increased_contrast();
@@ -103,6 +104,9 @@ impl App {
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.lock.on {
         return crate::lock::view(app, cx);
+    }
+    if app.perch.peek {
+        return col().w_full().h_full().center().fill(rune::Color::srgb(0x6E7F9C)).child(crate::perch::view(app, cx));
     }
     if app.jot.peek {
         return crate::jot::view(app, cx);
