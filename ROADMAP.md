@@ -6,6 +6,28 @@ What's done, what's next and what's left. Letters shows this page under View, Ro
 
 What people ask for lands here first, and is checked off when it ships.
 
+- [x] Much more about a message: who, whether it’s really them, how it came, why it’s here
+- [x] A quick press anywhere on a message opens it, with no buttons in the way
+- [ ] Your own tabs, from a search or some categories
+- [ ] Filters remembered for each mailbox
+- [ ] Drag a message onto a category
+- [ ] Your own color and picture for each category
+- [ ] A set of categories kept as one button
+- [ ] What each count in the sidebar means
+- [ ] Headings of your own in the sidebar
+- [ ] A different layout for work and home
+- [ ] Any keyboard shortcut changed
+- [ ] Your layout as a file to share
+- [ ] Thank who introduced you, and move them to Bcc
+- [ ] Saved replies that fill in names and dates
+- [ ] People you usually write to together
+- [ ] Send when they’re likely to be up
+- [ ] One key to join a meeting
+- [ ] A note before each meeting: who, and your last emails
+- [ ] Your Mac’s Focus picks a profile
+- [ ] Words muted in feeds
+- [ ] A story sent to someone in a chat app
+- [ ] A weekly page of senders worth dropping
 - [ ] An app for iPhone and iPad, simpler than this one
 - [x] Mailboxes that go to the phone from here, with nothing to type again
 - [x] A map of categories to filter the list

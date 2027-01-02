@@ -95,6 +95,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
         s.list();
         if let Some(t) = s.rows.get(3).map(|r| r.thread) {
             s.point(crate::aim::Target::Row(t));
+        s.rest_now();
         }
     }),
     ("write", |s| {
@@ -556,6 +557,7 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.refresh();
         let t = s.rows[0].thread;
         s.point(crate::aim::Target::Row(t));
+        s.rest_now();
     }),
     ("agenda-seek", |s| {
         *s = week_ahead();
@@ -886,6 +888,16 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.pass.who = all;
         s.page = Page::Pass;
     }),
+    ("facts", |s| {
+        *s = two();
+        s.tab = crate::tabs::Tab::All;
+        s.list();
+        let m = s.mail.iter().find(|m| m.address == "billing@citywater.test").unwrap().clone();
+        s.store.set_heads(m.id, "Authentication-Results: mx.example.test; dkim=pass header.d=citywater.test; spf=pass; dmarc=pass\nReceived: from a8-31.smtp-out.amazonses.com by mx.example.test with ESMTPS; Mon, 28 Dec 2026 09:14:09 -0700\nReceived: from billing.citywater.test by a8-31.smtp-out.amazonses.com; Mon, 28 Dec 2026 09:14:02 -0700\nReturn-Path: <bounce@amazonses.com>\nDate: Mon, 28 Dec 2026 09:14:01 -0700").unwrap();
+        s.open = Some(m.thread);
+        s.list();
+        s.show_facts(m.id);
+    }),
     ("headers", |s| {
         *s = two();
         s.open = Some(1001);
@@ -950,12 +962,14 @@ s.book.edit = Some(crate::book::Edit::of(&c));
         s.list();
         s.fold("g:hello@homefinder.test");
         s.point(crate::aim::Target::Group(s.lines.iter().find_map(|l| match l { crate::groups::Line::Group(g) => Some(g.key.clone()), _ => None }).unwrap()));
+        s.rest_now();
     }),
     ("aim", |s| {
         *s = two();
         s.tab = crate::tabs::Tab::All;
         s.list();
         s.point(crate::aim::Target::Row(s.rows[1].thread));
+        s.rest_now();
     }),
     ("junk", |s| {
         *s = two();

@@ -66,7 +66,7 @@ const GROUPS: [(&str, usize); 4] = [("", 0), ("Mail", 5), ("Keeping It Tidy", 8)
 /// How many years of mail to keep here.
 const OFFLINE: [(i64, &str); 5] = [(0, "Only New Mail"), (1, "A Year"), (3, "3 Years"), (5, "5 Years"), (50, "All of It")];
 
-pub const KEYS: [(&str, &str); 54] = [
+pub const KEYS: [(&str, &str); 55] = [
     ("Everything there is to do with a message", "X, or ⇧F10"), ("From one part of the window to the next", "Tab, then the arrows"),
     ("Next profile", "⌘⇧U"),     ("Dictate a message, or stop", "⌘⇧I"), ("Talk to Letters", "⌘⇧K"),
     ("Letters Help", "?"),
@@ -74,7 +74,7 @@ pub const KEYS: [(&str, &str); 54] = [
     ("Quick Look at the files", "Space"), ("Mute, or not", "N"), ("Set aside, or put back", "D"), ("Reply later, or not", "Q"),
     ("Everything with this person", "I"), ("Add to Manifest", "B"),
     ("Sum up a conversation", "M"), ("Pin to the top, or not", "."),
-    ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Live server activity", "⌘⇧L"),
+    ("Saved replies, while writing", "/"),     ("Today", "T or ⌘T"), ("Clear the inbox, sender by sender", "P or ⌘⇧P"), ("Show headers", "H or ⌘⇧H"), ("Details about a message", "⇧I"), ("Live server activity", "⌘⇧L"),
     ("Group by sender, or don’t", "G or ⌘G"),     ("Pointing at a message in the list", "These keys act on it"), ("Junk, or not junk", "!"),
     ("Archive", "E"), ("Delete", "Delete"), ("Delete and block the sender", "⇧D or ⌘⇧Delete"), ("Only the message, or everything", "⌘⇧M"), ("Undo", "Z"), ("Reply", "R"), ("Reply all", "A"), ("Forward", "F"), ("New message", "C or ⌘N"),
     ("Snooze", "S"), ("Mark as unread", "U"), ("Next and previous", "J and K, or the arrows"), ("Select several", "⌘-click, or ⇧-click for a run"),

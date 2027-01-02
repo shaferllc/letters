@@ -981,9 +981,9 @@ fn heading(app: &App, t: &Theme, g: &Group) -> El {
         });
     el().w_full().h(if g.inside { 30.0 } else { 40.0 })
         .on_pointer_move(move |s: &mut App, _| s.point(over.clone()))
-        .on_hover_change(move |s: &mut App, on, _| s.point_change(left.clone(), on))
+        .on_hover_change(move |s: &mut App, on, tx: &mut Tx| s.point_change(left.clone(), on, tx))
         .child(e)
-        .children((app.aims_at(&target) && app.prefs.hover != "off").then(|| offers(app, t, &target, false)))
+        .children((app.is_rested(&target) && app.prefs.hover != "off").then(|| offers(app, t, &target, false)))
 }
 
 /// The button under a section that has more than it shows.
@@ -1157,9 +1157,9 @@ fn conversation(app: &App, t: &Theme, r: &Row) -> El {
             s.pointer_at = (p.x, p.y);
             s.point(Target::Row(thread));
         })
-        .on_hover_change(move |s: &mut App, over, _| s.point_change(Target::Row(thread), over));
+        .on_hover_change(move |s: &mut App, over, tx: &mut Tx| s.point_change(Target::Row(thread), over, tx));
     let Some(slide) = app.slide.as_ref().filter(|s| s.key == r.key) else {
-        return row.child(e).children((aimed && !app.picks_more && app.prefs.hover != "off").then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
+        return row.child(e).children((aimed && app.is_rested(&Target::Row(thread)) && !app.picks_more && app.prefs.hover != "off").then(|| offers(app, t, &Target::Row(thread), !r.bits.is_empty() && !compact)));
     };
     let far = slide.far();
     let act = |id: &'static str, name: &str, glyph: &'static Icon, fill: rune::Color, ink: rune::Color| {
@@ -1289,7 +1289,7 @@ pub fn thread_menu(app: &App, thread: i64, account: &str, address: &str, name: &
     if app.open.is_some_and(|o| o != thread) {
         read = read.item(PopupItem::new("beside", "Open Beside the Other"));
     }
-    menu = menu.submenu("Read", read.separator().item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("source", "View Source")).item(PopupItem::new("eml", "Save as .eml")).item(PopupItem::new("web", "Open on the Web")));
+    menu = menu.submenu("Read", read.separator().item(PopupItem::new("details", "Details")).item(PopupItem::new("heads", "Show Headers")).item(PopupItem::new("source", "View Source")).item(PopupItem::new("eml", "Save as .eml")).item(PopupItem::new("web", "Open on the Web")));
     let mut keep = PopupMenu::new();
     if let Some(m) = app.mail.iter().chain(&app.results).find(|m| m.thread == thread && m.address == address) {
         keep = keep.submenu("Category", crate::sorts::whole_menu(app, m));
@@ -1438,6 +1438,7 @@ pub fn pick_for_row(s: &mut App, threads: &[i64], account: &str, address: &str, 
         "merge" => s.merge(threads, tx),
         "part" => threads.iter().for_each(|t| s.part(*t, tx)),
         "heads" => opened(s, "headers"),
+        "details" => opened(s, "details"),
         "source" | "eml" | "fix" => opened(s, picked),
         what @ ("block" | "block-gone") => s.block_now(&[address.to_string()], what == "block-gone", tx),
         what @ ("block-place" | "block-place-gone") => s.block_now(&[format!("@{}", crate::provider::domain(address))], what == "block-place-gone", tx),
@@ -2025,6 +2026,7 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                     .then(|| text(m.address.clone()).font(font(12.5, 400.0)).color(t.soft).truncate().selectable(true)),
             )
             .child(el().grow(1.0))
+            .child(crate::facts::open(app, t, m.id))
             .child(text(sent).font(font(12.5, 400.0)).color(t.soft)),
     );
     // Once, on the newest message from them here.
@@ -2059,6 +2061,9 @@ fn letter(app: &App, t: &Theme, l: &Letter, rule: bool, hair: f32, web: &str) ->
                 .align_y(Align::Center).no_focus_ring().grow(1.0).min_w(0.0).h(28.0).on_submit(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
             .child(pages::button(t, "name-sort", "Add", true).on_press(|s: &mut App, tx: &mut Tx| s.name_sort(tx)))
             .child(pages::button(t, "drop-naming", "Cancel", false).on_press(|s: &mut App| s.naming = None)));
+    }
+    if let Some(f) = app.facts.as_ref().filter(|f| f.id == m.id) {
+        out = out.child(crate::facts::card(t, f, hair));
     }
     if let Some(h) = app.heads.as_ref().filter(|h| h.id == m.id) {
         out = out.child(headers(t, h, hair));

@@ -1542,6 +1542,12 @@ impl Store {
         self.db.prepare_cached(&sql)?.query_map(params![since, upto, ids], mail)?.collect()
     }
 
+    /// How many messages an address has sent, when the first came, and how many were opened.
+    pub fn history(&self, address: &str) -> Option<(usize, i64, usize)> {
+        let all = self.db.prepare_cached("SELECT count(*), min(received), sum(seen) FROM mail WHERE address = ?").and_then(|mut q| q.query_row([address], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<i64>>(2)?)))).ok()?;
+        (all.0 > 0).then(|| (all.0 as usize, all.1.unwrap_or(0), all.2.unwrap_or(0) as usize))
+    }
+
     pub fn away(&self) -> (i64, i64) {
         self.db.prepare_cached("SELECT (SELECT count(*) FROM gone), (SELECT count(*) FROM shut)").and_then(|mut q| q.query_row([], |r| Ok((r.get(0)?, r.get(1)?)))).unwrap_or_default()
     }

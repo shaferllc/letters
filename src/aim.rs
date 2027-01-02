@@ -20,7 +20,13 @@ pub struct Aim {
     over: Option<Target>,
     /// Moving through the list by keys scrolls rows under a mouse that's only resting there.
     mouse: bool,
+    /// When the mouse came to it, and whether it's rested there long enough to want its buttons.
+    since: Option<std::time::Instant>,
+    rested: bool,
 }
+
+/// How long the mouse rests on a message before its buttons show. A quick press is always to open it.
+pub const REST: f64 = 0.4;
 
 impl App {
     /// The conversation being pointed at in the list.
@@ -52,13 +58,51 @@ impl App {
     }
 
     pub fn point(&mut self, t: Target) {
-        self.aim = Aim { over: Some(t), mouse: true };
+        self.comes_to(t);
+        self.aim.mouse = true;
+    }
+
+    fn comes_to(&mut self, t: Target) {
+        if self.aim.over.as_ref() != Some(&t) {
+            self.aim = Aim { over: Some(t), mouse: self.aim.mouse, since: Some(std::time::Instant::now()), rested: false };
+        }
+    }
+
+    /// Whether the mouse has rested on something, so a press on one of its buttons is meant.
+    pub fn is_rested(&self, t: &Target) -> bool {
+        self.aim.rested && self.aims_at(t)
+    }
+
+    /// Notices that it has. True when that's just happened.
+    pub fn poll_rest(&mut self) -> bool {
+        let now = !self.aim.rested && self.aim.over.is_some() && self.aim.since.is_some_and(|s| s.elapsed().as_secs_f64() >= REST);
+        self.aim.rested |= now;
+        now
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub fn rest_now(&mut self) {
+        self.aim.rested = true;
+    }
+
+    /// A press on something in a row that came too soon to be for that: it opens the conversation.
+    pub fn opens_instead(&mut self, thread: i64, tx: &mut Tx) -> bool {
+        if self.picked_instead(thread, tx) {
+            return true;
+        }
+        // By keyboard there's no mouse to have rested.
+        if !self.aim.mouse || self.aim.over != Some(Target::Row(thread)) || self.is_rested(&Target::Row(thread)) {
+            return false;
+        }
+        self.show(thread, tx);
+        true
     }
 
     /// Something came under the mouse, or left it, which can happen with the mouse at rest.
-    pub fn point_change(&mut self, t: Target, over: bool) {
+    pub fn point_change(&mut self, t: Target, over: bool, tx: &mut Tx) {
         if over {
-            self.aim.over = Some(t);
+            self.comes_to(t);
+            tx.wake_at(tx.clock() + REST + 0.01);
         } else if self.aim.over.as_ref() == Some(&t) {
             self.aim.over = None;
         }
@@ -109,6 +153,7 @@ impl App {
         // The next one slides under the mouse, which hasn't moved to say so.
         if self.lines.iter().all(|l| self.target_of(l) != *t) {
             self.aim.over = at.and_then(|i| self.lines.get(i)).map(|l| self.target_of(l));
+            // Someone going down the list with one button has been resting all along.
         }
     }
 

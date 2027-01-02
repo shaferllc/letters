@@ -99,6 +99,10 @@ impl App {
         if let Some(r) = &raw {
             self.store.set_heads(id, r).ok();
         }
+        if self.facts.as_ref().is_some_and(|f| f.id == id) {
+            self.work_out_facts();
+            if let Some(f) = &mut self.facts { f.waiting = false }
+        }
         if let Some(h) = self.heads.as_mut().filter(|h| h.id == id) {
             h.gone = raw.is_none();
             h.raw = raw;

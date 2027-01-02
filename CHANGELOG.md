@@ -1,5 +1,10 @@
 # What's new in Letters
 
+## 0.47.2 - 2027-01-01
+
+- **Details about a message:** press Details beside the time for who really sent it, whether it's really them, how it got here, why it's in its category, what's inside, and how much they write. [Try It](help-Details about a message)
+- **Easier to open a message:** a quick press anywhere on it opens it. Its buttons only show once you rest the mouse there.
+
 ## 0.47.1 - 2027-01-01
 
 - **Set up an iPhone or iPad from here:** Settings, Accounts shows a code, the phone reads it, and your mailboxes go straight across your own Wi-Fi, sealed. Letters for iPhone isn't in the App Store yet. [Try It](help-Set up an iPhone or iPad)

@@ -45,6 +45,7 @@ mod desk;
 mod event;
 mod expire;
 mod faces;
+mod facts;
 mod feeds;
 mod files;
 mod folk;

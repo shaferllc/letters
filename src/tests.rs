@@ -2363,7 +2363,9 @@ fn keys_act_on_the_conversation_being_pointed_at() {
     };
     let (t, next) = (w.rt.state.rows[1].thread, w.rt.state.rows[2].thread);
     assert_eq!(to(&mut w, 1), t);
-    assert!(w.rt.state.aims_at(&crate::aim::Target::Row(t)));
+    assert!(w.rt.state.aims_at(&crate::aim::Target::Row(t)) && w.rt.find("offer-delete").is_none());
+    w.with(|s, _| s.rest_now());
+    w.frames(1);
     assert!(w.rt.find("offer-delete").is_some());
     w.rt.key(KeyEvent::from(Key::Backspace));
     w.frames(3);
@@ -7052,7 +7054,7 @@ fn not_junk_is_offered_while_pointing_and_can_be_taken_back() {
     w.with(|s, tx| s.open_junk(tx));
     w.frames(3);
     let t = w.rt.state.rows.iter().find(|r| r.address == "offers@bigsavings.test").unwrap().thread;
-    w.with(|s, _| s.point(crate::aim::Target::Row(t)));
+    w.with(|s, _| { s.point(crate::aim::Target::Row(t)); s.rest_now(); });
     assert!(w.rt.find("offer-junk").is_some() && w.rt.find("offer-leave").is_some());
     // The middle of a row opens it, so what's offered stays below that.
     let row = w.rt.state.rows.iter().find(|r| r.thread == t).unwrap().key.clone();
@@ -7176,7 +7178,14 @@ fn a_row_shows_what_it_is_about_to_press_there() {
     w.frames(3);
     w.click(&format!("bit-{}-0", row(&w, 903).key));
     assert!(w.rt.state.open.is_none() && w.rt.state.notice.as_ref().unwrap().text.contains("482 913"));
-    w.click(&format!("bit-{}-0", row(&w, 901).key));
+    let (key, thread) = (format!("bit-{}-0", row(&w, 901).key), row(&w, 901).thread);
+    let (x, y) = w.rt.find(&key).unwrap();
+    w.rt.pointer_move(x, y);
+    w.with(|s, _| { s.point(crate::aim::Target::Row(thread)); s.rest_now(); });
+    w.frames(1);
+    w.rt.pointer_down(x, y);
+    w.rt.pointer_up(x, y);
+    w.frames(3);
     assert!(w.rt.state.open.is_none() && w.rt.state.rows.iter().all(|r| r.address == "alerts@meridian.test"));
     w.with(|s, tx| { s.filter(None, tx); s.done_with("Bill", 904); s.find_money(); s.list(); });
     assert!(!matches!(&row(&w, 904).bits[..], [Bit::Bill(..), ..]));
@@ -7581,4 +7590,25 @@ fn a_row_is_dragged_to_another_place_in_settings() {
     assert!(!w.rt.state.in_order("side").contains(&"trash".to_string()));
     w.click("mine-usual");
     assert_eq!(w.rt.state.in_order("side"), was);
+}
+
+#[test]
+fn a_quick_press_anywhere_on_a_message_opens_it() {
+    let mut w = Window::open(demo::two);
+    let first = w.rt.state.rows.iter().find(|r| r.bits.iter().any(|b| matches!(b, crate::glance::Bit::When(..) | crate::glance::Bit::Bill(..)))).unwrap().clone();
+    let key = format!("bit-{}-0", first.key);
+    let (x, y) = w.rt.find(&key).unwrap();
+    w.rt.pointer_move(x, y);
+    w.frames(2);
+    // No buttons yet, and the press opens the conversation rather than the calendar.
+    assert!(w.rt.find("offers").is_none());
+    w.rt.pointer_down(x, y);
+    w.rt.pointer_up(x, y);
+    w.frames(3);
+    assert_eq!((w.rt.state.open, w.rt.state.page), (Some(first.thread), crate::app::Page::Read));
+    // After a rest, the buttons are there and what's on the message does its own thing.
+    std::thread::sleep(std::time::Duration::from_secs_f64(crate::aim::REST + 0.05));
+    w.with(|s, _| assert!(s.poll_rest()));
+    w.frames(2);
+    assert!(w.rt.find("offers").is_some());
 }

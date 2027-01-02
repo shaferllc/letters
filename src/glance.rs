@@ -166,7 +166,7 @@ fn chip(t: &Theme, r: &Row, i: usize, b: &Bit) -> El {
             if r.mess.is_some() {
                 return e.label(said);
             }
-            press(e, format!("{said}. Show every alert from {}", r.name), "Shows every alert from them").on_press(move |s: &mut App, tx: &mut Tx| if !s.picked_instead(thread, tx) { s.filter(Some(from.clone()), tx) })
+            press(e, format!("{said}. Show every alert from {}", r.name), "Shows every alert from them").on_press(move |s: &mut App, tx: &mut Tx| if !s.opens_instead(thread, tx) { s.filter(Some(from.clone()), tx) })
         }
         Bit::State(up) => pill(if *up { green } else { t.readable(t.danger) }, Some(if *up { &icons::TICK } else { &icons::BUG }), if *up { "Working again" } else { "Down" }.into(), tint),
         Bit::Off(s) => pill(c(0xB02A78, 0xFF9CCB), Some(&icons::TAG), s.clone(), tint),
@@ -178,7 +178,7 @@ fn chip(t: &Theme, r: &Row, i: usize, b: &Bit) -> El {
             let c = if days.is_some_and(|n| n < 2) { t.readable(t.danger) } else { green };
             row().gap(5.0).min_w(0.0).child(pill(c, Some(&icons::MONEY), format!("{sum}{when}"), tint))
                 .child(press(pill(t.text, None, "Paid".into(), 0.08), format!("Mark {} paid", r.name), "Takes it off what’s due").on_press(move |s: &mut App, tx: &mut Tx| {
-                    if s.picked_instead(thread, tx) {
+                    if s.opens_instead(thread, tx) {
                         return;
                     }
                     s.done_with("Bill", id);
@@ -196,7 +196,7 @@ fn chip(t: &Theme, r: &Row, i: usize, b: &Bit) -> El {
             let way = el().w(54.0).child(crate::hero::way(t, state));
             let e = row().h(23.0).min_w(0.0).px(8.0).gap(8.0).items_center().radius(7.5).fill(amber.alpha(tint)).child(way).child(text(going.clone()).font(font(12.0, 650.0)).color(amber).truncate().min_w(0.0));
             match url.clone() {
-                Some(url) => press(e, format!("Track: {going}"), "Opens the carrier’s page").on_press(move |s: &mut App, tx: &mut Tx| if !s.picked_instead(thread, tx) { tx.open_url(&url).ok(); }),
+                Some(url) => press(e, format!("Track: {going}"), "Opens the carrier’s page").on_press(move |s: &mut App, tx: &mut Tx| if !s.opens_instead(thread, tx) { tx.open_url(&url).ok(); }),
                 None => e,
             }
         }
@@ -208,7 +208,7 @@ fn chip(t: &Theme, r: &Row, i: usize, b: &Bit) -> El {
                 return pill(t.readable(t.danger), Some(&icons::CALENDAR), "Called off".into(), tint);
             }
             press(pill(violet, Some(&icons::CALENDAR), said.clone(), tint), format!("Show {said} in your calendar"), "Shows that day in your calendar").on_press(move |s: &mut App, tx: &mut Tx| {
-                if s.picked_instead(thread, tx) {
+                if s.opens_instead(thread, tx) {
                     return;
                 }
                 s.open_agenda(tx);
@@ -220,7 +220,7 @@ fn chip(t: &Theme, r: &Row, i: usize, b: &Bit) -> El {
             let e = row().h(23.0).min_w(0.0).max_w(170.0).pl(5.0).pr(8.0).gap(6.0).items_center().radius(7.5).fill(t.field)
                 .child(crate::hero::page_of(name, 13.0, 16.0)).child(text(name.clone()).font(font(12.0, 550.0)).color(t.text).truncate().min_w(0.0));
             press(e, format!("{} {name}", if runs { "Save" } else { "Open" }), if runs { "Saves it to Downloads" } else { "Opens it" })
-                .on_press(move |s: &mut App, tx: &mut Tx| if !s.picked_instead(thread, tx) { s.fetch_files(id, if runs { crate::files::Want::Save(want.clone()) } else { crate::files::Want::Open(want.clone()) }) })
+                .on_press(move |s: &mut App, tx: &mut Tx| if !s.opens_instead(thread, tx) { s.fetch_files(id, if runs { crate::files::Want::Save(want.clone()) } else { crate::files::Want::Open(want.clone()) }) })
         }
         Bit::More(n) => pill(plain, None, format!("+{n}"), 0.1),
     }

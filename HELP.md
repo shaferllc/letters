@@ -254,6 +254,17 @@ Files and Links, on the left, lists what’s attached to the mail kept on this M
 ### Everything with one person
 Press someone’s name in a message, or I, for every conversation, file, promise and event with them. The same page can write to them, show their mail in the inbox, notify you about them, or look through all your mail for more.
 
+### Details about a message
+Press Details beside the time, or ⇧I, for everything about a message in plain words:
+- **Who:** the real address, where answers go, which service carried it, and who else got it.
+- **Is it really them?** Whether the checks passed, and whether it was encrypted on the way.
+- **When:** when it was written and came, and how long it took.
+- **Where Letters put it:** its tab and category, and why.
+- **What’s in it:** how long it is, its files, trackers, and the sites its links go to.
+- **How much they write:** how many, since when, and how many you’ve opened.
+
+Some of it is in the headers, which Letters gets from your mail service the first time. A passed check says where a message came from, not whether to trust them. In the ⌘K box it’s **Details About This Message**.
+
 ### Who really sent a message
 Press H to see its headers: who sent it, whether the SPF, DKIM and DMARC checks passed, each server it came through and how long that took. Press it again to close them.
 Letters warns you when a familiar name writes from a new address, or a site’s name could pass for one that writes to you often. If you know it’s them, press It’s Really Them.
@@ -321,7 +332,7 @@ Z or the left arrow goes back a step. Esc stops.
 [Try It](pass)
 
 ### Keys on what you point at
-Point at a message in the list and a few small buttons show. Point at one and its name and key come up right away. Press it, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk. Settings, Look has **On a message you point at**, to have words instead of icons, or nothing. Which buttons there are is in Settings, Menus and Sidebar.
+Rest the mouse on a message in the list and a few small buttons show. A quick press anywhere on a message always opens it, even on a label such as a date or a bill. Point at one and its name and key come up right away. Press it, or the key. A list that can be unsubscribed from has Unsubscribe too, and in Junk there’s Not Junk. Settings, Look has **On a message you point at**, to have words instead of icons, or nothing. Which buttons there are is in Settings, Menus and Sidebar.
 Hold the mouse over a conversation in the list, without opening it, and press a key: E archives, Delete deletes, ⇧D deletes and blocks, S snoozes, U marks read or unread, ! is junk, X picks it, full stop pins it. R, A, F, B, I, N and O work too. Over a group’s heading, the keys that can act on everything in the group.
 Settings, Reading can turn this off, so keys act on the open conversation.
 
@@ -1227,6 +1238,7 @@ These work when you aren’t typing. Settings, Shortcuts has the same list.
 - **M:** sum up a conversation
 - **I:** everything with this person
 - **B:** add to Manifest
+- **⇧I:** details about a message
 - **H or ⌘⇧H:** show headers
 - **O:** open on the web
 - **Space:** Quick Look at the files
@@ -1260,7 +1272,7 @@ It only offers what can be done now. The ones about a message need one open or p
 - **Feeds: Sites You Follow:** stories from the sites you like.
 - **Undo:** takes back the last thing you did.
 - **Mute or Unmute, Pin or Unpin** and **Categorize:** for the open conversation.
-- **Quick Look at the Files, Show Headers** and **Everything With This Person:** more about the open conversation.
+- **Quick Look at the Files, Details About This Message, Show Headers** and **Everything With This Person:** more about the open conversation.
 - **Reader View:** the open message as clean text. **Read Aloud, or Stop** reads it to you.
 - **Note to Yourself** and **Call It Something Else:** only you see either.
 - **Open the Wheel:** on the open conversation.

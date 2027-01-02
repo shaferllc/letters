@@ -472,6 +472,8 @@ pub struct App {
     /// Setting up a phone, and how many times that's begun.
     pub phone: Option<crate::phone::Setup>,
     pub phones: u64,
+    /// Everything about one message, while someone's looking at it.
+    pub facts: Option<crate::facts::Facts>,
     /// What the map over the list shows.
     pub kinds: crate::kinds::Kinds,
     /// What's being arranged in Settings, and what's being dragged there.
@@ -816,6 +818,7 @@ impl App {
             scout: Default::default(),
             phone: None,
             phones: 0,
+            facts: None,
             kinds: Default::default(),
             mine_at: "side",
             mine_held: None,
@@ -2160,7 +2163,7 @@ impl App {
         let reading = self.page == Page::Read && self.open.is_some() && self.picked.is_empty();
         let meant = self.page == Page::Read && (self.open.is_some() || !self.picked.is_empty());
         match id {
-            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "to-event" | "sort" | "fix" | "source" | "eml" | "headers" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
+            "reply" | "reply-all" | "forward" | "gist" | "person" | "to-board" | "to-event" | "sort" | "fix" | "source" | "eml" | "headers" | "details" | "web" | "clean" | "aloud" | "note" | "call" | "translate" => reading,
             "archive" => meant && !self.open_is_archived(),
             "delete" | "block-gone" | "snooze" | "read" | "unread" | "mute" | "pin" | "aside" | "later" => meant,
             "show-aside" => self.in_pile(Pile::Aside) > 0,
@@ -2265,6 +2268,7 @@ impl App {
             "today" | "brief" | "ask" | "unanswered" => self.open_today(tx),
             "pass" => self.start_pass(tx),
             "files" => self.open_files_page(tx),
+            "details" => if let Some(id) = self.letters.last().map(|l| l.mail.id) { self.show_facts(id) },
             "headers" => {
                 if let Some(id) = self.letters.last().map(|l| l.mail.id) {
                     self.show_heads(id);
@@ -2649,6 +2653,7 @@ impl App {
                 "t" => self.open_today(tx),
                 "p" => self.start_pass(tx),
                 "h" => self.command("headers", tx),
+                "I" => self.command("details", tx),
                 "." => self.command("pin", tx),
                 "m" => self.command("gist", tx),
                 "b" => self.command("to-board", tx),
@@ -2711,7 +2716,7 @@ impl App {
         let left = self.poll_flight(clock, tx);
         let toured = self.poll_tour(clock, tx);
         let swept = self.poll_sweep(clock, tx);
-        let read = self.read_later(tx) | self.poll_book(tx);
+        let read = self.read_later(tx) | self.poll_book(tx) | self.poll_rest();
         self.set_menus();
         read || typed || ended || time || dealt || left || toured || swept
     }
