@@ -21,7 +21,7 @@ scripts/mac-app.sh
 signed=$(codesign -dvv dist/Letters.app 2>&1)
 [[ $signed == *"TeamIdentifier=4BM8GL6K74"* ]] || { echo "It isn't signed, so no Letters would take it."; exit 1; }
 size=$(stat -f %z dist/Letters.app/Contents/MacOS/Letters)
-[ "$size" -lt 32000000 ] || { echo "The app has grown to $((size / 1000000)) MB. Find out why, or raise the limit here."; exit 1; }
+[ "$size" -lt 30000000 ] || { echo "The app has grown to $((size / 1000000)) MB. Find out why, or raise the limit here."; exit 1; }
 [ -f dist/Letters.app/Contents/Resources/google-client.json ] || { echo "google-client.json is missing, so no one could sign in to Google."; exit 1; }
 zip="dist/Letters-$version.zip"
 rm -f "$zip"

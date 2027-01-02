@@ -6,7 +6,7 @@
 - **Menus and sidebar, your way:** move or hide anything in the sidebar, the tabs, the buttons, the right-click menus and the menus at the top of the screen. [Try It](help-Menus and sidebar, your way)
 - **Lighter buttons on a message:** small icons that say their name the moment you point at them, and cover much less. Settings, Look can show words instead, or nothing.
 - **More settings:** a 24-hour clock, weeks that begin on Monday, the width of the list, and counts in the sidebar.
-- **Quicker:** a new message, Find Anything and Who Gets In open in half the time or less, and so does Privacy the first time. New mail takes less work, and the app is smaller.
+- **Quicker:** a new message, Find Anything and Who Gets In open in half the time or less, and so does Privacy the first time. New mail takes less work, and the app is over 1 MB smaller.
 - **Fixed:** a bank transfer on its way isn't under Deliveries, and a webinar about payments isn't under Bills.
 
 ## 0.46.1 - 2027-01-01
