@@ -48,11 +48,16 @@ impl Delivery {
 
 /// The day a message says a package will come. A range gives its last day.
 pub fn arrives(low: &str, received: i64) -> Option<i64> {
-    const SAYS: [&str; 13] = ["estimated delivery", "expected delivery", "scheduled delivery", "delivery date", "arriving", "arrives", "expected by", "get it by", "delivery by", "delivered by", "will be delivered", "expected on", "estimated arrival"];
+    const SAYS: [&str; 16] = ["delivery est", "est. delivery", "est delivery", "estimated delivery", "expected delivery", "scheduled delivery", "delivery date", "arriving", "arrives", "expected by", "get it by", "delivery by", "delivered by", "will be delivered", "expected on", "estimated arrival"];
     const WEEK: [&str; 7] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     let came = crate::cal::midnight(received);
     SAYS.iter().filter_map(|s| low.find(s).map(|i| i + s.len())).find_map(|from| {
         let near: String = low[from..].chars().take(90).collect();
+        // The last day of a few, such as "jan 10th-13th".
+        let near = near.split_whitespace().map(|w| {
+            let day = |p: &str| (1..=4).contains(&p.len()) && p.starts_with(|c: char| c.is_ascii_digit()) && p.trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse::<u32>().is_ok_and(|n| n < 32);
+            match w.trim_matches(|c: char| !c.is_alphanumeric()).split_once(['-', '–']) { Some((a, b)) if day(a) && day(b) => b.to_string(), _ => w.to_string() }
+        }).collect::<Vec<_>>().join(" ");
         let words: Vec<String> = near.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string()).filter(|w| !w.is_empty()).take(9).collect();
         let day = (0..words.len()).rev().find_map(|i| crate::visit::day_in(&words[i..], true, received)).map(|(y, m, d, _)| crate::visit::at(y, m, d));
         day.or_else(|| words.iter().take(3).find_map(|w| match w.as_str() {
@@ -105,7 +110,18 @@ pub fn due(text: &str, received: i64) -> Option<i64> {
 /// A tracking number and the page that follows it.
 pub fn tracking(text: &str) -> Option<(String, String)> {
     let low = text.to_lowercase();
-    text.split(|c: char| !c.is_ascii_alphanumeric()).find_map(|w| {
+    // The Postal Service writes its numbers in groups of four.
+    let mut joined: Vec<String> = Vec::new();
+    let mut run = false;
+    for w in text.split(|c: char| !c.is_ascii_alphanumeric() && c != ' ' && c != '\u{a0}').flat_map(|s| s.split([' ', '\u{a0}']).chain([""])) {
+        let four = (2..=4).contains(&w.len()) && w.chars().all(|c| c.is_ascii_digit());
+        match joined.last_mut() {
+            Some(l) if run && four && l.len() < 22 => l.push_str(w),
+            _ => joined.push(w.to_string()),
+        }
+        run = four && w.len() == 4;
+    }
+    joined.iter().map(String::as_str).find_map(|w| {
         let digits = w.chars().all(|c| c.is_ascii_digit());
         let page = if w.len() == 18 && w.starts_with("1Z") {
             "https://www.ups.com/track?tracknum="
@@ -122,7 +138,13 @@ pub fn tracking(text: &str) -> Option<(String, String)> {
     })
 }
 
-const PAID: [&str; 7] = ["thank you for your payment", "payment received", "payment confirmation", "we received your payment", "your payment was received", "payment was successful", "payment successful"];
+const PAID: [&str; 10] = ["payment processed", "payment receipt", "received your payment", "thank you for your payment", "payment received", "payment confirmation", "we received your payment", "your payment was received", "payment was successful", "payment successful"];
+
+/// Whether words in small letters say that something's been paid, and isn't owed.
+pub fn is_paid(low: &str) -> bool {
+    PAID.iter().chain(&["you paid", "successfully charged", "your payment has been", "payment has been processed", "payment has been received", "paid in full", "amount paid"]).any(|w| low.contains(w))
+        || low.match_indices("payment of $").any(|(i, _)| { let near: String = low[i..].chars().take(110).collect(); ["posted", "received", "credited", "processed", "was made"].iter().any(|w| near.contains(w)) })
+}
 
 /// Whether a subject says it's a bill.
 pub fn is_bill(subject: &str) -> bool {
@@ -269,6 +291,10 @@ mod tests {
         assert!(b.going(crate::visit::at(2027, 1, 4)).starts_with("Late"));
         b.state = "Delivered";
         assert_eq!(b.going(came), "Delivered");
+        assert_eq!(tracking("USPS 9200 1900 0000 0000 0000 00, soon").unwrap().0, "9200190000000000000000");
+        assert!(tracking("Call 9200 1900 or 9111 2222 3333").is_none());
+        assert_eq!(arrives("delivery est: jan 10th-13th | 9 rooms", came), on(2027, 1, 13));
+        assert!(is_paid("your payment of $20.00 was posted to your account") && !is_paid("your payment of $20.00 is due on friday"));
         assert!(tracking("order 123456789012").is_none() && tracking("FedEx 123456789012").is_some());
     }
 }

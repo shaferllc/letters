@@ -8040,7 +8040,7 @@ fn cards_say_what_a_message_is_about() {
     let of = |name: &str| { let mut s = demo::two(); scene(name, &mut s); s.hats.get(&2100).cloned().flatten() };
     let Some(Hat::Box { state, tracking, arrives, city, .. }) = of("hat-box") else { panic!() };
     assert!(state == "On its way" && tracking.unwrap().1.contains("usps.com") && arrives.is_some() && city.as_deref() == Some("Mesa, AZ"));
-    let Some(Hat::Bill { sum, due, before, pay }) = of("hat-bill") else { panic!() };
+    let Some(Hat::Bill { sum, due, before, pay, paid: false }) = of("hat-bill") else { panic!() };
     assert!(sum == "$142.18" && due.is_some() && before.len() == 6 && before[5].1 == 11_832 && pay.as_deref() == Some("https://pay.desertpower.test/b/1"));
     assert!(matches!(of("hat-post"), Some(Hat::Post { n: 3, .. })));
     assert!(matches!(of("hat-alert"), Some(Hat::Alert { up: true, past, .. }) if past.iter().filter(|p| !p.1).count() == 3));
@@ -8098,8 +8098,8 @@ fn cards_on_real_mail() {
             Some(h) => {
                 add(h.word().into());
                 match h {
-                    Hat::Box { tracking, arrives, city, state, .. } => { add(format!("box {state}")); if tracking.is_some() { add("box tracking".into()) } if arrives.is_some() { add("box day".into()) } if city.is_some() { add("box city".into()) } }
-                    Hat::Bill { due, before, pay, .. } => { if due.is_some() { add("bill due".into()) } if !before.is_empty() { add("bill before".into()) } if pay.is_some() { add("bill pay".into()) } }
+                    Hat::Box { tracking, arrives, city, state, page, .. } => { if page.is_some() { add("box page".into()) } add(format!("box {state}")); if tracking.is_some() { add("box tracking".into()) } if arrives.is_some() { add("box day".into()) } if city.is_some() { add("box city".into()) } }
+                    Hat::Bill { due, before, pay, paid, .. } => { if paid { add("bill paid".into()) } if due.is_some() { add("bill due".into()) } if !before.is_empty() { add("bill before".into()) } if pay.is_some() { add("bill pay".into()) } }
                     Hat::Order { sum, number, page } => { if sum.is_some() { add("order sum".into()) } if number.is_some() { add("order number".into()) } if page.is_some() { add("order page".into()) } }
                     Hat::Offer { off, code, last } => { if off.is_some() { add("offer off".into()) } if code.is_some() { add("offer code".into()) } if last.is_some() { add("offer last".into()) } }
                     Hat::Alert { up, .. } => add(format!("alert up {up}")),
@@ -8131,7 +8131,7 @@ fn wording_of_real_mail() {
         s.letters = s.letter_of(m).into_iter().collect();
         s.look_at_hats();
         let (what, looks): (&str, &[&str]) = match s.hats.get(&id).cloned().flatten() {
-            Some(Hat::Bill { due: None, .. }) => ("BILL", &["due", "pay"]),
+            Some(Hat::Bill { due: None, paid: false, .. }) => ("BILL", &["due", "pay"]),
             Some(Hat::Box { tracking: None, .. }) => ("BOX", &["track", "arriv", "deliver"]),
             _ => continue,
         };

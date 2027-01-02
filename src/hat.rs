@@ -25,9 +25,9 @@ const MAP: (f32, f32) = (320.0, 150.0);
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hat {
     /// A package: how it's going, what's been said about it, its number and page, the day it comes, and the city it's going to.
-    Box { name: String, state: &'static str, steps: Vec<(i64, &'static str)>, tracking: Option<(String, String)>, arrives: Option<i64>, city: Option<String> },
+    Box { name: String, state: &'static str, steps: Vec<(i64, &'static str)>, tracking: Option<(String, String)>, page: Option<String>, arrives: Option<i64>, city: Option<String> },
     /// A bill: what it comes to, when it's due, the ones before it, and where it's paid.
-    Bill { sum: String, due: Option<i64>, before: Vec<(i64, i64)>, pay: Option<String> },
+    Bill { sum: String, due: Option<i64>, before: Vec<(i64, i64)>, pay: Option<String>, paid: bool },
     /// An order: what it came to, its number, and where it can be seen.
     Order { sum: Option<String>, number: Option<String>, page: Option<String> },
     /// An offer: how much off, a code, and its last day.
@@ -243,10 +243,16 @@ fn read(store: &Store, l: &Letter, sort: Option<Sort>, boxes: &[crate::money::De
     let text = format!("{}\n{start}", m.subject);
     let low = text.to_lowercase();
     if let Some((number, state, day)) = crate::money::ships(m, &l.body).filter(|_| matches!(sort, Some(Sort::Deliveries | Sort::Orders) | None) || crate::money::tracking(&text).is_some()) {
+        // The number may be only in the link its button has.
+        let number = number.or_else(|| {
+            let h = html.to_ascii_lowercase();
+            h.match_indices("href=").filter_map(|(i, _)| html.get(i + 6..(i + 700).min(html.len()))?.split(['"', '\'']).next()).filter(|u| ["ups.com", "usps.com", "fedex.com", "dhl.com"].iter().any(|c| u.to_lowercase().contains(c))).find_map(crate::money::tracking)
+        });
+        let page = if number.is_some() { None } else { link_saying(&html, &["track package", "track your", "track shipment", "track my", "track order"], &m.address) };
         let known = boxes.iter().find(|b| b.tracking.is_some() && b.tracking == number || b.id == m.id);
         let steps = known.map_or_else(|| vec![(m.received, state)], |b| b.steps.clone());
         return Some(Hat::Box {
-            name: known.map_or_else(|| m.name.clone(), |b| b.name.clone()), state: known.map_or(state, |b| b.state), steps, tracking: number,
+            name: known.map_or_else(|| m.name.clone(), |b| b.name.clone()), state: known.map_or(state, |b| b.state), steps, tracking: number, page,
             arrives: known.and_then(|b| b.arrives).or(day).or_else(|| crate::money::arrives(&low, m.received)), city: city(&l.body),
         });
     }
@@ -254,9 +260,13 @@ fn read(store: &Store, l: &Letter, sort: Option<Sort>, boxes: &[crate::money::De
         Some(Sort::Bills) => {
             let sum = crate::money::amount(&text)?;
             // What's been paid has nothing due.
-            let paid = ["payment received", "thank you for your payment", "payment was successful", "you paid"].iter().any(|w| low.contains(w));
+            let paid = crate::money::is_paid(&low);
             let due = crate::money::due(&text, m.received).filter(|_| !paid);
-            Some(Hat::Bill { sum, due, before: bills_before(store, m), pay: link_saying(&html, &["pay", "view bill", "view your bill", "view statement", "see your bill"], &m.address).filter(|_| !paid) })
+            // A price by itself, in an advertisement that says "bill", isn't one.
+            if !paid && due.is_none() && !crate::money::is_bill(&m.subject) && !["amount due", "balance due", "total due", "payment due"].iter().any(|w| low.contains(w)) {
+                return None;
+            }
+            Some(Hat::Bill { sum, due, before: bills_before(store, m), pay: link_saying(&html, &["pay", "view bill", "view your bill", "view statement", "see your bill"], &m.address).filter(|_| !paid), paid })
         }
         Some(Sort::Orders | Sort::Deliveries) => {
             let (sum, number) = (crate::receipts::total(&text), order_number(&text));
@@ -435,7 +445,7 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
     let acts = |all: Vec<El>| row().w_full().gap(8.0).pt(4.0).flex_wrap().children(all);
     let day = |at: i64| { let d = (crate::cal::midnight(at) - crate::cal::midnight(now)).div_euclid(DAY); match d { 0 => "today".to_string(), 1 => "tomorrow".into(), -1 => "yesterday".into(), n if n > 1 => format!("in {n} days"), n => format!("{} ago", plural(-n as usize, "day")) } };
     let inside = match hat {
-        Hat::Box { name: from, state, steps, tracking, arrives, city } => {
+        Hat::Box { name: from, state, steps, tracking, page, arrives, city } => {
             let big = match (*state, arrives) {
                 ("Delivered", _) => "It’s here".to_string(),
                 ("Out for delivery", _) => "Out for delivery".into(),
@@ -455,13 +465,16 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
                 does.push(act(key("track"), &format!("Track With {by}"), true).on_press(move |_: &mut App, tx: &mut Tx| { tx.open_url(&url).ok(); }));
                 does.push(act(key("copy"), "Copy Number", false).on_press(move |s: &mut App, tx: &mut Tx| { tx.copy(&n); s.say("Copied the tracking number"); }));
             }
+            if let Some(url) = page.clone() {
+                does.push(act(key("track"), "Track Package", true).on_press(move |_: &mut App, tx: &mut Tx| { tx.open_url(&url).ok(); }));
+            }
             col().w_full().gap(12.0).child(head(small, big, arrives.map(|at| leaf(t, at, Color::srgb(a), 52.0)))).child(road(app, w - 40.0, state)).child(if roomy { row().w_full().gap(16.0).items_start().child(said).children(map) } else { col().w_full().gap(10.0).child(said).children(map) }).child(acts(does))
         }
-        Hat::Bill { sum, due, before, pay } => {
+        Hat::Bill { sum, due, before, pay, paid } => {
             let cents = crate::subs::cents(sum).unwrap_or(0);
             // It's kept as the start of a day by no clock in particular, and is shown by this one's.
             let due = &due.map(|d| d - i64::from(rune::LocalTime::at(d * 1000).offset));
-            let small = match due { Some(d) if *d < now - DAY => format!("{} · was due {}", l.mail.name, when(*d)), Some(d) => format!("{} · due {}", l.mail.name, day(*d)), None => l.mail.name.clone() };
+            let small = match due { Some(d) if *d < now - DAY => format!("{} · was due {}", l.mail.name, when(*d)), Some(d) => format!("{} · due {}", l.mail.name, day(*d)), None if *paid => format!("Paid · {}", l.mail.name), None => l.mail.name.clone() };
             // Each bill before this one, so a jump is seen at once.
             let most = before.iter().map(|b| b.1).chain([cents]).max().unwrap_or(1).max(1) as f32;
             let bars = (before.len() > 1).then(|| row().h(58.0).gap(6.0).items_end().children(before.iter().map(|b| (b.0, b.1, false)).chain([(l.mail.received, cents, true)]).enumerate().map(|(i, (at, c, this))| {
@@ -485,7 +498,7 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
                 let (thread, at) = (l.mail.thread, due.unwrap_or(now) - DAY + 9 * 3600);
                 if at > now { does.push(act(key("remind"), "Remind Me the Day Before", false).on_press(move |s: &mut App, _: &mut Tx| s.remind(thread, at))) }
             }
-            col().w_full().gap(12.0).child(head(small, sum.clone(), bars.or_else(|| due.map(|d| leaf(t, d, Color::srgb(a), 52.0))))).children(left).children(change.map(|c| pale(c, 12.5, 550.0))).child(acts(does))
+            col().w_full().gap(12.0).child(head(small, sum.clone(), bars.or_else(|| due.map(|d| leaf(t, d, Color::srgb(a), 52.0))).or_else(|| paid.then(|| tick(app, a))))).children(left).children(change.map(|c| pale(c, 12.5, 550.0))).children((!does.is_empty()).then(|| acts(does)))
         }
         Hat::Order { sum, number, page } => {
             let mut does = Vec::new();
@@ -559,6 +572,13 @@ pub fn over(app: &App, t: &Theme, l: &Letter) -> Option<El> {
         .child(el().pin(Some(-40.0), None, None, Some(-70.0)).size(150.0, 150.0).radius(75.0).fill(WHITE.alpha(0.05)).a11y_hidden())
         .child(col().w_full().px(20.0).pt(16.0).pb(16.0).child(inside))
         .child(el().pin(None, None, Some(7.0), Some(7.0)).child(more)))
+}
+
+/// A tick in a ring that spreads and fades, for what's settled.
+fn tick(app: &App, a: u32) -> El {
+    el().size(54.0, 54.0).center().a11y_hidden()
+        .child(goes(app, el().pin(Some(7.0), Some(7.0), None, None).size(40.0, 40.0).radius(20.0).fill(WHITE.alpha(0.25)), LoopSpec::scale(2.6, 0.0, 0.8, 1.3)))
+        .child(el().size(24.0, 24.0).radius(12.0).center().fill(WHITE).child(icon(&icons::TICK, 14.0).color(Color::srgb(a))))
 }
 
 /// What's kept here for the cards: what each message is, the maps, and the letters.
